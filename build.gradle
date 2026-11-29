@@ -4,7 +4,7 @@ plugins {
     // SonarCloud analysis (the official SonarSource plugin, the one exception to "no third-party Gradle plugins"):
     //   ./gradlew build -Pcoverage :examples:testCodeCoverageReport sonar --no-configuration-cache
     // needs SONAR_TOKEN in the environment; CI runs it in .github/workflows/sonar.yml.
-    id 'org.sonarqube' version '7.5.0.8588'
+    id 'org.sonarqube' version '7.6.0.18749'
 }
 
 sonar {
