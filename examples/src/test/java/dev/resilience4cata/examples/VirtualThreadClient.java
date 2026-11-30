@@ -27,7 +27,10 @@ public interface VirtualThreadClient {
     @Retry(name = "vt-stack", maxAttempts = 2, delay = "5ms", backoff = Backoff.FIXED, jitter = Jitter.NONE)
     @CircuitBreaker(name = "vt-stack", windowSize = 10000, minimumCalls = 10000) // records every outcome, never opens here
     @AdaptiveLimit(name = "vt-stack", initialLimit = 4000, minLimit = 4000, maxLimit = 4000)
-    @Timeout("2s")
+    // The timeout sits outside the bulkhead, so it also counts the wait for a slot: 4000 attempts of 5 ms through 16
+    // slots take 1.3 s at best and several seconds on a slow runner (macOS). As long as the bulkhead's maxWait, so
+    // only a hang trips it.
+    @Timeout("30s")
     @Bulkhead(name = "vt-stack", maxConcurrent = 16, maxWait = "30s")
     String stacked(String id);
 }
