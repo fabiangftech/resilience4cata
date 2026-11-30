@@ -95,7 +95,9 @@ jobs:
         env:
           START: ${{ steps.seeds.outputs.start }}
         # TASK is ours (the matrix above), not user input; eval keeps its quoted --tests pattern.
-        run: eval "./gradlew ${{ matrix.task }} ${{ matrix.start }}=$START --console=plain -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64,JAVA_HOME_25_X64"
+        # --configure-on-demand: only the projects the suite needs are configured, so failing to resolve a plugin that
+        # only the native and Quarkus test projects apply cannot fail this job (as in alloc-gate.yml and stress.yml).
+        run: eval "./gradlew --configure-on-demand ${{ matrix.task }} ${{ matrix.start }}=$START --console=plain -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64,JAVA_HOME_25_X64"
 
       - name: Upload test reports
         if: failure()
