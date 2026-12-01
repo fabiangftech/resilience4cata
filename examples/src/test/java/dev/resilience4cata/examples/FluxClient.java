@@ -39,6 +39,9 @@ public interface FluxClient {
     @RateLimiter(name = "flux-limiter", permits = 1, period = "1s")
     Flux<String> limited(String id);
 
+    @RateLimiter(name = "flux-limiter-wait", permits = 1, period = "1s", maxWait = "2s")
+    Flux<String> limitedWithWait(String id);
+
     @AdaptiveLimit(name = "flux-adaptive", initialLimit = 1, minLimit = 1, maxLimit = 1)
     Flux<String> adaptive(String id);
 
