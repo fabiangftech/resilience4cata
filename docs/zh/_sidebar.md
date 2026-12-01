@@ -36,6 +36,7 @@
   - [Javadoc](https://javadoc.io/doc/dev.resilience4cata)
   - [更新日志](/zh/changelog.md)
 - [性能](/zh/performance.md)
+- [如何测试](/zh/verification.md)
 - [从 Resilience4j 迁移](/zh/migrate/from-resilience4j.md)
 - [常见问题](/zh/faq.md)
 - [博客](/zh/blog/README.md)
