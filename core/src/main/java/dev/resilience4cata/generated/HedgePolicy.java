@@ -45,7 +45,7 @@ import org.jspecify.annotations.Nullable;
  * stage is already complete when the delegate returns needs no timer. On a manual {@link Ticker}, delays
  * are scheduled on the ticker (exact) and hedges start on the thread that advances it.
  */
-public final class HedgePolicy {
+public final class HedgePolicy implements dev.resilience4cata.HedgeHandle {
 
     private static final int LAUNCHED = 0xF;
     private static final int FAILED_ONE = 0x10;
@@ -122,10 +122,19 @@ public final class HedgePolicy {
         this.failed = environment.events.sink(HedgeEvent.Failed.class, id);
     }
 
-    /** Returns the configuration this policy was created from. */
-    @dev.resilience4cata.annotation.Internal
+    @Override
+    public String id() {
+        return id;
+    }
+
+    @Override
     public HedgeConfig config() {
         return config;
+    }
+
+    @Override
+    public HedgeSnapshot snapshot() {
+        return new HedgeSnapshot(id, config, budgetSnapshot());
     }
 
     /** The budget's current window, for snapshots; {@code null} without a budget. Off the call path. */

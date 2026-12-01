@@ -39,7 +39,7 @@ import org.jspecify.annotations.Nullable;
  * budget is exhausted ({@link RetryEvent.Reason#BUDGET_EXHAUSTED}). Without one, {@code start()} reads one
  * field, as before budgets existed, and failures check one more {@code null} field.
  */
-public final class RetryPolicy {
+public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
 
     /** Returned by {@link #onFailure} when the call must not be retried. */
     public static final long NO_RETRY = -1L;
@@ -111,10 +111,19 @@ public final class RetryPolicy {
         this.gaveUp = environment.events.sink(RetryEvent.GaveUp.class, id);
     }
 
-    /** Returns the configuration this policy was created from. */
-    @dev.resilience4cata.annotation.Internal
+    @Override
+    public String id() {
+        return id;
+    }
+
+    @Override
     public RetryConfig config() {
         return config;
+    }
+
+    @Override
+    public RetrySnapshot snapshot() {
+        return new RetrySnapshot(id, config, budgetSnapshot());
     }
 
     /**

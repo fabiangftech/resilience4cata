@@ -12,7 +12,7 @@ resilience4cata 提供两个基础构件：
 
 ## 事件 :id=events
 
-每个事件都实现密封接口 `dev.resilience4cata.event.ResilienceEvent`，带有 `id()`（实例 id：`name`、派生的 `pkg.Type#method(java.lang.String,int)` id 或 pipeline id）和 `nanoTime()`（注册表时钟的读数：`System.nanoTime()`，或测试中的[手动时钟](testing.md)）。每个策略都有自己的由记录组成的密封接口：
+每个事件都实现密封接口 `dev.resilience4cata.event.ResilienceEvent`，带有 `id()`（实例 id：`name`、派生的 `pkg.Type#method(java.lang.String,int)` id 或 pipeline id）和 `nanoTime()`（注册表时钟的读数：`System.nanoTime()`，或测试中的[手动时钟](testing.md)）。事件不带一天中的时间：监听器在事件发生的线程上同步运行，因此在监听器中读取的 `Instant.now()` 就是事件发生的时间（在测试中请改为读取手动时钟）。每个策略都有自己的由记录组成的密封接口：
 
 | 策略 | 事件记录 | 字段（在 `id`、`nanoTime` 之后） | 发布时机 |
 |---|---|---|---|
@@ -112,8 +112,11 @@ for (RateLimiterSnapshot r : snapshot.rateLimiters()) {
 | `registry.rateLimiter(id)` | `RateLimiterHandle`：`id()`、`config()`、`availablePermits()`、`snapshot()` |
 | `registry.bulkhead(id)` | `BulkheadHandle`：`id()`、`config()`、`concurrentCalls()`、`waitingCalls()`、`snapshot()` |
 | `registry.adaptiveLimit(id)` | `AdaptiveLimitHandle`：`id()`、`config()`、`limit()`、`concurrentCalls()`、`snapshot()` |
+| `registry.retry(id)` | `RetryHandle`：`id()`、`config()`、`snapshot()`（有重试预算时包含其窗口） |
+| `registry.hedge(id)` | `HedgeHandle`：`id()`、`config()`、`snapshot()`（有对冲预算时包含其窗口） |
+| `registry.timeout(id)` | `TimeoutHandle`：`id()`、`config()`、`snapshot()`；多个调用点共用一个 `name` 时，为第一个调用点的 |
 
-实例只有在其接口被包装（`Resilient.of`、`Resilient.create`）或其 `Pipeline` 被构建之后才存在；在此之前，或对于不存在的 id，查找会抛出 `IllegalArgumentException` [R4C-REG-009](../errors.md#r4c-reg-009)，并给出最接近的 id。重试和超时没有句柄；它们的配置在快照中。舱壁、限流器和自适应限流没有列表方法：请通过 `registry.snapshot()` 枚举它们。
+实例只有在其接口被包装（`Resilient.of`、`Resilient.create`）或其 `Pipeline` 被构建之后才存在；在此之前，或对于不存在的 id，查找会抛出 `IllegalArgumentException` [R4C-REG-009](../errors.md#r4c-reg-009)，并给出最接近的 id。只有熔断器有列表方法：其他策略请通过 `registry.snapshot()` 枚举，或者用 `registry.addInstanceListener(…)` 在每个实例创建时获知它。
 
 ## 指标 :id=metrics
 
@@ -160,7 +163,7 @@ registry.onInstanceCreated(() -> {
 });
 ```
 
-`onInstanceCreated` 对每个新实例运行一次其动作，在创建该实例的线程上，并且在实例已能在 `snapshot()` 和句柄查找中看到之后运行；它返回一个 `Registration`，其 `close()` 会停止它。舱壁和限流器没有列表方法：请在 `registry.snapshot()` 中查找它们。按实例和标签值缓存你的计数器，这样事件就不会每次都注册一个 meter。
+`onInstanceCreated` 对每个新实例运行一次其动作，在创建该实例的线程上，并且在实例已能在 `snapshot()` 和句柄查找中看到之后运行；它返回一个 `Registration`，其 `close()` 会停止它。`registry.addInstanceListener(created -> …)` 的作用相同，并以 `PolicyInstance` 传入新实例的类型（`PolicyKind.CIRCUIT_BREAKER`、`RATE_LIMITER`……）和 id，这样桥接只需查找这一个句柄，而不必遍历全部。按实例和标签值缓存你的计数器，这样事件就不会每次都注册一个 meter。
 
 ## 记录状态转换日志 :id=logging
 

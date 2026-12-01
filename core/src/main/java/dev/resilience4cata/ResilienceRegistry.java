@@ -66,20 +66,20 @@ public final class ResilienceRegistry {
     private static final String ANNOTATION_OR_STEP = "the values set in its annotation or pipeline step";
     private static final System.Logger LOGGER = System.getLogger(ResilienceRegistry.class.getName());
 
-    private static final PolicyKind<RetryConfig, RetryConfig.Builder> RETRY_KIND =
-            new PolicyKind<>(RETRY_NAME, RetryConfig::toBuilder, RetryConfig.Builder::build);
-    private static final PolicyKind<HedgeConfig, HedgeConfig.Builder> HEDGE_KIND =
-            new PolicyKind<>(HEDGE_NAME, HedgeConfig::toBuilder, HedgeConfig.Builder::build);
-    private static final PolicyKind<CircuitBreakerConfig, CircuitBreakerConfig.Builder> CIRCUIT_BREAKER_KIND =
-            new PolicyKind<>(CIRCUIT_BREAKER_NAME, CircuitBreakerConfig::toBuilder, CircuitBreakerConfig.Builder::build);
-    private static final PolicyKind<RateLimiterConfig, RateLimiterConfig.Builder> RATE_LIMITER_KIND =
-            new PolicyKind<>(RATE_LIMITER_NAME, RateLimiterConfig::toBuilder, RateLimiterConfig.Builder::build);
-    private static final PolicyKind<TimeoutConfig, TimeoutConfig.Builder> TIMEOUT_KIND =
-            new PolicyKind<>(TIMEOUT_NAME, TimeoutConfig::toBuilder, TimeoutConfig.Builder::build);
-    private static final PolicyKind<BulkheadConfig, BulkheadConfig.Builder> BULKHEAD_KIND =
-            new PolicyKind<>(BULKHEAD_NAME, BulkheadConfig::toBuilder, BulkheadConfig.Builder::build);
-    private static final PolicyKind<AdaptiveLimitConfig, AdaptiveLimitConfig.Builder> ADAPTIVE_LIMIT_KIND =
-            new PolicyKind<>(ADAPTIVE_LIMIT_NAME, AdaptiveLimitConfig::toBuilder, AdaptiveLimitConfig.Builder::build);
+    private static final ConfigKind<RetryConfig, RetryConfig.Builder> RETRY_KIND =
+            new ConfigKind<>(RETRY_NAME, RetryConfig::toBuilder, RetryConfig.Builder::build);
+    private static final ConfigKind<HedgeConfig, HedgeConfig.Builder> HEDGE_KIND =
+            new ConfigKind<>(HEDGE_NAME, HedgeConfig::toBuilder, HedgeConfig.Builder::build);
+    private static final ConfigKind<CircuitBreakerConfig, CircuitBreakerConfig.Builder> CIRCUIT_BREAKER_KIND =
+            new ConfigKind<>(CIRCUIT_BREAKER_NAME, CircuitBreakerConfig::toBuilder, CircuitBreakerConfig.Builder::build);
+    private static final ConfigKind<RateLimiterConfig, RateLimiterConfig.Builder> RATE_LIMITER_KIND =
+            new ConfigKind<>(RATE_LIMITER_NAME, RateLimiterConfig::toBuilder, RateLimiterConfig.Builder::build);
+    private static final ConfigKind<TimeoutConfig, TimeoutConfig.Builder> TIMEOUT_KIND =
+            new ConfigKind<>(TIMEOUT_NAME, TimeoutConfig::toBuilder, TimeoutConfig.Builder::build);
+    private static final ConfigKind<BulkheadConfig, BulkheadConfig.Builder> BULKHEAD_KIND =
+            new ConfigKind<>(BULKHEAD_NAME, BulkheadConfig::toBuilder, BulkheadConfig.Builder::build);
+    private static final ConfigKind<AdaptiveLimitConfig, AdaptiveLimitConfig.Builder> ADAPTIVE_LIMIT_KIND =
+            new ConfigKind<>(ADAPTIVE_LIMIT_NAME, AdaptiveLimitConfig::toBuilder, AdaptiveLimitConfig.Builder::build);
 
     private final RetryConfig retryDefaults;
     private final Map<String, RetryConfig> retryConfigs;
@@ -105,7 +105,7 @@ public final class ResilienceRegistry {
     private final PolicyEnvironment environment;
     private final Instances instances;
     /** {@link #onInstanceCreated} actions; read only when an instance is created, never on a call. */
-    private final CopyOnWriteArrayList<Runnable> creationListeners = new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<Consumer<PolicyInstance>> creationListeners = new CopyOnWriteArrayList<>();
     /** {@link #lockedOverrides()}, by policy and instance id; written only when an instance is created. */
     private final ConcurrentHashMap<String, LockedOverride> lockedOverrides = new ConcurrentHashMap<>();
 
@@ -138,7 +138,7 @@ public final class ResilienceRegistry {
     }
 
     /** How to rebuild one policy's configuration, and the name used for it in messages. */
-    private record PolicyKind<C, B>(String name, Function<C, B> toBuilder, Function<B, C> build) {
+    private record ConfigKind<C, B>(String name, Function<C, B> toBuilder, Function<B, C> build) {
     }
 
     /** Per-instance overrides ({@link Builder#retryInstance}, ...), by instance id. Immutable. */
@@ -168,7 +168,7 @@ public final class ResilienceRegistry {
      * Runs once per call site, when the instance is created.
      */
     private <C extends PolicyConfig, B> C resolve(C base, @Nullable Consumer<B> overrides, @Nullable Consumer<B> instance,
-            boolean locked, PolicyKind<C, B> policy, String key, String config) {
+            boolean locked, ConfigKind<C, B> policy, String key, String config) {
         if (overrides == null && instance == null) {
             return base;
         }
@@ -207,7 +207,7 @@ public final class ResilienceRegistry {
     }
 
     /** The configuration a builder holds now, or {@code null} if it is invalid. */
-    private static <C, B> @Nullable C buildOrNull(PolicyKind<C, B> policy, B builder) {
+    private static <C, B> @Nullable C buildOrNull(ConfigKind<C, B> policy, B builder) {
         try {
             return policy.build().apply(builder);
         } catch (IllegalArgumentException e) {
@@ -374,7 +374,7 @@ public final class ResilienceRegistry {
             @Nullable Consumer<RetryConfig.Builder> overrides, boolean locked) {
         String key = name.isEmpty() ? instanceId : name;
         RetryConfig resolved = resolve(retryConfig(config), overrides, instances.retry().get(key), locked, RETRY_KIND, key, config);
-        RetryPolicy policy = instance(retries, key, k -> new RetryPolicy(k, resolved, environment));
+        RetryPolicy policy = instance(retries, PolicyKind.RETRY, key, k -> new RetryPolicy(k, resolved, environment));
         if (!policy.config().equals(resolved)) {
             throw conflict("Retry instance", key, policy.config(), resolved);
         }
@@ -400,7 +400,7 @@ public final class ResilienceRegistry {
             @Nullable Consumer<HedgeConfig.Builder> overrides, boolean locked) {
         String key = name.isEmpty() ? instanceId : name;
         HedgeConfig resolved = resolve(hedgeConfig(config), overrides, instances.hedge().get(key), locked, HEDGE_KIND, key, config);
-        HedgePolicy policy = instance(hedges, key, k -> new HedgePolicy(k, resolved, environment));
+        HedgePolicy policy = instance(hedges, PolicyKind.HEDGE, key, k -> new HedgePolicy(k, resolved, environment));
         if (!policy.config().equals(resolved)) {
             throw conflict("Hedge instance", key, policy.config(), resolved);
         }
@@ -424,7 +424,7 @@ public final class ResilienceRegistry {
             @Nullable Consumer<CircuitBreakerConfig.Builder> overrides, boolean locked) {
         String key = name.isEmpty() ? instanceId : name;
         CircuitBreakerConfig resolved = resolve(circuitBreakerConfig(config), overrides, instances.circuitBreaker().get(key), locked, CIRCUIT_BREAKER_KIND, key, config);
-        CircuitBreakerPolicy policy = instance(circuitBreakers, key, k -> new CircuitBreakerPolicy(k, resolved, environment));
+        CircuitBreakerPolicy policy = instance(circuitBreakers, PolicyKind.CIRCUIT_BREAKER, key, k -> new CircuitBreakerPolicy(k, resolved, environment));
         if (!policy.config().equals(resolved)) {
             throw conflict("Circuit breaker", key, policy.config(), resolved);
         }
@@ -449,7 +449,7 @@ public final class ResilienceRegistry {
             @Nullable Consumer<RateLimiterConfig.Builder> overrides, boolean locked) {
         String key = name.isEmpty() ? instanceId : name;
         RateLimiterConfig resolved = resolve(rateLimiterConfig(config), overrides, instances.rateLimiter().get(key), locked, RATE_LIMITER_KIND, key, config);
-        RateLimiterPolicy policy = instance(rateLimiters, key, k -> new RateLimiterPolicy(k, resolved, environment));
+        RateLimiterPolicy policy = instance(rateLimiters, PolicyKind.RATE_LIMITER, key, k -> new RateLimiterPolicy(k, resolved, environment));
         if (!policy.config().equals(resolved)) {
             throw conflict("Rate limiter", key, policy.config(), resolved);
         }
@@ -477,7 +477,7 @@ public final class ResilienceRegistry {
         TimeoutConfig resolved = resolve(timeoutConfig(config), overrides, instances.timeout().get(key), locked, TIMEOUT_KIND, key, config);
         TimeoutPolicy policy = new TimeoutPolicy(key, resolved, environment);
         if (timeouts.putIfAbsent(key, policy) == null) { // only for snapshot(): the first call site with this id is shown
-            instanceCreated();
+            instanceCreated(new PolicyInstance(PolicyKind.TIMEOUT, key));
         }
         return policy;
     }
@@ -518,7 +518,7 @@ public final class ResilienceRegistry {
             @Nullable Consumer<BulkheadConfig.Builder> overrides, boolean locked) {
         String key = name.isEmpty() ? instanceId : name;
         BulkheadConfig resolved = resolve(bulkheadConfig(config), overrides, instances.bulkhead().get(key), locked, BULKHEAD_KIND, key, config);
-        BulkheadPolicy policy = instance(bulkheads, key, k -> new BulkheadPolicy(k, resolved, environment));
+        BulkheadPolicy policy = instance(bulkheads, PolicyKind.BULKHEAD, key, k -> new BulkheadPolicy(k, resolved, environment));
         if (!policy.config().equals(resolved)) {
             throw conflict("Bulkhead", key, policy.config(), resolved);
         }
@@ -559,7 +559,7 @@ public final class ResilienceRegistry {
         String key = name.isEmpty() ? instanceId : name;
         AdaptiveLimitConfig resolved = resolve(adaptiveLimitConfig(config), overrides, instances.adaptiveLimit().get(key), locked,
                 ADAPTIVE_LIMIT_KIND, key, config);
-        AdaptiveLimitPolicy policy = instance(adaptiveLimits, key, k -> new AdaptiveLimitPolicy(k, resolved, environment));
+        AdaptiveLimitPolicy policy = instance(adaptiveLimits, PolicyKind.ADAPTIVE_LIMIT, key, k -> new AdaptiveLimitPolicy(k, resolved, environment));
         if (!policy.config().equals(resolved)) {
             throw conflict("Adaptive limit", key, policy.config(), resolved);
         }
@@ -593,6 +593,52 @@ public final class ResilienceRegistry {
         RateLimiterHandle handle = rateLimiters.get(id);
         if (handle == null) {
             throw unknownInstance("rate limiter", id, rateLimiters.keySet());
+        }
+        return handle;
+    }
+
+    /**
+     * Returns a retry, to inspect it. Retries are created when an annotated interface is wrapped.
+     *
+     * @param id the retry's {@code name}, or its derived id {@code <type>#<method>(<parameter types>)}
+     * @return the retry
+     * @throws IllegalArgumentException if no retry has that id
+     */
+    public RetryHandle retry(String id) {
+        RetryHandle handle = retries.get(id);
+        if (handle == null) {
+            throw unknownInstance(RETRY_NAME, id, retries.keySet());
+        }
+        return handle;
+    }
+
+    /**
+     * Returns a hedge, to inspect it. Hedges are created when an annotated interface is wrapped.
+     *
+     * @param id the hedge's {@code name}, or its derived id {@code <type>#<method>(<parameter types>)}
+     * @return the hedge
+     * @throws IllegalArgumentException if no hedge has that id
+     */
+    public HedgeHandle hedge(String id) {
+        HedgeHandle handle = hedges.get(id);
+        if (handle == null) {
+            throw unknownInstance(HEDGE_NAME, id, hedges.keySet());
+        }
+        return handle;
+    }
+
+    /**
+     * Returns a timeout, to inspect it. Timeouts are created when an annotated interface is wrapped; when several
+     * call sites share a {@code name}, this is the first one's, as in {@link #snapshot()}.
+     *
+     * @param id the timeout's {@code name}, or its derived id {@code <type>#<method>(<parameter types>)}
+     * @return the timeout
+     * @throws IllegalArgumentException if no timeout has that id
+     */
+    public TimeoutHandle timeout(String id) {
+        TimeoutHandle handle = timeouts.get(id);
+        if (handle == null) {
+            throw unknownInstance(TIMEOUT_NAME, id, timeouts.keySet());
         }
         return handle;
     }
@@ -635,13 +681,27 @@ public final class ResilienceRegistry {
      */
     public Registration onInstanceCreated(Runnable action) {
         Objects.requireNonNull(action, "action");
-        Runnable registered = action::run; // a distinct object, so that close() removes this registration only
-        CopyOnWriteArrayList<Runnable> listeners = creationListeners; // the registration must not hold the registry
+        return addInstanceListener(created -> action.run());
+    }
+
+    /**
+     * Calls {@code listener} with each new policy instance, from now on: as {@link #onInstanceCreated(Runnable)},
+     * and with the instance's {@link PolicyInstance#kind() kind} and {@link PolicyInstance#id() id}, so that it can
+     * look up that instance's handle instead of reading the whole {@link #snapshot()}. A timeout is reported once
+     * per id, when its first call site is created.
+     *
+     * @param listener what to call; it may read the registry
+     * @return a registration whose {@link Registration#close()} stops the listener
+     */
+    public Registration addInstanceListener(Consumer<PolicyInstance> listener) {
+        Objects.requireNonNull(listener, "listener");
+        Consumer<PolicyInstance> registered = listener::accept; // a distinct object: close() removes this registration only
+        CopyOnWriteArrayList<Consumer<PolicyInstance>> listeners = creationListeners; // must not hold the registry
         listeners.add(registered);
         return () -> listeners.remove(registered);
     }
 
-    /** A registration made with {@link #onInstanceCreated(Runnable)}. */
+    /** A registration made with {@link #onInstanceCreated(Runnable)}, {@link #addInstanceListener} or a {@link Ticker}. */
     @FunctionalInterface
     public interface Registration extends AutoCloseable {
 
@@ -651,7 +711,7 @@ public final class ResilienceRegistry {
     }
 
     /** Returns the instance for {@code key}, creating it and telling {@link #onInstanceCreated} listeners if new. */
-    private <P> P instance(ConcurrentHashMap<String, P> policies, String key, Function<String, P> create) {
+    private <P> P instance(ConcurrentHashMap<String, P> policies, PolicyKind kind, String key, Function<String, P> create) {
         P existing = policies.get(key);
         if (existing != null) {
             return existing;
@@ -662,7 +722,7 @@ public final class ResilienceRegistry {
             return create.apply(k);
         });
         if (created[0]) {
-            instanceCreated();
+            instanceCreated(new PolicyInstance(kind, key));
         }
         return policy;
     }
@@ -670,10 +730,10 @@ public final class ResilienceRegistry {
     // java:S1181: a failing listener, whatever it throws (except a VirtualMachineError), must not fail the
     // creation of the instance: its failure goes to the uncaught exception handler instead
     @SuppressWarnings("java:S1181")
-    private void instanceCreated() {
-        for (Runnable listener : creationListeners) {
+    private void instanceCreated(PolicyInstance created) {
+        for (Consumer<PolicyInstance> listener : creationListeners) {
             try {
-                listener.run();
+                listener.accept(created);
             } catch (VirtualMachineError e) {
                 throw e;
             } catch (Throwable e) {
@@ -705,27 +765,18 @@ public final class ResilienceRegistry {
     public ResilienceSnapshot snapshot() {
         return new ResilienceSnapshot(
                 sorted(circuitBreakers, CircuitBreakerPolicy::snapshot, CircuitBreakerSnapshot::id),
-                sorted(retries, (String id, RetryPolicy retry) -> new RetrySnapshot(id, retry.config(),
-                        retry.budgetSnapshot()),
-                        RetrySnapshot::id),
+                sorted(retries, RetryPolicy::snapshot, RetrySnapshot::id),
                 sorted(rateLimiters, RateLimiterPolicy::snapshot, RateLimiterSnapshot::id),
-                sorted(timeouts, (String id, TimeoutPolicy timeout) -> new TimeoutSnapshot(id, timeout.config()),
-                        TimeoutSnapshot::id),
+                sorted(timeouts, TimeoutPolicy::snapshot, TimeoutSnapshot::id),
                 sorted(bulkheads, BulkheadPolicy::snapshot, BulkheadSnapshot::id),
-                sorted(hedges, (String id, HedgePolicy hedge) -> new HedgeSnapshot(id, hedge.config(),
-                        hedge.budgetSnapshot()), HedgeSnapshot::id),
+                sorted(hedges, HedgePolicy::snapshot, HedgeSnapshot::id),
                 sorted(adaptiveLimits, AdaptiveLimitPolicy::snapshot, AdaptiveLimitSnapshot::id));
     }
 
     private static <P, S> List<S> sorted(Map<String, P> policies, java.util.function.Function<P, S> snapshot,
             java.util.function.Function<S, String> id) {
-        return sorted(policies, (String key, P policy) -> snapshot.apply(policy), id);
-    }
-
-    private static <P, S> List<S> sorted(Map<String, P> policies, java.util.function.BiFunction<String, P, S> snapshot,
-            java.util.function.Function<S, String> id) {
         List<S> result = new ArrayList<>(policies.size());
-        policies.forEach((key, policy) -> result.add(snapshot.apply(key, policy)));
+        policies.values().forEach(policy -> result.add(snapshot.apply(policy)));
         result.sort(Comparator.comparing(id));
         return result;
     }

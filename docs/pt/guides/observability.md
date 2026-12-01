@@ -12,7 +12,7 @@ O resilience4cata oferece dois blocos de construção:
 
 ## Eventos :id=events
 
-Todo evento implementa a interface sealed `dev.resilience4cata.event.ResilienceEvent`, com `id()` (o id da instância: o `name`, o id derivado `pkg.Type#method(java.lang.String,int)`, ou um id de pipeline) e `nanoTime()` (uma leitura do relógio do registry: `System.nanoTime()`, ou o [relógio manual](testing.md) nos testes). Cada política tem sua própria interface sealed de records:
+Todo evento implementa a interface sealed `dev.resilience4cata.event.ResilienceEvent`, com `id()` (o id da instância: o `name`, o id derivado `pkg.Type#method(java.lang.String,int)`, ou um id de pipeline) e `nanoTime()` (uma leitura do relógio do registry: `System.nanoTime()`, ou o [relógio manual](testing.md) nos testes). Os eventos não trazem a hora do dia: um listener roda de forma síncrona, na thread onde o evento acontece, então `Instant.now()` lido nele é a hora do evento (nos testes, leia o relógio manual). Cada política tem sua própria interface sealed de records:
 
 | Política | Record do evento | Campos (depois de `id`, `nanoTime`) | Publicado quando |
 |---|---|---|---|
@@ -117,8 +117,11 @@ Os handles leem uma instância ao vivo, e o do breaker também pode mudar seu es
 | `registry.rateLimiter(id)` | `RateLimiterHandle`: `id()`, `config()`, `availablePermits()`, `snapshot()` |
 | `registry.bulkhead(id)` | `BulkheadHandle`: `id()`, `config()`, `concurrentCalls()`, `waitingCalls()`, `snapshot()` |
 | `registry.adaptiveLimit(id)` | `AdaptiveLimitHandle`: `id()`, `config()`, `limit()`, `concurrentCalls()`, `snapshot()` |
+| `registry.retry(id)` | `RetryHandle`: `id()`, `config()`, `snapshot()` (com um retry budget, sua janela) |
+| `registry.hedge(id)` | `HedgeHandle`: `id()`, `config()`, `snapshot()` (com um hedge budget, sua janela) |
+| `registry.timeout(id)` | `TimeoutHandle`: `id()`, `config()`, `snapshot()`; com vários pontos de chamada compartilhando um `name`, o do primeiro |
 
-Uma instância só existe depois que sua interface foi envolvida (`Resilient.of`, `Resilient.create`) ou seu `Pipeline` foi construído; antes disso, ou para um id que não existe, a busca lança `IllegalArgumentException` [R4C-REG-009](../errors.md#r4c-reg-009) com o id mais próximo. Retry e timeout não têm handle; sua configuração está no snapshot. Não há método de listagem para bulkheads, rate limiters e adaptive limits: enumere-os através de `registry.snapshot()`.
+Uma instância só existe depois que sua interface foi envolvida (`Resilient.of`, `Resilient.create`) ou seu `Pipeline` foi construído; antes disso, ou para um id que não existe, a busca lança `IllegalArgumentException` [R4C-REG-009](../errors.md#r4c-reg-009) com o id mais próximo. Só os circuit breakers têm um método de listagem: enumere os outros através de `registry.snapshot()`, ou saiba de cada um quando é criado com `registry.addInstanceListener(…)`.
 
 ## Métricas :id=metrics
 
@@ -165,7 +168,7 @@ registry.onInstanceCreated(() -> {
 });
 ```
 
-`onInstanceCreated` roda sua ação uma vez por nova instância, na thread que a cria, depois que a instância fica visível em `snapshot()` e nas buscas de handles; ele retorna um `Registration` cujo `close()` o interrompe. Bulkheads e rate limiters não têm método de listagem: encontre-os em `registry.snapshot()`. Guarde seus contadores em cache por instância e valores de tags, para que um evento não registre um medidor a cada vez.
+`onInstanceCreated` roda sua ação uma vez por nova instância, na thread que a cria, depois que a instância fica visível em `snapshot()` e nas buscas de handles; ele retorna um `Registration` cujo `close()` o interrompe. `registry.addInstanceListener(created -> …)` faz o mesmo e recebe a nova instância como um `PolicyInstance`, com seu tipo (`PolicyKind.CIRCUIT_BREAKER`, `RATE_LIMITER`…) e seu id, para que a ponte busque esse handle em vez de percorrer todos. Guarde seus contadores em cache por instância e valores de tags, para que um evento não registre um medidor a cada vez.
 
 ## Registrando as transições no log :id=logging
 

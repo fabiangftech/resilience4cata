@@ -63,4 +63,25 @@ public interface Ticker {
      * @param listener called with the time {@link #read()} now returns; it never blocks
      */
     void onAdvance(LongConsumer listener);
+
+    /**
+     * Registers a listener as {@link #onAdvance(LongConsumer)} does, and returns a registration that removes it.
+     * The registry registers its listener this way and removes it once the registry is no longer reachable, so that
+     * one ticker shared by many registries (a {@code ManualClock} kept for a whole test class) does not keep them
+     * all alive.
+     *
+     * <p>The default registers through {@link #onAdvance(LongConsumer)} and returns a registration that cannot
+     * remove the listener. A ticker that can remove listeners overrides it, as testkit's {@code ManualClock} does.
+     *
+     * @param listener called with the time {@link #read()} now returns; it never blocks
+     * @return a registration whose {@link ResilienceRegistry.Registration#close()} removes the listener, if this
+     *     ticker can remove listeners
+     * @since 1.2.0
+     */
+    default ResilienceRegistry.Registration addAdvanceListener(LongConsumer listener) {
+        onAdvance(listener);
+        return () -> {
+            // the listener stays: onAdvance offers no way to remove it
+        };
+    }
 }

@@ -9,6 +9,10 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), e o 
 ### Adicionado :id=unreleased-added
 
 - **Forçar a abertura de um circuit breaker, ou reiniciá-lo, pelos endpoints do Spring Boot e do Micronaut**: `POST …/resilience4cata/{instance}` com `{"circuitBreaker": "force-open"}` ou `"reset"` chama o `forceOpen()` ou o `reset()` do breaker e responde com o snapshot da instância. O Spring Boot só responde quando o acesso ao endpoint é `unrestricted`; no Micronaut a operação continua sensível até que `endpoints.resilience4cata.write-sensitive` seja `false` ([Spring Boot](guides/spring.md#actuator), [Micronaut](guides/micronaut.md#management)).
+- **Handles para retries, hedges e timeouts**: `registry.retry(id)`, `hedge(id)` e `timeout(id)` retornam um `RetryHandle`, `HedgeHandle` e `TimeoutHandle` (`id()`, `config()`, `snapshot()`), como os das outras políticas ([Handles](guides/observability.md#handles)).
+- **`registry.addInstanceListener(…)`**: chamado com cada nova instância como um `PolicyInstance`, com seu `PolicyKind` e id, para que uma ponte de métricas busque esse handle ([Outra biblioteca de métricas](guides/observability.md#diy)).
+- **`ConfigException.details()`**: o código de cada problema separado da mensagem, como records `ConfigProblem`, para o código que trata problemas pelo código ([Configuração](guides/configuration.md)).
+- **`Ticker.addAdvanceListener(…)`** retorna um `Registration` que remove o listener; o `ManualClock` do testkit o implementa. Um registry que não é mais alcançável deixa de ouvir seu ticker, então um `ManualClock` pode servir a muitos registries sem mantê-los vivos ([Testes](guides/testing.md#pitfalls)).
 
 ## [1.1.1] - 2026-11-25 :id=1.1.1
 

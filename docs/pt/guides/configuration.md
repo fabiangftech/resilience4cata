@@ -223,7 +223,7 @@ Uma sobrescrita ignorada não é silenciosa: o registry registra um aviso no log
 
 ## Validação e erros :id=validation-and-errors
 
-`build()` valida tudo contra os padrões embutidos: chaves desconhecidas, valores que não podem ser interpretados, classes de exceção desconhecidas, `extends` inválidos, nomes inválidos e combinações que não podem funcionar juntas (por exemplo um `maxDelay` mais curto que `delay`). Cada problema é reunido em um único `ConfigException` (um `IllegalArgumentException`, com a lista em `problems()`), cada um com seu código, sua chave, sua fonte (arquivo e linha, variável de ambiente ou propriedade de sistema) e a chave válida mais próxima. Este arquivo tem três erros:
+`build()` valida tudo contra os padrões embutidos: chaves desconhecidas, valores que não podem ser interpretados, classes de exceção desconhecidas, `extends` inválidos, nomes inválidos e combinações que não podem funcionar juntas (por exemplo um `maxDelay` mais curto que `delay`). Cada problema é reunido em um único `ConfigException` (um `IllegalArgumentException`, com a lista em `problems()`, e o código de cada problema separado da mensagem em `details()`), cada um com seu código, sua chave, sua fonte (arquivo e linha, variável de ambiente ou propriedade de sistema) e a chave válida mais próxima. Este arquivo tem três erros:
 
 ```properties
 configs.external.circuit-breaker.wait-in-opne=10s

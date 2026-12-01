@@ -160,4 +160,41 @@ class ManualClockTest {
         assertThat(failing).isDone();
         assertThat(clock.read()).isEqualTo(2);
     }
+
+    @Test
+    void anAdvanceListenerStopsOnceItsRegistrationIsClosed() {
+        ManualClock clock = new ManualClock();
+        List<Long> seen = new ArrayList<>();
+        dev.resilience4cata.ResilienceRegistry.Registration registration = clock.addAdvanceListener(seen::add);
+        clock.advance(Duration.ofNanos(5));
+        registration.close();
+        registration.close(); // again: nothing
+        clock.advance(Duration.ofNanos(5));
+        assertThat(seen).containsExactly(5L);
+    }
+
+    // java:S2925: gives the real garbage collector time to clear the weak reference
+    @SuppressWarnings("java:S2925")
+    @Test
+    void aRegistryNothingElseUsesLetsGoOfASharedClock() throws Exception {
+        ManualClock clock = new ManualClock();
+        int before = clock.advanceListeners();
+        java.lang.ref.WeakReference<dev.resilience4cata.ResilienceRegistry> reference = buildAndDrop(clock);
+        assertThat(clock.advanceListeners()).as("the registry's watchdog listens").isEqualTo(before + 1);
+
+        for (int i = 0; i < 50 && reference.get() != null; i++) {
+            System.gc();
+            Thread.sleep(10);
+        }
+        assertThat(reference.get()).as("the clock does not keep the registry alive").isNull();
+        clock.advance(Duration.ofMillis(1)); // the next advance finds the watchdog gone and removes the listener
+        assertThat(clock.advanceListeners()).isEqualTo(before);
+    }
+
+    private static java.lang.ref.WeakReference<dev.resilience4cata.ResilienceRegistry> buildAndDrop(ManualClock clock) {
+        dev.resilience4cata.ResilienceRegistry dropped = ResilienceTesting.registry(clock).build();
+        dev.resilience4cata.Pipeline.builder(dropped, "dropped", String.class)
+                .timeout(t -> t.timeout(Duration.ofSeconds(1))).build().run(() -> { });
+        return new java.lang.ref.WeakReference<>(dropped);
+    }
 }

@@ -594,6 +594,7 @@ Veja [Observabilidade](observability.md) para cada evento e campo de snapshot.
 ## Armadilhas :id=pitfalls
 
 - **`Thread.sleep` em um stub não move o relógio.** Use `clock.sleep(…)` para simular uma dependência lenta; um sleep real deixa o teste lento e um timeout nunca dispara (o watchdog segue o relógio manual).
+- **Um relógio pode servir a muitos registries.** Um registry que não é mais alcançável deixa de ouvir o relógio (a partir da 1.2.0), então um `ManualClock` guardado para uma classe de testes inteira não mantém vivos os registries de cada teste.
 - **Um registry por teste.** Instâncias com o mesmo `name` são compartilhadas dentro de um registry, então um breaker aberto por um teste continua aberto para o próximo se eles compartilham o registry. A extensão JUnit dá a cada teste o seu.
 - **Avance a partir de uma única thread.** Duas threads avançando ao mesmo tempo ambas progridem, mas a ordem das suas tarefas deixa de ser determinística.
 - **O breaker passa a half-open na próxima chamada**, não quando o relógio passa de `waitInOpen`; `state()` reporta `OPEN` até lá.

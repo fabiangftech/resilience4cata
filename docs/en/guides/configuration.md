@@ -223,7 +223,7 @@ An ignored override is not silent: the registry logs a warning (`System.Logger`,
 
 ## Validation and errors
 
-`build()` validates everything against the built-in defaults: unknown keys, values that don't parse, unknown exception classes, bad `extends`, invalid names and combinations that cannot work together (for example a `maxDelay` shorter than `delay`). Every problem is collected into one `ConfigException` (an `IllegalArgumentException`, with the list in `problems()`), each with its code, its key, its source (file and line, environment variable or system property) and the closest valid key. This file has three mistakes:
+`build()` validates everything against the built-in defaults: unknown keys, values that don't parse, unknown exception classes, bad `extends`, invalid names and combinations that cannot work together (for example a `maxDelay` shorter than `delay`). Every problem is collected into one `ConfigException` (an `IllegalArgumentException`, with the list in `problems()`, and each problem's code apart from its message in `details()`), each with its code, its key, its source (file and line, environment variable or system property) and the closest valid key. This file has three mistakes:
 
 ```properties
 configs.external.circuit-breaker.wait-in-opne=10s

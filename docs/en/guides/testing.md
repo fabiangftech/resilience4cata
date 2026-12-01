@@ -594,6 +594,7 @@ See [Observability](observability.md) for every event and snapshot field.
 ## Pitfalls :id=pitfalls
 
 - **`Thread.sleep` in a stub does not move the clock.** Use `clock.sleep(…)` to simulate a slow dependency; a real sleep makes the test slow and a timeout never fires (the watchdog follows the manual clock).
+- **One clock may serve many registries.** A registry that is no longer reachable stops listening to the clock (from 1.2.0), so a `ManualClock` kept for a whole test class does not keep every test's registry alive.
 - **One registry per test.** Instances with the same `name` are shared inside a registry, so a breaker opened by one test stays open for the next one if they share the registry. The JUnit extension gives each test its own.
 - **Advance from one thread.** Two threads advancing at once both make progress, but the order of their tasks is then not deterministic.
 - **The breaker moves to half-open on the next call**, not when the clock passes `waitInOpen`; `state()` reports `OPEN` until then.
