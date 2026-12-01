@@ -40,7 +40,7 @@ The build needs JDK 17+ to run Gradle, and toolchains for Java 21 and Java 25 (`
 infra/bench.sh <base> HEAD [regex]                           # base vs new on AWS: creates paid resources, reads keys from .env
 ```
 
-There is no separate lint task: compilation uses `-Xlint:all -Werror`, and that applies to generated code too. Failing model tests replay with `-Ptest.seed=<n>`, and processor or config fuzz cases with `-PfuzzSeed=<n>`.
+There is no separate lint task: compilation uses `-Xlint:all -Werror`, and that applies to generated code too. Failing model tests and Reactor's `FluxPoliciesFuzzTest` replay with `-Ptest.seed=<n>`, and processor or config fuzz cases with `-PfuzzSeed=<n>`.
 
 ## Architecture
 

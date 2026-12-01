@@ -40,3 +40,14 @@ testing {
 tasks.named('check') {
     dependsOn testing.suites.minimumReactorTest
 }
+
+// FluxPoliciesFuzzTest replays one seed with -Ptest.seed=<n>, or runs other seeds with -Ptest.seedStart=<first> and
+// -Ptest.seedFactor=<times its count> (the nightly fuzz workflow), as core's model tests do.
+tasks.withType(Test).configureEach {
+    ['test.seed', 'test.seedStart', 'test.seedFactor'].each { name ->
+        def value = providers.gradleProperty(name)
+        if (value.present) {
+            systemProperty name, value.get()
+        }
+    }
+}
