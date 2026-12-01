@@ -9,6 +9,10 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 ### 新增 :id=unreleased-added
 
 - **通过 Spring Boot 和 Micronaut 的端点强制打开或重置熔断器**：`POST …/resilience4cata/{instance}`，请求体为 `{"circuitBreaker": "force-open"}` 或 `"reset"`，会调用该熔断器的 `forceOpen()` 或 `reset()`，并返回该实例的快照。Spring Boot 只在端点的访问权限为 `unrestricted` 时才响应；在 Micronaut 中，这个操作在 `endpoints.resilience4cata.write-sensitive` 设为 `false` 之前一直是敏感的（[Spring Boot](guides/spring.md#actuator)、[Micronaut](guides/micronaut.md#management)）。
+- **重试、对冲和超时的句柄**：`registry.retry(id)`、`hedge(id)` 和 `timeout(id)` 返回 `RetryHandle`、`HedgeHandle` 和 `TimeoutHandle`（`id()`、`config()`、`snapshot()`），与其他策略的句柄一样（[句柄](guides/observability.md#handles)）。
+- **`registry.addInstanceListener(…)`**：每创建一个新实例就以 `PolicyInstance` 调用一次，带有其 `PolicyKind` 和 id，这样指标桥接只需查找这一个句柄（[其他指标库](guides/observability.md#diy)）。
+- **`ConfigException.details()`**：以 `ConfigProblem` 记录给出每个问题的错误码，与消息分开，供按错误码处理问题的代码使用（[配置](guides/configuration.md)）。
+- **`Ticker.addAdvanceListener(…)`** 返回一个可移除监听器的 `Registration`；testkit 的 `ManualClock` 实现了它。不再可达的注册表现在会停止监听其 ticker，因此一个 `ManualClock` 可以服务多个注册表而不会让它们一直存活（[测试](guides/testing.md#pitfalls)）。
 
 ## [1.1.1] - 2026-11-25 :id=1.1.1
 

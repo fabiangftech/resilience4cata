@@ -393,6 +393,22 @@ class ResilienceConfigTest {
     }
 
     @Test
+    void detailsGiveEachProblemsCodeApartFromItsMessage() {
+        ConfigException e = failure(text("""
+                defaults.retry.maxAttempts=many
+                retyr.delay=1s
+                """));
+        assertThat(e.details()).hasSameSizeAs(e.problems()).hasSize(2);
+        for (int i = 0; i < e.problems().size(); i++) {
+            ConfigProblem problem = e.details().get(i);
+            assertThat(problem.code()).matches("R4C-CFG-\\d{3}");
+            assertThat(e.problems().get(i)).as("the same problem, in the same order")
+                    .isEqualTo("[" + problem.code() + "] " + problem.message());
+        }
+        assertThat(e.details()).extracting(ConfigProblem::code).containsExactlyInAnyOrder("R4C-CFG-002", "R4C-CFG-001");
+    }
+
+    @Test
     void missingSources(@TempDir Path dir) {
         ResilienceConfig.builder().optionalFile(dir.resolve("nope.properties")).optionalClasspath("nope.properties")
                 .build();

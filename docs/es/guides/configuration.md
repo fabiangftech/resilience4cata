@@ -223,7 +223,7 @@ Un override ignorado no pasa en silencio: el registry escribe un aviso en el log
 
 ## Validación y errores
 
-`build()` valida todo contra los valores por defecto de la librería: claves desconocidas, valores que no se pueden interpretar, clases de excepción desconocidas, `extends` incorrectos, nombres inválidos y combinaciones que no pueden funcionar juntas (por ejemplo un `maxDelay` menor que `delay`). Todos los problemas se reúnen en una `ConfigException` (una `IllegalArgumentException`, con la lista en `problems()`), cada uno con su código, su clave, su fuente (archivo y línea, variable de entorno o propiedad del sistema) y la clave válida más parecida. Este archivo tiene tres errores:
+`build()` valida todo contra los valores por defecto de la librería: claves desconocidas, valores que no se pueden interpretar, clases de excepción desconocidas, `extends` incorrectos, nombres inválidos y combinaciones que no pueden funcionar juntas (por ejemplo un `maxDelay` menor que `delay`). Todos los problemas se reúnen en una `ConfigException` (una `IllegalArgumentException`, con la lista en `problems()`, y el código de cada problema separado de su mensaje en `details()`), cada uno con su código, su clave, su fuente (archivo y línea, variable de entorno o propiedad del sistema) y la clave válida más parecida. Este archivo tiene tres errores:
 
 ```properties
 configs.external.circuit-breaker.wait-in-opne=10s

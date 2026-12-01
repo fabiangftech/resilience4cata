@@ -38,7 +38,7 @@ import org.jspecify.annotations.Nullable;
  * an interrupt sent by the watchdog never reaches later work. (An unrelated interrupt that arrives at
  * that same moment is cleared too.)
  */
-public final class TimeoutPolicy {
+public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
 
     static final long IDLE = 0;
     static final long RUNNING = 1;
@@ -123,10 +123,19 @@ public final class TimeoutPolicy {
         this.lane = timer == null ? null : timer.lane(timeoutNanos); // no thread starts until the first async call
     }
 
-    /** Returns the configuration this policy was created from. */
-    @dev.resilience4cata.annotation.Internal
+    @Override
+    public String id() {
+        return id;
+    }
+
+    @Override
     public TimeoutConfig config() {
         return config;
+    }
+
+    @Override
+    public dev.resilience4cata.TimeoutSnapshot snapshot() {
+        return new dev.resilience4cata.TimeoutSnapshot(id, config);
     }
 
     /**

@@ -223,7 +223,7 @@ assertThatThrownBy(() -> config.verifyInstances(registry))
 
 ## 校验与错误 :id=validation-and-errors
 
-`build()` 根据内置默认值校验所有内容：未知的键、无法解析的值、未知的异常类、错误的 `extends`、无效的名称以及无法共同生效的组合（例如比 `delay` 更短的 `maxDelay`）。所有问题都被收集到一个 `ConfigException` 中（一个 `IllegalArgumentException`，列表在 `problems()` 中），每个问题都带有错误码、键、来源（文件和行号、环境变量或系统属性）以及最接近的有效键。下面这个文件有三处错误：
+`build()` 根据内置默认值校验所有内容：未知的键、无法解析的值、未知的异常类、错误的 `extends`、无效的名称以及无法共同生效的组合（例如比 `delay` 更短的 `maxDelay`）。所有问题都被收集到一个 `ConfigException` 中（一个 `IllegalArgumentException`，列表在 `problems()` 中，每个问题的错误码与消息分开放在 `details()` 中），每个问题都带有错误码、键、来源（文件和行号、环境变量或系统属性）以及最接近的有效键。下面这个文件有三处错误：
 
 ```properties
 configs.external.circuit-breaker.wait-in-opne=10s

@@ -1,8 +1,11 @@
 package dev.resilience4cata.generated;
 
+import dev.resilience4cata.ResilienceRegistry;
 import dev.resilience4cata.Ticker;
+import java.lang.ref.WeakReference;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.function.LongConsumer;
 import java.util.function.LongSupplier;
 import java.util.random.RandomGenerator;
 import org.jspecify.annotations.Nullable;
@@ -89,8 +92,40 @@ public final class PolicyEnvironment {
             return random == null ? DEFAULT : new PolicyEnvironment(SYSTEM_TICKER, SYSTEM_SLEEPER, random, null, null);
         }
         Watchdog dog = Watchdog.manual(ticker.read());
-        ticker.onAdvance(dog::tick);
+        TickListener.register(ticker, dog);
         return new PolicyEnvironment(ticker::read, ticker::sleep, random, ticker, dog);
+    }
+
+    /**
+     * Ticks a manual watchdog when the ticker advances. It holds the watchdog weakly, so that a ticker shared by many
+     * registries does not keep the dropped ones alive: once the watchdog (and with it the registry) is collected, the
+     * next advance removes the listener, if the ticker can remove listeners.
+     */
+    private static final class TickListener implements LongConsumer {
+        private final WeakReference<Watchdog> dog;
+        private volatile ResilienceRegistry.@Nullable Registration registration;
+
+        private TickListener(Watchdog dog) {
+            this.dog = new WeakReference<>(dog);
+        }
+
+        static void register(Ticker ticker, Watchdog dog) {
+            TickListener listener = new TickListener(dog);
+            listener.registration = ticker.addAdvanceListener(listener);
+        }
+
+        @Override
+        public void accept(long now) {
+            Watchdog watchdog = dog.get();
+            if (watchdog != null) {
+                watchdog.tick(now);
+                return;
+            }
+            ResilienceRegistry.Registration own = registration;
+            if (own != null) { // null only while register() has not stored it yet
+                own.close();
+            }
+        }
     }
 
     /** Package-private, for core tests: a fixed clock and sleeper, with the shared timers. */

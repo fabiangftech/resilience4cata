@@ -84,4 +84,35 @@ class InstanceCreatedTest {
         assertThat(runs).containsExactly("second", "A#m()");
         assertThat(uncaught).singleElement().extracting(Throwable::getMessage).isEqualTo("boom");
     }
+
+    @Test
+    void anInstanceListenerGetsTheKindAndIdOfEachNewInstance() {
+        ResilienceRegistry registry = ResilienceRegistry.builder().build();
+        List<PolicyInstance> created = new ArrayList<>();
+        ResilienceRegistry.Registration registration = registry.addInstanceListener(created::add);
+
+        Policies.circuitBreaker(registry, "A#m()", "payments", "", null, false);
+        Policies.circuitBreaker(registry, "B#m()", "payments", "", null, false); // shared by name: not new
+        Policies.retry(registry, "A#m()", "", "", null, false);
+        Policies.hedge(registry, "A#m()", "", "", null, false);
+        Policies.rateLimiter(registry, "A#m()", "", "", null, false);
+        Policies.timeout(registry, "A#m()", "", "", t -> t.timeout(Duration.ofSeconds(1)), false);
+        Policies.timeout(registry, "A#m()", "", "", t -> t.timeout(Duration.ofSeconds(1)), false); // same id
+        Policies.bulkhead(registry, "A#m()", "", "", null, false);
+        Policies.adaptiveLimit(registry, "A#m()", "", "", null, false);
+        assertThat(created).containsExactly(
+                new PolicyInstance(PolicyKind.CIRCUIT_BREAKER, "payments"),
+                new PolicyInstance(PolicyKind.RETRY, "A#m()"),
+                new PolicyInstance(PolicyKind.HEDGE, "A#m()"),
+                new PolicyInstance(PolicyKind.RATE_LIMITER, "A#m()"),
+                new PolicyInstance(PolicyKind.TIMEOUT, "A#m()"),
+                new PolicyInstance(PolicyKind.BULKHEAD, "A#m()"),
+                new PolicyInstance(PolicyKind.ADAPTIVE_LIMIT, "A#m()"));
+        assertThat(registry.circuitBreaker(created.get(0).id()).id()).as("enough to look up the handle")
+                .isEqualTo("payments");
+
+        registration.close();
+        Policies.retry(registry, "B#m()", "", "", null, false);
+        assertThat(created).hasSize(7);
+    }
 }

@@ -12,7 +12,7 @@ resilience4cata te da dos piezas básicas:
 
 ## Eventos :id=events
 
-Cada evento implementa la interfaz sellada `dev.resilience4cata.event.ResilienceEvent`, con `id()` (el id de la instancia: el `name`, el id derivado `pkg.Type#method(java.lang.String,int)` o un id de pipeline) y `nanoTime()` (una lectura del reloj del registry: `System.nanoTime()`, o el [reloj manual](testing.md) en los tests). Cada política tiene su propia interfaz sellada de records:
+Cada evento implementa la interfaz sellada `dev.resilience4cata.event.ResilienceEvent`, con `id()` (el id de la instancia: el `name`, el id derivado `pkg.Type#method(java.lang.String,int)` o un id de pipeline) y `nanoTime()` (una lectura del reloj del registry: `System.nanoTime()`, o el [reloj manual](testing.md) en los tests). Los eventos no llevan la hora del día: un listener se ejecuta de forma síncrona, en el thread donde ocurre el evento, así que `Instant.now()` leído en él es la hora del evento (en los tests, lee el reloj manual). Cada política tiene su propia interfaz sellada de records:
 
 | Política | Record del evento | Campos (después de `id`, `nanoTime`) | Se publica cuando |
 |---|---|---|---|
@@ -118,8 +118,11 @@ Los handles leen una instancia en vivo, y el del breaker además puede cambiar s
 | `registry.rateLimiter(id)` | `RateLimiterHandle`: `id()`, `config()`, `availablePermits()`, `snapshot()` |
 | `registry.bulkhead(id)` | `BulkheadHandle`: `id()`, `config()`, `concurrentCalls()`, `waitingCalls()`, `snapshot()` |
 | `registry.adaptiveLimit(id)` | `AdaptiveLimitHandle`: `id()`, `config()`, `limit()`, `concurrentCalls()`, `snapshot()` |
+| `registry.retry(id)` | `RetryHandle`: `id()`, `config()`, `snapshot()` (con un retry budget, su ventana) |
+| `registry.hedge(id)` | `HedgeHandle`: `id()`, `config()`, `snapshot()` (con un hedge budget, su ventana) |
+| `registry.timeout(id)` | `TimeoutHandle`: `id()`, `config()`, `snapshot()`; si varios puntos de llamada comparten un `name`, el del primero |
 
-Una instancia existe solo cuando su interfaz ya fue envuelta (`Resilient.of`, `Resilient.create`) o su `Pipeline` ya fue construido; antes de eso, o para un id que no existe, la búsqueda lanza `IllegalArgumentException` [R4C-REG-009](../errors.md#r4c-reg-009) con el id más cercano. Retry y timeout no tienen handle; su configuración está en el snapshot. No hay método de listado para bulkheads, rate limiters y adaptive limits: enuméralos a través de `registry.snapshot()`.
+Una instancia existe solo cuando su interfaz ya fue envuelta (`Resilient.of`, `Resilient.create`) o su `Pipeline` ya fue construido; antes de eso, o para un id que no existe, la búsqueda lanza `IllegalArgumentException` [R4C-REG-009](../errors.md#r4c-reg-009) con el id más cercano. Solo los circuit breakers tienen un método de listado: enumera los demás a través de `registry.snapshot()`, o entérate de cada uno cuando se crea con `registry.addInstanceListener(…)`.
 
 ## Métricas :id=metrics
 
@@ -166,7 +169,7 @@ registry.onInstanceCreated(() -> {
 });
 ```
 
-`onInstanceCreated` ejecuta su acción una vez por cada instancia nueva, en el thread que la crea, después de que la instancia es visible en `snapshot()` y en las búsquedas de handles; devuelve un `Registration` cuyo `close()` la detiene. Los bulkheads y los rate limiters no tienen método de lista: búscalos en `registry.snapshot()`. Guarda tus counters en caché por instancia y valores de tags, para que un evento no registre un meter cada vez.
+`onInstanceCreated` ejecuta su acción una vez por cada instancia nueva, en el thread que la crea, después de que la instancia es visible en `snapshot()` y en las búsquedas de handles; devuelve un `Registration` cuyo `close()` la detiene. `registry.addInstanceListener(created -> …)` hace lo mismo y recibe la instancia nueva como un `PolicyInstance`, con su tipo (`PolicyKind.CIRCUIT_BREAKER`, `RATE_LIMITER`…) y su id, para que el puente busque ese handle en lugar de recorrerlos todos. Guarda tus counters en caché por instancia y valores de tags, para que un evento no registre un meter cada vez.
 
 ## Registrar transiciones en logs :id=logging
 

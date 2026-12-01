@@ -205,6 +205,7 @@
   - 事件只携带 `nanoTime`，没有挂钟时间。
   - `ConfigException.problems()` 返回 `List<String>`，而不是结构化的问题（代码、键、来源）。
   - 只有熔断器在注册表上有列表方法；重试、对冲请求和超时没有 handle。
+  - **结果：** 已在 1.2.0 中以增量方式完成：`Ticker.addAdvanceListener` 返回一个 `Registration`，不再可达的注册表会停止监听其 ticker；`registry.retry(id)`、`hedge(id)` 和 `timeout(id)` 返回 handle；`addInstanceListener` 传入每个新实例的类型和 id；`ConfigException.details()` 将每个问题的错误码与消息分开给出（键和来源仍在消息中；`ConfigProblem` 以后可以把它们作为组件加入）。按照所有者的决定，事件仍然只携带 `nanoTime`：监听器在事件发生的线程上运行，因此在其中读取的 `Instant.now()` 就是事件的时间，可观测性指南中有说明。
 - Resilience4j 拥有的功能，逐项决定（实现，或写明为何不实现）：线程池舱壁隔离、缓存、RxJava、Kotlin 支持、自动的 open → half-open 转换、事件端点、把调用方的上下文带入对冲的尝试。
 - 大约六个月后，像采用方评审者那样重新评估采用信号：活跃度、维护者、已关闭的 issue。他们首先会推荐在一个高流量的纯 Java 服务上试点。在有这样的试点之前，`pilot/` 会在一台 AWS 机器上，用 Central 上的最新版本运行 Spring Boot、Micronaut 和 Quarkus 服务，在后端宕机和变慢的情况下承受 10 分钟的 k6 负载：2026-11-13 所有检查都通过了（见 `pilot/README.md`）。这不是一次有真实流量的试点。
 - 来自第三次评审：Spring 或 Micronaut 原生镜像中的注解处理器缺失检查（Spring 可以在其 AOT 步骤中、在 JVM 上运行它）；`Ticker.onAdvance` 返回一种取消注册的方式；`onInstanceCreated` 传递新实例；一种停止共享守护线程的方式，或者说明在可重新加载的 Web 应用中 `core` 应放在服务器的 class path 上的文档；在没有短超时剩余时让 watchdog 的 tick 重新变大；把三个集成的开关名称作为有意为之的决定写入[设计](design.md#api-decisions)。

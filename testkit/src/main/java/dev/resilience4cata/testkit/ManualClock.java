@@ -1,5 +1,6 @@
 package dev.resilience4cata.testkit;
 
+import dev.resilience4cata.ResilienceRegistry;
 import dev.resilience4cata.Ticker;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -180,6 +181,27 @@ public final class ManualClock implements Ticker {
     @Override
     public void onAdvance(LongConsumer listener) {
         listeners.add(Objects.requireNonNull(listener, "listener"));
+    }
+
+    /**
+     * Registers a listener called with the new time on every advance, and returns a registration that removes it.
+     * A registry built with this clock registers its listener this way, and removes it once the registry is no longer
+     * reachable, so one clock can serve many registries.
+     *
+     * @param listener called with the time {@link #read()} now returns
+     * @return a registration whose {@link ResilienceRegistry.Registration#close()} removes the listener
+     * @since 1.2.0
+     */
+    @Override
+    public ResilienceRegistry.Registration addAdvanceListener(LongConsumer listener) {
+        LongConsumer registered = Objects.requireNonNull(listener, "listener")::accept; // close() removes this one only
+        listeners.add(registered);
+        return () -> listeners.remove(registered);
+    }
+
+    /** The listeners registered now; for tests. */
+    int advanceListeners() {
+        return listeners.size();
     }
 
     /** Returns the number of tasks waiting for the clock, not counting cancelled ones. */

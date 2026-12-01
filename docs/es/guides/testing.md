@@ -594,6 +594,7 @@ Consulta [Observabilidad](observability.md) para ver cada campo de eventos y sna
 ## Errores comunes :id=pitfalls
 
 - **`Thread.sleep` en un stub no mueve el reloj.** Usa `clock.sleep(…)` para simular una dependencia lenta; una espera real hace lenta la prueba y un timeout nunca se dispara (el watchdog sigue al reloj manual).
+- **Un reloj puede servir a muchos registries.** Un registry que ya no es alcanzable deja de escuchar al reloj (desde 1.2.0), así que un `ManualClock` guardado para toda una clase de tests no mantiene vivos los registries de cada test.
 - **Un registry por prueba.** Las instancias con el mismo `name` se comparten dentro de un registry, así que un breaker abierto por una prueba sigue abierto para la siguiente si comparten el registry. La extensión de JUnit da a cada prueba el suyo.
 - **Avanza desde un solo thread.** Dos threads que avanzan a la vez progresan ambos, pero entonces el orden de sus tareas no es determinista.
 - **El breaker pasa a semiabierto en la siguiente llamada**, no cuando el reloj pasa `waitInOpen`; `state()` reporta `OPEN` hasta entonces.
