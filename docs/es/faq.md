@@ -63,7 +63,7 @@ Las políticas síncronas están hechas para un hilo por request: un timeout int
 
 ### ¿Puedo cambiar una configuración en tiempo de ejecución? :id=reload
 
-No, por diseño. Las anotaciones, las configs con nombre y la configuración externa se resuelven una sola vez, cuando se crea cada instancia. Para reajustar en producción, cambia la configuración externa (por ejemplo `instances.<id>.*`) y reinicia. Para forzar el estado de un breaker, usa su handle: `registry.circuitBreaker(id).forceOpen()`, `disable()`, `reset()`.
+No, por diseño. Las anotaciones, las configs con nombre y la configuración externa se resuelven una sola vez, cuando se crea cada instancia. Para reajustar en producción, cambia la configuración externa (por ejemplo `instances.<id>.*`) y reinicia. Para forzar el estado de un breaker, usa su handle: `registry.circuitBreaker(id).forceOpen()`, `disable()`, `reset()`, o el endpoint de Spring Boot o de Micronaut ([Spring Boot](guides/spring.md#actuator), [Micronaut](guides/micronaut.md#management)).
 
 ### ¿Cómo lo configuro desde un archivo o variables de entorno? :id=external-config
 

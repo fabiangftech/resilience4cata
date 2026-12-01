@@ -12,6 +12,7 @@ import dev.resilience4cata.testkit.ManualClock;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.health.HealthStatus;
+import io.micronaut.http.HttpRequest;
 import io.micronaut.http.client.HttpClient;
 import io.micronaut.http.client.exceptions.HttpClientResponseException;
 import io.micronaut.runtime.server.EmbeddedServer;
@@ -119,6 +120,59 @@ class ObservabilityTest {
                 HttpClient client = server.getApplicationContext().createBean(HttpClient.class, server.getURL())) {
             assertThatThrownBy(() -> client.toBlocking().retrieve("/resilience4cata"))
                     .isInstanceOf(HttpClientResponseException.class);
+        }
+    }
+
+    @Test
+    void theWriteOperationForcesABreakerOpenAndResetsIt() {
+        try (EmbeddedServer server = ApplicationContext.run(EmbeddedServer.class, Map.of(
+                "micronaut.server.port", "-1",
+                "endpoints.resilience4cata.sensitive", "false",
+                "endpoints.resilience4cata.write-sensitive", "false"));
+                HttpClient client = server.getApplicationContext().createBean(HttpClient.class, server.getURL())) {
+            server.getApplicationContext().getBean(Shipping.class).track("p1");
+            ResilienceRegistry registry = server.getApplicationContext().getBean(ResilienceRegistry.class);
+
+            String opened = client.toBlocking().retrieve(
+                    HttpRequest.POST("/resilience4cata/shipping-quotes", Map.of("circuitBreaker", "force-open")));
+            assertThat(opened).as("the instance's snapshot after the change")
+                    .contains("\"id\":\"shipping-quotes\"", "\"state\":\"FORCED_OPEN\"");
+            assertThat(registry.circuitBreaker("shipping-quotes").state()).isEqualTo(CircuitBreakerState.FORCED_OPEN);
+
+            String reset = client.toBlocking().retrieve(
+                    HttpRequest.POST("/resilience4cata/shipping-quotes", Map.of("circuitBreaker", "reset")));
+            assertThat(reset).contains("\"state\":\"CLOSED\"");
+            assertThat(registry.circuitBreaker("shipping-quotes").state()).isEqualTo(CircuitBreakerState.CLOSED);
+
+            assertThat(status(client, HttpRequest.POST("/resilience4cata/nobody", Map.of("circuitBreaker", "reset"))))
+                    .isEqualTo(404);
+            assertThat(status(client, HttpRequest.POST("/resilience4cata/shipping-quotes",
+                    Map.of("circuitBreaker", "close")))).isEqualTo(400);
+            assertThat(status(client, HttpRequest.POST("/resilience4cata/shipping-quotes", Map.of()))).isEqualTo(400);
+            assertThat(registry.circuitBreaker("shipping-quotes").state()).isEqualTo(CircuitBreakerState.CLOSED);
+        }
+    }
+
+    @Test
+    void theWriteOperationStaysSensitiveWhenTheReadsAreNot() {
+        try (EmbeddedServer server = ApplicationContext.run(EmbeddedServer.class, Map.of(
+                "micronaut.server.port", "-1",
+                "endpoints.resilience4cata.sensitive", "false"));
+                HttpClient client = server.getApplicationContext().createBean(HttpClient.class, server.getURL())) {
+            server.getApplicationContext().getBean(Shipping.class).track("p1");
+            assertThat(client.toBlocking().retrieve("/resilience4cata/shipping-quotes")).contains("shipping-quotes");
+            assertThat(status(client, HttpRequest.POST("/resilience4cata/shipping-quotes",
+                    Map.of("circuitBreaker", "force-open")))).isEqualTo(401);
+            assertThat(server.getApplicationContext().getBean(ResilienceRegistry.class)
+                    .circuitBreaker("shipping-quotes").state()).isEqualTo(CircuitBreakerState.CLOSED);
+        }
+    }
+
+    private static int status(HttpClient client, HttpRequest<?> request) {
+        try {
+            return client.toBlocking().exchange(request, String.class).getStatus().getCode();
+        } catch (HttpClientResponseException failed) {
+            return failed.getStatus().getCode();
         }
     }
 

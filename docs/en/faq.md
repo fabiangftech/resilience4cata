@@ -63,7 +63,7 @@ Synchronous policies are made for a thread per request: a timeout interrupts a b
 
 ### Can I change a configuration at runtime? :id=reload
 
-No, by design. Annotations, named configs and external configuration are resolved once, when each instance is created. To retune in production, change the external configuration (for example `instances.<id>.*`) and restart. To force a breaker's state, use its handle: `registry.circuitBreaker(id).forceOpen()`, `disable()`, `reset()`.
+No, by design. Annotations, named configs and external configuration are resolved once, when each instance is created. To retune in production, change the external configuration (for example `instances.<id>.*`) and restart. To force a breaker's state, use its handle: `registry.circuitBreaker(id).forceOpen()`, `disable()`, `reset()`, or the Spring Boot or Micronaut endpoint ([Spring Boot](guides/spring.md#actuator), [Micronaut](guides/micronaut.md#management)).
 
 ### How do I configure it from a file or environment variables? :id=external-config
 

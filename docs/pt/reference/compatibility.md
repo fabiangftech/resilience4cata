@@ -26,7 +26,7 @@ Estes também se mantêm dentro de uma versão major:
 - As anotações e seus atributos, e as [chaves de configuração](configuration.md) com suas formas de variável de ambiente.
 - Os nomes de propriedades das integrações: `resilience4cata.spring.*`, `resilience4cata.micronaut.*` e `quarkus.resilience4cata.*`.
 - Nomes e tags de métricas, os mesmos nos módulos Micrometer e OpenTelemetry ([Nomes de métricas](../guides/observability.md#metric-names)). Os nomes continuam com pontos, todo meter mantém sua tag `name`, e as taxas do circuit breaker continuam em porcentagens.
-- O JSON dos endpoints do Spring Boot e do Micronaut, que é `ResilienceSnapshot.toMap()` ([Snapshots](../guides/observability.md#snapshots)).
+- O JSON dos endpoints do Spring Boot e do Micronaut, que é `ResilienceSnapshot.toMap()` ([Snapshots](../guides/observability.md#snapshots)), e suas operações: os caminhos, as chaves do corpo de uma escrita e os valores que aceitam.
 - Códigos de erro como `R4C-ATR-001`. Um código nunca é renumerado nem reutilizado, e um código aposentado mantém sua seção na [referência de erros](../errors.md). O texto de uma mensagem pode melhorar em qualquer versão, então compare pelo código, não pelo texto.
 
 ## Como é verificado :id=how-it-is-checked
@@ -36,7 +36,7 @@ O CI executa estas verificações a cada mudança no resilience4cata:
 - **A API Java**: cada módulo publicado é comparado com a última versão publicada pelo japicmp.
 - **Código gerado**: os testes de ponta a ponta são compilados com o processor, as anotações e os módulos da última versão a partir do Maven Central, e executados sobre os módulos novos.
 - **Arquivos de configuração**: um arquivo escrito para a última versão, que usa todas as chaves que essa versão conhece (todos os atributos de todas as políticas, configs nomeadas com `extends`, instâncias, um perfil), é lido por essa versão a partir do Maven Central e pelo código novo. O código novo não pode reportar nenhum problema nem registrar nenhum warning, e precisa resolver cada configuração para os mesmos valores.
-- **Todo o resto desta página**: nomes, tipos, unidades e tags de métricas nos dois módulos de métricas, o JSON dos endpoints, as chaves de configuração com suas variáveis de ambiente e valores, os nomes de propriedades das integrações (e os nomes de auto-configuração e de beans do Spring Boot) e os códigos de erro são comparados com os arquivos do diretório [`contract`](https://github.com/fabiangftech/resilience4cata/tree/main/contract) do repositório. Uma entrada pode ser adicionada ali em uma versão minor; remover ou mudar uma quebra o build.
+- **Todo o resto desta página**: nomes, tipos, unidades e tags de métricas nos dois módulos de métricas, o JSON e as operações dos endpoints, as chaves de configuração com suas variáveis de ambiente e valores, os nomes de propriedades das integrações (e os nomes de auto-configuração e de beans do Spring Boot) e os códigos de erro são comparados com os arquivos do diretório [`contract`](https://github.com/fabiangftech/resilience4cata/tree/main/contract) do repositório. Uma entrada pode ser adicionada ali em uma versão minor; remover ou mudar uma quebra o build.
 
 ## O que pode crescer em uma versão minor :id=growth
 

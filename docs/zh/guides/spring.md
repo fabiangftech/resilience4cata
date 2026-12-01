@@ -276,7 +276,8 @@ EventListener<CircuitBreakerEvent.StateTransition> breakerAlerts(Alerts alerts) 
 
 - **指标**：当类路径上有 `resilience4cata-micrometer` 且存在一个 `MeterRegistry` bean（Spring Boot Actuator 的）时，[Micrometer meter](micrometer.md) 会自动注册。成功的调用不发布事件，因此没有开销。没有按调用的 observation（`ObservationRegistry`）：每次调用一个会在每次成功时进行内存分配并读取时钟。
 - **健康检查**：`resilience4cata` 健康指示器报告每个熔断器（状态、失败率和慢调用率、窗口中的调用）。熔断器打开时它仍保持 **UP**：打开的熔断器是应用在保护自己免受失败依赖的影响，而不是重启它或把它移出负载均衡的理由。把应该让它变为 DOWN（半开时为 UNKNOWN）的熔断器列在 `resilience4cata.spring.health.down-when-open` 中（`*` 表示全部）。除非你添加它，否则它不属于 liveness 或 readiness 组。
-- **端点**：`GET /actuator/resilience4cata` 以 JSON 返回 `registry.snapshot()`（[它的结构](observability.md#snapshots)），`GET /actuator/resilience4cata/{instance}` 返回一个实例 id 的策略。它是只读的，不保留事件历史。像任何端点一样暴露它：`management.endpoints.web.exposure.include=health,resilience4cata`。
+- **端点**：`GET /actuator/resilience4cata` 以 JSON 返回 `registry.snapshot()`（[它的结构](observability.md#snapshots)），`GET /actuator/resilience4cata/{instance}` 返回一个实例 id 的策略。它不保留事件历史。像任何端点一样暴露它：`management.endpoints.web.exposure.include=health,resilience4cata`。
+- **强制打开熔断器，或重置它**：向 `POST /actuator/resilience4cata/{instance}` 发送 `{"circuitBreaker": "force-open"}` 会调用该熔断器的 `forceOpen()`，在重置之前拒绝所有调用；发送 `{"circuitBreaker": "reset"}` 会调用它的 `reset()`，使其回到关闭状态并清空窗口。响应是变更之后该实例的快照：没有熔断器使用该 id 时返回 404，其他值返回 400。端点的访问权限默认是只读的，因此只有设置 `management.endpoint.resilience4cata.access=unrestricted` 后这个操作才会响应。请把它放在 actuator 的安全控制之后。
 
 ### OpenTelemetry :id=opentelemetry
 
@@ -366,6 +367,22 @@ Spring Boot 4 的原生镜像需要 GraalVM 25 或更新版本。本项目的 CI
 
 > [!MEASURED]
 > 在该应用的原生镜像中，resilience4cata 增加了 1.9 MB 的镜像大小、11 ms 的启动时间（到第一个被应答的请求为 78 ms 对 67 ms）以及 9–11 MB 的 RSS（[原生镜像占用](../benchmarks.md#native-footprint)）。
+
+## 每次调用的开销 :id=cost
+
+受保护的 bean 就是生成的子类或包装器，因此通过 Spring 的调用与不经过 Spring 时策略本身的开销相同：调用中不会运行任何切面或代理。
+
+> [!MEASURED]
+> AWS `c7g.xlarge`（Graviton3），Spring Boot 4.1.2，resilience4cata 0.13.0 与配置等价的 resilience4j-spring-boot4 2.4.0 切面对比，1 / 4 个线程下每次调用的纳秒数。resilience4cata 在每一行都分配 0 B。来自[框架 bean 与全面对比（2026-11-01）](../benchmarks.md#frameworks)。
+
+| 调用 | resilience4cata | Resilience4j 的切面 |
+|---|---:|---:|
+| 重试，第一次尝试即成功 | 1.1 / 1.1 | 1346.0 / 1530.9 |
+| 熔断器 | 1.5 / 1.4 | 1737.0 / 2142.5 |
+| 舱壁 | 20.4 / 280.4 | 1687.7 / 4411.2 |
+| 重试、熔断器、限流器和舱壁 | 62.1 / 289.6 | 6104.4 / 8317.4 |
+
+Resilience4j 的切面每次调用还会分配 1.6 到 6.3 KB：它们的切点是动态的，每次调用匹配切点时都会按名称加载一个类。
 
 ## 限制 :id=limits
 

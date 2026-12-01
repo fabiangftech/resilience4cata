@@ -1,6 +1,13 @@
 # What docs/en/reference/compatibility.md promises to keep within a major version, as the code offers it.
 # Checked by a test (see contract/README.md): a line may be added in a minor version, never removed or changed.
-# The Micronaut integration: property names. Test: micronaut ContractTest.
+# The Micronaut integration: property names, the management endpoint's operations and their values. Test: micronaut
+# ContractTest.
+endpoint read instance({instance})
+endpoint read snapshot()
+endpoint write circuitBreaker circuitBreaker value=force-open
+endpoint write circuitBreaker circuitBreaker value=reset
+endpoint write circuitBreaker({instance},circuitBreaker)
+property endpoints.resilience4cata.write-sensitive
 property resilience4cata.micronaut.allow-missing-processor
 property resilience4cata.micronaut.allow-retry-inside-transaction
 property resilience4cata.micronaut.exclude

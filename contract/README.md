@@ -10,8 +10,8 @@ starting with `#` are comments.
 | `snapshot-json.txt` | the endpoints' JSON (`ResilienceSnapshot.toMap()`): every path and its JSON type | `examples` `ContractTest` |
 | `error-codes.txt` | every code of `docs/en/errors.md`, retired ones included | `examples` `ContractTest` |
 | `config-keys.txt` | every policy attribute's key, environment variable, type and enum values | `config` `ContractTest` |
-| `spring.txt` | `resilience4cata.spring.*` properties, auto-configuration class names, bean names | `spring` `ContractTest` |
-| `micronaut.txt` | `resilience4cata.micronaut.*` properties | `micronaut` `ContractTest` |
+| `spring.txt` | `resilience4cata.spring.*` properties, auto-configuration class names, bean names, the endpoint's operations | `spring` `ContractTest` |
+| `micronaut.txt` | `resilience4cata.micronaut.*` properties, the endpoint's operations and `endpoints.resilience4cata.write-sensitive` | `micronaut` `ContractTest` |
 | `quarkus.txt` | `quarkus.resilience4cata.*` properties, their phase and enum values | `quarkus:it` `ContractTest` |
 
 Each test compares the code with its file and fails on any difference, telling a removed or changed line (only a new

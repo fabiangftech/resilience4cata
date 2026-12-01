@@ -430,6 +430,23 @@ normal-scoped bean 以客户端代理的形式注入：请通过方法读取和�
 
 注解处理器为每个生成类写出 GraalVM 可达性元数据，并且 `core` 在运行时初始化它的后台线程，因此原生构建（`-Dquarkus.native.enabled=true`）不需要额外配置：带注解的类由 ArC 生成的代码实例化，接口包装器由 `Resilient.of` 实例化，它通过这些元数据找到它们。配置在运行时读取。本项目的 CI 把本指南的应用构建为原生镜像（GraalVM for JDK 25），并通过 HTTP 进行测试：一个带注解的类、接口和 REST 客户端包装器、就绪检查、指标，以及通过 `Uni` 和 `Multi` 提供的 `Mono` 和 `Flux` 方法（[响应式 bean](#reactive)）。
 
+## 每次调用的开销 :id=cost
+
+bean 就是生成的子类，或带注解接口的生成包装器：调用中不会运行任何 CDI 拦截器。
+
+> [!MEASURED]
+> AWS `c7g.xlarge`（Graviton3），Quarkus 3.40.1，resilience4cata 0.13.0 与配置等价的最快对手对比，1 / 4 个线程下每次调用的纳秒数。除同步超时外，每一行的最快对手都是在 bean 中手动调用、不经过任何拦截器的 Resilience4j 2.4.0 装饰器；同步超时的最快对手是 SmallRye Fault Tolerance（Resilience4j 没有同步超时）。resilience4cata 在每一行都分配 0 B。来自[框架 bean 与全面对比（2026-11-01）](../benchmarks.md#frameworks)。
+
+| 调用 | resilience4cata | 最快对手 |
+|---|---:|---:|
+| 重试，第一次尝试即成功 | 1.1 / 1.1 | 22.9 / 51.5 |
+| 熔断器 | 1.5 / 1.5 | 101.6 / 897.6 |
+| 舱壁 | 20.4 / 270.2 | 20.3 / 460.8 |
+| 超时，同步调用 | 24.2 / 23.2 | 1510.2 / 2246.9 |
+| 重试、熔断器、限流器和舱壁 | 62.0 / 329.3 | 217.2 / 1067.9 |
+
+SmallRye Fault Tolerance 的拦截器每次调用耗时 0.3 到 1.9 µs，分配 0.6 到 2.2 KB。单线程下两者的舱壁持平：都用两次原子操作获取槽位。
+
 ## 限制 :id=limits
 
 - dev 模式：实时重载是否会重新运行注解处理器尚未检查。如果对注解的修改似乎被忽略了，请重启 dev 模式。
