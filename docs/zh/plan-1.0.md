@@ -6,7 +6,7 @@
 
 ## 状态 :id=status
 
-- Maven Central 上的版本：0.13.0，候选版本 1.0.0-RC1、1.0.0-RC2、1.0.0-RC3 和 1.0.0-RC4，以及 1.0.0 和 1.1.0。`main` 为 1.2.0-SNAPSHOT。
+- Maven Central 上的版本：0.13.0，候选版本 1.0.0-RC1、1.0.0-RC2、1.0.0-RC3 和 1.0.0-RC4，以及 1.0.0、1.1.0 和 1.1.1。`main` 为 1.2.0-SNAPSHOT。
 - 基于 AWS 运行结果的性能计划已完成（pull request #53–#59，见[基准测试](benchmarks.md)）。
 - Javadoc 标题带有 artifact 名称（#60）；javadoc.io 已为全部 11 个模块同步。
 - 第 1 至第 3 阶段已完成（#62 至 #65）。
@@ -20,6 +20,7 @@
 - 1.0.0-RC4（2026-11-14）：试点发现，冷启动时熔断器会因方法自身已满的舱壁隔离 (bulkhead) 而打开；现在熔断器从不记录本地限制的拒绝（#100）。API 与 RC3 相同。安装代码片段显示该版本，且它为 *Latest*。
 - 1.0.0（2026-11-21）：第一个稳定版本，API 与 RC4 相同。安装代码片段显示该版本，且它为 *Latest*。`main` 为 1.1.0-SNAPSHOT，API 基线为 1.0.0，因此兼容性承诺以它为基准进行检查。
 - 1.1.0（2026-11-24）：五处兼容的修复，部分是通过与 Resilience4j 的测试对比发现的（[更新日志](changelog.md#1.1.0)）。安装代码片段显示该版本，且它为 *Latest*。`main` 为 1.2.0-SNAPSHOT，API 基线为 1.1.0。
+- 1.1.1（2026-11-25 打标签，2026-12-01 发布到 Maven Central）：四处兼容的修复，其中包括 Micronaut 在 YAML 中使用不带引号的 `verify-instances: off` 时无法启动的问题（[更新日志](changelog.md#1.1.1)）。它的第一次部署没有到达 Maven Central；`release.yml` 于 2026-12-01 重新上传（运行 46641337397）。安装代码片段显示该版本，且它为 *Latest*。`main` 为 1.2.0-SNAPSHOT，API 基线为 1.1.1。
 
 ## 评审 :id=the-review
 
