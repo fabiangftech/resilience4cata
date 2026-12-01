@@ -517,6 +517,28 @@ native image (GraalVM para JDK 25) e a testa via HTTP: uma classe anotada, wrapp
 o readiness check, as métricas, e métodos `Mono` e `Flux` servidos através de `Uni` e `Multi`
 ([beans reativos](#reactive)).
 
+## Custo por chamada :id=cost
+
+O bean é a subclasse gerada, ou o wrapper gerado de uma interface anotada: nenhum interceptador CDI roda na chamada.
+
+> [!MEASURED]
+> AWS `c7g.xlarge` (Graviton3), Quarkus 3.40.1, resilience4cata 0.13.0 contra o rival mais rápido com configuração
+> equivalente, nanossegundos por chamada com 1 / 4 threads. O rival mais rápido são os decoradores do
+> Resilience4j 2.4.0 chamados à mão a partir de um bean, sem interceptador, em todas as linhas exceto o timeout
+> síncrono, onde é o SmallRye Fault Tolerance (o Resilience4j não tem). O resilience4cata aloca 0 B em todas as
+> linhas. De [Beans de frameworks e uma comparação completa (2026-11-01)](../benchmarks.md#frameworks).
+
+| Chamada | resilience4cata | Rival mais rápido |
+|---|---:|---:|
+| Retry, a primeira tentativa tem sucesso | 1.1 / 1.1 | 22.9 / 51.5 |
+| Circuit breaker | 1.5 / 1.5 | 101.6 / 897.6 |
+| Bulkhead | 20.4 / 270.2 | 20.3 / 460.8 |
+| Timeout, chamada síncrona | 24.2 / 23.2 | 1510.2 / 2246.9 |
+| Retry, breaker, rate limiter e bulkhead | 62.0 / 329.3 | 217.2 / 1067.9 |
+
+Os interceptadores do SmallRye Fault Tolerance custam de 0,3 a 1,9 µs e de 0,6 a 2,2 KB por chamada. Com uma thread
+os bulkheads empatam: os dois tomam um slot com duas operações atômicas.
+
 ## Limites :id=limits
 
 - Dev mode: ainda não foi verificado se um live reload executa de novo o annotation processor. Se uma mudança nas

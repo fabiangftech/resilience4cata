@@ -1,6 +1,7 @@
 # What docs/en/reference/compatibility.md promises to keep within a major version, as the code offers it.
 # Checked by a test (see contract/README.md): a line may be added in a minor version, never removed or changed.
-# The Spring Boot integration: property names, auto-configuration class names, bean names. Test: spring ContractTest.
+# The Spring Boot integration: property names, auto-configuration class names, bean names, the actuator endpoint's
+# operations and their values. Test: spring ContractTest.
 auto-configuration dev.resilience4cata.spring.autoconfigure.ResilienceAutoConfiguration
 auto-configuration dev.resilience4cata.spring.autoconfigure.ResilienceEndpointAutoConfiguration
 auto-configuration dev.resilience4cata.spring.autoconfigure.ResilienceHealthAutoConfiguration
@@ -16,6 +17,11 @@ bean resilienceRegistry
 bean resilienceRetryInsideTransactionCheck
 bean resilientBeansPostProcessor
 bean resilientClassesPostProcessor
+endpoint read instance({instance})
+endpoint read snapshot()
+endpoint write circuitBreaker circuitBreaker value=force-open
+endpoint write circuitBreaker circuitBreaker value=reset
+endpoint write circuitBreaker({instance},circuitBreaker)
 property resilience4cata.spring.allow-missing-processor
 property resilience4cata.spring.allow-retry-inside-transaction
 property resilience4cata.spring.exclude

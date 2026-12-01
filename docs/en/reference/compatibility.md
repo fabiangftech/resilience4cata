@@ -26,7 +26,7 @@ These are kept within a major version as well:
 - The annotations and their attributes, and the [configuration keys](configuration.md) with their environment-variable forms.
 - The integrations' property names: `resilience4cata.spring.*`, `resilience4cata.micronaut.*` and `quarkus.resilience4cata.*`.
 - Metric names and tags, the same in the Micrometer and OpenTelemetry modules ([Metric names](../guides/observability.md#metric-names)). Names stay dotted, every meter keeps its `name` tag, and the circuit breaker's rates stay percentages.
-- The JSON of the Spring Boot and Micronaut endpoints, which is `ResilienceSnapshot.toMap()` ([Snapshots](../guides/observability.md#snapshots)).
+- The JSON of the Spring Boot and Micronaut endpoints, which is `ResilienceSnapshot.toMap()` ([Snapshots](../guides/observability.md#snapshots)), and their operations: the paths, the keys of a write's body and the values they accept.
 - Error codes such as `R4C-ATR-001`. A code is never renumbered or reused, and a retired code keeps its section in the [error reference](../errors.md). The text of a message may improve in any version, so match on the code, not on the text.
 
 ## How it is checked :id=how-it-is-checked
@@ -36,7 +36,7 @@ CI runs these checks on every change to resilience4cata:
 - **The Java API**: each published module is compared with the last release by japicmp.
 - **Generated code**: the end-to-end tests are compiled with the last release's processor, annotations and modules from Maven Central, and run on the new modules.
 - **Configuration files**: a file written for the last release, which uses every key that release knows (every attribute of every policy, named configs with `extends`, instances, a profile), is read by that release from Maven Central and by the new code. The new code must report no problem and log no warning, and must resolve every configuration to the same values.
-- **Everything else on this page**: metric names, types, units and tags in both metrics modules, the endpoints' JSON, configuration keys with their environment variables and values, the integrations' property names (and Spring Boot's auto-configuration and bean names), and error codes are compared with the files of the repository's [`contract`](https://github.com/fabiangftech/resilience4cata/tree/main/contract) directory. An entry may be added there in a minor version; removing or changing one fails the build.
+- **Everything else on this page**: metric names, types, units and tags in both metrics modules, the endpoints' JSON and operations, configuration keys with their environment variables and values, the integrations' property names (and Spring Boot's auto-configuration and bean names), and error codes are compared with the files of the repository's [`contract`](https://github.com/fabiangftech/resilience4cata/tree/main/contract) directory. An entry may be added there in a minor version; removing or changing one fails the build.
 
 ## What may grow in a minor version :id=growth
 

@@ -517,6 +517,29 @@ native image (GraalVM for JDK 25) and tests it over HTTP: an annotated class, in
 the readiness check, the metrics, and `Mono` and `Flux` methods served through `Uni` and `Multi`
 ([reactive beans](#reactive)).
 
+## Cost per call :id=cost
+
+The bean is the generated subclass, or the generated wrapper of an annotated interface: no CDI interceptor runs on the
+call.
+
+> [!MEASURED]
+> AWS `c7g.xlarge` (Graviton3), Quarkus 3.40.1, resilience4cata 0.13.0 against the fastest rival with equivalent
+> settings, nanoseconds per call with 1 / 4 threads. The fastest rival is Resilience4j 2.4.0's decorators called by
+> hand from a bean, with no interceptor, in every row but the sync timeout, where it is SmallRye Fault Tolerance
+> (Resilience4j has none). resilience4cata allocates 0 B in every row. From
+> [Framework beans and a full comparison (2026-11-01)](../benchmarks.md#frameworks).
+
+| Call | resilience4cata | Fastest rival |
+|---|---:|---:|
+| Retry, first attempt succeeds | 1.1 / 1.1 | 22.9 / 51.5 |
+| Circuit breaker | 1.5 / 1.5 | 101.6 / 897.6 |
+| Bulkhead | 20.4 / 270.2 | 20.3 / 460.8 |
+| Timeout, sync call | 24.2 / 23.2 | 1510.2 / 2246.9 |
+| Retry, breaker, rate limiter and bulkhead | 62.0 / 329.3 | 217.2 / 1067.9 |
+
+SmallRye Fault Tolerance's interceptors cost 0.3 to 1.9 µs and 0.6 to 2.2 KB per call. On one thread the bulkheads
+tie: both take a slot with two atomic operations.
+
 ## Limits :id=limits
 
 - Dev mode: whether a live reload reruns the annotation processor has not been checked yet. If a change to the

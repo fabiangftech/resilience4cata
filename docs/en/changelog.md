@@ -4,6 +4,12 @@ Notable changes in each release of resilience4cata, newest first.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until 1.0.0, a minor version may change the API.
 
+## [Unreleased] :id=unreleased
+
+### Added :id=unreleased-added
+
+- **Force a circuit breaker open, or reset it, through the Spring Boot and Micronaut endpoints**: `POST …/resilience4cata/{instance}` with `{"circuitBreaker": "force-open"}` or `"reset"` calls the breaker's `forceOpen()` or `reset()` and answers with the instance's snapshot. Spring Boot answers only once the endpoint's access is `unrestricted`; on Micronaut the operation stays sensitive until `endpoints.resilience4cata.write-sensitive` is `false` ([Spring Boot](guides/spring.md#actuator), [Micronaut](guides/micronaut.md#management)).
+
 ## [1.1.1] - 2026-11-25 :id=1.1.1
 
 Fixes since 1.1.0, all compatible: the API, the generated code and the configuration are unchanged. One of them matters at startup: on Micronaut, an unquoted `verify-instances: off` in YAML, as the guide shows it, stopped the application from starting.

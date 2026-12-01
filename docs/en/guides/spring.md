@@ -344,8 +344,14 @@ applied); the `ResilienceConfig` bean is still there to build it with `config.ap
   `resilience4cata.spring.health.down-when-open` (`*` for all). It is not part of the liveness or readiness
   groups unless you add it.
 - **Endpoint**: `GET /actuator/resilience4cata` returns `registry.snapshot()` as JSON ([its shape](observability.md#snapshots)), and
-  `GET /actuator/resilience4cata/{instance}` the policies of one instance id. It is read-only and keeps no event
-  history. Expose it like any endpoint: `management.endpoints.web.exposure.include=health,resilience4cata`.
+  `GET /actuator/resilience4cata/{instance}` the policies of one instance id. It keeps no event history. Expose it
+  like any endpoint: `management.endpoints.web.exposure.include=health,resilience4cata`.
+- **Forcing a breaker open, or resetting it**: `POST /actuator/resilience4cata/{instance}` with
+  `{"circuitBreaker": "force-open"}` calls the breaker's `forceOpen()`, which rejects every call until a reset, and
+  `{"circuitBreaker": "reset"}` its `reset()`, back to closed with an empty window. The answer is the instance's
+  snapshot after the change: 404 when no circuit breaker has that id, 400 for another value. The endpoint's access
+  is read-only by default, so the operation answers only with
+  `management.endpoint.resilience4cata.access=unrestricted`. Keep it behind the actuator's security.
 
 ### OpenTelemetry :id=opentelemetry
 
@@ -451,6 +457,26 @@ Spring Boot's and GraalVM's Gradle plugins, and runs its tests inside the image.
 > [!MEASURED]
 > In that application's native image, resilience4cata adds 1.9 MB of image, 11 ms of startup (78 ms against 67 ms
 > to the first answered request) and 9–11 MB of RSS ([Native image footprint](../benchmarks.md#native-footprint)).
+
+## Cost per call :id=cost
+
+A protected bean is the generated subclass or wrapper, so a call through Spring costs what the policy costs without
+it: no aspect or proxy runs on the call.
+
+> [!MEASURED]
+> AWS `c7g.xlarge` (Graviton3), Spring Boot 4.1.2, resilience4cata 0.13.0 against resilience4j-spring-boot4 2.4.0's
+> aspects with equivalent settings, nanoseconds per call with 1 / 4 threads. resilience4cata allocates 0 B in every
+> row. From [Framework beans and a full comparison (2026-11-01)](../benchmarks.md#frameworks).
+
+| Call | resilience4cata | Resilience4j's aspects |
+|---|---:|---:|
+| Retry, first attempt succeeds | 1.1 / 1.1 | 1346.0 / 1530.9 |
+| Circuit breaker | 1.5 / 1.4 | 1737.0 / 2142.5 |
+| Bulkhead | 20.4 / 280.4 | 1687.7 / 4411.2 |
+| Retry, breaker, rate limiter and bulkhead | 62.1 / 289.6 | 6104.4 / 8317.4 |
+
+Resilience4j's aspects also allocate 1.6 to 6.3 KB per call: their pointcut is dynamic, and matching it loads a class
+by name on every call.
 
 ## Limits :id=limits
 

@@ -26,7 +26,7 @@ API 是指已发布模块所导出的包中的每个 public 和 protected 成员
 - 注解及其属性，以及[配置键](configuration.md)及其环境变量形式。
 - 各集成的属性名：`resilience4cata.spring.*`、`resilience4cata.micronaut.*` 和 `quarkus.resilience4cata.*`。
 - 指标名称和标签，在 Micrometer 和 OpenTelemetry 模块中相同（[指标名称](../guides/observability.md#metric-names)）。名称保持点分形式，每个 meter 都保留其 `name` 标签，熔断器的比率保持为百分比。
-- Spring Boot 和 Micronaut 端点的 JSON，即 `ResilienceSnapshot.toMap()`（[快照](../guides/observability.md#snapshots)）。
+- Spring Boot 和 Micronaut 端点的 JSON，即 `ResilienceSnapshot.toMap()`（[快照](../guides/observability.md#snapshots)），以及它们的操作：路径、写操作请求体的键及其接受的值。
 - 诸如 `R4C-ATR-001` 的错误码。错误码从不重新编号或重复使用，已停用的错误码在[错误参考](../errors.md)中保留其章节。消息文本可能在任何版本中改进，所以请按错误码匹配，而不是按文本匹配。
 
 ## 如何检查 :id=how-it-is-checked
@@ -36,7 +36,7 @@ API 是指已发布模块所导出的包中的每个 public 和 protected 成员
 - **Java API**：用 japicmp 把每个已发布模块与上一个版本进行对比。
 - **生成的代码**：端到端测试使用 Maven Central 上上一个版本的处理器、注解和模块来编译，并在新模块上运行。
 - **配置文件**：一个为上一个版本编写的文件，使用了该版本所知的每个键（每个策略的每个属性、带 `extends` 的命名配置、实例、一个 profile），由 Maven Central 上的该版本和新代码分别读取。新代码必须不报告任何问题、不记录任何警告，并且必须把每项配置解析为相同的值。
-- **本页上的其他一切**：两个指标模块中的指标名称、类型、单位和标签，端点的 JSON，配置键及其环境变量和值，各集成的属性名（以及 Spring Boot 的自动配置和 bean 名称），以及错误码，都会与仓库 [`contract`](https://github.com/fabiangftech/resilience4cata/tree/main/contract) 目录中的文件进行对比。次版本可以在其中添加条目；删除或更改条目会让构建失败。
+- **本页上的其他一切**：两个指标模块中的指标名称、类型、单位和标签，端点的 JSON 和操作，配置键及其环境变量和值，各集成的属性名（以及 Spring Boot 的自动配置和 bean 名称），以及错误码，都会与仓库 [`contract`](https://github.com/fabiangftech/resilience4cata/tree/main/contract) 目录中的文件进行对比。次版本可以在其中添加条目；删除或更改条目会让构建失败。
 
 ## 次版本中可能新增的内容 :id=growth
 

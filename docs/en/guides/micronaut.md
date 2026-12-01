@@ -426,9 +426,15 @@ the configuration with `config.applyTo(builder)`.
   `resilience4cata.micronaut.health.down-when-open` (`*` for all). It is neither `@Liveness` nor `@Readiness`, so
   it counts only in `/health`.
 - **Endpoint**: `GET /resilience4cata` returns `registry.snapshot()` as JSON ([its shape](observability.md#snapshots)), and `GET /resilience4cata/{instance}`
-  the policies of one instance id. It is read-only and keeps no event history. Like Micronaut's own endpoints it
+  the policies of one instance id. It keeps no event history. Like Micronaut's own endpoints it
   is sensitive by default: configure it with `endpoints.resilience4cata.enabled` and
   `endpoints.resilience4cata.sensitive`.
+- **Forcing a breaker open, or resetting it**: `POST /resilience4cata/{instance}` with
+  `{"circuitBreaker": "force-open"}` calls the breaker's `forceOpen()`, which rejects every call until a reset, and
+  `{"circuitBreaker": "reset"}` its `reset()`, back to closed with an empty window. The answer is the instance's
+  snapshot after the change: 404 when no circuit breaker has that id, 400 for another value. Like the write
+  operation of Micronaut's `loggers` endpoint, it stays sensitive when the reads are not, until
+  `endpoints.resilience4cata.write-sensitive` is `false`.
 
 ### OpenTelemetry :id=opentelemetry
 
@@ -541,6 +547,26 @@ until the application registered that class's declared methods (`"allDeclaredMet
 > In that application's native image, resilience4cata adds 1.9 MB of image, 5 ms of startup (32 ms against 27 ms to
 > the first answered request) and 3–5 MB of RSS ([Native image footprint](../benchmarks.md#native-footprint)).
 
+## Cost per call :id=cost
+
+A bean of an annotated class is its generated subclass, and an annotated interface is reached through its generated
+wrapper: no interceptor runs on the call.
+
+> [!MEASURED]
+> AWS `c7g.xlarge` (Graviton3), JDK 25, Micronaut 5.2.2, resilience4cata 0.13.0 against resilience4j-micronaut
+> 2.4.0's interceptors with equivalent settings, nanoseconds per call with 1 / 4 threads. resilience4cata allocates
+> 0 B in every row. From [Framework beans and a full comparison (2026-11-01)](../benchmarks.md#frameworks).
+
+| Call | resilience4cata | resilience4j-micronaut |
+|---|---:|---:|
+| Retry, first attempt succeeds | 1.1 / 1.0 | 104.8 / 100.4 |
+| Circuit breaker | 1.5 / 1.5 | 304.5 / 1500.7 |
+| Bulkhead | 20.7 / 279.9 | 490.2 / 2797.8 |
+| Retry, breaker, rate limiter and bulkhead | 62.1 / 268.2 | 1117.9 / 3474.8 |
+
+Micronaut's own `@Retryable` and `@CircuitBreaker`, measured in the same run, cost 1.0 to 1.8 µs and 2.3 to 3.6 KB per
+call.
+
 ## Limits :id=limits
 
 - Micronaut has its own `@Retryable`, `@CircuitBreaker` and `@Fallback` in `io.micronaut.retry.annotation`: check
@@ -559,11 +585,10 @@ until the application registered that class's declared methods (`"allDeclaredMet
   ([`R4C-MN-005`](../errors.md#r4c-mn-005)) unless allowed.
 - Methods that the constructor calls on `this` run before the policies are set up
   ([annotated classes](annotated-classes.md)).
-- No event history in the endpoint, no write operations (`forceOpen`, `reset`) in it, no refresh of the
-  configuration. Micronaut 4 and Java 21 are not supported by this module.
+- No event history in the endpoint, whose only write operation is a breaker's (`force-open`, `reset`), and no
+  refresh of the configuration. Micronaut 4 and Java 21 are not supported by this module.
 
 **Compared with `micronaut-retry` and resilience4j-micronaut.** Both work through Micronaut's `@Around` AOP: every
 advised call goes through a method interceptor chain at run time, and the configuration is looked up per method.
-resilience4cata's policies are generated code that Micronaut only instantiates. No benchmark of the three inside
-Micronaut has been run, so no number is given here; see [performance](../performance.md) for what has been
-measured.
+resilience4cata's policies are generated code that Micronaut only instantiates. [Cost per call](#cost) compares them
+with resilience4j-micronaut and Micronaut's own annotations.

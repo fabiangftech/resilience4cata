@@ -4,6 +4,12 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)，项目使用[语义化版本](https://semver.org/spec/v2.0.0.html)。在 1.0.0 之前，次版本可能会改变 API。
 
+## [Unreleased] :id=unreleased
+
+### 新增 :id=unreleased-added
+
+- **通过 Spring Boot 和 Micronaut 的端点强制打开或重置熔断器**：`POST …/resilience4cata/{instance}`，请求体为 `{"circuitBreaker": "force-open"}` 或 `"reset"`，会调用该熔断器的 `forceOpen()` 或 `reset()`，并返回该实例的快照。Spring Boot 只在端点的访问权限为 `unrestricted` 时才响应；在 Micronaut 中，这个操作在 `endpoints.resilience4cata.write-sensitive` 设为 `false` 之前一直是敏感的（[Spring Boot](guides/spring.md#actuator)、[Micronaut](guides/micronaut.md#management)）。
+
 ## [1.1.1] - 2026-11-25 :id=1.1.1
 
 自 1.1.0 以来的修复，全部保持兼容：API、生成的代码和配置均未改变。其中一处影响启动：在 Micronaut 上，按指南所示在 YAML 中写不带引号的 `verify-instances: off`，会导致应用无法启动。

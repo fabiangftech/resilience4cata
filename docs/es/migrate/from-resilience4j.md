@@ -293,7 +293,8 @@ proxies; el procesador de anotaciones genera las clases protegidas y la integrac
 | propiedades `<module>AspectOrder` | `@PolicyOrder` en el método, el tipo o un bundle ([Cambiar el orden](../policies/README.md#changing-the-order)) |
 | beans `CircuitBreakerConfigCustomizer`, `RetryConfigCustomizer`… | beans `ResilienceRegistryCustomizer` |
 | beans `RegistryEventConsumer`, `getEventPublisher()` | beans `EventListener<…>` |
-| `/actuator/circuitbreakers`, `/actuator/retries`, `/actuator/ratelimiters`… | `/actuator/resilience4cata` (todas las políticas, solo lectura) |
+| `/actuator/circuitbreakers`, `/actuator/retries`, `/actuator/ratelimiters`… | `/actuator/resilience4cata` (todas las políticas) |
+| `POST /actuator/circuitbreakers/{name}` con `{"updateState": "FORCE_OPEN"}` o `"CLOSE"` | `POST /actuator/resilience4cata/{instance}` con `{"circuitBreaker": "force-open"}` o `"reset"`, cuando el acceso al endpoint es `unrestricted` ([Spring Boot](../guides/spring.md#actuator)); sin `DISABLE` |
 | `/actuator/circuitbreakerevents` y los demás endpoints de eventos | ninguno: no se guarda historial de eventos; usa beans listener o métricas |
 | indicadores de salud, desactivados por defecto (`registerHealthIndicator`) | el indicador `resilience4cata`, activo pero UP con breakers abiertos salvo los listados en `resilience4cata.spring.health.down-when-open` |
 | métricas `resilience4j.circuitbreaker.*`… | métricas `r4c.*` ([Micrometer](../guides/micrometer.md)), con `resilience4cata-micrometer` |

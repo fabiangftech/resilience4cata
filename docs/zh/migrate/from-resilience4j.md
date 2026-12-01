@@ -291,7 +291,8 @@ defaults.circuitBreaker.failureRateThreshold=40
 | `<module>AspectOrder` 属性 | 方法、类型或组合注解上的 `@PolicyOrder`（[修改顺序](../policies/README.md#changing-the-order)） |
 | `CircuitBreakerConfigCustomizer`、`RetryConfigCustomizer`…… bean | `ResilienceRegistryCustomizer` bean |
 | `RegistryEventConsumer` bean、`getEventPublisher()` | `EventListener<…>` bean |
-| `/actuator/circuitbreakers`、`/actuator/retries`、`/actuator/ratelimiters`…… | `/actuator/resilience4cata`（所有策略，只读） |
+| `/actuator/circuitbreakers`、`/actuator/retries`、`/actuator/ratelimiters`…… | `/actuator/resilience4cata`（所有策略） |
+| `POST /actuator/circuitbreakers/{name}`，请求体 `{"updateState": "FORCE_OPEN"}` 或 `"CLOSE"` | `POST /actuator/resilience4cata/{instance}`，请求体 `{"circuitBreaker": "force-open"}` 或 `"reset"`，前提是端点的访问权限为 `unrestricted`（[Spring Boot](../guides/spring.md#actuator)）；没有 `DISABLE` |
 | `/actuator/circuitbreakerevents` 及其他事件端点 | 无：不保留事件历史；请使用监听器 bean 或指标 |
 | 健康指示器，默认关闭（`registerHealthIndicator`） | `resilience4cata` 指示器，默认开启，熔断器打开时仍为 UP，除非列在 `resilience4cata.spring.health.down-when-open` 中 |
 | 指标 `resilience4j.circuitbreaker.*`…… | 指标 `r4c.*`（[Micrometer](../guides/micrometer.md)），需要 `resilience4cata-micrometer` |

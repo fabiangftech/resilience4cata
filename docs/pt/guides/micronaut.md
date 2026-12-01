@@ -426,9 +426,15 @@ a configuração com `config.applyTo(builder)`.
   `resilience4cata.micronaut.health.down-when-open` (`*` para todos). Ele não é nem `@Liveness` nem `@Readiness`, então
   conta apenas em `/health`.
 - **Endpoint**: `GET /resilience4cata` retorna `registry.snapshot()` como JSON ([seu formato](observability.md#snapshots)), e `GET /resilience4cata/{instance}`
-  as políticas de um id de instância. Ele é somente leitura e não guarda histórico de eventos. Como os próprios endpoints do Micronaut, ele
+  as políticas de um id de instância. Ele não guarda histórico de eventos. Como os próprios endpoints do Micronaut, ele
   é sensível por padrão: configure-o com `endpoints.resilience4cata.enabled` e
   `endpoints.resilience4cata.sensitive`.
+- **Forçar a abertura de um breaker, ou reiniciá-lo**: `POST /resilience4cata/{instance}` com
+  `{"circuitBreaker": "force-open"}` chama o `forceOpen()` do breaker, que rejeita toda chamada até um reset, e
+  `{"circuitBreaker": "reset"}` o seu `reset()`, que o volta a fechado com a janela vazia. A resposta é o snapshot da
+  instância depois da mudança: 404 quando nenhum circuit breaker tem esse id, 400 para outro valor. Como a operação
+  de escrita do endpoint `loggers` do Micronaut, ela continua sensível quando as leituras não são, até que
+  `endpoints.resilience4cata.write-sensitive` seja `false`.
 
 ### OpenTelemetry :id=opentelemetry
 
@@ -541,6 +547,27 @@ até a aplicação registrar os métodos declarados dessa classe (`"allDeclaredM
 > Na native image dessa aplicação, o resilience4cata adiciona 1.9 MB de imagem, 5 ms de inicialização (32 ms contra 27 ms até
 > a primeira requisição respondida) e 3–5 MB de RSS ([Footprint da native image](../benchmarks.md#native-footprint)).
 
+## Custo por chamada :id=cost
+
+Um bean de uma classe anotada é a sua subclasse gerada, e uma interface anotada é alcançada pelo seu wrapper gerado:
+nenhum interceptador roda na chamada.
+
+> [!MEASURED]
+> AWS `c7g.xlarge` (Graviton3), JDK 25, Micronaut 5.2.2, resilience4cata 0.13.0 contra os interceptadores do
+> resilience4j-micronaut 2.4.0 com configuração equivalente, nanossegundos por chamada com 1 / 4 threads.
+> O resilience4cata aloca 0 B em todas as linhas. De
+> [Beans de frameworks e uma comparação completa (2026-11-01)](../benchmarks.md#frameworks).
+
+| Chamada | resilience4cata | resilience4j-micronaut |
+|---|---:|---:|
+| Retry, a primeira tentativa tem sucesso | 1.1 / 1.0 | 104.8 / 100.4 |
+| Circuit breaker | 1.5 / 1.5 | 304.5 / 1500.7 |
+| Bulkhead | 20.7 / 279.9 | 490.2 / 2797.8 |
+| Retry, breaker, rate limiter e bulkhead | 62.1 / 268.2 | 1117.9 / 3474.8 |
+
+Os próprios `@Retryable` e `@CircuitBreaker` do Micronaut, medidos na mesma execução, custam de 1,0 a 1,8 µs e de 2,3
+a 3,6 KB por chamada.
+
 ## Limites :id=limits
 
 - O Micronaut tem seus próprios `@Retryable`, `@CircuitBreaker` e `@Fallback` em `io.micronaut.retry.annotation`: verifique
@@ -559,11 +586,10 @@ até a aplicação registrar os métodos declarados dessa classe (`"allDeclaredM
   ([`R4C-MN-005`](../errors.md#r4c-mn-005)) a menos que seja permitido.
 - Os métodos que o construtor chama em `this` rodam antes de as políticas serem configuradas
   ([classes anotadas](annotated-classes.md)).
-- Nenhum histórico de eventos no endpoint, nenhuma operação de escrita (`forceOpen`, `reset`) nele, nenhum refresh da
-  configuração. O Micronaut 4 e o Java 21 não são suportados por este módulo.
+- Nenhum histórico de eventos no endpoint, cuja única operação de escrita é a de um breaker (`force-open`, `reset`),
+  e nenhum refresh da configuração. O Micronaut 4 e o Java 21 não são suportados por este módulo.
 
 **Comparado com `micronaut-retry` e resilience4j-micronaut.** Ambos funcionam através da AOP `@Around` do Micronaut: toda
 chamada com advice passa por uma cadeia de interceptadores de método em tempo de execução, e a configuração é buscada por método.
-As políticas do resilience4cata são código gerado que o Micronaut apenas instancia. Nenhum benchmark dos três dentro do
-Micronaut foi executado, então nenhum número é dado aqui; veja [desempenho](../performance.md) para o que foi
-medido.
+As políticas do resilience4cata são código gerado que o Micronaut apenas instancia. [Custo por chamada](#cost) as
+compara com o resilience4j-micronaut e com as anotações do próprio Micronaut.

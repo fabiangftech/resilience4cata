@@ -341,7 +341,8 @@ EventListener<CircuitBreakerEvent.StateTransition> breakerAlerts(Alerts alerts) 
 
 - **指标**：当类路径上有 `resilience4cata-micrometer` 且存在 `MeterRegistry` bean（来自 `micronaut-micrometer-core`）时，[Micrometer meter](micrometer.md) 会自动注册。成功的调用不发布事件，因此没有任何开销。
 - **健康检查**：使用 `micronaut-management` 时，`resilience4cata` 健康指示器会报告每个熔断器（状态、失败率和慢调用比率、窗口中的调用）。熔断器打开时它仍保持 **UP**：打开的熔断器是应用在保护自己免受故障依赖的影响，而不是重启应用或将其移出负载均衡的理由。在 `resilience4cata.micronaut.health.down-when-open` 中列出应使其变为 DOWN（半开时为 UNKNOWN）的熔断器（`*` 表示全部）。它既不是 `@Liveness` 也不是 `@Readiness`，因此只计入 `/health`。
-- **端点**：`GET /resilience4cata` 以 JSON 返回 `registry.snapshot()`（[其结构](observability.md#snapshots)），`GET /resilience4cata/{instance}` 返回某一个实例 id 的策略。它是只读的，不保留事件历史。与 Micronaut 自己的端点一样，它默认是敏感的：通过 `endpoints.resilience4cata.enabled` 和 `endpoints.resilience4cata.sensitive` 进行配置。
+- **端点**：`GET /resilience4cata` 以 JSON 返回 `registry.snapshot()`（[其结构](observability.md#snapshots)），`GET /resilience4cata/{instance}` 返回某一个实例 id 的策略。它不保留事件历史。与 Micronaut 自己的端点一样，它默认是敏感的：通过 `endpoints.resilience4cata.enabled` 和 `endpoints.resilience4cata.sensitive` 进行配置。
+- **强制打开熔断器，或重置它**：向 `POST /resilience4cata/{instance}` 发送 `{"circuitBreaker": "force-open"}` 会调用该熔断器的 `forceOpen()`，在重置之前拒绝所有调用；发送 `{"circuitBreaker": "reset"}` 会调用它的 `reset()`，使其回到关闭状态并清空窗口。响应是变更之后该实例的快照：没有熔断器使用该 id 时返回 404，其他值返回 400。与 Micronaut `loggers` 端点的写操作一样，即使读操作不敏感，它仍然是敏感的，直到 `endpoints.resilience4cata.write-sensitive` 设为 `false`。
 
 ### OpenTelemetry :id=opentelemetry
 
@@ -434,6 +435,22 @@ void retriesWithoutSleeping() {
 > [!MEASURED]
 > 在该应用的原生镜像中，resilience4cata 使镜像增加 1.9 MB，启动时间增加 5 ms（到第一个被应答的请求为 32 ms 对比 27 ms），RSS 增加 3–5 MB（[原生镜像占用](../benchmarks.md#native-footprint)）。
 
+## 每次调用的开销 :id=cost
+
+带注解类的 bean 就是它生成的子类，带注解的接口则通过生成的包装器调用：调用中不会运行任何拦截器。
+
+> [!MEASURED]
+> AWS `c7g.xlarge`（Graviton3），JDK 25，Micronaut 5.2.2，resilience4cata 0.13.0 与配置等价的 resilience4j-micronaut 2.4.0 拦截器对比，1 / 4 个线程下每次调用的纳秒数。resilience4cata 在每一行都分配 0 B。来自[框架 bean 与全面对比（2026-11-01）](../benchmarks.md#frameworks)。
+
+| 调用 | resilience4cata | resilience4j-micronaut |
+|---|---:|---:|
+| 重试，第一次尝试即成功 | 1.1 / 1.0 | 104.8 / 100.4 |
+| 熔断器 | 1.5 / 1.5 | 304.5 / 1500.7 |
+| 舱壁 | 20.7 / 279.9 | 490.2 / 2797.8 |
+| 重试、熔断器、限流器和舱壁 | 62.1 / 268.2 | 1117.9 / 3474.8 |
+
+在同一次运行中测得，Micronaut 自己的 `@Retryable` 和 `@CircuitBreaker` 每次调用耗时 1.0 到 1.8 µs，分配 2.3 到 3.6 KB。
+
 ## 限制 :id=limits
 
 - Micronaut 在 `io.micronaut.retry.annotation` 中有自己的 `@Retryable`、`@CircuitBreaker` 和 `@Fallback`：请检查导入，IDE 可能会选错。不要在同一个方法上把它们与 resilience4cata 的注解组合使用。
@@ -442,6 +459,6 @@ void retriesWithoutSleeping() {
 - 不要在配置类（`@ConfigurationProperties`、`@EachProperty`）上使用策略。Micronaut 的处理器每轮编译写出一次配置元数据，而它在下一轮才看到生成的子类，因此会警告 `Error occurred writing configuration metadata`，这会使 `-Werror` 构建失败。把配置放在单独的类中，把策略放在接收该配置的 bean 上：`@EachBean(BackendConfig.class)` 为每个 `@EachProperty` 条目提供一个受保护的 bean。
 - 使用注解类时，Micronaut 的 AOP 在策略之外运行；被重试或对冲的事务方法会失败（[`R4C-MN-005`](../errors.md#r4c-mn-005)），除非明确允许。
 - 构造函数在 `this` 上调用的方法会在策略设置好之前运行（[注解类](annotated-classes.md)）。
-- 端点中没有事件历史，也没有写操作（`forceOpen`、`reset`），配置也不能刷新。该模块不支持 Micronaut 4 和 Java 21。
+- 端点中没有事件历史，唯一的写操作是熔断器的（`force-open`、`reset`），配置也不能刷新。该模块不支持 Micronaut 4 和 Java 21。
 
-**与 `micronaut-retry` 和 resilience4j-micronaut 的比较。** 两者都通过 Micronaut 的 `@Around` AOP 工作：每个被通知的调用在运行时都要经过一条方法拦截器链，并且按方法查找配置。resilience4cata 的策略是生成的代码，Micronaut 只负责实例化它们。尚未在 Micronaut 中对这三者运行过基准测试，因此这里不给出数字；已测量的内容请参见[性能](../performance.md)。
+**与 `micronaut-retry` 和 resilience4j-micronaut 的比较。** 两者都通过 Micronaut 的 `@Around` AOP 工作：每个被通知的调用在运行时都要经过一条方法拦截器链，并且按方法查找配置。resilience4cata 的策略是生成的代码，Micronaut 只负责实例化它们。[每次调用的开销](#cost)将它们与 resilience4j-micronaut 以及 Micronaut 自己的注解进行了对比。
