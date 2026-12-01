@@ -36,6 +36,7 @@
   - [Javadoc](https://javadoc.io/doc/dev.resilience4cata)
   - [Changelog](/pt/changelog.md)
 - [Desempenho](/pt/performance.md)
+- [Como é testado](/pt/verification.md)
 - [Migrar do Resilience4j](/pt/migrate/from-resilience4j.md)
 - [Perguntas frequentes](/pt/faq.md)
 - [Blog](/pt/blog/README.md)
