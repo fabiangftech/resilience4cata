@@ -178,3 +178,24 @@ O id está errado, ou a instância ainda não existe: as instâncias são criada
 ### `IllegalStateException [R4C-REG-008]` ao envolver :id=shared-name
 
 Dois métodos compartilham um `name` (ou um id de pipeline), mas resolvem para configurações diferentes. Métodos que compartilham uma instância devem concordar em todos os atributos; dê a eles nomes diferentes, ou os mesmos atributos. Veja [R4C-REG-008](../errors.md#r4c-reg-008).
+
+### O Tomcat diz que threads do resilience4cata não foram paradas :id=threads-not-stopped
+
+Quando uma aplicação web é removida ou recarregada enquanto o servidor continua rodando, o Tomcat pode avisar que ela "parece ter iniciado uma thread chamada [resilience4cata-timeout] mas não a parou". As threads da biblioteca (`resilience4cata-timeout`, `resilience4cata-timeout-async`, `resilience4cata-async-timer`) são daemons que vivem tanto quanto a JVM e, com os jars em `WEB-INF/lib`, mantêm vivo o class loader da aplicação antiga. Coloque os jars do resilience4cata no class path do servidor (o `lib/` do Tomcat), ou pare as threads quando a aplicação parar (a partir da 1.2.0):
+
+<!-- not-compiled: needs the Servlet API -->
+```java
+@WebListener
+public class ResilienceThreads implements ServletContextListener {
+    @Override
+    public void contextDestroyed(ServletContextEvent event) {
+        try {
+            Resilient.shutdownThreads(Duration.ofSeconds(5));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+}
+```
+
+`shutdownThreads` espera no máximo o tempo dado e retorna se todas as threads terminaram. Essa cópia da biblioteca não deve ser usada depois: chamadas síncronas deixam de ter timeout, e timeouts e esperas assíncronos deixam de disparar. Não a chame num reinício do Spring Boot DevTools nem do dev mode do Quarkus, que a biblioteca atravessa com suas threads.

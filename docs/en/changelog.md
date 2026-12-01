@@ -13,6 +13,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **`registry.addInstanceListener(…)`**: called with each new instance as a `PolicyInstance`, its `PolicyKind` and id, so a metrics bridge can look up that one handle ([Another metrics library](guides/observability.md#diy)).
 - **`ConfigException.details()`**: each problem's code apart from its message, as `ConfigProblem` records, for code that handles problems by code ([Configuration](guides/configuration.md)).
 - **`Ticker.addAdvanceListener(…)`** returns a `Registration` that removes the listener; testkit's `ManualClock` implements it. A registry that is no longer reachable now stops listening to its ticker, so one `ManualClock` can serve many registries without keeping them alive ([Testing](guides/testing.md#pitfalls)).
+- **`Resilient.shutdownThreads(Duration)`** stops the library's own threads, for a web application that a servlet container undeploys or reloads while the JVM keeps running: they no longer keep its class loader alive ([Troubleshooting](guides/troubleshooting.md#threads-not-stopped)).
+- **Spring Boot native images: a missing annotation processor fails the build.** The R4C-SPR-006 check now also runs during Spring's AOT processing, so a bean with resilience4cata annotations and no generated class fails the native build instead of running unprotected in the image ([R4C-SPR-006](errors.md#r4c-spr-006)).
+- **The timeout watchdog's and the async timer's ticks grow back** once the timeouts that needed a short one are gone (their registry dropped, their application reloaded), instead of staying at the shortest ever used ([Timeout](policies/timeout.md)).
 
 ## [1.1.1] - 2026-11-25 :id=1.1.1
 

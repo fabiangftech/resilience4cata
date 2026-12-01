@@ -178,3 +178,24 @@ The id is wrong, or the instance does not exist yet: instances are created when 
 ### `IllegalStateException [R4C-REG-008]` when wrapping :id=shared-name
 
 Two methods share a `name` (or a pipeline id) but resolve to different configurations. Methods that share an instance must agree on every attribute; give them different names, or the same attributes. See [R4C-REG-008](../errors.md#r4c-reg-008).
+
+### Tomcat says resilience4cata threads were not stopped :id=threads-not-stopped
+
+When a web application is undeployed or reloaded while the server keeps running, Tomcat may warn that it "appears to have started a thread named [resilience4cata-timeout] but has failed to stop it". The library's threads (`resilience4cata-timeout`, `resilience4cata-timeout-async`, `resilience4cata-async-timer`) are daemons that live as long as the JVM, and with the jars in `WEB-INF/lib` they keep the old application's class loader alive. Either put the resilience4cata jars on the server's class path (Tomcat's `lib/`), or stop the threads when the application stops (from 1.2.0):
+
+<!-- not-compiled: needs the Servlet API -->
+```java
+@WebListener
+public class ResilienceThreads implements ServletContextListener {
+    @Override
+    public void contextDestroyed(ServletContextEvent event) {
+        try {
+            Resilient.shutdownThreads(Duration.ofSeconds(5));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+}
+```
+
+`shutdownThreads` waits up to the given time and returns whether every thread ended. That copy of the library must not be used afterwards: sync calls are no longer timed out and async timeouts and delays no longer fire. Do not call it on a Spring Boot DevTools or Quarkus dev mode restart, which the library survives with its threads.

@@ -33,6 +33,36 @@ public final class Resilient {
     }
 
     /**
+     * Stops the library's own threads (the timeout watchdog, the async timeout timer and the delay timer), for a web
+     * application that a servlet container undeploys or reloads while the JVM keeps running: call it from
+     * {@code ServletContextListener.contextDestroyed}. Those threads are daemons that otherwise live as long as the
+     * JVM, and they hold the class loader of the copy of the library that started them; when that copy is in
+     * {@code WEB-INF/lib}, that is the web application's, which then cannot be collected.
+     *
+     * <p>Afterwards this copy of the library must not be used: sync calls are no longer timed out, async timeouts and
+     * delays no longer fire, and a delayed async call fails with {@code RejectedExecutionException}. It does not
+     * affect another copy of the library loaded by another class loader. The alternative is to put the
+     * resilience4cata jars on the server's class path (Tomcat's {@code lib/}), where their threads hold no web
+     * application. Do not call it from an application that keeps running, nor on a Spring Boot DevTools or Quarkus dev
+     * mode restart: the library survives those, with its threads.
+     *
+     * @param timeout how long to wait for the threads to end
+     * @return whether every thread ended within {@code timeout}
+     * @throws InterruptedException if the calling thread was interrupted while waiting
+     * @since 1.2.0
+     */
+    public static boolean shutdownThreads(java.time.Duration timeout) throws InterruptedException {
+        java.util.Objects.requireNonNull(timeout, "timeout");
+        long nanos;
+        try {
+            nanos = Math.max(timeout.toNanos(), 0);
+        } catch (ArithmeticException tooLong) {
+            nanos = Long.MAX_VALUE;
+        }
+        return dev.resilience4cata.generated.LibraryThreads.stop(nanos);
+    }
+
+    /**
      * Wraps {@code delegate} with the policies declared on {@code type}. Looks up the generated class
      * once; calls on the returned object use no reflection.
      *

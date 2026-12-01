@@ -32,6 +32,7 @@ final class AsyncSupport {
             ScheduledThreadPoolExecutor timer = new ScheduledThreadPoolExecutor(1,
                     Threads.daemons("resilience4cata-async-timer"));
             timer.setRemoveOnCancelPolicy(true); // most timeouts are cancelled: do not keep them until they expire
+            Threads.onStop(timer::shutdownNow);
             return timer;
         }
     }

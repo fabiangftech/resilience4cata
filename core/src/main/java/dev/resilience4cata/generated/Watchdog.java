@@ -41,6 +41,8 @@ final class Watchdog {
 
     private static final long MIN_TICK = 1_000_000L;
     private static final long MAX_TICK = 50_000_000L;
+    /** How often the watchdog thread lets the tick grow back ({@link #relax()}). */
+    private static final long RELAX_EVERY = 1_000_000_000L;
     /** How many recent sleeps {@link #advance} looks at; the longest of them is left out (an outlier). */
     private static final int SLEEPS = 8;
     /** How many recent steps of the coarse clock {@link #slack(long)} can look up. */
@@ -63,6 +65,9 @@ final class Watchdog {
     @SuppressWarnings("java:S5164")
     private final ThreadLocal<ThreadScopes> local = ThreadLocal.withInitial(this::register);
     private final AtomicLong tick;
+    /** The ticks that reachable timeout policies need; the longest, or zero for a manual one, when none does. */
+    private final TickRequirements requirements;
+    private long lastRelax;
     // java:S1845: the field and its VarHandle share a name, the usual VarHandle naming convention.
     @SuppressWarnings({"unused", "java:S1845"}) // accessed through NOW
     private volatile long now;
@@ -105,6 +110,7 @@ final class Watchdog {
         this.now = now;
         this.coarse = now;
         this.tick = new AtomicLong(tick);
+        this.requirements = new TickRequirements(this.tick, tick);
     }
 
     /**
@@ -115,10 +121,22 @@ final class Watchdog {
         return new Watchdog(now, 0);
     }
 
-    /** Makes the tick short enough for a timeout of this length. */
-    void requireTimeout(long timeoutNanos) {
+    /**
+     * Makes the tick short enough for a timeout of this length, for as long as {@code owner} (the timeout policy) is
+     * reachable: once it is collected, {@link #relax()} lets the tick grow back.
+     */
+    void requireTimeout(Object owner, long timeoutNanos) {
         long wanted = Math.clamp(timeoutNanos / 16, MIN_TICK, MAX_TICK);
-        tick.accumulateAndGet(wanted, Math::min);
+        requirements.require(owner, wanted);
+    }
+
+    /**
+     * Lets the tick grow back to what the timeout policies still reachable need: a policy that is collected (its
+     * registry dropped, its application reloaded) no longer keeps the watchdog waking every millisecond. Called by
+     * the watchdog thread about once a second, and by tests; never on a call.
+     */
+    void relax() {
+        requirements.relax();
     }
 
     /** The coarse clock: the real clock as of the last tick. */
@@ -142,13 +160,18 @@ final class Watchdog {
         return scopes;
     }
 
-    // java:S2189: the daemon watchdog thread runs for the life of the JVM.
-    // java:S1181: nothing may stop the watchdog thread, or timed calls would never be interrupted.
-    @SuppressWarnings({"java:S2189", "java:S1181"})
+    // java:S1181: nothing but Resilient.shutdownThreads may stop the watchdog thread, or timed calls would never be
+    // interrupted.
+    @SuppressWarnings("java:S1181")
     private void run() {
-        while (true) {
+        while (!Threads.stopping()) {
             try {
-                tick(advance(System.nanoTime()));
+                long real = System.nanoTime();
+                if (real - lastRelax > RELAX_EVERY) {
+                    lastRelax = real;
+                    relax();
+                }
+                tick(advance(real));
             } catch (Throwable e) {
                 // Keep timing out calls whatever happens; nothing here should throw.
             }

@@ -92,6 +92,40 @@ class TimeoutPolicyTest {
     }
 
     @Test
+    void theTickStaysShortWhileTheTimeoutThatNeedsItIsReachable() {
+        Watchdog dog = new Watchdog(0);
+        TimeoutPolicy shortOne = new TimeoutPolicy("short", TimeoutConfig.builder().timeout(Duration.ofMillis(16)).build(), dog);
+        new TimeoutPolicy("long", TimeoutConfig.builder().timeout(Duration.ofMillis(800)).build(), dog);
+        dog.relax();
+        assertThat(dog.tick()).isEqualTo(MS);
+        assertThat(shortOne.config().timeout()).isEqualTo(Duration.ofMillis(16)); // still reachable here
+    }
+
+    // java:S2925: gives the real garbage collector time to clear the weak reference
+    @SuppressWarnings("java:S2925")
+    @Test
+    void theTickGrowsBackOnceTheTimeoutThatNeededItIsCollected() throws InterruptedException {
+        Watchdog dog = new Watchdog(0);
+        TimeoutPolicy longOne = new TimeoutPolicy("long", TimeoutConfig.builder().timeout(Duration.ofMillis(800)).build(), dog);
+        java.lang.ref.WeakReference<TimeoutPolicy> shortOne = shortTimeout(dog);
+        assertThat(dog.tick()).isEqualTo(MS);
+
+        for (int i = 0; i < 50 && shortOne.get() != null; i++) {
+            System.gc();
+            Thread.sleep(10);
+        }
+        assertThat(shortOne.get()).as("the short timeout is collected").isNull();
+        dog.relax();
+        assertThat(dog.tick()).as("back to what the 800 ms timeout needs").isEqualTo(50 * MS);
+        assertThat(longOne.config().timeout()).isEqualTo(Duration.ofMillis(800)); // keeps it reachable until here
+    }
+
+    private static java.lang.ref.WeakReference<TimeoutPolicy> shortTimeout(Watchdog dog) {
+        return new java.lang.ref.WeakReference<>(
+                new TimeoutPolicy("short", TimeoutConfig.builder().timeout(Duration.ofMillis(16)).build(), dog));
+    }
+
+    @Test
     void whatTheInterruptedCallThrewBecomesTheCause() {
         TimeoutPolicy timeout = timeout(Duration.ofMillis(100));
         TimeoutPolicy.Scope scope = timeout.enter();

@@ -41,7 +41,8 @@ public final class ResilienceAutoConfiguration {
 
     @Bean
     static ResilientClassesPostProcessor resilientClassesPostProcessor(Environment environment) {
-        return new ResilientClassesPostProcessor(Set.copyOf(settings(environment).exclude()));
+        ResilienceSpringProperties settings = settings(environment);
+        return new ResilientClassesPostProcessor(Set.copyOf(settings.exclude()), settings.allowMissingProcessor());
     }
 
     @Bean

@@ -44,7 +44,7 @@ class PolicyEnvironmentTest {
         assertThat(env.timeoutTimer()).isNull();
         Watchdog dog = env.watchdog();
         assertThat(dog).isNotSameAs(Watchdog.shared());
-        dog.requireTimeout(1_000_000_000L);
+        dog.requireTimeout(this, 1_000_000_000L);
         assertThat(dog.tick()).isZero();
         ticker.moveTo(123);
         assertThat(dog.now()).isEqualTo(123);

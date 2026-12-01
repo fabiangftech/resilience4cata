@@ -13,6 +13,9 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 - **`registry.addInstanceListener(…)`**：每创建一个新实例就以 `PolicyInstance` 调用一次，带有其 `PolicyKind` 和 id，这样指标桥接只需查找这一个句柄（[其他指标库](guides/observability.md#diy)）。
 - **`ConfigException.details()`**：以 `ConfigProblem` 记录给出每个问题的错误码，与消息分开，供按错误码处理问题的代码使用（[配置](guides/configuration.md)）。
 - **`Ticker.addAdvanceListener(…)`** 返回一个可移除监听器的 `Registration`；testkit 的 `ManualClock` 实现了它。不再可达的注册表现在会停止监听其 ticker，因此一个 `ManualClock` 可以服务多个注册表而不会让它们一直存活（[测试](guides/testing.md#pitfalls)）。
+- **`Resilient.shutdownThreads(Duration)`** 停止库自己的线程，用于服务器继续运行而 servlet 容器卸载或重新加载的 Web 应用：这些线程不再让它的类加载器一直存活（[故障排查](guides/troubleshooting.md#threads-not-stopped)）。
+- **Spring Boot 原生镜像：缺少注解处理器会让构建失败。** R4C-SPR-006 检查现在也会在 Spring AOT 处理阶段运行，因此带有 resilience4cata 注解但没有生成类的 bean 会让原生构建失败，而不是在镜像中无保护地运行（[R4C-SPR-006](errors.md#r4c-spr-006)）。
+- **超时 watchdog 和异步定时器的 tick 会重新变长**：当需要短 tick 的超时都已不在（其注册表被丢弃、其应用被重新加载）时，它不再停留在用过的最短值（[超时](policies/timeout.md)）。
 
 ## [1.1.1] - 2026-11-25 :id=1.1.1
 
