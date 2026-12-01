@@ -110,6 +110,7 @@ class FluxEndToEndTest {
         @Override public Flux<String> bulkheaded(String id) { return next("bulkheaded"); }
         @Override public Flux<String> bulkheadedWithWait(String id) { return next("bulkheadedWithWait"); }
         @Override public Flux<String> limited(String id) { return next("limited"); }
+        @Override public Flux<String> limitedWithWait(String id) { return next("limitedWithWait"); }
         @Override public Flux<String> adaptive(String id) { return next("adaptive"); }
         @Override public Flux<String> recovered(String id) { return next("recovered"); }
         @Override public Flux<String> recoveredWithAValue(String id) { return next("recoveredWithAValue"); }
@@ -352,6 +353,73 @@ class FluxEndToEndTest {
         clock.advance(Duration.ofMillis(200));
         MonoEndToEndTest.Awaiting.until(() -> seen.size() == 2);
         assertThat(seen).containsExactly("a", "b");
+    }
+
+    @Test
+    void demandMadeWhileWaitingForTheBulkheadIsHonouredOnceTheSlotIsGranted() {
+        backend.script("bulkheadedWithWait", onClock("a@100", ".@1000"), () -> Flux.range(1, 100).map(String::valueOf));
+        client.bulkheadedWithWait("x").subscribe();
+        StepVerifier.create(client.bulkheadedWithWait("y"), 0)
+                .then(() -> assertThat(registry.bulkhead("flux-bulkhead-wait").waitingCalls()).isOne())
+                .thenRequest(1)
+                .then(() -> assertThat(backend.calls("bulkheadedWithWait")).as("not started while waiting").isOne())
+                .then(() -> clock.advance(Duration.ofMillis(1000)))
+                .expectNext("1")
+                .expectNoEvent(Duration.ofMillis(50))
+                .thenRequest(2).expectNext("2", "3")
+                .expectNoEvent(Duration.ofMillis(50))
+                .thenCancel().verify(VERIFY);
+        assertThat(backend.cancellations("bulkheadedWithWait")).isOne();
+        MonoEndToEndTest.Awaiting.until(() -> registry.bulkhead("flux-bulkhead-wait").concurrentCalls() == 0);
+    }
+
+    @Test
+    void aStreamCancelledWhileWaitingForTheBulkheadNeverStartsAndTakesNoSlot() {
+        backend.script("bulkheadedWithWait", onClock("a@100", ".@1000"), elements("c"));
+        client.bulkheadedWithWait("x").subscribe();
+        List<String> seen = new CopyOnWriteArrayList<>();
+        Disposable waiting = client.bulkheadedWithWait("y").subscribe(seen::add);
+        assertThat(registry.bulkhead("flux-bulkhead-wait").waitingCalls()).isOne();
+        waiting.dispose();
+        assertThat(registry.bulkhead("flux-bulkhead-wait").waitingCalls()).isZero();
+        clock.advance(Duration.ofMillis(1000));
+        MonoEndToEndTest.Awaiting.until(() -> registry.bulkhead("flux-bulkhead-wait").concurrentCalls() == 0);
+        assertThat(seen).isEmpty();
+        assertThat(backend.calls("bulkheadedWithWait")).as("the cancelled stream never called the delegate").isOne();
+        // The slot is free: the next stream takes it at once.
+        StepVerifier.create(client.bulkheadedWithWait("z")).expectNext("c").expectComplete().verify(VERIFY);
+    }
+
+    @Test
+    void demandMadeWhileWaitingForAPermitIsHonouredOnceThePermitComes() {
+        backend.script("limitedWithWait", elements("first"), () -> Flux.range(1, 100).map(String::valueOf));
+        StepVerifier.create(client.limitedWithWait("x")).expectNext("first").expectComplete().verify(VERIFY);
+        StepVerifier.create(client.limitedWithWait("y"), 0)
+                .thenRequest(1)
+                .then(() -> assertThat(backend.calls("limitedWithWait")).as("not started while waiting").isOne())
+                .then(() -> clock.advance(Duration.ofSeconds(1)))
+                .expectNext("1")
+                .expectNoEvent(Duration.ofMillis(50))
+                .thenRequest(2).expectNext("2", "3")
+                .expectNoEvent(Duration.ofMillis(50))
+                .thenCancel().verify(VERIFY);
+        assertThat(backend.cancellations("limitedWithWait")).isOne();
+    }
+
+    @Test
+    void aStreamCancelledWhileWaitingForAPermitGivesItBack() {
+        backend.script("limitedWithWait", elements("first"), elements("second"));
+        StepVerifier.create(client.limitedWithWait("x")).expectNext("first").expectComplete().verify(VERIFY);
+        List<String> seen = new CopyOnWriteArrayList<>();
+        Disposable waiting = client.limitedWithWait("y").subscribe(seen::add);
+        waiting.dispose();
+        clock.advance(Duration.ofSeconds(1));
+        assertThat(seen).isEmpty();
+        assertThat(backend.calls("limitedWithWait")).as("the cancelled stream never called the delegate").isOne();
+        // The permit the cancelled stream had reserved is free again: the next stream needs no wait, so it runs
+        // without the clock moving. Had the permit been kept, it would wait for the one after (at 2 s).
+        StepVerifier.create(client.limitedWithWait("z")).expectNext("second").expectComplete().verify(VERIFY);
+        assertThat(registry.rateLimiter("flux-limiter-wait").availablePermits()).isZero();
     }
 
     @Test
