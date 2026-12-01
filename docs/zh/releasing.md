@@ -72,6 +72,7 @@ Gradle 属性（或 `ORG_GRADLE_PROJECT_<name>` 环境变量）：
 6. 升级到下一个开发版本：`version=0.2.0-SNAPSHOT`，提交。
 7. 一旦该版本在 Maven Central 上可见，更新文档和根目录 `README.md` 中写明的版本号（站点上的构建代码片段、落地页、变更日志）：`grep -rn "0\.1\.0" README.md docs/en docs/es`。同时在 `gradle.properties` 中设置 `r4c.apiBaseline=0.1.0`，让 `apiCompatibility` 和生成代码检查与新版本比较，并清空 `examples/generated-code-exclusions.txt`，其中的测试现在可以针对新版本编译。添加 `config/src/test/resources/upgrade/0.1.0.properties`，一个使用新版本每个键的配置文件（复制上一个文件并加入新增内容）；没有它 `UpgradeTest` 会失败，它会检查来自 Maven Central 的该版本能读取这个文件，并且从此以后每个更新的版本都以相同方式读取它。绝不要为了让测试通过而编辑已有的文件。
 8. 从标签创建 GitHub release，以该版本的变更日志章节作为说明（相对链接改为绝对链接：`errors.md#r4c-apt-007` → `https://resilience4cata.dev/en/errors?id=r4c-apt-007`），并附上一行安装说明：`gh release create v0.1.0 --verify-tag --title 0.1.0 --notes-file notes.md`。候选版本（RC）使用 `--prerelease --latest=false`；一旦安装片段显示了它（第 7 步），用 `gh release edit v1.0.0-RC3 --prerelease=false --latest` 将其标记为 *Latest*（GitHub 的 *Latest* 不能是预发布版本），这样仓库页面显示的就是站点所安装的版本。
+9. 在 javadoc.io 上发布 API 页面。javadoc.io 不再自动发现 Maven Central 上的新版本：它的 `/latest`、版本列表和徽章只显示手动上传的版本（[其维护者的回复](https://github.com/maxcellent/javadoc.io/issues/252)）。对 11 个有 API 页面的模块（`annotations`、`config`、`core`、`junit`、`micrometer`、`micronaut`、`opentelemetry`、`quarkus`、`reactor`、`spring`、`testkit`）逐一打开 `https://javadoc.io/versions/dev.resilience4cata/resilience4cata-<模块>`，点击 **Sync from Maven**，选中新版本，再点击 **Upload selected**。当站点的 *Javadoc* 链接所打开的[分组页面](https://javadoc.io/doc/dev.resilience4cata)中每个模块都显示新版本时，这一步就完成了。
 
 若要在不发布任何内容的情况下检查 bundle，可以用一个一次性密钥和一个发布版本号来构建它：
 
