@@ -6,7 +6,7 @@ This page is the working plan: each task says what to change, where, and how to 
 
 ## Status
 
-- Versions on Maven Central: 0.13.0, the release candidates 1.0.0-RC1, 1.0.0-RC2, 1.0.0-RC3 and 1.0.0-RC4, 1.0.0, 1.1.0 and 1.1.1. `main` is 1.2.0-SNAPSHOT.
+- Versions on Maven Central: 0.13.0, the release candidates 1.0.0-RC1, 1.0.0-RC2, 1.0.0-RC3 and 1.0.0-RC4, 1.0.0, 1.1.0, 1.1.1 and 1.2.0. `main` is 1.3.0-SNAPSHOT.
 - The performance plan from the AWS runs is done (pull requests #53–#59, see [benchmarks](benchmarks.md)).
 - Javadoc titles carry the artifact name (#60); javadoc.io was synced for all 11 modules.
 - Phases 1 to 3 are done (#62 to #65).
@@ -21,6 +21,7 @@ This page is the working plan: each task says what to change, where, and how to 
 - 1.0.0 (2026-11-21): the first stable release, the same API as RC4. The install snippets show it, and it is *Latest*. `main` is 1.1.0-SNAPSHOT with the API baseline at 1.0.0, so the compatibility promise is checked against it.
 - 1.1.0 (2026-11-24): five compatible fixes, found partly by comparing with Resilience4j's tests ([changelog](changelog.md#1.1.0)). The install snippets show it, and it is *Latest*. `main` is 1.2.0-SNAPSHOT with the API baseline at 1.1.0.
 - 1.1.1 (tagged 2026-11-25, on Maven Central 2026-12-01): four compatible fixes, among them a Micronaut startup failure with an unquoted `verify-instances: off` in YAML ([changelog](changelog.md#1.1.1)). Its first deployment never reached Maven Central; `release.yml` uploaded it again on 2026-12-01 (run 46641337397). The install snippets show it, and it is *Latest*. `main` is 1.2.0-SNAPSHOT with the API baseline at 1.1.1.
+- 1.2.0 (2026-12-01, on Maven Central 2026-12-02): additive API (handles for retries, hedges and timeouts, instance listeners, structured config problems, ticker listeners that can be removed), breaker operations on the Spring Boot and Micronaut endpoints, `Resilient.shutdownThreads`, the missing-processor check in Spring's AOT step and ticks that grow back (#167, #169 and #170, [changelog](changelog.md#1.2.0)). `release.yml` run 46786148750. The install snippets show it, and it is *Latest*. `main` is 1.3.0-SNAPSHOT with the API baseline at 1.2.0.
 
 ## The review
 

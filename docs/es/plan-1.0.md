@@ -6,7 +6,7 @@ Esta página es el plan de trabajo: cada tarea dice qué cambiar, dónde y cómo
 
 ## Estado
 
-- Versiones en Maven Central: 0.13.0, los release candidates 1.0.0-RC1, 1.0.0-RC2, 1.0.0-RC3 y 1.0.0-RC4, 1.0.0, 1.1.0 y 1.1.1. `main` es 1.2.0-SNAPSHOT.
+- Versiones en Maven Central: 0.13.0, los release candidates 1.0.0-RC1, 1.0.0-RC2, 1.0.0-RC3 y 1.0.0-RC4, 1.0.0, 1.1.0, 1.1.1 y 1.2.0. `main` es 1.3.0-SNAPSHOT.
 - El plan de rendimiento de las corridas en AWS está terminado (pull requests #53–#59, ver [benchmarks](benchmarks.md)).
 - Los títulos del Javadoc llevan el nombre del artefacto (#60); javadoc.io se sincronizó para los 11 módulos.
 - Las fases 1 a 3 están terminadas (#62 a #65).
@@ -21,6 +21,7 @@ Esta página es el plan de trabajo: cada tarea dice qué cambiar, dónde y cómo
 - 1.0.0 (2026-11-21): la primera versión estable, con la misma API que RC4. Los snippets de instalación la muestran, y es *Latest*. `main` es 1.1.0-SNAPSHOT con la base de API en 1.0.0, así que la promesa de compatibilidad se comprueba contra ella.
 - 1.1.0 (2026-11-24): cinco correcciones compatibles, encontradas en parte comparando con los tests de Resilience4j ([registro de cambios](changelog.md#1.1.0)). Los snippets de instalación la muestran, y es *Latest*. `main` es 1.2.0-SNAPSHOT con la base de API en 1.1.0.
 - 1.1.1 (etiquetada el 2026-11-25, en Maven Central el 2026-12-01): cuatro correcciones compatibles, entre ellas un fallo de arranque en Micronaut con un `verify-instances: off` sin comillas en YAML ([registro de cambios](changelog.md#1.1.1)). Su primer deployment nunca llegó a Maven Central; `release.yml` la volvió a subir el 2026-12-01 (ejecución 46641337397). Los snippets de instalación la muestran, y es *Latest*. `main` es 1.2.0-SNAPSHOT con la base de API en 1.1.1.
+- 1.2.0 (2026-12-01, en Maven Central el 2026-12-02): API aditiva (handles para retries, hedges y timeouts, listeners de instancias, problemas de configuración estructurados, listeners del ticker que se pueden quitar), operaciones del breaker en los endpoints de Spring Boot y Micronaut, `Resilient.shutdownThreads`, el chequeo de procesador ausente en el paso AOT de Spring y ticks que vuelven a crecer (#167, #169 y #170, [registro de cambios](changelog.md#1.2.0)). Ejecución 46786148750 de `release.yml`. Los snippets de instalación la muestran, y es *Latest*. `main` es 1.3.0-SNAPSHOT con la base de API en 1.2.0.
 
 ## La revisión
 
