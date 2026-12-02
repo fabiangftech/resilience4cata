@@ -66,8 +66,11 @@ final class Watchdog {
     @SuppressWarnings("java:S5164")
     private final ThreadLocal<ThreadScopes> local = ThreadLocal.withInitial(this::register);
     private final AtomicLong tick;
-    /** The ticks that reachable timeout policies need; the longest, or zero for a manual one, when none does. */
-    private final TickRequirements requirements;
+    /**
+     * The ticks that reachable timeout policies need; the longest, or zero for a manual one, when none does.
+     * Package-private for tests, which add a requirement whose owner is already collected.
+     */
+    final TickRequirements requirements;
     private long lastRelax;
     // java:S3077: the reference is set once, before any policy can need a shorter tick; Thread itself is thread-safe.
     // Package-private for tests, which stand in for the watchdog thread.

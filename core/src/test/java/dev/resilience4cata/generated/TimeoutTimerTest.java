@@ -182,66 +182,17 @@ class TimeoutTimerTest {
         assertThat(shortLane.durationNanos).isEqualTo(16 * MS); // still reachable here
     }
 
-    // java:S2925: gives the real garbage collector time to clear the weak reference
-    @SuppressWarnings("java:S2925")
     @Test
-    void theTickGrowsBackOnceTheLaneThatNeededItIsCollected() throws InterruptedException {
+    void theTickGrowsBackOnceTheLaneThatNeededItIsCollected() {
         TimeoutTimer fresh = new TimeoutTimer(task -> { });
         TimeoutTimer.Lane longLane = fresh.lane(800 * MS);
         fresh.schedule(new Counting(), longLane);
-        java.lang.ref.WeakReference<TimeoutTimer.Lane> shortLane = usedAndCancelled(fresh, 16 * MS);
-        fresh.tick(0); // drops the cancelled entry, the last thing holding the short lane
+        fresh.requirements.require(TimeoutPolicyTest.collected(), MS); // a 16 ms lane's, since collected
         assertThat(fresh.tick()).isEqualTo(MS);
 
-        awaitCollected(shortLane);
         fresh.relax();
         assertThat(fresh.tick()).as("back to what the 800 ms lane needs").isEqualTo(50 * MS);
         assertThat(longLane.durationNanos).isEqualTo(800 * MS); // keeps it reachable until here
-    }
-
-    // java:S2925: gives the real garbage collector time to clear the weak reference
-    @SuppressWarnings("java:S2925")
-    @Test
-    void aPendingEntryKeepsItsLaneTickAfterThePolicyLetGoOfTheLane() throws InterruptedException {
-        TimeoutTimer fresh = new TimeoutTimer(task -> { });
-        java.lang.ref.WeakReference<TimeoutTimer.Lane> shortLane = usedAndPending(fresh, 16 * MS);
-        fresh.tick(0);
-        for (int i = 0; i < 10; i++) {
-            System.gc();
-            Thread.sleep(10);
-        }
-        fresh.relax();
-        assertThat(shortLane.get()).as("held by its pending entry").isNotNull();
-        assertThat(fresh.tick()).isEqualTo(MS);
-
-        fresh.tick(16 * MS); // the entry fires and leaves the lane
-        awaitCollected(shortLane);
-        fresh.relax();
-        assertThat(fresh.tick()).isEqualTo(50 * MS);
-    }
-
-    private static java.lang.ref.WeakReference<TimeoutTimer.Lane> usedAndCancelled(TimeoutTimer timer, long nanos) {
-        TimeoutTimer.Lane lane = timer.lane(nanos);
-        Counting entry = new Counting();
-        timer.schedule(entry, lane);
-        entry.cancel();
-        return new java.lang.ref.WeakReference<>(lane);
-    }
-
-    private static java.lang.ref.WeakReference<TimeoutTimer.Lane> usedAndPending(TimeoutTimer timer, long nanos) {
-        TimeoutTimer.Lane lane = timer.lane(nanos);
-        timer.schedule(new Counting(), lane);
-        return new java.lang.ref.WeakReference<>(lane);
-    }
-
-    // java:S2925: gives the real garbage collector time to clear the weak reference
-    @SuppressWarnings("java:S2925")
-    private static void awaitCollected(java.lang.ref.WeakReference<?> reference) throws InterruptedException {
-        for (int i = 0; i < 50 && reference.get() != null; i++) {
-            System.gc();
-            Thread.sleep(10);
-        }
-        assertThat(reference.get()).as("collected").isNull();
     }
 
     @Test

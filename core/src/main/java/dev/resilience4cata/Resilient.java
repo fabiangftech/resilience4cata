@@ -59,7 +59,7 @@ public final class Resilient {
         try {
             nanos = Math.max(timeout.toNanos(), 0);
         } catch (ArithmeticException tooLong) {
-            nanos = Long.MAX_VALUE;
+            nanos = timeout.isNegative() ? 0 : Long.MAX_VALUE;
         }
         return dev.resilience4cata.generated.LibraryThreads.stop(nanos);
     }

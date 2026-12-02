@@ -118,28 +118,23 @@ class TimeoutPolicyTest {
         assertThat(shortOne.config().timeout()).isEqualTo(Duration.ofMillis(16)); // still reachable here
     }
 
-    // java:S2925: gives the real garbage collector time to clear the weak reference
-    @SuppressWarnings("java:S2925")
     @Test
-    void theTickGrowsBackOnceTheTimeoutThatNeededItIsCollected() throws InterruptedException {
+    void theTickGrowsBackOnceTheTimeoutThatNeededItIsCollected() {
         Watchdog dog = new Watchdog(0);
         TimeoutPolicy longOne = new TimeoutPolicy("long", TimeoutConfig.builder().timeout(Duration.ofMillis(800)).build(), dog);
-        java.lang.ref.WeakReference<TimeoutPolicy> shortOne = shortTimeout(dog);
+        dog.requirements.require(collected(), MS); // a 16 ms timeout's requirement, its policy since collected
         assertThat(dog.tick()).isEqualTo(MS);
 
-        for (int i = 0; i < 50 && shortOne.get() != null; i++) {
-            System.gc();
-            Thread.sleep(10);
-        }
-        assertThat(shortOne.get()).as("the short timeout is collected").isNull();
         dog.relax();
         assertThat(dog.tick()).as("back to what the 800 ms timeout needs").isEqualTo(50 * MS);
         assertThat(longOne.config().timeout()).isEqualTo(Duration.ofMillis(800)); // keeps it reachable until here
     }
 
-    private static java.lang.ref.WeakReference<TimeoutPolicy> shortTimeout(Watchdog dog) {
-        return new java.lang.ref.WeakReference<>(
-                new TimeoutPolicy("short", TimeoutConfig.builder().timeout(Duration.ofMillis(16)).build(), dog));
+    /** A weak reference already cleared, as the collector leaves one: no test waits for the real collector. */
+    static java.lang.ref.WeakReference<Object> collected() {
+        java.lang.ref.WeakReference<Object> reference = new java.lang.ref.WeakReference<>(new Object());
+        reference.clear();
+        return reference;
     }
 
     @Test

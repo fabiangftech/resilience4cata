@@ -65,8 +65,8 @@ final class TimeoutTimer {
     private final @Nullable AtomicBoolean started;
     @SuppressWarnings("java:S3077") // the reference is swapped whole; Thread itself is thread-safe
     private volatile @Nullable Thread thread;
-    /** The ticks that reachable lanes need. */
-    private final TickRequirements requirements = new TickRequirements(tick, MAX_TICK);
+    /** The ticks that reachable lanes need. Package-private for tests, which add one whose lane is already collected. */
+    final TickRequirements requirements = new TickRequirements(tick, MAX_TICK);
     private long lastRelax;
 
     // Owned by the timer thread (or by the test calling tick).
