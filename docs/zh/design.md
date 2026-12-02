@@ -51,6 +51,7 @@ resilience4cata 是一个面向 **纯 Java 21+** 的弹性库：熔断器（circ
 | `Pipeline.Builder.retry(String)` 与 `retry(Consumer)` 并存（每个策略都有相同的成对方法） | 保留 | `retry(null)` 存在歧义，但 null 在那里从来不是有意义的参数；`retry(String, Consumer)` 接受可为 null 的 consumer |
 | `LockedOverride.policy` 是 `String` | 保留 | 它是策略的配置键（`retry`、`circuitBreaker`、…），与用户在属性文件中写的文本相同 |
 | 两个名为 `ExhaustedResult` 的枚举（`Pipeline.ExhaustedResult`，以及注解中的那个，后者还有 `INHERIT`） | 保留 | 它们位于不同的模块，很少被同时导入；注解需要 `INHERIT`，而 pipeline 不能有它 |
+| 三个集成的开关名称：`resilience4cata.spring.*` 和 `resilience4cata.micronaut.*`，而 Quarkus 是 `quarkus.resilience4cata.*`；Spring 用 `wrap` 和顶层的 `exclude`，Quarkus 用 `beans.enabled` 和 `beans.exclude`，Micronaut 没有总开关；健康检查在 Spring 中用 `management.health.resilience4cata.enabled` 关闭，而在 Micronaut 和 Quarkus 中用扩展自己的 `health.enabled` | 保留，有意为之 | 每个集成都遵循各自框架的惯例：Quarkus 扩展的配置位于 `quarkus.` 之下，Spring Boot 在 `management.health.` 下关闭健康指示器，Micronaut 只包装标注了 `@ResilientBean` 的 bean，因此没有需要开关的东西。统一的名称会让每个集成在自己的框架里显得格格不入。重命名会破坏 `contract/` 文件锁定的配置；以后可以添加别名 |
 
 ## 实现状态 :id=implementation-status
 

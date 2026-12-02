@@ -32,7 +32,10 @@ import org.jspecify.annotations.Nullable;
  * entry from its inbox, which is after the call started. <b>At most about two ticks late</b> (plus
  * whatever delay the OS adds to the timer thread's wake-ups): up to one tick before the entry is drained,
  * and up to one tick between its deadline and the tick that sees it. The tick is {@code duration / 16}
- * of the shortest duration in use, between 1 ms and 50 ms, as for the sync {@link Watchdog}.
+ * of the shortest duration in use, between 1 ms and 50 ms, as for the sync {@link Watchdog}. "In use" means a
+ * lane that is still reachable: from the policy that created it, or from an entry still pending in it. About
+ * once a second the timer thread lets the tick grow back to what those lanes need ({@link #relax()}), so a
+ * short timeout whose registry was dropped or whose application was reloaded no longer keeps it short.
  *
  * <p><b>Precise lanes</b> ({@link #preciseLane}, for hedge delays) trade one clock read per schedule for
  * precision: the caller passes the time it started, the deadline is {@code start + duration}, and the timer
@@ -52,6 +55,8 @@ final class TimeoutTimer {
 
     private static final long MIN_TICK = 1_000_000L;
     private static final long MAX_TICK = 50_000_000L;
+    /** How often the timer thread lets the tick grow back ({@link #relax()}). */
+    private static final long RELAX_EVERY = 1_000_000_000L;
 
     private final Stripe[] stripes;
     private final int mask;
@@ -60,6 +65,9 @@ final class TimeoutTimer {
     private final @Nullable AtomicBoolean started;
     @SuppressWarnings("java:S3077") // the reference is swapped whole; Thread itself is thread-safe
     private volatile @Nullable Thread thread;
+    /** The ticks that reachable lanes need. Package-private for tests, which add one whose lane is already collected. */
+    final TickRequirements requirements = new TickRequirements(tick, MAX_TICK);
+    private long lastRelax;
 
     // Owned by the timer thread (or by the test calling tick).
     private final ArrayList<Lane> active = new ArrayList<>();
@@ -152,7 +160,7 @@ final class TimeoutTimer {
 
     private void register(Lane lane) {
         long wanted = Math.clamp(lane.durationNanos / 16, MIN_TICK, MAX_TICK);
-        long before = tick.getAndAccumulate(wanted, Math::min);
+        long before = requirements.require(lane, wanted); // lock-free: this can run on a call
         lane.registered = true;
         AtomicBoolean once = started;
         if (once != null && !once.get() && once.compareAndSet(false, true)) {
@@ -172,13 +180,29 @@ final class TimeoutTimer {
         return tick.get();
     }
 
-    // java:S2189: the daemon timer thread runs for the life of the JVM.
-    // java:S1181: nothing may stop the timer thread, or pending async timeouts would never fire.
-    @SuppressWarnings({"java:S2189", "java:S1181"})
+    /**
+     * Lets the tick grow back to what the lanes still reachable need: a lane that is collected (its policy's
+     * registry dropped, its application reloaded) no longer keeps the timer waking every millisecond. A lane with
+     * pending entries is reachable from them, so they keep their tick. Called by the timer thread about once a
+     * second, and by tests; never on a call.
+     */
+    void relax() {
+        requirements.relax();
+    }
+
+    // java:S1181: nothing but Resilient.shutdownThreads may stop the timer thread, or pending async timeouts would
+    // never fire.
+    @SuppressWarnings("java:S1181")
     private void run() {
-        while (true) {
+        lastRelax = System.nanoTime(); // nanoTime has an arbitrary origin: never compare with zero
+        while (!Threads.stopping()) {
             try {
-                tick(System.nanoTime());
+                long now = System.nanoTime();
+                if (now - lastRelax > RELAX_EVERY) {
+                    lastRelax = now;
+                    relax();
+                }
+                tick(now);
             } catch (Throwable e) {
                 // Keep timing out calls whatever happens; nothing here should throw.
             }

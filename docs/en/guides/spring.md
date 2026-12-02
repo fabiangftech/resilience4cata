@@ -88,7 +88,8 @@ dependencies {
 > Without the annotation processor nothing is generated, so the startup fails with
 > [`R4C-SPR-006`](../errors.md#r4c-spr-006): a bean whose class or interface has resilience4cata annotations but no
 > generated class would run unprotected. The check reads the class files of the beans' types (the annotations have
-> `CLASS` retention), so it does not run in a native image, where the build has already compiled everything.
+> `CLASS` retention). For a native image it runs during Spring's AOT processing, at build time, which fails the same
+> way (from 1.2.0); the image itself cannot read class files.
 > `resilience4cata.spring.allow-missing-processor=true` turns it off.
 
 ## Annotated classes :id=classes

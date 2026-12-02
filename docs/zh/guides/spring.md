@@ -79,7 +79,7 @@ dependencies {
 
 <!-- tabs:end -->
 
-> 没有注解处理器就不会生成任何东西，因此启动会以 [`R4C-SPR-006`](../errors.md#r4c-spr-006) 失败：一个类或接口带有 resilience4cata 注解但没有生成类的 bean 将在没有保护的情况下运行。该检查读取 bean 类型的类文件（注解的保留策略是 `CLASS`），因此它不会在原生镜像中运行，因为在那里构建已经编译好了一切。`resilience4cata.spring.allow-missing-processor=true` 可以关闭它。
+> 没有注解处理器就不会生成任何东西，因此启动会以 [`R4C-SPR-006`](../errors.md#r4c-spr-006) 失败：一个类或接口带有 resilience4cata 注解但没有生成类的 bean 将在没有保护的情况下运行。该检查读取 bean 类型的类文件（注解的保留策略是 `CLASS`），对于原生镜像，它在构建时的 Spring AOT 处理阶段运行，并以同样的方式让构建失败（自 1.2.0 起）；镜像本身无法读取类文件。`resilience4cata.spring.allow-missing-processor=true` 可以关闭它。
 
 ## 带注解的类 :id=classes
 

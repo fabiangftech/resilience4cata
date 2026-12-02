@@ -92,6 +92,52 @@ class TimeoutPolicyTest {
     }
 
     @Test
+    void aShorterTickWakesTheWatchdogAtOnce() {
+        Watchdog dog = new Watchdog(0);
+        dog.thread = Thread.currentThread(); // this test stands in for the watchdog thread
+        Object owner = new Object();
+        java.util.concurrent.locks.LockSupport.parkNanos(1); // drops a permit an earlier test may have left
+        dog.requireTimeout(owner, 16 * MS); // 1 ms: shorter, so the watchdog must not finish a 37 ms sleep first
+        assertThat(parkedFor(java.util.concurrent.TimeUnit.SECONDS.toNanos(30)))
+                .as("unparked, so this park returns at once").isLessThan(java.util.concurrent.TimeUnit.SECONDS.toNanos(10));
+    }
+
+    private static long parkedFor(long nanos) {
+        long start = System.nanoTime();
+        java.util.concurrent.locks.LockSupport.parkNanos(nanos);
+        return System.nanoTime() - start;
+    }
+
+    @Test
+    void theTickStaysShortWhileTheTimeoutThatNeedsItIsReachable() {
+        Watchdog dog = new Watchdog(0);
+        TimeoutPolicy shortOne = new TimeoutPolicy("short", TimeoutConfig.builder().timeout(Duration.ofMillis(16)).build(), dog);
+        new TimeoutPolicy("long", TimeoutConfig.builder().timeout(Duration.ofMillis(800)).build(), dog);
+        dog.relax();
+        assertThat(dog.tick()).isEqualTo(MS);
+        assertThat(shortOne.config().timeout()).isEqualTo(Duration.ofMillis(16)); // still reachable here
+    }
+
+    @Test
+    void theTickGrowsBackOnceTheTimeoutThatNeededItIsCollected() {
+        Watchdog dog = new Watchdog(0);
+        TimeoutPolicy longOne = new TimeoutPolicy("long", TimeoutConfig.builder().timeout(Duration.ofMillis(800)).build(), dog);
+        dog.requirements.require(collected(), MS); // a 16 ms timeout's requirement, its policy since collected
+        assertThat(dog.tick()).isEqualTo(MS);
+
+        dog.relax();
+        assertThat(dog.tick()).as("back to what the 800 ms timeout needs").isEqualTo(50 * MS);
+        assertThat(longOne.config().timeout()).isEqualTo(Duration.ofMillis(800)); // keeps it reachable until here
+    }
+
+    /** A weak reference already cleared, as the collector leaves one: no test waits for the real collector. */
+    static java.lang.ref.WeakReference<Object> collected() {
+        java.lang.ref.WeakReference<Object> reference = new java.lang.ref.WeakReference<>(new Object());
+        reference.clear();
+        return reference;
+    }
+
+    @Test
     void whatTheInterruptedCallThrewBecomesTheCause() {
         TimeoutPolicy timeout = timeout(Duration.ofMillis(100));
         TimeoutPolicy.Scope scope = timeout.enter();

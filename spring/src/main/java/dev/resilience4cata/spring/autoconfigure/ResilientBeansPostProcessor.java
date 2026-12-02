@@ -273,10 +273,41 @@ final class ResilientBeansPostProcessor implements SmartInstantiationAwareBeanPo
         return new Several(List.copyOf(annotated));
     }
 
+    /**
+     * The type that declares policies but has no generated class, among {@code type}, its superclasses and its
+     * interfaces, or {@code null}: what {@link #plan} reports as {@code NotGenerated}, for a type alone. Used by the
+     * AOT check, which has bean types rather than beans.
+     */
+    static @Nullable Class<?> annotatedWithoutGeneratedClass(Class<?> type, GeneratedClasses generated,
+            PolicyAnnotations policies) {
+        for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
+            if (generated.isGenerated(c) || generated.subclassOf(c) != null) {
+                return null;
+            }
+        }
+        if (!type.isInterface()) {
+            for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
+                if (policies.declaresPolicies(c)) {
+                    return c;
+                }
+            }
+        }
+        for (Class<?> anInterface : ClassUtils.getAllInterfacesForClassAsSet(type)) {
+            if (generated.wrapperOf(anInterface) == null && policies.declaresPolicies(anInterface)) {
+                return anInterface;
+            }
+        }
+        return null;
+    }
+
     private static ResilienceBeanException notGenerated(String beanName, Object bean, Class<?> annotated) {
+        return notGenerated(beanName, AopUtils.getTargetClass(bean), annotated);
+    }
+
+    static ResilienceBeanException notGenerated(String beanName, Class<?> beanType, Class<?> annotated) {
         String what = annotated.isInterface() ? "implements " + annotated.getName()
-                : AopUtils.getTargetClass(bean) == annotated ? "is an instance of " + annotated.getName()
-                : "is an instance of " + AopUtils.getTargetClass(bean).getName() + ", which extends " + annotated.getName();
+                : beanType == annotated ? "is an instance of " + annotated.getName()
+                : "is an instance of " + beanType.getName() + ", which extends " + annotated.getName();
         return new ResilienceBeanException(ErrorCode.NOT_GENERATED, "Bean '" + beanName + "' " + what
                 + ", which has resilience4cata annotations, but there is no generated " + annotated.getName()
                 + "$Resilient: the annotation processor did not run when " + annotated.getSimpleName()

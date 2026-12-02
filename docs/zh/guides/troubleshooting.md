@@ -178,3 +178,24 @@ id 错了，或者实例尚不存在：实例在包装接口（`Resilient.of`、
 ### 包装时抛出 `IllegalStateException [R4C-REG-008]` :id=shared-name
 
 两个方法共享一个 `name`（或 pipeline id），但解析为不同的配置。共享实例的方法必须在每个属性上一致；给它们不同的名称，或相同的属性。参见 [R4C-REG-008](../errors.md#r4c-reg-008)。
+
+### Tomcat 提示 resilience4cata 的线程没有停止 :id=threads-not-stopped
+
+当服务器继续运行而 Web 应用被卸载或重新加载时，Tomcat 可能会警告该应用"似乎启动了一个名为 [resilience4cata-timeout] 的线程，但未能停止它"。库的线程（`resilience4cata-timeout`、`resilience4cata-timeout-async`、`resilience4cata-async-timer`）是与 JVM 同寿命的守护线程；当 jar 位于 `WEB-INF/lib` 时，它们会让旧应用的类加载器一直存活。要么把 resilience4cata 的 jar 放到服务器的类路径上（Tomcat 的 `lib/`），要么在应用停止时停止这些线程（自 1.2.0 起）：
+
+<!-- not-compiled: needs the Servlet API -->
+```java
+@WebListener
+public class ResilienceThreads implements ServletContextListener {
+    @Override
+    public void contextDestroyed(ServletContextEvent event) {
+        try {
+            Resilient.shutdownThreads(Duration.ofSeconds(5));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+}
+```
+
+`shutdownThreads` 最多等待给定的时间，并返回所有线程是否都已结束；已经在等待的延迟（重试的退避、限流器或舱壁的等待）仍会按时触发，延迟定时器的线程在其之后结束。之后不能再使用这份库：同步调用不再有超时，异步超时不再触发，新的延迟会被跳过（其任务立即运行），因此不会有调用永远等待。不要在 Spring Boot DevTools 或 Quarkus dev mode 重启时调用它，库会带着它的线程挺过这些重启。

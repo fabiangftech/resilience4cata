@@ -118,7 +118,7 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
         this.timeoutNanos = config.timeout().toNanos();
         this.watchdog = watchdog;
         if (watchdog != null) {
-            watchdog.requireTimeout(timeoutNanos);
+            watchdog.requireTimeout(this, timeoutNanos);
         }
         this.lane = timer == null ? null : timer.lane(timeoutNanos); // no thread starts until the first async call
     }

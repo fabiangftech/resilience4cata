@@ -2776,7 +2776,7 @@ instances."com.acme.Api#get(java.lang.String)".retry.max-attempts=5
 
 ### R4C-SPR-006
 
-**触发条件：** 某个 bean 的类、它的某个父类或它实现的某个接口带有 resilience4cata 注解，但注解处理器为它生成的类（`C$Resilient`）不存在：编译该类型时注解处理器没有运行，因此其策略不会运行。这些注解的保留策略是 `CLASS`，所以不会有其他东西注意到这一点（`ResilienceBeanException`，在创建该 bean 时抛出）。该检查读取 class 文件，因此不会在原生镜像中运行。
+**触发条件：** 某个 bean 的类、它的某个父类或它实现的某个接口带有 resilience4cata 注解，但注解处理器为它生成的类（`C$Resilient`）不存在：编译该类型时注解处理器没有运行，因此其策略不会运行。这些注解的保留策略是 `CLASS`，所以不会有其他东西注意到这一点（`ResilienceBeanException`，在创建该 bean 时抛出）。该检查读取 class 文件：对于原生镜像，它在构建时的 Spring AOT 处理阶段运行（自 1.2.0 起），镜像本身会跳过它。
 
 ```text
 [R4C-SPR-006] Bean 'prices' is an instance of com.acme.PriceService, which has resilience4cata annotations, but there is no generated com.acme.PriceService$Resilient: the annotation processor did not run when PriceService was compiled, so its policies would not run. ...

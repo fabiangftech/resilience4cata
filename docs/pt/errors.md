@@ -3017,8 +3017,8 @@ nome em `resilience4cata.spring.exclude`.
 **Causa:** a classe de um bean, uma das suas superclasses, ou uma interface que ele implementa tem anotações do resilience4cata,
 mas a classe que o annotation processor gera para ele (`C$Resilient`) não existe: o processor não executou
 quando esse tipo foi compilado, então suas policies não executariam. As anotações têm retenção `CLASS`, então nada mais
-perceberia (`ResilienceBeanException`, quando o bean é criado). A verificação lê arquivos de classe, então não executa
-numa native image.
+perceberia (`ResilienceBeanException`, quando o bean é criado). A verificação lê arquivos de classe: para uma native image ela executa durante o processamento AOT do Spring, no
+build (a partir da 1.2.0), e a imagem em si a ignora.
 
 ```text
 [R4C-SPR-006] Bean 'prices' is an instance of com.acme.PriceService, which has resilience4cata annotations, but there is no generated com.acme.PriceService$Resilient: the annotation processor did not run when PriceService was compiled, so its policies would not run. ...

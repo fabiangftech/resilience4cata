@@ -5,6 +5,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -32,6 +33,9 @@ final class AsyncSupport {
             ScheduledThreadPoolExecutor timer = new ScheduledThreadPoolExecutor(1,
                     Threads.daemons("resilience4cata-async-timer"));
             timer.setRemoveOnCancelPolicy(true); // most timeouts are cancelled: do not keep them until they expire
+            // Delays already waiting still fire at their time (then the thread ends), and later() runs new ones at once:
+            // no call waits on a delay forever. shutdownNow would drop the waiting ones, and their calls with them.
+            Threads.onStop(timer::shutdown);
             return timer;
         }
     }
@@ -112,8 +116,22 @@ final class AsyncSupport {
             Threads.startVirtual("resilience4cata-async", loader, task);
             return null;
         }
-        return Timer.INSTANCE.schedule(() -> Threads.startVirtual("resilience4cata-async", loader, task),
-                delayNanos, TimeUnit.NANOSECONDS);
+        try {
+            return Timer.INSTANCE.schedule(() -> Threads.startVirtual("resilience4cata-async", loader, task),
+                    delayNanos, TimeUnit.NANOSECONDS);
+        } catch (RejectedExecutionException stopped) {
+            return runNow(loader, task);
+        }
+    }
+
+    /**
+     * After {@code Resilient.shutdownThreads} the delay timer takes no new task: a delayed task runs at once rather
+     * than never, so that no call waits forever on a delay (a retry's backoff, a rate limiter's wait, a bulkhead's
+     * queue).
+     */
+    private static @Nullable ScheduledFuture<?> runNow(ClassLoader loader, Runnable task) {
+        Threads.startVirtual("resilience4cata-async", loader, task);
+        return null;
     }
 
     /**

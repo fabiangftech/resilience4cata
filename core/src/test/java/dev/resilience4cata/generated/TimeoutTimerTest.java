@@ -170,6 +170,32 @@ class TimeoutTimerTest {
     }
 
     @Test
+    void theTickStaysShortWhileTheLaneThatNeedsItIsReachable() {
+        TimeoutTimer fresh = new TimeoutTimer(task -> { });
+        TimeoutTimer.Lane shortLane = fresh.lane(16 * MS);
+        Counting entry = new Counting();
+        fresh.schedule(entry, shortLane);
+        entry.cancel();
+        fresh.tick(0);
+        fresh.relax();
+        assertThat(fresh.tick()).isEqualTo(MS);
+        assertThat(shortLane.durationNanos).isEqualTo(16 * MS); // still reachable here
+    }
+
+    @Test
+    void theTickGrowsBackOnceTheLaneThatNeededItIsCollected() {
+        TimeoutTimer fresh = new TimeoutTimer(task -> { });
+        TimeoutTimer.Lane longLane = fresh.lane(800 * MS);
+        fresh.schedule(new Counting(), longLane);
+        fresh.requirements.require(TimeoutPolicyTest.collected(), MS); // a 16 ms lane's, since collected
+        assertThat(fresh.tick()).isEqualTo(MS);
+
+        fresh.relax();
+        assertThat(fresh.tick()).as("back to what the 800 ms lane needs").isEqualTo(50 * MS);
+        assertThat(longLane.durationNanos).isEqualTo(800 * MS); // keeps it reachable until here
+    }
+
+    @Test
     void aLaneBelongsToOneTimer() {
         TimeoutTimer other = new TimeoutTimer(task -> { });
         TimeoutTimer.Lane foreign = other.lane(MS);

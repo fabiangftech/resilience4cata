@@ -6,6 +6,7 @@ import java.util.Set;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.jspecify.annotations.Nullable;
+import org.springframework.aop.scope.ScopedProxyUtils;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.aot.BeanFactoryInitializationAotContribution;
 import org.springframework.beans.factory.aot.BeanFactoryInitializationAotProcessor;
@@ -44,9 +45,11 @@ final class ResilientClassesPostProcessor implements BeanFactoryPostProcessor, B
 
     private final GeneratedClasses generated = new GeneratedClasses();
     private final Set<String> excluded;
+    private final boolean allowMissingProcessor;
 
-    ResilientClassesPostProcessor(Set<String> excluded) {
+    ResilientClassesPostProcessor(Set<String> excluded, boolean allowMissingProcessor) {
         this.excluded = Set.copyOf(excluded);
+        this.allowMissingProcessor = allowMissingProcessor;
     }
 
     @Override
@@ -141,7 +144,40 @@ final class ResilientClassesPostProcessor implements BeanFactoryPostProcessor, B
     /** Nothing to contribute: the swap is already in the bean definitions that AOT writes. */
     @Override
     public @Nullable BeanFactoryInitializationAotContribution processAheadOfTime(ConfigurableListableBeanFactory beanFactory) {
+        if (!allowMissingProcessor) {
+            checkGeneratedClasses(beanFactory);
+        }
         return null;
+    }
+
+    /**
+     * Fails the AOT processing (R4C-SPR-006) for a bean whose type has resilience4cata annotations but no generated
+     * class, as the startup does on the JVM. In a native image that check cannot run (it reads class files, which the
+     * image does not have), so without this one the image would start and run those beans unprotected. AOT
+     * processing runs on the JVM, at build time; the bean types are those of the definitions, after
+     * {@link #postProcessBeanFactory} swapped in the generated subclasses.
+     */
+    private void checkGeneratedClasses(ConfigurableListableBeanFactory beanFactory) {
+        PolicyAnnotations policies = new PolicyAnnotations();
+        for (String name : beanFactory.getBeanDefinitionNames()) {
+            if (excluded.contains(name) || ScopedProxyUtils.isScopedTarget(name)) {
+                continue; // as at startup: a scoped bean is checked, or excluded, under its proxy's name
+            }
+            Class<?> type;
+            try {
+                type = beanFactory.getType(name, false);
+            } catch (RuntimeException | LinkageError unresolvable) {
+                continue; // Spring reports it itself
+            }
+            if (type == null || GeneratedClasses.skipped(ClassUtils.getUserClass(type).getName())) {
+                continue;
+            }
+            Class<?> userType = ClassUtils.getUserClass(type);
+            Class<?> annotated = ResilientBeansPostProcessor.annotatedWithoutGeneratedClass(userType, generated, policies);
+            if (annotated != null) {
+                throw ResilientBeansPostProcessor.notGenerated(name, userType, annotated);
+            }
+        }
     }
 
     /** After every other bean factory post-processor that might register or change definitions. */

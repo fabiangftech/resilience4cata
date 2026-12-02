@@ -178,3 +178,24 @@ El id es incorrecto, o la instancia todavía no existe: las instancias se crean 
 ### `IllegalStateException [R4C-REG-008]` al envolver :id=shared-name
 
 Dos métodos comparten un `name` (o un id de pipeline) pero se resuelven a configuraciones distintas. Los métodos que comparten una instancia deben coincidir en todos los atributos; dales nombres distintos, o los mismos atributos. Consulta [R4C-REG-008](../errors.md#r4c-reg-008).
+
+### Tomcat dice que no se pararon threads de resilience4cata :id=threads-not-stopped
+
+Cuando una aplicación web se retira o se recarga mientras el servidor sigue en marcha, Tomcat puede avisar de que "parece haber iniciado un thread llamado [resilience4cata-timeout] pero no lo detuvo". Los threads de la librería (`resilience4cata-timeout`, `resilience4cata-timeout-async`, `resilience4cata-async-timer`) son daemons que viven tanto como la JVM, y con los jars en `WEB-INF/lib` mantienen vivo el class loader de la aplicación anterior. O pones los jars de resilience4cata en el class path del servidor (el `lib/` de Tomcat), o paras los threads cuando la aplicación se detiene (desde 1.2.0):
+
+<!-- not-compiled: needs the Servlet API -->
+```java
+@WebListener
+public class ResilienceThreads implements ServletContextListener {
+    @Override
+    public void contextDestroyed(ServletContextEvent event) {
+        try {
+            Resilient.shutdownThreads(Duration.ofSeconds(5));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+}
+```
+
+`shutdownThreads` espera como mucho el tiempo indicado y devuelve si todos los threads terminaron; una espera que ya estaba en curso (el backoff de un retry, la espera de un rate limiter o de un bulkhead) igual se dispara a su hora, y el thread del timer de esperas termina después. Esa copia de la librería no debe usarse después: las llamadas síncronas dejan de tener timeout, los timeouts async dejan de dispararse y una espera nueva se omite (su tarea corre enseguida), para que ninguna llamada espere para siempre. No la llames en un reinicio de Spring Boot DevTools ni del modo dev de Quarkus, que la librería sobrevive con sus threads.
