@@ -5,9 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.resilience4cata.spring.unprocessed.WithoutGeneratedClasses;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.springframework.aop.scope.ScopedProxyUtils;
 import org.springframework.aot.test.generate.TestGenerationContext;
 import org.springframework.beans.factory.aot.AotProcessingException;
+import org.springframework.beans.factory.config.BeanDefinitionHolder;
 import org.springframework.beans.factory.support.GenericBeanDefinition;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -30,13 +33,26 @@ class AotMissingProcessorTest {
     }
 
     private static void processAheadOfTime(String beanName, String className, Map<String, Object> properties) {
+        processAheadOfTime(beanName, className, null, properties);
+    }
+
+    /** With a {@code scope}, the bean is behind a scoped proxy, as {@code @RequestScope} puts it. */
+    private static void processAheadOfTime(String beanName, String className, @Nullable String scope,
+            Map<String, Object> properties) {
         try (AnnotationConfigApplicationContext source = new AnnotationConfigApplicationContext()) {
             source.setClassLoader(new WithoutGeneratedClasses());
             source.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", properties));
             source.register(App.class);
             GenericBeanDefinition definition = new GenericBeanDefinition();
             definition.setBeanClassName(UNPROCESSED + className);
-            source.registerBeanDefinition(beanName, definition);
+            if (scope == null) {
+                source.registerBeanDefinition(beanName, definition);
+            } else {
+                definition.setScope(scope);
+                BeanDefinitionHolder proxy = ScopedProxyUtils.createScopedProxy(
+                        new BeanDefinitionHolder(definition, beanName), source, true); // registers the target
+                source.registerBeanDefinition(proxy.getBeanName(), proxy.getBeanDefinition());
+            }
             new ApplicationContextAotGenerator().processAheadOfTime(source, new TestGenerationContext());
         }
     }
@@ -65,6 +81,15 @@ class AotMissingProcessorTest {
         assertThatCode(() -> processAheadOfTime("prices", "PriceService",
                 Map.of("resilience4cata.spring.allow-missing-processor", "true"))).doesNotThrowAnyException();
         assertThatCode(() -> processAheadOfTime("prices", "PriceService",
+                Map.of("resilience4cata.spring.exclude", "prices"))).doesNotThrowAnyException();
+    }
+
+    @Test
+    void aScopedBeanIsCheckedAndExcludedUnderItsProxysNameAsAtStartup() {
+        assertThatThrownBy(() -> processAheadOfTime("prices", "PriceService", "prototype", Map.of()))
+                .isInstanceOf(AotProcessingException.class)
+                .cause().hasMessageStartingWith("[R4C-SPR-006] Bean 'prices' ");
+        assertThatCode(() -> processAheadOfTime("prices", "PriceService", "prototype",
                 Map.of("resilience4cata.spring.exclude", "prices"))).doesNotThrowAnyException();
     }
 }

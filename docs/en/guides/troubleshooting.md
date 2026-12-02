@@ -198,4 +198,4 @@ public class ResilienceThreads implements ServletContextListener {
 }
 ```
 
-`shutdownThreads` waits up to the given time and returns whether every thread ended. That copy of the library must not be used afterwards: sync calls are no longer timed out and async timeouts and delays no longer fire. Do not call it on a Spring Boot DevTools or Quarkus dev mode restart, which the library survives with its threads.
+`shutdownThreads` waits up to the given time and returns whether every thread ended; a delay already waiting (a retry's backoff, a rate limiter's or a bulkhead's wait) still fires at its time, and the delay timer's thread ends after it. That copy of the library must not be used afterwards: sync calls are no longer timed out, async timeouts no longer fire, and a new delay is skipped (its task runs at once), so that no call waits forever. Do not call it on a Spring Boot DevTools or Quarkus dev mode restart, which the library survives with its threads.

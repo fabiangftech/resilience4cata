@@ -198,4 +198,4 @@ public class ResilienceThreads implements ServletContextListener {
 }
 ```
 
-`shutdownThreads` espera no máximo o tempo dado e retorna se todas as threads terminaram. Essa cópia da biblioteca não deve ser usada depois: chamadas síncronas deixam de ter timeout, e timeouts e esperas assíncronos deixam de disparar. Não a chame num reinício do Spring Boot DevTools nem do dev mode do Quarkus, que a biblioteca atravessa com suas threads.
+`shutdownThreads` espera no máximo o tempo dado e retorna se todas as threads terminaram; uma espera já em andamento (o backoff de um retry, a espera de um rate limiter ou de um bulkhead) ainda dispara na hora dela, e a thread do timer de esperas termina depois. Essa cópia da biblioteca não deve ser usada depois: chamadas síncronas deixam de ter timeout, timeouts assíncronos deixam de disparar e uma espera nova é pulada (sua tarefa roda na hora), para que nenhuma chamada espere para sempre. Não a chame num reinício do Spring Boot DevTools nem do dev mode do Quarkus, que a biblioteca atravessa com suas threads.

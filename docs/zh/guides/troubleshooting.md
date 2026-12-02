@@ -198,4 +198,4 @@ public class ResilienceThreads implements ServletContextListener {
 }
 ```
 
-`shutdownThreads` 最多等待给定的时间，并返回所有线程是否都已结束。之后不能再使用这份库：同步调用不再有超时，异步超时和延迟也不再触发。不要在 Spring Boot DevTools 或 Quarkus dev mode 重启时调用它，库会带着它的线程挺过这些重启。
+`shutdownThreads` 最多等待给定的时间，并返回所有线程是否都已结束；已经在等待的延迟（重试的退避、限流器或舱壁的等待）仍会按时触发，延迟定时器的线程在其之后结束。之后不能再使用这份库：同步调用不再有超时，异步超时不再触发，新的延迟会被跳过（其任务立即运行），因此不会有调用永远等待。不要在 Spring Boot DevTools 或 Quarkus dev mode 重启时调用它，库会带着它的线程挺过这些重启。

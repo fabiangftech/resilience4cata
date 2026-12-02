@@ -39,8 +39,10 @@ public final class Resilient {
      * JVM, and they hold the class loader of the copy of the library that started them; when that copy is in
      * {@code WEB-INF/lib}, that is the web application's, which then cannot be collected.
      *
-     * <p>Afterwards this copy of the library must not be used: sync calls are no longer timed out, async timeouts and
-     * delays no longer fire, and a delayed async call fails with {@code RejectedExecutionException}. It does not
+     * <p>A delay already waiting (a retry's backoff, a rate limiter's or a bulkhead's wait) still fires at its time,
+     * and the delay timer's thread ends after it. Afterwards this copy of the library must not be used: sync calls are
+     * no longer timed out, async timeouts no longer fire, and a new delay is skipped (its task runs at once), so that
+     * no call waits forever. It does not
      * affect another copy of the library loaded by another class loader. The alternative is to put the
      * resilience4cata jars on the server's class path (Tomcat's {@code lib/}), where their threads hold no web
      * application. Do not call it from an application that keeps running, nor on a Spring Boot DevTools or Quarkus dev

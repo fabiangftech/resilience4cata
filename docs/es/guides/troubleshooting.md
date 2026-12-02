@@ -198,4 +198,4 @@ public class ResilienceThreads implements ServletContextListener {
 }
 ```
 
-`shutdownThreads` espera como mucho el tiempo indicado y devuelve si todos los threads terminaron. Esa copia de la librería no debe usarse después: las llamadas síncronas dejan de tener timeout y los timeouts y esperas async dejan de dispararse. No la llames en un reinicio de Spring Boot DevTools ni del modo dev de Quarkus, que la librería sobrevive con sus threads.
+`shutdownThreads` espera como mucho el tiempo indicado y devuelve si todos los threads terminaron; una espera que ya estaba en curso (el backoff de un retry, la espera de un rate limiter o de un bulkhead) igual se dispara a su hora, y el thread del timer de esperas termina después. Esa copia de la librería no debe usarse después: las llamadas síncronas dejan de tener timeout, los timeouts async dejan de dispararse y una espera nueva se omite (su tarea corre enseguida), para que ninguna llamada espere para siempre. No la llames en un reinicio de Spring Boot DevTools ni del modo dev de Quarkus, que la librería sobrevive con sus threads.

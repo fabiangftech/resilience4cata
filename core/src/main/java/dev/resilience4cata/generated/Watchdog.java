@@ -6,6 +6,7 @@ import java.util.Iterator;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.LockSupport;
+import org.jspecify.annotations.Nullable;
 
 /**
  * One daemon thread that times out calls for the whole JVM.
@@ -68,6 +69,10 @@ final class Watchdog {
     /** The ticks that reachable timeout policies need; the longest, or zero for a manual one, when none does. */
     private final TickRequirements requirements;
     private long lastRelax;
+    // java:S3077: the reference is set once, before any policy can need a shorter tick; Thread itself is thread-safe.
+    // Package-private for tests, which stand in for the watchdog thread.
+    @SuppressWarnings("java:S3077")
+    volatile @Nullable Thread thread;
     // java:S1845: the field and its VarHandle share a name, the usual VarHandle naming convention.
     @SuppressWarnings({"unused", "java:S1845"}) // accessed through NOW
     private volatile long now;
@@ -96,7 +101,10 @@ final class Watchdog {
         private static Watchdog start() {
             Watchdog watchdog = new Watchdog(0);
             watchdog.lastReal = System.nanoTime();
-            Threads.daemon("resilience4cata-timeout", watchdog::run).start();
+            watchdog.lastRelax = watchdog.lastReal; // nanoTime has an arbitrary origin: never compare with zero
+            Thread thread = Threads.daemon("resilience4cata-timeout", watchdog::run);
+            watchdog.thread = thread;
+            thread.start();
             return watchdog;
         }
     }
@@ -127,7 +135,12 @@ final class Watchdog {
      */
     void requireTimeout(Object owner, long timeoutNanos) {
         long wanted = Math.clamp(timeoutNanos / 16, MIN_TICK, MAX_TICK);
-        requirements.require(owner, wanted);
+        if (wanted < requirements.require(owner, wanted)) {
+            Thread watchdog = thread;
+            if (watchdog != null) {
+                LockSupport.unpark(watchdog); // use the shorter tick now, not after a sleep of the longer one
+            }
+        }
     }
 
     /**

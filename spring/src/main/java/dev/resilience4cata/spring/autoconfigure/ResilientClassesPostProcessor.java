@@ -6,6 +6,7 @@ import java.util.Set;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.jspecify.annotations.Nullable;
+import org.springframework.aop.scope.ScopedProxyUtils;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.aot.BeanFactoryInitializationAotContribution;
 import org.springframework.beans.factory.aot.BeanFactoryInitializationAotProcessor;
@@ -159,8 +160,8 @@ final class ResilientClassesPostProcessor implements BeanFactoryPostProcessor, B
     private void checkGeneratedClasses(ConfigurableListableBeanFactory beanFactory) {
         PolicyAnnotations policies = new PolicyAnnotations();
         for (String name : beanFactory.getBeanDefinitionNames()) {
-            if (excluded.contains(name)) {
-                continue;
+            if (excluded.contains(name) || ScopedProxyUtils.isScopedTarget(name)) {
+                continue; // as at startup: a scoped bean is checked, or excluded, under its proxy's name
             }
             Class<?> type;
             try {

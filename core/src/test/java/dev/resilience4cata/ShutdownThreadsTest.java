@@ -25,7 +25,8 @@ class ShutdownThreadsTest {
         assertThat(process.waitFor(60, TimeUnit.SECONDS)).as("the scenario ended").isTrue();
         String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         assertThat(output).contains("before: [resilience4cata-async-timer, resilience4cata-timeout, "
-                + "resilience4cata-timeout-async]", "stopped: true", "after: []", "again: true");
+                + "resilience4cata-timeout-async]", "stopped: true", "after: []", "again: true",
+                "waiting retry: ok", "later retry: ok");
         assertThat(process.exitValue()).as(output).isZero();
     }
 
@@ -45,10 +46,25 @@ class ShutdownThreadsTest {
                     ? CompletableFuture.failedFuture(new IllegalStateException("first"))
                     : CompletableFuture.supplyAsync(() -> "ok", CompletableFuture.delayedExecutor(20, TimeUnit.MILLISECONDS)))
                     .join(); // a delay, then an attempt still running when its timeout is scheduled: both timers
+            Pipeline<String> slowRetry = Pipeline.builder(registry, "slow", String.class)
+                    .retry(r -> r.maxAttempts(2).delay(Duration.ofSeconds(1))).build();
+            CompletableFuture<String> waiting = slowRetry.executeAsync(failsOnce());
             System.out.println("before: " + libraryThreads());
             System.out.println("stopped: " + Resilient.shutdownThreads(Duration.ofSeconds(10)));
             System.out.println("after: " + libraryThreads());
             System.out.println("again: " + Resilient.shutdownThreads(Duration.ofSeconds(1)));
+            // A delay that was waiting fires at its time (the stop waited for it), and one asked for afterwards at
+            // once: no call waits forever.
+            System.out.println("waiting retry: " + waiting.get(10, TimeUnit.SECONDS));
+            System.out.println("later retry: " + slowRetry.executeAsync(failsOnce())
+                    .get(10, TimeUnit.SECONDS));
+        }
+
+        private static PipelineCall<CompletableFuture<String>, RuntimeException> failsOnce() {
+            int[] attempts = new int[1];
+            return () -> attempts[0]++ == 0
+                    ? CompletableFuture.failedFuture(new IllegalStateException("first"))
+                    : CompletableFuture.completedFuture("ok");
         }
 
         private static Set<String> libraryThreads() {

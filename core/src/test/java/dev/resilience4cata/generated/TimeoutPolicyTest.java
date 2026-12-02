@@ -92,6 +92,23 @@ class TimeoutPolicyTest {
     }
 
     @Test
+    void aShorterTickWakesTheWatchdogAtOnce() {
+        Watchdog dog = new Watchdog(0);
+        dog.thread = Thread.currentThread(); // this test stands in for the watchdog thread
+        Object owner = new Object();
+        java.util.concurrent.locks.LockSupport.parkNanos(1); // drops a permit an earlier test may have left
+        dog.requireTimeout(owner, 16 * MS); // 1 ms: shorter, so the watchdog must not finish a 37 ms sleep first
+        assertThat(parkedFor(java.util.concurrent.TimeUnit.SECONDS.toNanos(30)))
+                .as("unparked, so this park returns at once").isLessThan(java.util.concurrent.TimeUnit.SECONDS.toNanos(10));
+    }
+
+    private static long parkedFor(long nanos) {
+        long start = System.nanoTime();
+        java.util.concurrent.locks.LockSupport.parkNanos(nanos);
+        return System.nanoTime() - start;
+    }
+
+    @Test
     void theTickStaysShortWhileTheTimeoutThatNeedsItIsReachable() {
         Watchdog dog = new Watchdog(0);
         TimeoutPolicy shortOne = new TimeoutPolicy("short", TimeoutConfig.builder().timeout(Duration.ofMillis(16)).build(), dog);

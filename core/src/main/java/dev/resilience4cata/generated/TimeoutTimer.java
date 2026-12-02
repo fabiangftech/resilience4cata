@@ -194,6 +194,7 @@ final class TimeoutTimer {
     // never fire.
     @SuppressWarnings("java:S1181")
     private void run() {
+        lastRelax = System.nanoTime(); // nanoTime has an arbitrary origin: never compare with zero
         while (!Threads.stopping()) {
             try {
                 long now = System.nanoTime();
