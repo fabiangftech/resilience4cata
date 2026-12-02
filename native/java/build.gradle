@@ -15,9 +15,12 @@ dependencies {
     implementation project(':config')
     // Mono and Flux methods: the reactor module.
     implementation project(':reactor')
+    // The scenarios every native application serves and tests (ScenarioCatalog), here over the JDK's HTTP server.
+    implementation project(':native:scenarios')
     compileOnly project(':annotations')
     annotationProcessor project(':processor')
 
+    testImplementation testFixtures(project(':native:scenarios'))
     testCompileOnly project(':annotations')
     testAnnotationProcessor project(':processor')
 }

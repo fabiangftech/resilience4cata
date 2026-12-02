@@ -47,6 +47,10 @@ dependencies {
     implementation files(configurations.micrometerJar)
     // The reactive beans (src/main/java/dev/resilience4cata/quarkus/reactive), also in the native image.
     implementation project(':reactor')
+    // The scenarios every native test application serves (src/main/java/dev/resilience4cata/quarkus/scenarios), and
+    // their tests (ScenarioCatalog), run against the packaged application by ScenariosIT.
+    implementation project(':native:scenarios')
+    integrationTestImplementation testFixtures(project(':native:scenarios'))
     compileOnly project(':annotations')
     annotationProcessor project(':processor')
 

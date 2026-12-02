@@ -43,9 +43,15 @@ dependencies {
 
     testImplementation platform(libs.micronaut.platform)
     testImplementation libs.micronaut.test.junit5
+    // The scenarios every native application serves and tests (ScenarioCatalog). In the test sources, so that the main image
+    // (native:footprint) and native:micronaut-plain, which compiles src/main, stay the shop alone.
+    testImplementation project(':native:scenarios')
+    testImplementation testFixtures(project(':native:scenarios'))
     testCompileOnly project(':annotations')
     testAnnotationProcessor platform(libs.micronaut.platform)
     testAnnotationProcessor libs.micronaut.inject.java
+    // The scenarios' controller and factory are test beans: their native-image configuration, as for the main ones.
+    testAnnotationProcessor libs.micronaut.graal
     testAnnotationProcessor project(':processor')
 }
 

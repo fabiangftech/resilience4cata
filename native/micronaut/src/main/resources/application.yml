@@ -7,6 +7,12 @@ resilience4cata:
   instances:
     inventory:
       retry.max-attempts: 4
+    # The shared scenarios (native/scenarios): the annotation's 2 attempts become 3.
+    scenario-configured:
+      retry.max-attempts: 3
+  micronaut:
+    health:
+      down-when-open: scenario-breaker
 endpoints:
   health:
     details-visible: ANONYMOUS
@@ -14,3 +20,5 @@ endpoints:
     sensitive: false
   resilience4cata:
     sensitive: false
+    # The scenarios force the breaker open and reset it through the endpoint's write operation.
+    write-sensitive: false

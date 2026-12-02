@@ -24,4 +24,4 @@ include 'annotations', 'core', 'processor', 'config', 'all', 'testkit', 'microme
         // Spring Boot, Micronaut and plain Java applications tested on the JVM and as GraalVM native images (CI:
         // native.yml), the framework applications without resilience4cata, and the measurement of what the library
         // adds to their images.
-        'native:spring', 'native:micronaut', 'native:java', 'native:spring-plain', 'native:micronaut-plain', 'native:footprint'
+        'native:scenarios', 'native:spring', 'native:micronaut', 'native:java', 'native:spring-plain', 'native:micronaut-plain', 'native:footprint'
