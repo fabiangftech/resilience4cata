@@ -44,6 +44,7 @@ jobs:
         if: env.SONAR_TOKEN != ''
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+          cache-overwrite-existing: true
 
       - name: Build, measure coverage and analyse
         if: env.SONAR_TOKEN != ''

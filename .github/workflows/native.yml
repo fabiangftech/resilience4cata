@@ -73,6 +73,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+          cache-overwrite-existing: true
 
       - name: Native image tests
         run: >-
@@ -115,6 +116,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+          cache-overwrite-existing: true
 
       - name: Native image tests
         run: ./gradlew :native:spring:nativeTest -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64
@@ -151,6 +153,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+          cache-overwrite-existing: true
 
       - name: Native image tests
         run: ./gradlew :native:micronaut:nativeTest -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64
@@ -187,6 +190,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+          cache-overwrite-existing: true
 
       - name: Native image tests
         run: ./gradlew :native:java:nativeTest -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64
@@ -223,6 +227,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+          cache-overwrite-existing: true
 
       - name: Measure
         run: ./gradlew :native:footprint:footprint -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64
