@@ -35,8 +35,10 @@ import org.commonmark.renderer.html.HtmlRenderer;
  *
  * <p>Docsify runs in history mode: {@code /en/start/quickstart} fetches {@code /en/start/quickstart.md} and replaces
  * the pre-rendered content once the page loads. GitHub Pages serves {@code quickstart.html} for that URL, and a
- * folder's {@code index.html} for {@code /en/policies/}. Unknown URLs get {@code 404.html}, the plain Docsify shell,
- * which shows the Markdown 404 page.
+ * folder's {@code index.html} for {@code /en/policies/}. A folder without a {@code README.md}, such as
+ * {@code /en/start/}, gets an {@code index.html} that redirects to its first page in the sidebar. Unknown URLs get
+ * {@code 404.html}, the plain Docsify shell, which shows the Markdown 404 page once it has dropped a trailing slash
+ * ({@code /en/start/installation/}) or sent a page that moved to its new URL.
  *
  * <p>Usage: {@code SiteGenerator <docs dir> <output dir>}.
  */
@@ -127,11 +129,70 @@ public final class SiteGenerator {
                 write(out.resolve("index.html"), html(template, page, rendered, sidebars.get("en")));
             }
         }
+        for (String language : LANGUAGES) {
+            String sidebar = Files.readString(docs.resolve(language).resolve("_sidebar.md"));
+            for (String folder : foldersWithoutIndex(docs.resolve(language))) {
+                write(out.resolve(language).resolve(folder).resolve("index.html"),
+                        redirect(firstPageIn(sidebar, language, folder)));
+            }
+        }
         write(out.resolve("404.html"), template.replace("<meta name=\"viewport\"",
-                "<meta name=\"robots\" content=\"noindex\">\n  <meta name=\"viewport\""));
+                "<meta name=\"robots\" content=\"noindex\">\n  " + NOT_FOUND_REDIRECTS + "\n  <meta name=\"viewport\""));
         write(out.resolve("sitemap.xml"), sitemap(pages));
         write(out.resolve("robots.txt"), "User-agent: *\nAllow: /\n\nSitemap: " + BASE_URL + "/sitemap.xml\n");
         return pages;
+    }
+
+    /**
+     * Runs in {@code 404.html} before Docsify. GitHub Pages serves that page for {@code /en/start/installation/}
+     * (a page with a trailing slash), where Docsify would look for {@code installation/README.md} and show its 404:
+     * the slash is dropped instead. Pages that moved go to where they are now.
+     */
+    static final String NOT_FOUND_REDIRECTS = """
+            <script>
+                (function () {
+                  var p = location.pathname, moved = { 'getting-started': 'start/installation', 'features': 'policies/' };
+                  var m = /^\\/(en|es|pt|zh)\\/([^\\/]+?)(?:\\.md)?\\/?$/.exec(p);
+                  var to = m && moved[m[2]] ? '/' + m[1] + '/' + moved[m[2]] : p.replace(/\\/+$/, '');
+                  if (to && to !== p) location.replace(to + location.search + location.hash);
+                })();
+              </script>""";
+
+    /** The folders under a language that have no {@code README.md}, such as {@code start}: {@code /en/start/} has no page. */
+    static List<String> foldersWithoutIndex(Path language) throws IOException {
+        try (Stream<Path> dirs = Files.walk(language)) {
+            return dirs.filter(Files::isDirectory)
+                    .filter(dir -> !dir.equals(language) && !Files.exists(dir.resolve("README.md")))
+                    .map(dir -> language.relativize(dir).toString().replace('\\', '/'))
+                    .sorted()
+                    .toList();
+        }
+    }
+
+    /** The route of the first sidebar entry inside the folder, or the language's landing page if none is listed. */
+    static String firstPageIn(String sidebar, String language, String folder) {
+        Matcher link = Pattern.compile("\\]\\((/" + language + "/" + Pattern.quote(folder) + "/[^)#\\s]+?)\\.md\\)")
+                .matcher(sidebar);
+        return link.find() ? link.group(1) : "/" + language + "/";
+    }
+
+    /** A page that sends readers (and tells crawlers) to {@code route}; GitHub Pages has no server-side redirects. */
+    static String redirect(String route) {
+        String url = escape(route);
+        return """
+                <!DOCTYPE html>
+                <html>
+                <head>
+                  <meta charset="UTF-8">
+                  <title>resilience4cata</title>
+                  <meta name="robots" content="noindex">
+                  <link rel="canonical" href="%1$s%2$s">
+                  <meta http-equiv="refresh" content="0; url=%2$s">
+                  <script>location.replace('%2$s' + location.search + location.hash);</script>
+                </head>
+                <body><a href="%2$s">%2$s</a></body>
+                </html>
+                """.formatted(BASE_URL, url);
     }
 
     /** Every Markdown page of every language; files starting with {@code _} (sidebar, 404) are not pages. */

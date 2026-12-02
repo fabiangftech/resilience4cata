@@ -153,6 +153,30 @@ class SiteGeneratorTest {
     }
 
     @Test
+    void aFolderWithoutAPageRedirectsToItsFirstPageInTheSidebar() throws IOException {
+        for (String language : SiteGenerator.LANGUAGES) {
+            String start = Files.readString(out.resolve(language + "/start/index.html"));
+            assertThat(start).as(language)
+                    .contains("<meta http-equiv=\"refresh\" content=\"0; url=/" + language + "/start/installation\">")
+                    .contains("<meta name=\"robots\" content=\"noindex\">");
+            assertThat(out.resolve(language + "/guides/index.html")).isRegularFile();
+            assertThat(out.resolve(language + "/reference/index.html")).isRegularFile();
+        }
+        // a folder that has its own page keeps it
+        assertThat(Files.readString(out.resolve("en/policies/index.html"))).doesNotContain("http-equiv=\"refresh\"");
+        assertThat(SiteGenerator.firstPageIn("- [A](/en/guides/a.md)\n", "en", "start")).isEqualTo("/en/");
+    }
+
+    @Test
+    void theNotFoundPageDropsATrailingSlashAndFollowsMovedPagesBeforeDocsifyRuns() throws IOException {
+        String notFound = Files.readString(out.resolve("404.html"));
+        assertThat(notFound).contains(SiteGenerator.NOT_FOUND_REDIRECTS);
+        assertThat(notFound.indexOf("'getting-started': 'start/installation'"))
+                .isPositive()
+                .isLessThan(notFound.indexOf("docsify.min.js"));
+    }
+
+    @Test
     void theSitemapListsEveryPageAndRobotsPointsAtIt() throws IOException {
         String sitemap = Files.readString(out.resolve("sitemap.xml"));
         assertThat(pages).allSatisfy(page ->

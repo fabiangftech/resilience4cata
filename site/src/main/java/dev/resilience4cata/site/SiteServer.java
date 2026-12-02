@@ -14,8 +14,8 @@ import java.util.Map;
 
 /**
  * Serves the generated site locally with GitHub Pages' URL rules: a file as is, a folder's {@code index.html} (a
- * folder without its trailing slash is redirected), {@code x.html} for {@code /x}, else {@code 404.html} with status
- * 404.
+ * folder without its trailing slash is redirected), {@code x.html} for {@code /x} (not for {@code /x/}), else
+ * {@code 404.html} with status 404.
  *
  * <p>Usage: {@code SiteServer <site dir> [port]}; {@code ./gradlew :site:serve}.
  */
@@ -62,6 +62,10 @@ public final class SiteServer {
                 return;
             }
             file = file.resolve("index.html");
+        } else if (path.endsWith("/")) {
+            // GitHub Pages: /en/start/installation/ is not the page /en/start/installation
+            send(exchange, 404, root.resolve("404.html"));
+            return;
         } else if (!Files.exists(file)) {
             file = file.resolveSibling(file.getFileName() + ".html");
         }
