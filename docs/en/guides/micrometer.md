@@ -14,7 +14,7 @@ Import the BOM, as for the other modules ([installation](../start/installation.m
 
 ```groovy
 dependencies {
-    implementation platform('dev.resilience4cata:resilience4cata-bom:1.1.1')
+    implementation platform('dev.resilience4cata:resilience4cata-bom:1.2.0')
     implementation 'dev.resilience4cata:resilience4cata-micrometer'
 }
 ```
@@ -23,7 +23,7 @@ dependencies {
 
 ```kotlin
 dependencies {
-    implementation(platform("dev.resilience4cata:resilience4cata-bom:1.1.1"))
+    implementation(platform("dev.resilience4cata:resilience4cata-bom:1.2.0"))
     implementation("dev.resilience4cata:resilience4cata-micrometer")
 }
 ```
