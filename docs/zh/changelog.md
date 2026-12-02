@@ -4,9 +4,11 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)，项目使用[语义化版本](https://semver.org/spec/v2.0.0.html)。在 1.0.0 之前，次版本可能会改变 API。
 
-## [Unreleased] :id=unreleased
+## [1.2.0] - 2026-12-01 :id=1.2.0
 
-### 新增 :id=unreleased-added
+自 1.1.1 以来新增的 API 全部是增量的：1.0.x 或 1.1.x 注解处理器生成的代码可以继续在 1.2.0 上运行，配置也没有变化。一个以前能通过的构建现在可能会失败：带有 resilience4cata bean 但缺少生成类的 Spring Boot 原生镜像，会在 AOT 处理阶段失败，而以前会在镜像中无保护地运行这些 bean。
+
+### 新增 :id=added-1-2-0
 
 - **通过 Spring Boot 和 Micronaut 的端点强制打开或重置熔断器**：`POST …/resilience4cata/{instance}`，请求体为 `{"circuitBreaker": "force-open"}` 或 `"reset"`，会调用该熔断器的 `forceOpen()` 或 `reset()`，并返回该实例的快照。Spring Boot 只在端点的访问权限为 `unrestricted` 时才响应；在 Micronaut 中，这个操作在 `endpoints.resilience4cata.write-sensitive` 设为 `false` 之前一直是敏感的（[Spring Boot](guides/spring.md#actuator)、[Micronaut](guides/micronaut.md#management)）。
 - **重试、对冲和超时的句柄**：`registry.retry(id)`、`hedge(id)` 和 `timeout(id)` 返回 `RetryHandle`、`HedgeHandle` 和 `TimeoutHandle`（`id()`、`config()`、`snapshot()`），与其他策略的句柄一样（[句柄](guides/observability.md#handles)）。

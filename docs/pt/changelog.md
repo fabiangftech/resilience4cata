@@ -4,9 +4,11 @@ Mudanças relevantes em cada release do resilience4cata, da mais recente para a 
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), e o projeto usa [Versionamento Semântico](https://semver.org/spec/v2.0.0.html). Até a 1.0.0, uma versão minor pode mudar a API.
 
-## [Unreleased] :id=unreleased
+## [1.2.0] - 2026-12-01 :id=1.2.0
 
-### Adicionado :id=unreleased-added
+API nova desde a 1.1.1, toda aditiva: o código gerado por um processor 1.0.x ou 1.1.x continua rodando na 1.2.0, e a configuração não muda. Um build que antes passava agora pode falhar: uma native image do Spring Boot com beans do resilience4cata e sem suas classes geradas falha durante o processamento AOT, onde antes os rodava sem proteção.
+
+### Adicionado :id=added-1-2-0
 
 - **Forçar a abertura de um circuit breaker, ou reiniciá-lo, pelos endpoints do Spring Boot e do Micronaut**: `POST …/resilience4cata/{instance}` com `{"circuitBreaker": "force-open"}` ou `"reset"` chama o `forceOpen()` ou o `reset()` do breaker e responde com o snapshot da instância. O Spring Boot só responde quando o acesso ao endpoint é `unrestricted`; no Micronaut a operação continua sensível até que `endpoints.resilience4cata.write-sensitive` seja `false` ([Spring Boot](guides/spring.md#actuator), [Micronaut](guides/micronaut.md#management)).
 - **Handles para retries, hedges e timeouts**: `registry.retry(id)`, `hedge(id)` e `timeout(id)` retornam um `RetryHandle`, `HedgeHandle` e `TimeoutHandle` (`id()`, `config()`, `snapshot()`), como os das outras políticas ([Handles](guides/observability.md#handles)).
