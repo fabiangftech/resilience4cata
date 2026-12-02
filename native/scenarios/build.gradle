@@ -1,0 +1,20 @@
+plugins {
+    id 'r4c.java-library'
+    // Gradle's own plugin: the scenario catalog (src/testFixtures) is shared by the test sources of every application.
+    id 'java-test-fixtures'
+}
+
+// Its own group, as the other native projects.
+group = 'dev.resilience4cata.nativeimage'
+
+description = 'The scenarios that every native test application (Spring Boot, Micronaut, Quarkus, plain Java) serves over HTTP and runs, on the JVM and as a GraalVM native image. Not published.'
+
+dependencies {
+    // The application side: the backend the policies protect, the routes' logic and the breaker listener.
+    api project(':core')
+
+    // The test side: ScenarioCatalog, the same HTTP tests for every application.
+    testFixturesApi platform(libs.junit.bom)
+    testFixturesApi libs.junit.jupiter
+    testFixturesApi libs.assertj
+}

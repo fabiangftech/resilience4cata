@@ -34,6 +34,10 @@ dependencies {
     testImplementation platform(libs.spring.boot.dependencies)
     testImplementation libs.spring.boot.test
     testImplementation libs.spring.test
+    // The scenarios every native application serves and tests (ScenarioCatalog). In the test sources, so that the main image
+    // (native:footprint) and native:spring-plain, which compiles src/main, stay the shop alone.
+    testImplementation project(':native:scenarios')
+    testImplementation testFixtures(project(':native:scenarios'))
     testCompileOnly project(':annotations')
     testAnnotationProcessor project(':processor')
 }
