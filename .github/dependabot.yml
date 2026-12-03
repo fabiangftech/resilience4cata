@@ -10,21 +10,14 @@ updates:
     cooldown:
       default-days: 14
     ignore:
+      # The oldest supported Spring Boot, Micronaut platform and Quarkus, and the Spring Boot 3 and Micronaut 4
+      # lines, are not in gradle/libs.versions.toml but in gradle/pinned-versions.gradle, which Dependabot does not
+      # read: they share their artifacts with the latest versions, so no rule here could hold them back.
       # The oldest JUnit that resilience4cata-junit supports (junitMinimum, junitPlatformMinimum in
       # gradle/libs.versions.toml): the module compiles against it and minimumJUnitTest runs on it. The rest of
       # the build gets JUnit through the junit-bom entry, which these rules do not touch.
       - dependency-name: 'org.junit.jupiter:junit-jupiter-api'
       - dependency-name: 'org.junit.platform:junit-platform-testkit'
-      # The oldest Spring Boot that resilience4cata-spring supports (springBootMinimum): its main code compiles
-      # against these artifacts. Its tests get Spring Boot through the spring-boot-dependencies entry (springBoot),
-      # which these rules do not touch.
-      - dependency-name: 'org.springframework.boot:spring-boot-autoconfigure'
-      - dependency-name: 'org.springframework.boot:spring-boot-health'
-      - dependency-name: 'org.springframework.boot:spring-boot-actuator'
-      - dependency-name: 'org.springframework.boot:spring-boot-actuator-autoconfigure'
-      - dependency-name: 'org.springframework.boot:spring-boot-autoconfigure-processor'
-      - dependency-name: 'org.springframework.boot:spring-boot-configuration-processor'
-      - dependency-name: 'org.springframework:spring-tx'
       # Compile-only in the spring module, to recognize Mockito spies (mockitoMinimum); its tests get Mockito
       # through Spring Boot's BOM.
       - dependency-name: 'org.mockito:mockito-core'
@@ -36,22 +29,8 @@ updates:
       - dependency-name: 'io.micronaut:micronaut-management'
       # minimumMicronautTest forces core to micronautMinimum through this BOM (micronaut-core-bom-minimum).
       - dependency-name: 'io.micronaut:micronaut-core-bom'
-      # The rules above also hold springBoot3Minimum and springFramework6Minimum (spring-boot3 module), the same
-      # artifacts.
-      # The rules above also hold micronaut4Minimum (micronaut4 module), the same artifacts. micronaut4Platform and
-      # micronaut4PlatformMinimum share micronaut-platform with micronautPlatform: keep them on 4.10 by hand.
-      # Not ignorable: springBootMinimum's spring-boot-dependencies and micronautPlatformMinimum's micronaut-platform
-      # share their artifact with springBoot and micronautPlatform, which must keep being updated. Revert the minimum
-      # versions by hand in the PR that bumps them (usually the `others` group). The same for springBoot3's
-      # spring-boot-dependencies (the spring-boot3 module's tests): keep it on the last 3.5 release. The same for
-      # quarkusMinimum, which quarkus:it-minimum's quarkus-bom and io.quarkus plugin share with quarkus.
-      # The oldest Quarkus that resilience4cata-quarkus supports (quarkusMinimum): the extension's runtime and
-      # deployment modules compile against these artifacts. Its tests get Quarkus through the quarkus-bom entry and
-      # the io.quarkus plugin (quarkus), which these rules do not touch.
-      - dependency-name: 'io.quarkus:quarkus-arc'
-      - dependency-name: 'io.quarkus:quarkus-arc-deployment'
-      - dependency-name: 'io.quarkus:quarkus-extension-processor'
-      - dependency-name: 'io.quarkus:quarkus-devui-deployment-spi'
+      # Compile-only in the quarkus extension (microprofileHealthMinimum, at the version of the oldest supported
+      # Quarkus's BOM).
       - dependency-name: 'org.eclipse.microprofile.health:microprofile-health-api'
       # The oldest Reactor that resilience4cata-reactor supports (reactorMinimum): its main code compiles against
       # reactor-core at that version and minimumReactorTest runs on it. Its other tests get Reactor through the

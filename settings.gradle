@@ -2,6 +2,9 @@ pluginManagement {
     includeBuild 'conventions'
 }
 
+// The oldest supported framework versions and the older framework lines, kept out of Dependabot's reach.
+apply from: 'gradle/pinned-versions.gradle'
+
 dependencyResolutionManagement {
     repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS
     repositories {
