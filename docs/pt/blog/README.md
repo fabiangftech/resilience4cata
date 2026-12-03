@@ -2,6 +2,12 @@
 
 Artigos sobre como o resilience4cata é construído, o que ele mede e como usá-lo bem.
 
+## resilience4cata 1.3.0: Spring Boot 3 e Micronaut 4 :id=resilience4cata-130-spring-boot-3-and-micronaut-4
+
+*3 de dezembro de 2026*
+
+Dois módulos novos levam as integrações com Spring Boot e Micronaut ao Spring Boot 3.5 e ao Micronaut 4.10 sobre Java 21: como são construídos com as mesmas fontes, o que muda, como são testados e por quanto tempo ficam. [Ler o artigo](spring-boot-3-and-micronaut-4.md)
+
 ## resilience4cata 1.0.0-RC4: o seu próprio bulkhead não abre mais o circuit breaker :id=resilience4cata-100-rc4-your-own-bulkhead-no-longer-opens-the-breaker
 
 *14 de novembro de 2026*
