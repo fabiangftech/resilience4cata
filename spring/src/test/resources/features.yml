@@ -1,0 +1,74 @@
+# The configuration of the Spring Boot guide's "Every feature, the Spring way" section, one document per feature,
+# loaded by SpringFeaturesTest. Each tag::spring-feature-*-yaml[] region is a snippet of the guide.
+# tag::spring-feature-retry-yaml[]
+resilience4cata:
+  instances:
+    shipping:
+      retry:
+        max-attempts: 4      # beats the annotation's 3
+        delay: 500ms
+# end::spring-feature-retry-yaml[]
+---
+# tag::spring-feature-circuit-breaker-yaml[]
+resilience4cata:
+  instances:
+    inventory:
+      circuit-breaker:
+        window-size: 20
+        minimum-calls: 10
+        failure-rate-threshold: 50
+        wait-in-open: 30s
+        half-open-calls: 2
+# end::spring-feature-circuit-breaker-yaml[]
+---
+# tag::spring-feature-rate-limiter-yaml[]
+resilience4cata:
+  instances:
+    partner-api:
+      rate-limiter:
+        permits: 5           # the partner's quota: 5 calls per second
+        period: 1s
+        max-wait: 0s         # over the quota: rejected at once, no request thread held
+# end::spring-feature-rate-limiter-yaml[]
+---
+# tag::spring-feature-bulkhead-yaml[]
+resilience4cata:
+  instances:
+    reports:
+      bulkhead:
+        max-concurrent: 2
+        max-wait: 0s
+# end::spring-feature-bulkhead-yaml[]
+---
+# tag::spring-feature-adaptive-limit-yaml[]
+resilience4cata:
+  instances:
+    search:
+      adaptive-limit:
+        initial-limit: 4
+        min-limit: 2
+        max-limit: 64
+# end::spring-feature-adaptive-limit-yaml[]
+---
+# tag::spring-feature-timeout-yaml[]
+resilience4cata:
+  instances:
+    "[dev.resilience4cata.spring.features.ExchangeRates#rateAsync(java.lang.String)]":
+      timeout.value: 3s
+# end::spring-feature-timeout-yaml[]
+---
+# tag::spring-feature-hedge-yaml[]
+resilience4cata:
+  instances:
+    prices:
+      hedge.delay: 80ms      # about the replicas' p95 latency
+# end::spring-feature-hedge-yaml[]
+---
+# tag::spring-feature-combining-yaml[]
+resilience4cata:
+  instances:
+    catalog:                 # one name for the method's retry, breaker and bulkhead
+      retry.max-attempts: 4
+      circuit-breaker.failure-rate-threshold: 25
+      bulkhead.max-concurrent: 50
+# end::spring-feature-combining-yaml[]
