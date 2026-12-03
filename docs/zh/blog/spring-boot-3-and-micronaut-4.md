@@ -50,7 +50,7 @@ final class HttpPayments implements Payments { ... }
 
 每个模块都会运行其来源模块的完整测试套件，运行两次：一次在支持的最旧版本上（Spring Boot 3.5.0、Micronaut platform 4.10.0），一次在其版本线的最新版本上。对这些测试的唯一改动，就是应用自己也会做的改动：Spring Boot 3 上改名的 import，以及 Micronaut 4 上的 `@Bean(typed)` 和 `@Primary`。
 
-两条版本线也会在 CI 中构建为 GraalVM 原生镜像：一个 Spring Boot 3 应用和一个 Micronaut 4 应用，提供与 Spring Boot 4、Micronaut 5、Quarkus 和纯 Java 应用相同的场景。
+两条版本线也会在 CI 中构建为 GraalVM 原生镜像：一个 Spring Boot 3 应用和一个 Micronaut 4 应用，提供与 Spring Boot 4、Micronaut 5、Quarkus 和纯 Java 应用相同的场景。和 Micronaut 5 的镜像一样，Micronaut 4 的镜像还会测试 `@ResilientBean` 接口、来自 YAML 的配置，以及 `Mono` 和 `Flux` 方法。
 
 ## 会维护多久 :id=how-long-they-stay
 

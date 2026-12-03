@@ -50,7 +50,7 @@ final class HttpPayments implements Payments { ... }
 
 Cada módulo ejecuta la suite de tests completa del módulo del que viene, dos veces: en la versión más antigua soportada (Spring Boot 3.5.0, plataforma Micronaut 4.10.0) y en la última de su línea. Los únicos cambios en esos tests son los que haría una aplicación: los imports renombrados en Spring Boot 3, y `@Bean(typed)` y `@Primary` en Micronaut 4.
 
-Las dos líneas también se construyen como imágenes nativas de GraalVM en la CI, donde una aplicación Spring Boot 3 y una Micronaut 4 sirven los mismos escenarios que las de Spring Boot 4, Micronaut 5, Quarkus y Java sin framework.
+Las dos líneas también se construyen como imágenes nativas de GraalVM en la CI, donde una aplicación Spring Boot 3 y una Micronaut 4 sirven los mismos escenarios que las de Spring Boot 4, Micronaut 5, Quarkus y Java sin framework. La imagen de Micronaut 4 también prueba las interfaces con `@ResilientBean`, la configuración desde YAML y los métodos `Mono` y `Flux`, igual que la de Micronaut 5.
 
 ## Cuánto tiempo se mantienen
 
