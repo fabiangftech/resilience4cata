@@ -15,6 +15,12 @@ resilience4cata 如何发布到 Maven Central。所有步骤都使用 Gradle 自
 | `resilience4cata-opentelemetry` | 同上；依赖 `resilience4cata-core` 和 `io.opentelemetry:opentelemetry-api`（`compile`，支持的最低版本 1.62.0） |
 | `resilience4cata-reactor` | 同上；依赖 `resilience4cata-core` 和 `io.projectreactor:reactor-core`（`compile`，支持的最低版本 3.6.0） |
 | `resilience4cata-junit` | 同上；依赖 `resilience4cata-testkit` 和 `org.junit.jupiter:junit-jupiter-api` 5.10.5（`compile`） |
+| `resilience4cata-spring` | 同上；依赖 `resilience4cata-core`、`resilience4cata-config` 和 `org.springframework.boot:spring-boot-autoconfigure`（`compile`，支持的最低版本 4.1.0） |
+| `resilience4cata-spring-boot3` | 同上，由 `resilience4cata-spring` 的源码为 Spring Boot 3.5 构建；依赖 `resilience4cata-core`、`resilience4cata-config` 和 `org.springframework.boot:spring-boot-autoconfigure`（`compile`，支持的最低版本 3.5.0） |
+| `resilience4cata-micronaut` | 同上；依赖 `resilience4cata-core`、`resilience4cata-config` 和 `io.micronaut:micronaut-inject`（`compile`，支持的最低版本 5.2.0） |
+| `resilience4cata-micronaut4` | 同上，由 `resilience4cata-micronaut` 的源码为 Micronaut 4.10 和 Java 21 构建；依赖 `resilience4cata-core`、`resilience4cata-config` 和 `io.micronaut:micronaut-inject`（`compile`，4.10.7，即支持的最低平台 4.10.0 所带的版本） |
+| `resilience4cata-quarkus` | 同上，Quarkus 扩展的运行时部分；依赖 `resilience4cata-core`、`resilience4cata-config` 和 `io.quarkus:quarkus-arc`（`compile`，支持的最低版本 3.40.1） |
+| `resilience4cata-quarkus-deployment` | 同上，Quarkus 扩展的构建期部分；依赖 `resilience4cata-quarkus` 和 `io.quarkus:quarkus-arc-deployment`（`compile`，3.40.1） |
 | `resilience4cata-all` | jar（只有 `module-info`）、源码、一个带 README 的 Javadoc jar（javadoc 拒绝处理没有包的模块）、POM、模块元数据；依赖 `core`、`annotations` 和 `config`（`compile`） |
 | `resilience4cata-bom` | 只有 POM 和模块元数据：对上面每个模块的约束，版本相同 |
 
@@ -72,7 +78,7 @@ Gradle 属性（或 `ORG_GRADLE_PROJECT_<name>` 环境变量）：
 6. 升级到下一个开发版本：`version=0.2.0-SNAPSHOT`，提交。
 7. 一旦该版本在 Maven Central 上可见，更新文档和根目录 `README.md` 中写明的版本号（站点上的构建代码片段、落地页、变更日志）：`grep -rn "0\.1\.0" README.md docs/en docs/es`。同时在 `gradle.properties` 中设置 `r4c.apiBaseline=0.1.0`，让 `apiCompatibility` 和生成代码检查与新版本比较，并清空 `examples/generated-code-exclusions.txt`，其中的测试现在可以针对新版本编译。添加 `config/src/test/resources/upgrade/0.1.0.properties`，一个使用新版本每个键的配置文件（复制上一个文件并加入新增内容）；没有它 `UpgradeTest` 会失败，它会检查来自 Maven Central 的该版本能读取这个文件，并且从此以后每个更新的版本都以相同方式读取它。绝不要为了让测试通过而编辑已有的文件。
 8. 从标签创建 GitHub release，以该版本的变更日志章节作为说明（相对链接改为绝对链接：`errors.md#r4c-apt-007` → `https://resilience4cata.dev/en/errors?id=r4c-apt-007`），并附上一行安装说明：`gh release create v0.1.0 --verify-tag --title 0.1.0 --notes-file notes.md`。候选版本（RC）使用 `--prerelease --latest=false`；一旦安装片段显示了它（第 7 步），用 `gh release edit v1.0.0-RC3 --prerelease=false --latest` 将其标记为 *Latest*（GitHub 的 *Latest* 不能是预发布版本），这样仓库页面显示的就是站点所安装的版本。
-9. 在 javadoc.io 上发布 API 页面。javadoc.io 不再自动发现 Maven Central 上的新版本：它的 `/latest`、版本列表和徽章只显示手动上传的版本（[其维护者的回复](https://github.com/maxcellent/javadoc.io/issues/252)）。对 11 个有 API 页面的模块（`annotations`、`config`、`core`、`junit`、`micrometer`、`micronaut`、`opentelemetry`、`quarkus`、`reactor`、`spring`、`testkit`）逐一打开 `https://javadoc.io/versions/dev.resilience4cata/resilience4cata-<模块>`，点击 **Sync from Maven**，选中新版本，再点击 **Upload selected**。当站点的 *Javadoc* 链接所打开的[分组页面](https://javadoc.io/doc/dev.resilience4cata)中每个模块都显示新版本时，这一步就完成了。
+9. 在 javadoc.io 上发布 API 页面。javadoc.io 不再自动发现 Maven Central 上的新版本：它的 `/latest`、版本列表和徽章只显示手动上传的版本（[其维护者的回复](https://github.com/maxcellent/javadoc.io/issues/252)）。对 13 个有 API 页面的模块（`annotations`、`config`、`core`、`junit`、`micrometer`、`micronaut`、`micronaut4`、`opentelemetry`、`quarkus`、`reactor`、`spring`、`spring-boot3`、`testkit`）逐一打开 `https://javadoc.io/versions/dev.resilience4cata/resilience4cata-<模块>`，点击 **Sync from Maven**，选中新版本，再点击 **Upload selected**。当站点的 *Javadoc* 链接所打开的[分组页面](https://javadoc.io/doc/dev.resilience4cata)中每个模块都显示新版本时，这一步就完成了。
 
 若要在不发布任何内容的情况下检查 bundle，可以用一个一次性密钥和一个发布版本号来构建它：
 
