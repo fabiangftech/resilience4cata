@@ -11,7 +11,7 @@ a call costs what it costs without Micronaut.
 **Requirements:** Micronaut 5.2 or newer (the module is compiled against Micronaut core 5.2.0, and its tests run both
 on core 5.2.0 and on platform 5.2.2) and **Java 25**, which Micronaut 5 itself requires. This module is the one exception to
 resilience4cata's Java 21 baseline: it is compiled with `--release 25`; every other module stays on Java 21.
-Micronaut 4 is not supported.
+For Micronaut 4 and Java 21, see [Micronaut 4](#micronaut-4).
 
 ## Install :id=install
 
@@ -114,6 +114,37 @@ says ([with Lombok](annotated-classes.md#with-lombok)).
 > [`R4C-MN-007`](../errors.md#r4c-mn-007), and a `@ResilientBean` with [`R4C-RT-003`](../errors.md#r4c-rt-003), instead
 > of running them unprotected. The check reads class files (the annotations have `CLASS` retention), so it does not
 > run in a native image. `resilience4cata.micronaut.allow-missing-processor=true` turns it off.
+
+### Micronaut 4 :id=micronaut-4
+
+For a Micronaut 4.10 application on Java 21, depend on `resilience4cata-micronaut4` (from 1.3.0) in place of
+`resilience4cata-micronaut`; the BOM manages both. It is the same integration, built from the same sources for
+Micronaut 4.10 and Java 21, so this guide applies: the same packages, properties, beans, error codes, health
+indicator and endpoint. Put only one of the two modules on the class path.
+
+```groovy
+implementation 'dev.resilience4cata:resilience4cata-micronaut4'   // in place of resilience4cata-micronaut
+```
+
+Two differences, both from what Micronaut 4 lacks:
+
+- Micronaut 4's compiler does not take the bean type that `@ResilientBean` sets, so write it next to it with
+  `@Bean(typed = ...)`; without it the startup fails with [`R4C-MN-001`](../errors.md#r4c-mn-001), which says so.
+
+<!-- not-compiled: Micronaut 4 only; resilience4cata-micronaut4's tests compile their fixtures this way -->
+```java
+@Singleton
+@Bean(typed = Payments.class)        // Micronaut 4: next to @ResilientBean
+@ResilientBean(Payments.class)
+final class HttpPayments implements Payments { ... }
+```
+
+- When an annotated class and an annotated subclass of it are both beans, an unqualified lookup of the base class
+  is ambiguous (Micronaut 5 resolves it to the base class's generated subclass). Mark the base class `@Primary`,
+  which its generated subclass carries too, or inject it qualified.
+
+It is tested on Micronaut platform 4.10.0, the oldest supported, and on the latest 4.10, with the Micronaut 5
+module's own tests, and the project's CI runs the shared native-image scenarios on a Micronaut 4 application.
 
 ## Annotated classes :id=classes
 
@@ -586,7 +617,7 @@ call.
 - Methods that the constructor calls on `this` run before the policies are set up
   ([annotated classes](annotated-classes.md)).
 - No event history in the endpoint, whose only write operation is a breaker's (`force-open`, `reset`), and no
-  refresh of the configuration. Micronaut 4 and Java 21 are not supported by this module.
+  refresh of the configuration. Micronaut 4 and Java 21: [Micronaut 4](#micronaut-4).
 
 **Compared with `micronaut-retry` and resilience4j-micronaut.** Both work through Micronaut's `@Around` AOP: every
 advised call goes through a method interceptor chain at run time, and the configuration is looked up per method.

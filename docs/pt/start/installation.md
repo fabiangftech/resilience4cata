@@ -19,6 +19,7 @@ Duas linhas bastam para começar: `resilience4cata-all` e o processador de anota
 | `resilience4cata-spring` | Opcional, desde a 0.4.0. Auto-configuração para Spring Boot 4.1+: o registry a partir de `application.yml`, beans anotados protegidos, health indicator, endpoint do actuator, métricas ([guia do Spring Boot](../guides/spring.md)). Traz `core` e `config` | `implementation` / escopo padrão |
 | `resilience4cata-spring-boot3` | Opcional, desde a 1.3.0. A mesma auto-configuração para Spring Boot 3.5+ ([Spring Boot 3](../guides/spring.md#spring-boot-3)). Traz `core` e `config` | `implementation` / escopo padrão |
 | `resilience4cata-micronaut` | Opcional, desde a 0.5.0. Integração com Micronaut 5.2+ (precisa de Java 25, o único módulo acima de Java 21): o registry a partir de `application.yml`, beans de interface `@ResilientBean` e classes anotadas protegidos, health indicator, endpoint de gerenciamento, métricas ([guia do Micronaut](../guides/micronaut.md)). Traz `core` e `config` | `implementation` / escopo padrão |
+| `resilience4cata-micronaut4` | Opcional, desde a 1.3.0. A mesma integração para Micronaut 4.10+ no Java 21 ([Micronaut 4](../guides/micronaut.md#micronaut-4)). Traz `core` e `config` | `implementation` / escopo padrão |
 | `resilience4cata-quarkus` | Opcional, desde a 0.5.0. Extensão para Quarkus 3.40+: o registry a partir de `application.properties`, beans anotados e REST clients protegidos, readiness check, métricas, verificações em tempo de build ([guia do Quarkus](../guides/quarkus.md)). Traz `core` e `config`; o Quarkus adiciona `resilience4cata-quarkus-deployment` em tempo de build | `implementation` / escopo padrão |
 | `resilience4cata-testkit` | Opcional. `ManualClock` e `ResilienceTesting` para testes determinísticos ([guia de testes](../guides/testing.md)). Não depende de JUnit | `testImplementation` / `test` |
 | `resilience4cata-junit` | Opcional, desde a 0.3.0. Extensão JUnit Jupiter (`@ResilienceTest`): um `ManualClock` novo e um registry sobre ele para cada teste, como parâmetros ([guia de testes](../guides/testing.md#junit)). Traz o testkit; precisa de JUnit 5.10 ou mais recente, JUnit 6 incluído | `testImplementation` / `test` |
@@ -272,6 +273,8 @@ Para uma aplicação Micronaut 5.2+ (Java 25), dependa de `resilience4cata-micro
 `core` e `config`); as anotações e o processador ficam como acima, ao lado do processador do próprio Micronaut, em
 qualquer ordem. A opção de compilador `-Ar4c.inject=micronaut` permite que o Micronaut crie as subclasses geradas das
 classes anotadas. O [guia do Micronaut](../guides/micronaut.md) cobre o resto.
+
+Para uma aplicação Micronaut 4.10 no Java 21, dependa em vez disso de `resilience4cata-micronaut4` ([Micronaut 4](../guides/micronaut.md#micronaut-4)).
 
 <!-- tabs:start -->
 

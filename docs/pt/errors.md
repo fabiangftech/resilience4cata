@@ -3052,6 +3052,8 @@ as policies.
 
 **Correção:** remova `@Bean(typed = ...)` (ou `@Type`) do bean e injete a interface.
 
+No Micronaut 4 (`resilience4cata-micronaut4`) o bean é exposto com todos os seus tipos, a menos que declare também `@Bean(typed = I.class)`: o compilador do Micronaut 4 não pega o tipo de `@ResilientBean`. Adicione-o ao lado de `@ResilientBean`.
+
 ### R4C-MN-002
 
 **Causa:** `@ResilientBean(X.class)` nomeia um tipo que não é uma interface, ou uma interface que o bean não

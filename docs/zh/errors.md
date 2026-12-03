@@ -2798,6 +2798,8 @@ instances."com.acme.Api#get(java.lang.String)".retry.max-attempts=5
 
 **修复：** 从该 bean 上去掉 `@Bean(typed = ...)`（或 `@Type`），并注入接口。
 
+在 Micronaut 4（`resilience4cata-micronaut4`）上，除非 bean 同时声明 `@Bean(typed = I.class)`，否则它会以自身的所有类型暴露：Micronaut 4 的编译器不会从 `@ResilientBean` 获取类型。请在 `@ResilientBean` 旁边加上它。
+
 ### R4C-MN-002
 
 **触发条件：** `@ResilientBean(X.class)` 指定的类型不是接口，或者是该 bean 没有实现的接口，因此没有任何生成的包装器能保护它。

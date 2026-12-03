@@ -9,6 +9,7 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 ### 新增 :id=added-unreleased
 
 - **`resilience4cata-spring-boot3`：支持 Spring Boot 3.5。** 面向尚未升级到 Spring Boot 4 的应用的 Spring Boot 集成，由同一份源码针对 Spring Boot 3.5 和 Java 21 编译：相同的属性、bean、健康指示器、端点和错误码。使用 Spring Boot 4 模块的测试在 Spring Boot 3.5.0 和最新的 3.5 上测试，并在原生镜像中测试（[Spring Boot 3](guides/spring.md#spring-boot-3)）。
+- **`resilience4cata-micronaut4`：在 Java 21 上支持 Micronaut 4.10。** 面向尚未升级到 Micronaut 5 的应用的 Micronaut 集成，由同一份源码编译：相同的属性、bean、健康指示器、端点和错误码。在 Micronaut 4 上，`@ResilientBean` 还需要 `@Bean(typed = ...)`；与带注解子类 bean 并存的带注解基类需要 `@Primary` 才能不带限定符地被找到。使用 Micronaut 5 模块的测试在 Micronaut 4.10.0 和最新的 4.10 上测试，并在原生镜像中测试（[Micronaut 4](guides/micronaut.md#micronaut-4)）。
 
 ## [1.2.0] - 2026-12-01 :id=1.2.0
 

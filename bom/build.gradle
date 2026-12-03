@@ -20,6 +20,7 @@ dependencies {
         api project(':spring')
         api project(':spring-boot3')
         api project(':micronaut')
+        api project(':micronaut4')
         api project(':quarkus:runtime')
         api project(':quarkus:deployment')
     }

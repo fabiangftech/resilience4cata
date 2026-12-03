@@ -38,6 +38,8 @@ updates:
       - dependency-name: 'io.micronaut:micronaut-core-bom'
       # The rules above also hold springBoot3Minimum and springFramework6Minimum (spring-boot3 module), the same
       # artifacts.
+      # The rules above also hold micronaut4Minimum (micronaut4 module), the same artifacts. micronaut4Platform and
+      # micronaut4PlatformMinimum share micronaut-platform with micronautPlatform: keep them on 4.10 by hand.
       # Not ignorable: springBootMinimum's spring-boot-dependencies and micronautPlatformMinimum's micronaut-platform
       # share their artifact with springBoot and micronautPlatform, which must keep being updated. Revert the minimum
       # versions by hand in the PR that bumps them (usually the `others` group). The same for springBoot3's

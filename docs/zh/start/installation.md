@@ -19,6 +19,7 @@
 | `resilience4cata-spring` | 可选，从 0.4.0 起提供。Spring Boot 4.1+ 自动配置：从 `application.yml` 构建注册表、保护带注解的 bean、健康指示器、actuator 端点、指标（[Spring Boot 指南](../guides/spring.md)）。会引入 `core` 和 `config` | `implementation` / 默认作用域 |
 | `resilience4cata-spring-boot3` | 可选，从 1.3.0 起提供。面向 Spring Boot 3.5+ 的同一个自动配置（[Spring Boot 3](../guides/spring.md#spring-boot-3)）。会引入 `core` 和 `config` | `implementation` / 默认 scope |
 | `resilience4cata-micronaut` | 可选，从 0.5.0 起提供。Micronaut 5.2+ 集成（需要 Java 25，是唯一高于 Java 21 的模块）：从 `application.yml` 构建注册表、保护 `@ResilientBean` 接口 bean 和带注解的类、健康指示器、管理端点、指标（[Micronaut 指南](../guides/micronaut.md)）。会引入 `core` 和 `config` | `implementation` / 默认作用域 |
+| `resilience4cata-micronaut4` | 可选，从 1.3.0 起提供。面向 Java 21 上 Micronaut 4.10+ 的同一个集成（[Micronaut 4](../guides/micronaut.md#micronaut-4)）。会引入 `core` 和 `config` | `implementation` / 默认 scope |
 | `resilience4cata-quarkus` | 可选，从 0.5.0 起提供。Quarkus 3.40+ 扩展：从 `application.properties` 构建注册表、保护带注解的 bean 和 REST 客户端、就绪检查、指标、构建时检查（[Quarkus 指南](../guides/quarkus.md)）。会引入 `core` 和 `config`；Quarkus 在构建时添加 `resilience4cata-quarkus-deployment` | `implementation` / 默认作用域 |
 | `resilience4cata-testkit` | 可选。用于确定性测试的 `ManualClock` 和 `ResilienceTesting`（[测试指南](../guides/testing.md)）。不依赖 JUnit | `testImplementation` / `test` |
 | `resilience4cata-junit` | 可选，从 0.3.0 起提供。JUnit Jupiter 扩展（`@ResilienceTest`）：为每个测试以参数形式提供一个新的 `ManualClock` 和基于它的注册表（[测试指南](../guides/testing.md#junit)）。会引入 testkit；需要 JUnit 5.10 或更高版本，包括 JUnit 6 | `testImplementation` / `test` |
@@ -269,6 +270,8 @@ dependencies {
 ## Micronaut
 
 对于 Micronaut 5.2+ 应用（Java 25），用 `resilience4cata-micronaut` 代替 `core` 作为依赖（它会引入 `core` 和 `config`）；注解和处理器与上面相同，与 Micronaut 自己的处理器并列，顺序任意。编译器选项 `-Ar4c.inject=micronaut` 让 Micronaut 能够创建带注解类的生成子类。其余内容见 [Micronaut 指南](../guides/micronaut.md)。
+
+对于运行在 Java 21 上的 Micronaut 4.10 应用，改用 `resilience4cata-micronaut4`（[Micronaut 4](../guides/micronaut.md#micronaut-4)）。
 
 <!-- tabs:start -->
 

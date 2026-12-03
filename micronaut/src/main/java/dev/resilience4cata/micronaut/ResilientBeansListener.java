@@ -144,11 +144,15 @@ final class ResilientBeansListener implements BeanCreatedEventListener<Object> {
         }
         Set<Class<?>> exposed = definition.getExposedTypes();
         if (!exposed.equals(Set.of(type))) {
+            // Every type: Micronaut 4's compiler does not take @ResilientBean's @Bean(typed) alias (resilience4cata-micronaut4).
+            String fix = exposed.isEmpty()
+                    ? "Add @Bean(typed = " + type.getSimpleName() + ".class) to the bean next to @ResilientBean (Micronaut 4"
+                            + " does not take the type from @ResilientBean), and inject " + type.getSimpleName() + "."
+                    : "Remove @Bean(typed = ...) or @Type from the bean, and inject " + type.getSimpleName() + ".";
             throw ErrorCode.EXPOSED_TYPES.exception("Bean " + name + " is annotated @ResilientBean(" + type.getSimpleName()
                     + ".class) but is exposed as " + (exposed.isEmpty() ? "every type it has" : exposed.stream()
                     .map(Class::getName).sorted().toList()) + ". The generated wrapper implements " + type.getName()
-                    + " only, so injecting the bean by another type would fail or bypass the policies.",
-                    "Remove @Bean(typed = ...) or @Type from the bean, and inject " + type.getSimpleName() + ".");
+                    + " only, so injecting the bean by another type would fail or bypass the policies.", fix);
         }
     }
 

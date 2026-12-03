@@ -9,6 +9,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), e o 
 ### Adicionado :id=added-unreleased
 
 - **`resilience4cata-spring-boot3`: suporte ao Spring Boot 3.5.** A integração com o Spring Boot para aplicações que ainda não estão no Spring Boot 4, compilada a partir das mesmas fontes para o Spring Boot 3.5 e o Java 21: as mesmas propriedades, beans, indicador de saúde, endpoint e códigos de erro. Testada no Spring Boot 3.5.0 e na 3.5 mais recente com os testes do módulo do Spring Boot 4, e numa imagem nativa ([Spring Boot 3](guides/spring.md#spring-boot-3)).
+- **`resilience4cata-micronaut4`: suporte ao Micronaut 4.10, no Java 21.** A integração com o Micronaut para aplicações que ainda não estão no Micronaut 5, compilada a partir das mesmas fontes: as mesmas propriedades, beans, indicador de saúde, endpoint e códigos de erro. No Micronaut 4, um `@ResilientBean` precisa também de `@Bean(typed = ...)`, e uma classe base anotada ao lado de um bean de uma subclasse anotada precisa de `@Primary` para ser encontrada sem qualificador. Testada no Micronaut 4.10.0 e na 4.10 mais recente com os testes do módulo do Micronaut 5, e numa imagem nativa ([Micronaut 4](guides/micronaut.md#micronaut-4)).
 
 ## [1.2.0] - 2026-12-01 :id=1.2.0
 
