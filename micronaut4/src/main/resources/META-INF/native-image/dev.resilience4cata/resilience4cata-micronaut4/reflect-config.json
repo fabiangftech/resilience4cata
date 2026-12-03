@@ -1,0 +1,6 @@
+[
+  {
+    "name": "dev.resilience4cata.micronaut.ReplacedClasses",
+    "methods": [{"name": "<init>", "parameterTypes": []}]
+  }
+]

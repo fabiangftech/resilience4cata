@@ -1,0 +1,12 @@
+micronaut:
+  application:
+    name: native-micronaut4
+  metrics:
+    enabled: true
+endpoints:
+  health:
+    details-visible: ANONYMOUS
+  metrics:
+    sensitive: false
+  resilience4cata:
+    sensitive: false

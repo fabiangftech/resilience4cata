@@ -17,7 +17,9 @@ Two lines are enough to start: `resilience4cata-all` and the annotation processo
 | `resilience4cata-micrometer` | Optional, from 0.3.0. Micrometer metrics: counters from events, gauges for breakers, bulkheads and rate limiters ([Micrometer guide](../guides/micrometer.md)). Brings in `micrometer-core` | `implementation` / default scope |
 | `resilience4cata-reactor` | Optional, from 0.11.0. Project Reactor: annotated methods that return `Mono` or `Flux`, and `MonoPipelineOperator`/`FluxPipelineOperator` ([Project Reactor guide](../guides/reactor.md)). Brings in `reactor-core` (3.6 or newer) | `implementation` / default scope |
 | `resilience4cata-spring` | Optional, from 0.4.0. Spring Boot 4.1+ auto-configuration: the registry from `application.yml`, annotated beans protected, health indicator, actuator endpoint, metrics ([Spring Boot guide](../guides/spring.md)). Brings `core` and `config` | `implementation` / default scope |
+| `resilience4cata-spring-boot3` | Optional, from 1.3.0. The same auto-configuration for Spring Boot 3.5+ ([Spring Boot 3](../guides/spring.md#spring-boot-3)). Brings `core` and `config` | `implementation` / default scope |
 | `resilience4cata-micronaut` | Optional, from 0.5.0. Micronaut 5.2+ integration (needs Java 25, the one module above Java 21): the registry from `application.yml`, `@ResilientBean` interface beans and annotated classes protected, health indicator, management endpoint, metrics ([Micronaut guide](../guides/micronaut.md)). Brings `core` and `config` | `implementation` / default scope |
+| `resilience4cata-micronaut4` | Optional, from 1.3.0. The same integration for Micronaut 4.10+ on Java 21 ([Micronaut 4](../guides/micronaut.md#micronaut-4)). Brings `core` and `config` | `implementation` / default scope |
 | `resilience4cata-quarkus` | Optional, from 0.5.0. Quarkus 3.40+ extension: the registry from `application.properties`, annotated beans and REST clients protected, readiness check, metrics, build-time checks ([Quarkus guide](../guides/quarkus.md)). Brings `core` and `config`; Quarkus adds `resilience4cata-quarkus-deployment` at build time | `implementation` / default scope |
 | `resilience4cata-testkit` | Optional. `ManualClock` and `ResilienceTesting` for deterministic tests ([testing guide](../guides/testing.md)). Does not depend on JUnit | `testImplementation` / `test` |
 | `resilience4cata-junit` | Optional, since 0.3.0. JUnit Jupiter extension (`@ResilienceTest`): a fresh `ManualClock` and a registry on it for each test, as parameters ([testing guide](../guides/testing.md#junit)). Brings testkit; needs JUnit 5.10 or newer, JUnit 6 included | `testImplementation` / `test` |
@@ -216,6 +218,8 @@ Nothing to add: the `maven-compiler-plugin` configuration applies to `testCompil
 
 For a Spring Boot 4.1+ application, depend on `resilience4cata-spring` instead of `core` (it brings `core` and `config`); the annotations and the processor stay as above. The [Spring Boot guide](../guides/spring.md) covers the rest.
 
+For a Spring Boot 3.5 application, depend on `resilience4cata-spring-boot3` instead ([Spring Boot 3](../guides/spring.md#spring-boot-3)).
+
 <!-- tabs:start -->
 
 #### **Gradle**
@@ -269,6 +273,8 @@ For a Micronaut 5.2+ application (Java 25), depend on `resilience4cata-micronaut
 `core` and `config`); the annotations and the processor stay as above, next to Micronaut's own processor, in any
 order. The compiler option `-Ar4c.inject=micronaut` lets Micronaut create the generated subclasses of annotated
 classes. The [Micronaut guide](../guides/micronaut.md) covers the rest.
+
+For a Micronaut 4.10 application on Java 21, depend on `resilience4cata-micronaut4` instead ([Micronaut 4](../guides/micronaut.md#micronaut-4)).
 
 <!-- tabs:start -->
 

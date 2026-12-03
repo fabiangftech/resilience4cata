@@ -199,7 +199,7 @@ Additive, so not blocking the freeze. Roughly in order of value. Items marked *(
 - ~~Percentile benchmarks (`SampleTime`) for the contended rate limiter and bulkhead.~~ Done before 1.0 ([percentiles](benchmarks.md#percentiles)): with four threads saturating one limiter, 0.1 to 1 % of the calls park and wait 110 µs or more (p99.9; Resilience4j 910 µs); the bulkhead has no park tail. Left: an open-loop run (calls at a fixed rate, latency from the planned start). *(asked before 1.0)*
 - ~~A loud failure in Spring, Micronaut and Quarkus when annotated classes have no generated class.~~ Done before 1.0: see phase 4.
 - Optional success and latency metrics, measured before adding (per-call shared writes), for parity with Resilience4j dashboards. *(asked before 1.0)*
-- Spring Boot 3 support, or a documented reason and migration path. *(asked before 1.0)*
+- ~~Spring Boot 3 support, or a documented reason and migration path.~~ Done for 1.3.0: `resilience4cata-spring-boot3`, the same auto-configuration on Spring Boot 3.5 ([Spring Boot 3](guides/spring.md#spring-boot-3)). *(asked before 1.0)*
 - Project health: a second maintainer with release rights, a security policy (`SECURITY.md`) and a support policy. *(asked before 1.0)*
 - Additive API gaps the API reviewer listed:
   - `Ticker.onAdvance` has no way to unregister.

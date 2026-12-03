@@ -1,0 +1,68 @@
+plugins {
+    id 'r4c.java-library'
+    id 'application'
+    // The official GraalVM Native Build Tools plugin, as in native:micronaut: this project only tests
+    // resilience4cata-micronaut4 in a native image.
+    alias(libs.plugins.graalvm.native)
+}
+
+group = 'dev.resilience4cata.nativeimage'
+
+description = 'A Micronaut 4 application with resilience4cata-micronaut4 that serves the shared scenarios, tested on the JVM (test) and as a GraalVM native image (nativeTest). Not published.'
+
+application {
+    mainClass = 'dev.resilience4cata.nativeimage.micronaut4.NativeMicronaut4App'
+}
+
+dependencies {
+    implementation platform(libs.micronaut4.platform)
+    implementation project(':micronaut4')
+    implementation project(':micrometer')
+    implementation project(':native:scenarios')
+    implementation libs.micronaut.inject
+    implementation libs.micronaut.http.server.netty
+    implementation libs.micronaut.management
+    implementation libs.micronaut.micrometer.core
+    implementation libs.micronaut.serde.jackson
+    runtimeOnly libs.snakeyaml
+    runtimeOnly libs.logback.classic
+    compileOnly project(':annotations')
+    annotationProcessor platform(libs.micronaut4.platform)
+    annotationProcessor libs.micronaut.inject.java
+    annotationProcessor libs.micronaut.serde.processor
+    annotationProcessor libs.micronaut.graal
+    annotationProcessor project(':processor')
+
+    testImplementation platform(libs.micronaut4.platform)
+    testImplementation libs.micronaut.test.junit5
+    testImplementation testFixtures(project(':native:scenarios'))
+    testAnnotationProcessor platform(libs.micronaut4.platform)
+    testAnnotationProcessor libs.micronaut.inject.java
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs.add('-Xlint:-classfile')
+}
+
+// The scenario classes are main sources here: their generated subclasses are Micronaut beans.
+tasks.named('compileJava') {
+    options.compilerArgs.add('-Ar4c.inject=micronaut')
+}
+
+graalvmNative {
+    toolchainDetection = false
+    metadataRepository {
+        enabled = true
+    }
+    binaries.main {
+        sharedLibrary = false
+    }
+    binaries.all {
+        resources.autodetect()
+    }
+}
+
+// One metadata extraction after the other (see native:micronaut).
+tasks.named('collectReachabilityMetadata') {
+    mustRunAfter ':native:micronaut:collectReachabilityMetadata'
+}

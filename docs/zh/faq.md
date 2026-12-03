@@ -17,9 +17,10 @@ Java 21 或更高版本，编译时和运行时都是如此。库使用 `--relea
 | 框架 | 集成 |
 |---|---|
 | Spring Boot 4.1+ | `resilience4cata-spring`（从 0.4.0 起）：带注解的类以其生成的子类实例化，带注解接口的 bean 会被包装，注册表从 `application.yml` 配置，另外还有健康检查、actuator 端点和指标。不使用 AOP。[Spring Boot 指南](guides/spring.md) |
+| Spring Boot 3.5+ | `resilience4cata-spring-boot3`（从 1.3.0 起）：Spring Boot 4 模块的自动配置，用于 Spring Boot 3。[Spring Boot 3](guides/spring.md#spring-boot-3) |
 | Spring Boot 3 | 不支持 |
 | Micronaut 5.2+（Java 25） | `resilience4cata-micronaut`（从 0.5.0 起）：标记了 `@ResilientBean` 的带注解接口的 bean 会被包装，使用 `-Ar4c.inject=micronaut` 编译的带注解类以其生成的子类创建，注册表从 `application.yml` 配置，另外还有健康检查、管理端点和指标。不使用 AOP。[Micronaut 指南](guides/micronaut.md) |
-| Micronaut 4 | 不支持 |
+| Micronaut 4.10+（Java 21） | `resilience4cata-micronaut4`（从 1.3.0 起）：Micronaut 5 模块的集成，用于 Micronaut 4。[Micronaut 4](guides/micronaut.md#micronaut-4) |
 | Quarkus 3.40+ | `resilience4cata-quarkus`（从 0.5.0 起），一个 Quarkus 扩展：带注解的类以其生成的子类作为 bean，带注解接口的 bean 和 REST 客户端通过其包装对象注入，注册表从 `application.properties` 配置，另外还有就绪检查、指标和构建时检查（包括与 SmallRye Fault Tolerance 的冲突）。不使用拦截器。[Quarkus 指南](guides/quarkus.md)，以及 [SmallRye Fault Tolerance 与 resilience4cata 对比](guides/quarkus.md#smallrye) |
 | Jakarta CDI | 目前还没有，也不需要：生成的类是普通 Java 代码，所以你可以自己创建对象（`Resilient.of(…)` 或 `new C$Resilient(registry, …)`），再按你的框架的方式把它注册为 bean。带注解类的生成构造函数会复制 `@Inject` 和限定符，因此容器也可以直接实例化 `C$Resilient` |
 

@@ -1,0 +1,54 @@
+plugins {
+    id 'r4c.java-library'
+    // The official Spring Boot 3.5 and GraalVM Native Build Tools plugins, as in native:spring: this project only tests
+    // resilience4cata-spring-boot3 in a native image.
+    alias(libs.plugins.spring.boot3)
+    alias(libs.plugins.graalvm.native)
+}
+
+group = 'dev.resilience4cata.nativeimage'
+
+description = 'A Spring Boot 3 application with resilience4cata-spring-boot3 that serves the shared scenarios, tested on the JVM (test) and as a GraalVM native image (nativeTest). Not published.'
+
+dependencies {
+    implementation platform(libs.spring.boot3.dependencies)
+    implementation project(':spring-boot3')
+    implementation project(':micrometer')
+    implementation project(':native:scenarios')
+    implementation libs.spring.boot3.starter.web
+    implementation libs.spring.boot3.starter.actuator
+    compileOnly project(':annotations')
+    annotationProcessor project(':processor')
+
+    // The AOT sources reference the annotated classes, whose class files carry the annotations' enum values.
+    aotCompileOnly project(':annotations')
+    aotTestCompileOnly project(':annotations')
+
+    testImplementation platform(libs.spring.boot3.dependencies)
+    testImplementation libs.spring.boot.test
+    testImplementation libs.spring.test
+    testImplementation testFixtures(project(':native:scenarios'))
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs.add('-parameters')
+}
+
+tasks.matching { it.name in ['compileAotJava', 'compileAotTestJava'] }.configureEach {
+    options.compilerArgs.removeAll(['-Xlint:all', '-Werror'])
+}
+
+graalvmNative {
+    toolchainDetection = false
+    metadataRepository {
+        enabled = true
+    }
+    binaries.main {
+        sharedLibrary = false
+    }
+}
+
+// One metadata extraction after the other (see native:spring).
+tasks.named('collectReachabilityMetadata') {
+    mustRunAfter ':native:spring:collectReachabilityMetadata'
+}

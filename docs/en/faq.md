@@ -17,9 +17,10 @@ Java 21 or later, at compile time and at runtime. The library is compiled with `
 | Framework | Integration |
 |---|---|
 | Spring Boot 4.1+ | `resilience4cata-spring` (from 0.4.0): annotated classes are instantiated as their generated subclass, beans of annotated interfaces are wrapped, the registry is configured from `application.yml`, plus health, an actuator endpoint and metrics. No AOP. [Spring Boot guide](guides/spring.md) |
+| Spring Boot 3.5+ | `resilience4cata-spring-boot3` (from 1.3.0): the Spring Boot 4 module's auto-configuration for Spring Boot 3. [Spring Boot 3](guides/spring.md#spring-boot-3) |
 | Spring Boot 3 | not supported |
 | Micronaut 5.2+ (Java 25) | `resilience4cata-micronaut` (from 0.5.0): beans of annotated interfaces marked `@ResilientBean` are wrapped, annotated classes compiled with `-Ar4c.inject=micronaut` are created as their generated subclass, the registry is configured from `application.yml`, plus health, a management endpoint and metrics. No AOP. [Micronaut guide](guides/micronaut.md) |
-| Micronaut 4 | not supported |
+| Micronaut 4.10+ (Java 21) | `resilience4cata-micronaut4` (from 1.3.0): the Micronaut 5 module's integration for Micronaut 4. [Micronaut 4](guides/micronaut.md#micronaut-4) |
 | Quarkus 3.40+ | `resilience4cata-quarkus` (from 0.5.0), a Quarkus extension: annotated classes become their generated subclass as the bean, beans of annotated interfaces and REST clients are injected through their wrapper, the registry is configured from `application.properties`, plus a readiness check, metrics and build-time checks (including a clash with SmallRye Fault Tolerance). No interceptors. [Quarkus guide](guides/quarkus.md), with [SmallRye Fault Tolerance vs resilience4cata](guides/quarkus.md#smallrye) |
 | Jakarta CDI | none yet, and none needed: generated classes are plain Java, so create the object yourself (`Resilient.of(…)` or `new C$Resilient(registry, …)`) and register it as a bean the way your framework does it. The generated constructors of annotated classes copy `@Inject` and qualifiers, so a container can also instantiate `C$Resilient` directly |
 

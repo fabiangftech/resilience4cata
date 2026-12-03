@@ -11,7 +11,7 @@ uma chamada custa o que custa sem o Micronaut.
 **Requisitos:** Micronaut 5.2 ou mais recente (o módulo é compilado contra o Micronaut core 5.2.0, e seus testes rodam tanto
 no core 5.2.0 quanto na plataforma 5.2.2) e **Java 25**, que o próprio Micronaut 5 exige. Este módulo é a única exceção à
 baseline Java 21 do resilience4cata: ele é compilado com `--release 25`; todos os outros módulos continuam no Java 21.
-O Micronaut 4 não é suportado.
+Para o Micronaut 4 e o Java 21, veja [Micronaut 4](#micronaut-4).
 
 ## Instalação :id=install
 
@@ -114,6 +114,37 @@ Micronaut ([com Lombok](annotated-classes.md#with-lombok)).
 > [`R4C-MN-007`](../errors.md#r4c-mn-007), e um `@ResilientBean` com [`R4C-RT-003`](../errors.md#r4c-rt-003), em vez
 > de executá-los sem proteção. A verificação lê arquivos de classe (as anotações têm retenção `CLASS`), então ela não
 > roda em uma native image. `resilience4cata.micronaut.allow-missing-processor=true` a desliga.
+
+### Micronaut 4 :id=micronaut-4
+
+Para uma aplicação Micronaut 4.10 no Java 21, dependa de `resilience4cata-micronaut4` (desde a 1.3.0) em vez de
+`resilience4cata-micronaut`; a BOM gerencia os dois. É a mesma integração, compilada a partir das mesmas fontes para
+o Micronaut 4.10 e o Java 21, então este guia vale igual: os mesmos pacotes, propriedades, beans, códigos de erro,
+indicador de saúde e endpoint. Coloque só um dos dois módulos no classpath.
+
+```groovy
+implementation 'dev.resilience4cata:resilience4cata-micronaut4'   // in place of resilience4cata-micronaut
+```
+
+Duas diferenças, ambas pelo que falta ao Micronaut 4:
+
+- O compilador do Micronaut 4 não pega o tipo de bean que `@ResilientBean` define, então escreva-o ao lado com
+  `@Bean(typed = ...)`; sem ele, a inicialização falha com [`R4C-MN-001`](../errors.md#r4c-mn-001), que diz isso.
+
+<!-- not-compiled: só Micronaut 4; os testes do resilience4cata-micronaut4 compilam assim as suas fixtures -->
+```java
+@Singleton
+@Bean(typed = Payments.class)        // Micronaut 4: next to @ResilientBean
+@ResilientBean(Payments.class)
+final class HttpPayments implements Payments { ... }
+```
+
+- Quando uma classe anotada e uma subclasse anotada dela são beans, buscar a classe base sem qualificador é ambíguo
+  (o Micronaut 5 resolve para a subclasse gerada da base). Marque a classe base com `@Primary`, que a sua subclasse
+  gerada também carrega, ou injete-a com qualificador.
+
+É testado na plataforma Micronaut 4.10.0, a mais antiga suportada, e na 4.10 mais recente, com os próprios testes do
+módulo do Micronaut 5, e a CI do projeto roda os cenários compartilhados de imagem nativa numa aplicação Micronaut 4.
 
 ## Classes anotadas :id=classes
 
@@ -1050,7 +1081,7 @@ a 3,6 KB por chamada.
 - Os métodos que o construtor chama em `this` rodam antes de as políticas serem configuradas
   ([classes anotadas](annotated-classes.md)).
 - Nenhum histórico de eventos no endpoint, cuja única operação de escrita é a de um breaker (`force-open`, `reset`),
-  e nenhum refresh da configuração. O Micronaut 4 e o Java 21 não são suportados por este módulo.
+  e nenhum refresh da configuração. Micronaut 4 e Java 21: [Micronaut 4](#micronaut-4).
 
 **Comparado com `micronaut-retry` e resilience4j-micronaut.** Ambos funcionam através da AOP `@Around` do Micronaut: toda
 chamada com advice passa por uma cadeia de interceptadores de método em tempo de execução, e a configuração é buscada por método.

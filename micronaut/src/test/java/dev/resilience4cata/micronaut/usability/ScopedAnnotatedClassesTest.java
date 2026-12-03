@@ -24,7 +24,8 @@ class ScopedAnnotatedClassesTest {
             assertThat(quotes.quote("x")).isEqualTo("a-x");
             assertThat(failures.calls()).isEqualTo(3);
 
-            context.getEnvironment().addPropertySource(PropertySource.of("refreshed", Map.of("quotes.prefix", "b")));
+            // above the properties the context started with (on Micronaut 4 they win over a source of default priority)
+            context.getEnvironment().addPropertySource(PropertySource.of("refreshed", Map.of("quotes.prefix", "b"), Integer.MAX_VALUE));
             context.getEnvironment().refresh();
             context.publishEvent(new RefreshEvent());
 

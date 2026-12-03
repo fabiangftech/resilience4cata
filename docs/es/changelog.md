@@ -4,6 +4,13 @@ Cambios notables en cada versión de resilience4cata, de la más reciente a la m
 
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/spec/v2.0.0.html). Hasta 1.0.0, una versión menor puede cambiar la API.
 
+## [Sin publicar] :id=unreleased
+
+### Añadido :id=added-unreleased
+
+- **`resilience4cata-spring-boot3`: soporte de Spring Boot 3.5.** La integración con Spring Boot para aplicaciones que aún no están en Spring Boot 4, compilada desde las mismas fuentes para Spring Boot 3.5 y Java 21: las mismas propiedades, beans, indicador de salud, endpoint y códigos de error. Probada en Spring Boot 3.5.0 y en la última 3.5 con los tests del módulo de Spring Boot 4, y en una imagen nativa ([Spring Boot 3](guides/spring.md#spring-boot-3)).
+- **`resilience4cata-micronaut4`: soporte de Micronaut 4.10, sobre Java 21.** La integración con Micronaut para aplicaciones que aún no están en Micronaut 5, compilada desde las mismas fuentes: las mismas propiedades, beans, indicador de salud, endpoint y códigos de error. En Micronaut 4, un `@ResilientBean` necesita además `@Bean(typed = ...)`, y una clase base anotada junto a un bean de una subclase anotada necesita `@Primary` para encontrarse sin calificador. Probada en Micronaut 4.10.0 y en la última 4.10 con los tests del módulo de Micronaut 5, y en una imagen nativa ([Micronaut 4](guides/micronaut.md#micronaut-4)).
+
 ## [1.2.0] - 2026-12-01 :id=1.2.0
 
 API nueva desde 1.1.1, toda aditiva: el código generado por un procesador 1.0.x o 1.1.x sigue funcionando sobre 1.2.0, y la configuración no cambia. Un build que antes pasaba ahora puede fallar: una imagen nativa de Spring Boot con beans de resilience4cata y sin sus clases generadas falla durante el procesamiento AOT, donde antes los ejecutaba sin protección.

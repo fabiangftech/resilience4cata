@@ -199,7 +199,7 @@
 - ~~为有竞争的限流器和舱壁隔离做百分位基准测试（`SampleTime`）。~~ 已在 1.0 之前完成（[百分位](benchmarks.md#percentiles)）：四个线程使一个限流器饱和时，0.1 到 1 % 的调用会 park 并等待 110 µs 或更久（p99.9；Resilience4j 为 910 µs）；舱壁隔离没有 park 造成的尾部。剩下的：一次开环运行（按固定速率调用，延迟从计划的开始时间算起）。*（要求在 1.0 之前）*
 - ~~当注解类没有生成的类时，在 Spring、Micronaut 和 Quarkus 中明确失败。~~ 已在 1.0 之前完成：见第 4 阶段。
 - 可选的成功和延迟指标，添加之前先测量（每次调用的共享写入），以便与 Resilience4j 的仪表板对等。*（要求在 1.0 之前）*
-- 支持 Spring Boot 3，或给出有文档的理由和迁移路径。*（要求在 1.0 之前）*
+- ~~支持 Spring Boot 3，或给出有文档的理由和迁移路径。~~ 已在 1.3.0 完成：`resilience4cata-spring-boot3`，即 Spring Boot 3.5 上的同一个自动配置（[Spring Boot 3](guides/spring.md#spring-boot-3)）。*（要求在 1.0 之前）*
 - 项目健康：第二位拥有发布权限的维护者、一份安全策略（`SECURITY.md`）和一份支持策略。*（要求在 1.0 之前）*
 - API 评审者列出的增量性 API 缺口：
   - `Ticker.onAdvance` 无法取消注册。
