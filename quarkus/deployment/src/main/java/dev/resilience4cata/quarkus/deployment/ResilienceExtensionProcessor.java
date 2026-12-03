@@ -100,6 +100,16 @@ public class ResilienceExtensionProcessor {
      * consumers) must see the copied scope, or the subclass ends up with two.
      */
     private static final int COPY_PRIORITY = AnnotationTransformation.DEFAULT_PRIORITY_VALUE + 100_000;
+    /** The producer methods of {@link ResilienceProducers} that an application's own bean replaces. */
+    private static final Set<String> DEFAULT_PRODUCERS = Set.of("resilienceConfig", "resilienceRegistry");
+    private static final DotName PRODUCERS = DotName.createSimple(ResilienceProducers.class);
+    /**
+     * CDI 5's reserve beans (Quarkus 4), which replace ArC's {@code @DefaultBean}, deprecated for removal there. A reserve
+     * is enabled by a priority, as ArC's own {@code defaultBean()} gives it: 0.
+     */
+    private static final String RESERVE = "jakarta.enterprise.inject.Reserve";
+    private static final DotName PRIORITY = DotName.createSimple("jakarta.annotation.Priority");
+    private static final DotName DEFAULT_BEAN = DotName.createSimple("io.quarkus.arc.DefaultBean");
     /** ArC's lookup conditions, read by Quarkus from the bean class's own annotations in the original index. */
     private static final List<DotName> LOOKUP_CONDITIONS = List.of(
             DotName.createSimple("io.quarkus.arc.lookup.LookupIfProperty"),
@@ -110,6 +120,30 @@ public class ResilienceExtensionProcessor {
     @BuildStep
     FeatureBuildItem feature() {
         return new FeatureBuildItem(FEATURE);
+    }
+
+    /**
+     * Makes the configuration and registry producers default beans, so that an application's own wins. The annotation
+     * is added here, by name, rather than written in {@link ResilienceProducers}: the extension is compiled against
+     * Quarkus 3, which does not have {@code @Reserve}, and Quarkus 4 deprecates {@code @DefaultBean} for removal.
+     */
+    @BuildStep
+    AnnotationsTransformerBuildItem defaultProducers() {
+        boolean reserve = QuarkusClassLoader.isClassPresentAtRuntime(RESERVE);
+        return new AnnotationsTransformerBuildItem(AnnotationTransformation.forMethods()
+                .when(context -> {
+                    MethodInfo method = context.declaration().asMethod();
+                    return method.declaringClass().name().equals(PRODUCERS) && DEFAULT_PRODUCERS.contains(method.name());
+                })
+                .transform(context -> {
+                    AnnotationTarget method = context.declaration();
+                    if (reserve) {
+                        context.add(AnnotationInstance.create(DotName.createSimple(RESERVE), method, List.of()));
+                        context.add(AnnotationInstance.create(PRIORITY, method, List.of(AnnotationValue.createIntegerValue("value", 0))));
+                    } else {
+                        context.add(AnnotationInstance.create(DEFAULT_BEAN, method, List.of()));
+                    }
+                }));
     }
 
     /** The registry, its startup, and the optional health check and metrics bindings. */

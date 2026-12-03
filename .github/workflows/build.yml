@@ -94,9 +94,10 @@ jobs:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
           cache-overwrite-existing: true
 
+      # --configure-on-demand: only examples and the projects it needs are configured (as in alloc-gate.yml).
       - name: Check generated code of the last release
         run: >-
-          ./gradlew :examples:check -Pr4c.generatedBy=baseline
+          ./gradlew --configure-on-demand :examples:check -Pr4c.generatedBy=baseline
           -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64,JAVA_HOME_25_X64
 
       - name: Upload test reports
