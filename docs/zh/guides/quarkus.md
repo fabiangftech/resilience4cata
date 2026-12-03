@@ -4,7 +4,7 @@
 
 扩展 `resilience4cata-quarkus`（自 0.5.0 起提供）是一个常规的 Quarkus 扩展，包含一个 runtime 模块和一个 deployment 模块。它不会在调用路径上添加任何东西：没有 CDI 拦截器。它的构建步骤让注解处理器生成的类成为你的应用得到的 bean，因此一次调用的开销与不使用 Quarkus 时相同，当 bean 是 normal-scoped 时再加上 ArC 的客户端代理。
 
-**要求：** Quarkus 3.40 或更新版本（该扩展针对当前 LTS 线 3.40.1 编译并在其上测试）和 Java 21。
+**要求：** Quarkus 3.40 或更新版本，包括 Quarkus 4（该扩展针对当前 LTS 线 3.40.1 编译，测试在 3.40.1 和 Quarkus 4.0 上运行）和 Java 21。
 
 ## 安装 :id=install
 

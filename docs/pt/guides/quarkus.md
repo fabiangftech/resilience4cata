@@ -8,8 +8,8 @@ um de deployment. Ela não adiciona nada ao caminho da chamada: não há interce
 classes que o annotation processor gerou os beans que a sua aplicação recebe, então uma chamada custa o que custaria
 sem o Quarkus, mais o client proxy do ArC quando o bean tem escopo normal.
 
-**Requisitos:** Quarkus 3.40 ou mais recente (a extensão é compilada e testada contra a 3.40.1, a linha LTS
-atual) e Java 21.
+**Requisitos:** Quarkus 3.40 ou mais recente, Quarkus 4 incluído (a extensão é compilada contra a 3.40.1, a linha
+LTS atual, e seus testes rodam na 3.40.1 e no Quarkus 4.0) e Java 21.
 
 ## Instalação :id=install
 

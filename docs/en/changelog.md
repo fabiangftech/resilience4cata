@@ -10,6 +10,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **`resilience4cata-spring-boot3`: Spring Boot 3.5 support.** The Spring Boot integration for applications not yet on Spring Boot 4, built from the same sources for Spring Boot 3.5 and Java 21: the same properties, beans, health indicator, endpoint and error codes. Tested on Spring Boot 3.5.0 and the latest 3.5 with the Spring Boot 4 module's tests, and in a native image ([Spring Boot 3](guides/spring.md#spring-boot-3)).
 - **`resilience4cata-micronaut4`: Micronaut 4.10 support, on Java 21.** The Micronaut integration for applications not yet on Micronaut 5, built from the same sources: the same properties, beans, health indicator, endpoint and error codes. On Micronaut 4 a `@ResilientBean` also needs `@Bean(typed = ...)`, and an annotated base class next to an annotated subclass bean needs `@Primary` to be found unqualified. Tested on Micronaut 4.10.0 and the latest 4.10 with the Micronaut 5 module's tests, and in a native image ([Micronaut 4](guides/micronaut.md#micronaut-4)).
+- **Quarkus 4 support.** `resilience4cata-quarkus` works on Quarkus 4 as well as on Quarkus 3.40+, with no change to the extension: its tests now run on Quarkus 4.0 and on the oldest supported Quarkus, 3.40.1 ([Quarkus guide](guides/quarkus.md)).
 
 ## [1.2.0] - 2026-12-01 :id=1.2.0
 

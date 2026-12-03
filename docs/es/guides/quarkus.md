@@ -9,8 +9,8 @@ construcción hacen que las clases generadas por el procesador de anotaciones se
 aplicación, así que una llamada cuesta lo mismo que sin Quarkus, más el proxy de cliente de ArC cuando el bean es de
 ámbito normal.
 
-**Requisitos:** Quarkus 3.40 o posterior (la extensión se compila y se prueba con 3.40.1, la línea LTS actual) y
-Java 21.
+**Requisitos:** Quarkus 3.40 o posterior, Quarkus 4 incluido (la extensión se compila con 3.40.1, la línea LTS actual,
+y sus tests se ejecutan con 3.40.1 y con Quarkus 4.0) y Java 21.
 
 ## Instalación :id=install
 

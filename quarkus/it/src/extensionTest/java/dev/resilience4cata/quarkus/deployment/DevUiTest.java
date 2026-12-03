@@ -2,7 +2,7 @@ package dev.resilience4cata.quarkus.deployment;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import dev.resilience4cata.quarkus.deployment.fixtures.DevUiService;
 import dev.resilience4cata.quarkus.deployment.fixtures.DevUiService$Resilient;
 import dev.resilience4cata.quarkus.deployment.fixtures.DevUiWarmup;
@@ -32,28 +32,28 @@ class DevUiTest extends DevUIJsonRPCTest {
     void reportsTheInstancesAndActsOnBreakers() throws Exception {
         JsonNode snapshot = executeJsonRPCMethod("getSnapshot");
         JsonNode breaker = find(snapshot.get("circuitBreakers"), "devui");
-        assertThat(breaker.get("state").asText()).isEqualTo("CLOSED");
+        assertThat(breaker.get("state").asString()).isEqualTo("CLOSED");
         // No rate before minimumCalls: the service returns null, which the Dev UI's JSON writer leaves out.
         assertThat(breaker.path("failureRate").isMissingNode() || breaker.path("failureRate").isNull())
                 .as("no failure rate yet in %s", breaker).isTrue();
         JsonNode bulkhead = find(snapshot.get("bulkheads"), "devui-bulkhead");
         assertThat(bulkhead.get("maxConcurrent").asInt()).isEqualTo(3);
         assertThat(bulkhead.get("concurrentCalls").asInt()).isZero();
-        assertThat(executeJsonRPCMethod("getInstanceCount").asText()).isEqualTo("2 instances");
+        assertThat(executeJsonRPCMethod("getInstanceCount").asString()).isEqualTo("2 instances");
 
-        assertThat(executeJsonRPCMethod("forceOpen", Map.of("id", "devui")).get("state").asText())
+        assertThat(executeJsonRPCMethod("forceOpen", Map.of("id", "devui")).get("state").asString())
                 .isEqualTo("FORCED_OPEN");
-        assertThat(find(executeJsonRPCMethod("getSnapshot").get("circuitBreakers"), "devui").get("state").asText())
+        assertThat(find(executeJsonRPCMethod("getSnapshot").get("circuitBreakers"), "devui").get("state").asString())
                 .isEqualTo("FORCED_OPEN");
-        assertThat(executeJsonRPCMethod("disable", Map.of("id", "devui")).get("state").asText())
+        assertThat(executeJsonRPCMethod("disable", Map.of("id", "devui")).get("state").asString())
                 .isEqualTo("DISABLED");
-        assertThat(executeJsonRPCMethod("reset", Map.of("id", "devui")).get("state").asText())
+        assertThat(executeJsonRPCMethod("reset", Map.of("id", "devui")).get("state").asString())
                 .isEqualTo("CLOSED");
     }
 
     private static JsonNode find(JsonNode items, String instance) {
         for (JsonNode item : items) {
-            if (item.get("id").asText().equals(instance)) {
+            if (item.get("id").asString().equals(instance)) {
                 return item;
             }
         }

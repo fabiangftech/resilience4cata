@@ -8,8 +8,8 @@ a deployment module. It adds nothing to the call path: there are no CDI intercep
 classes that the annotation processor generated the beans your application gets, so a call costs what it costs
 without Quarkus, plus ArC's client proxy when the bean is normal-scoped.
 
-**Requirements:** Quarkus 3.40 or newer (the extension is compiled against and tested on 3.40.1, the current LTS
-line) and Java 21.
+**Requirements:** Quarkus 3.40 or newer, Quarkus 4 included (the extension is compiled against 3.40.1, the current
+LTS line, and its tests run on 3.40.1 and on Quarkus 4.0) and Java 21.
 
 ## Install :id=install
 

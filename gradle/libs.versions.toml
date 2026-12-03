@@ -68,9 +68,8 @@ micronaut4Minimum = "4.10.7"
 # bump it with the rest, .github/dependabot.yml ignores the artifacts that use it, and it is the Quarkus core version
 # written to META-INF/quarkus-extension.yaml); its tests (quarkus:it) run on quarkus, the Quarkus Gradle plugin and
 # BOM, the latest release at least two weeks old.
-# While quarkus is quarkusMinimum or a fourth-digit fix of it (3.40.1.1 for 3.40.1) the tests run on the minimum's
-# line; once quarkus moves to a later patch or minor, quarkus:it needs a suite on quarkusMinimum, like spring's
-# minimumSpringBootTest and micronaut's minimumMicronautTest.
+# quarkus:it-minimum runs the same tests on quarkusMinimum (BOM and plugin), like spring's minimumSpringBootTest and
+# micronaut's minimumMicronautTest.
 quarkus = "4.0.0"
 quarkusMinimum = "3.40.1"
 # Compile-only in the quarkus extension: the health check's API, at the version of quarkusMinimum's BOM.
@@ -187,6 +186,8 @@ quarkus-devui-deployment-spi-minimum = { module = "io.quarkus:quarkus-devui-depl
 microprofile-health-api-minimum = { module = "org.eclipse.microprofile.health:microprofile-health-api", version.ref = "microprofileHealthMinimum" }
 # The quarkus extension's tests (quarkus:it): versions from the Quarkus BOM.
 quarkus-bom = { module = "io.quarkus:quarkus-bom", version.ref = "quarkus" }
+# quarkus:it-minimum: the tests of quarkus:it on the oldest supported Quarkus.
+quarkus-bom-minimum = { module = "io.quarkus:quarkus-bom", version.ref = "quarkusMinimum" }
 quarkus-arc = { module = "io.quarkus:quarkus-arc" }
 quarkus-junit = { module = "io.quarkus:quarkus-junit" }
 quarkus-junit-internal = { module = "io.quarkus:quarkus-junit-internal" }
@@ -207,6 +208,8 @@ quarkus-rest-client = { module = "io.quarkus:quarkus-rest-client" }
 quarkus-hibernate-validator = { module = "io.quarkus:quarkus-hibernate-validator" }
 quarkus-scheduler = { module = "io.quarkus:quarkus-scheduler" }
 quarkus-scheduler-dev = { module = "io.quarkus:quarkus-scheduler-dev" }
+quarkus-opentelemetry-dev = { module = "io.quarkus:quarkus-opentelemetry-dev" }
+quarkus-micrometer-dev = { module = "io.quarkus:quarkus-micrometer-dev" }
 quarkus-junit-mockito = { module = "io.quarkus:quarkus-junit-mockito" }
 rest-assured = { module = "io.rest-assured:rest-assured" }
 # The spring module's tests: versions from spring-boot-dependencies.
@@ -267,6 +270,7 @@ commonmark-ext-gfm-tables = { module = "org.commonmark:commonmark-ext-gfm-tables
 # The official Quarkus Gradle plugin, applied only by the unpublished quarkus:it project (its tests need the
 # application model the plugin provides): the second exception to "no third-party Gradle plugins", see CLAUDE.md.
 quarkus = { id = "io.quarkus", version.ref = "quarkus" }
+quarkus-minimum = { id = "io.quarkus", version.ref = "quarkusMinimum" }
 # The official Spring Boot and GraalVM Native Build Tools plugins, applied only by the unpublished native:spring and
 # native:micronaut projects, which test the library in native images (not Micronaut's application plugin: from 5.0
 # it needs Gradle on Java 25).

@@ -6,6 +6,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 
 /** A library-style default: used unless the application declares another {@code DefaultTranslator}. */
 @ApplicationScoped
+@SuppressWarnings("removal") // Quarkus 4 deprecates @DefaultBean for removal
 @DefaultBean
 public class DefaultTranslator {
 
