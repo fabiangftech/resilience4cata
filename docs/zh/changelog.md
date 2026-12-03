@@ -4,6 +4,12 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)，项目使用[语义化版本](https://semver.org/spec/v2.0.0.html)。在 1.0.0 之前，次版本可能会改变 API。
 
+## [未发布] :id=unreleased
+
+### 新增 :id=added-unreleased
+
+- **`resilience4cata-micronaut4`：在 Java 21 上支持 Micronaut 4.10。** 面向尚未升级到 Micronaut 5 的应用的 Micronaut 集成，由同一份源码编译：相同的属性、bean、健康指示器、端点和错误码。在 Micronaut 4 上，`@ResilientBean` 还需要 `@Bean(typed = ...)`；与带注解子类 bean 并存的带注解基类需要 `@Primary` 才能不带限定符地被找到。使用 Micronaut 5 模块的测试在 Micronaut 4.10.0 和最新的 4.10 上测试，并在原生镜像中测试（[Micronaut 4](guides/micronaut.md#micronaut-4)）。
+
 ## [1.2.0] - 2026-12-01 :id=1.2.0
 
 自 1.1.1 以来新增的 API 全部是增量的：1.0.x 或 1.1.x 注解处理器生成的代码可以继续在 1.2.0 上运行，配置也没有变化。一个以前能通过的构建现在可能会失败：带有 resilience4cata bean 但缺少生成类的 Spring Boot 原生镜像，会在 AOT 处理阶段失败，而以前会在镜像中无保护地运行这些 bean。

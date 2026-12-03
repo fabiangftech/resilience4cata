@@ -4,7 +4,7 @@
 
 `resilience4cata-micronaut` 模块（自 0.5.0 起可用）不会在调用路径上增加任何东西：没有 `@Around` 通知，也没有拦截器。受保护的 bean *就是*注解处理器生成的类，因此一次调用的开销与不使用 Micronaut 时相同。
 
-**要求：**Micronaut 5.2 或更高版本（该模块针对 Micronaut core 5.2.0 编译，其测试同时在 core 5.2.0 和 platform 5.2.2 上运行），以及 Micronaut 5 本身所要求的 **Java 25**。该模块是 resilience4cata 的 Java 21 基线的唯一例外：它使用 `--release 25` 编译；其他所有模块仍保持在 Java 21。不支持 Micronaut 4。
+**要求：**Micronaut 5.2 或更高版本（该模块针对 Micronaut core 5.2.0 编译，其测试同时在 core 5.2.0 和 platform 5.2.2 上运行），以及 Micronaut 5 本身所要求的 **Java 25**。该模块是 resilience4cata 的 Java 21 基线的唯一例外：它使用 `--release 25` 编译；其他所有模块仍保持在 Java 21。Micronaut 4 和 Java 21 请见 [Micronaut 4](#micronaut-4)。
 
 ## 安装 :id=install
 
@@ -96,6 +96,30 @@ tasks.withType<JavaCompile>().configureEach {
 不使用 Micronaut 的 Gradle 插件时，请自行把 `io.micronaut:micronaut-inject-java` 连同 Micronaut platform BOM 放到 `annotationProcessor` 上。**两个处理器的顺序无关紧要**：Micronaut 的处理器从不声明（claim）注解，而我们的只声明自己的注解，因此每个处理器都能看到所有内容（该模块的构建会以两种顺序编译相同的源代码并比较输出）。如果你使用 Lombok，它要放在最前面，正如 Micronaut 自己的文档所述（[与 Lombok 一起使用](annotated-classes.md#with-lombok)）。
 
 > 没有注解处理器就不会生成任何内容，因此创建注解类的 bean 会以 [`R4C-MN-007`](../errors.md#r4c-mn-007) 失败，`@ResilientBean` 则以 [`R4C-RT-003`](../errors.md#r4c-rt-003) 失败，而不是在没有保护的情况下运行它们。该检查读取 class 文件（注解的保留策略为 `CLASS`），因此不会在原生镜像中运行。`resilience4cata.micronaut.allow-missing-processor=true` 可以关闭它。
+
+### Micronaut 4 :id=micronaut-4
+
+对于运行在 Java 21 上的 Micronaut 4.10 应用，用 `resilience4cata-micronaut4`（从 1.3.0 起）代替 `resilience4cata-micronaut` 作为依赖；BOM 管理这两者的版本。它是同一个集成，由同一份源码针对 Micronaut 4.10 和 Java 21 编译，因此本指南同样适用：相同的包、属性、bean、错误码、健康指示器和端点。classpath 上只放这两个模块中的一个。
+
+```groovy
+implementation 'dev.resilience4cata:resilience4cata-micronaut4'   // in place of resilience4cata-micronaut
+```
+
+有两点不同，都源于 Micronaut 4 所缺少的功能：
+
+- Micronaut 4 的编译器不会采用 `@ResilientBean` 设定的 bean 类型，因此需要在它旁边用 `@Bean(typed = ...)` 写出；缺少它时启动会以 [`R4C-MN-001`](../errors.md#r4c-mn-001) 失败，并给出这一提示。
+
+<!-- not-compiled: 仅限 Micronaut 4；resilience4cata-micronaut4 的测试以这种方式编译其 fixture -->
+```java
+@Singleton
+@Bean(typed = Payments.class)        // Micronaut 4: next to @ResilientBean
+@ResilientBean(Payments.class)
+final class HttpPayments implements Payments { ... }
+```
+
+- 当一个带注解的类及其带注解的子类都是 bean 时，不带限定符查找基类会产生歧义（Micronaut 5 会解析为基类生成的子类）。把基类标记为 `@Primary`（其生成的子类也会带上它），或者带限定符注入。
+
+它在最旧的受支持版本 Micronaut platform 4.10.0 以及最新的 4.10 上测试，使用的就是 Micronaut 5 模块自己的测试；项目的 CI 还在一个 Micronaut 4 应用上运行共享的原生镜像场景。
 
 ## 注解类 :id=classes
 
@@ -459,6 +483,6 @@ void retriesWithoutSleeping() {
 - 不要在配置类（`@ConfigurationProperties`、`@EachProperty`）上使用策略。Micronaut 的处理器每轮编译写出一次配置元数据，而它在下一轮才看到生成的子类，因此会警告 `Error occurred writing configuration metadata`，这会使 `-Werror` 构建失败。把配置放在单独的类中，把策略放在接收该配置的 bean 上：`@EachBean(BackendConfig.class)` 为每个 `@EachProperty` 条目提供一个受保护的 bean。
 - 使用注解类时，Micronaut 的 AOP 在策略之外运行；被重试或对冲的事务方法会失败（[`R4C-MN-005`](../errors.md#r4c-mn-005)），除非明确允许。
 - 构造函数在 `this` 上调用的方法会在策略设置好之前运行（[注解类](annotated-classes.md)）。
-- 端点中没有事件历史，唯一的写操作是熔断器的（`force-open`、`reset`），配置也不能刷新。该模块不支持 Micronaut 4 和 Java 21。
+- 端点中没有事件历史，唯一的写操作是熔断器的（`force-open`、`reset`），配置也不能刷新。Micronaut 4 和 Java 21：见 [Micronaut 4](#micronaut-4)。
 
 **与 `micronaut-retry` 和 resilience4j-micronaut 的比较。** 两者都通过 Micronaut 的 `@Around` AOP 工作：每个被通知的调用在运行时都要经过一条方法拦截器链，并且按方法查找配置。resilience4cata 的策略是生成的代码，Micronaut 只负责实例化它们。[每次调用的开销](#cost)将它们与 resilience4j-micronaut 以及 Micronaut 自己的注解进行了对比。

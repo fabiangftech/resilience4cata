@@ -1,4 +1,4 @@
-# Builds GraalVM native images of four applications and runs their tests inside them. All four serve the same
+# Builds GraalVM native images of five applications and runs their tests inside them. All five serve the same
 # scenarios (native:scenarios) and run the same tests against them, ScenarioCatalog: every policy acting (a breaker
 # opening, a bulkhead and an adaptive limit full, a rate limiter out of permits, sync and async timeouts, a hedge),
 # configuration overriding an annotation, a listener, a Pipeline, and where the framework has them health turning
@@ -11,6 +11,8 @@
 #   configuration, health, metrics and the resilience4cata endpoint over HTTP, and Mono and Flux methods of both
 #   styles served by the framework (the scenarios of the Quarkus ReactiveSmokeIT). The same tests run on the JVM in
 #   `check`.
+# - micronaut4: a Micronaut 4.10 application on resilience4cata-micronaut4 (native:micronaut4) that serves the
+#   scenarios alone, tested in the image the same way (nativeTest) and on the JVM in `check`.
 # - java: a plain Java application with no framework (native:java): the scenarios over the JDK's HTTP server, a
 #   wrapped interface and annotated classes created through Resilient.of/create, configuration from
 #   resilience4cata.properties, every policy, CompletableFuture, Mono and Flux methods and a Pipeline, so only the
@@ -20,7 +22,7 @@
 # Locally (GraalVM for JDK 25 in GRAALVM_HOME):
 #   ./gradlew :quarkus:it:testNative -Dquarkus.native.enabled=true -Dquarkus.package.jar.enabled=false \
 #     -Dquarkus.native.graalvm-home=<GraalVM>
-#   ./gradlew :native:spring:nativeTest :native:micronaut:nativeTest :native:java:nativeTest
+#   ./gradlew :native:spring:nativeTest :native:micronaut:nativeTest :native:micronaut4:nativeTest :native:java:nativeTest
 #   ./gradlew :native:footprint:footprint     # report in native/footprint/build/footprint/report.md
 #
 # Not on every PR: a native build takes several minutes. It runs on PRs that touch what ends up in the image, after
@@ -40,6 +42,7 @@ on:
       - 'quarkus/**'
       - 'spring/**'
       - 'micronaut/**'
+      - 'micronaut4/**'
       - 'native/**'
       - 'gradle/libs.versions.toml'
       - '.github/workflows/native.yml'
@@ -169,6 +172,43 @@ jobs:
         with:
           name: native-micronaut-test-reports
           path: native/micronaut/build/test-results/
+          retention-days: 14
+
+  native-micronaut4:
+    name: native (micronaut4)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # JDK 21 is the compile toolchain (--release 21).
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # GraalVM for JDK 25 builds the image; it becomes JAVA_HOME (Gradle runs on it) and sets GRAALVM_HOME.
+      - uses: graalvm/setup-graalvm@60e76998d25690099182b796e99b8804da582d90 # v1.6.10
+        with:
+          java-version: '25'
+          distribution: graalvm-community
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+          cache-overwrite-existing: true
+
+      - name: Native image tests
+        run: ./gradlew :native:micronaut4:nativeTest -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-micronaut4-test-reports
+          path: native/micronaut4/build/test-results/
           retention-days: 14
 
   native-java:

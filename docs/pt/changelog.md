@@ -4,6 +4,12 @@ Mudanças relevantes em cada release do resilience4cata, da mais recente para a 
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), e o projeto usa [Versionamento Semântico](https://semver.org/spec/v2.0.0.html). Até a 1.0.0, uma versão minor pode mudar a API.
 
+## [Não lançado] :id=unreleased
+
+### Adicionado :id=added-unreleased
+
+- **`resilience4cata-micronaut4`: suporte ao Micronaut 4.10, no Java 21.** A integração com o Micronaut para aplicações que ainda não estão no Micronaut 5, compilada a partir das mesmas fontes: as mesmas propriedades, beans, indicador de saúde, endpoint e códigos de erro. No Micronaut 4, um `@ResilientBean` precisa também de `@Bean(typed = ...)`, e uma classe base anotada ao lado de um bean de uma subclasse anotada precisa de `@Primary` para ser encontrada sem qualificador. Testada no Micronaut 4.10.0 e na 4.10 mais recente com os testes do módulo do Micronaut 5, e numa imagem nativa ([Micronaut 4](guides/micronaut.md#micronaut-4)).
+
 ## [1.2.0] - 2026-12-01 :id=1.2.0
 
 API nova desde a 1.1.1, toda aditiva: o código gerado por um processor 1.0.x ou 1.1.x continua rodando na 1.2.0, e a configuração não muda. Um build que antes passava agora pode falhar: uma native image do Spring Boot com beans do resilience4cata e sem suas classes geradas falha durante o processamento AOT, onde antes os rodava sem proteção.

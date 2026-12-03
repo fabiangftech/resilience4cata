@@ -19,6 +19,7 @@ dependencies {
         api project(':reactor')
         api project(':spring')
         api project(':micronaut')
+        api project(':micronaut4')
         api project(':quarkus:runtime')
         api project(':quarkus:deployment')
     }

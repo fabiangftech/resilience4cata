@@ -1,0 +1,153 @@
+plugins {
+    id 'r4c.java-library'
+    id 'r4c.publish'
+}
+
+description = 'Micronaut 4 integration: resilience4cata-micronaut for applications on Micronaut 4.10 and Java 21.'
+
+// The micronaut module's sources, built for Micronaut 4.10 and Java 21, but for ContextHooks: it installs a beans
+// predicate and a resolution customizer, which Micronaut 4's context builder does not have. This module's own
+// ContextHooks installs nothing, and its ReplacedClasses (a disabled bean configuration) leaves out the definitions the
+// beans predicate would.
+def micronautSources = tasks.register('micronautSources', Sync) {
+    from('../micronaut/src/main/java') {
+        exclude 'dev/resilience4cata/micronaut/ContextHooks.java'
+    }
+    into layout.buildDirectory.dir('generated/sources/micronaut/java')
+}
+sourceSets {
+    main {
+        java.srcDir(micronautSources)
+        resources.srcDir('../micronaut/src/main/resources')
+    }
+}
+
+dependencies {
+    api project(':core')
+    api project(':config')
+    api libs.micronaut4.inject.minimum
+    compileOnly project(':micrometer')
+    compileOnly project(':annotations')
+    compileOnly libs.micronaut4.management.minimum
+    annotationProcessor libs.micronaut4.inject.java.minimum
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs.add('-Xlint:-classfile')
+}
+
+tasks.named('jar') {
+    manifest.attributes('Automatic-Module-Name': 'dev.resilience4cata.micronaut4')
+}
+
+r4cApi.packages = ['dev.resilience4cata.micronaut']
+
+configurations {
+    // ProcessorCoexistenceTest compiles sources in memory with Micronaut's processors and ours, in both orders.
+    processorPath {
+        canBeConsumed = false
+    }
+}
+
+// The micronaut module's tests, on the last Micronaut 4.10 platform.
+// Micronaut 4's compiler does not take @ResilientBean's alias of @Bean(typed): as an application on Micronaut 4 does, each
+// @ResilientBean(X.class) gets @Bean(typed = X.class) next to it, but in ExposedQuotes, which tests R4C-MN-001 with its
+// own @Bean(typed).
+def micronautTestSources = tasks.register('micronautTestSources', Sync) {
+    from('../micronaut/src/test/java') {
+        exclude 'dev/resilience4cata/micronaut/broken/ExposedQuotes.java'
+        filter { String line ->
+            line.replaceAll(/^@ResilientBean\((\w+)\.class\)/, '@io.micronaut.context.annotation.Bean(typed = $1.class)\n$0')
+                    // ContractTest reads the integration's sources: the micronaut module's
+                    .replace('Path.of("src", "main", "java")', 'Path.of("..", "micronaut", "src", "main", "java")')
+        }
+        // Micronaut 4 has no resolution customizer: next to an annotated subclass bean, the annotated base class is found
+        // unqualified once it is @Primary (copied onto its generated subclass), as the Micronaut guide says.
+        filesMatching('dev/resilience4cata/micronaut/usability/Orders.java') {
+            filter { String line -> line == 'public class Orders {' ? '@io.micronaut.context.annotation.Primary\n' + line : line }
+        }
+    }
+    from('../micronaut/src/test/java') {
+        include 'dev/resilience4cata/micronaut/broken/ExposedQuotes.java'
+    }
+    into layout.buildDirectory.dir('generated/sources/micronautTest/java')
+}
+sourceSets {
+    test {
+        java.srcDir(micronautTestSources)
+        resources.srcDir('../micronaut/src/test/resources')
+    }
+}
+
+// The test libraries, shared by `test` (the last 4.10 platform) and `minimumMicronautTest` (the oldest supported).
+def micronautTestLibraries = [
+        libs.micronaut.inject,
+        libs.micronaut.management,
+        libs.micronaut.micrometer.core,
+        libs.micronaut.http.server.netty,
+        libs.micronaut.http.client,
+        libs.micronaut.serde.jackson,
+        libs.micronaut.test.junit5,
+        libs.micronaut.data.tx,
+        libs.logback.classic,
+        project(':micrometer'),
+        project(':opentelemetry'),
+        libs.opentelemetry.sdk.testing,
+        project(':testkit'),
+        project(':reactor')
+]
+
+testing {
+    suites {
+        minimumMicronautTest(JvmTestSuite) {
+            sources {
+                java {
+                    srcDir(micronautTestSources)
+                }
+                resources {
+                    srcDirs = ['../micronaut/src/test/resources']
+                }
+            }
+        }
+    }
+}
+
+dependencies {
+    testImplementation platform(libs.micronaut4.platform)
+    micronautTestLibraries.each { testImplementation it }
+    testRuntimeOnly libs.snakeyaml
+    testCompileOnly project(':annotations')
+    testAnnotationProcessor platform(libs.micronaut4.platform)
+    testAnnotationProcessor libs.micronaut.inject.java
+    testAnnotationProcessor project(':processor')
+
+    minimumMicronautTestImplementation project()
+    minimumMicronautTestImplementation platform(libs.micronaut4.platform.minimum)
+    micronautTestLibraries.each { minimumMicronautTestImplementation it }
+    minimumMicronautTestImplementation libs.assertj
+    minimumMicronautTestRuntimeOnly libs.snakeyaml
+    minimumMicronautTestCompileOnly project(':annotations')
+    minimumMicronautTestAnnotationProcessor platform(libs.micronaut4.platform.minimum)
+    minimumMicronautTestAnnotationProcessor libs.micronaut.inject.java
+    minimumMicronautTestAnnotationProcessor project(':processor')
+
+    processorPath platform(libs.micronaut4.platform)
+    processorPath libs.micronaut.inject.java
+    processorPath project(':processor')
+    processorPath project(':annotations')
+    processorPath project(':core')
+}
+
+tasks.matching { it.name in ['compileTestJava', 'compileMinimumMicronautTestJava'] }.configureEach {
+    options.compilerArgs.add('-Ar4c.inject=micronaut')
+}
+
+tasks.withType(Test).configureEach {
+    jvmArgumentProviders.add(new dev.resilience4cata.build.ClasspathProperty('test.processorPath', configurations.processorPath))
+    inputs.files('../docs/en/errors.md', '../docs/es/errors.md', '../docs/pt/errors.md', '../docs/zh/errors.md').withPropertyName('errorPages').withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir("$rootDir/contract").withPropertyName('contract').withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+tasks.named('check') {
+    dependsOn testing.suites.minimumMicronautTest
+}

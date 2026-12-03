@@ -3,19 +3,8 @@ package dev.resilience4cata.micronaut;
 import dev.resilience4cata.Resilient;
 import io.micronaut.context.ApplicationContextBuilder;
 import io.micronaut.context.ApplicationContextConfigurer;
-import io.micronaut.context.BeanContextConfiguration;
-import io.micronaut.context.BeanResolutionCustomizer;
-import io.micronaut.context.Qualifier;
-import io.micronaut.context.annotation.Secondary;
-import io.micronaut.core.type.Argument;
-import io.micronaut.inject.AdvisedBeanType;
-import io.micronaut.inject.BeanDefinition;
 import io.micronaut.inject.BeanDefinitionReference;
 import io.micronaut.inject.QualifiedBeanType;
-import java.util.Collection;
-import java.util.List;
-import java.util.Optional;
-import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -32,8 +21,8 @@ import org.jspecify.annotations.Nullable;
  *       {@code @MockBean} among them) and subclasses of {@code C} stay: a {@code @Replaces(C.class)} on the generated
  *       class would have removed them too.
  *   <li>When an unqualified lookup of {@code C} finds several beans, Micronaut prefers the one whose type is exactly
- *       {@code C}; a resolution customizer applies that rule to {@code C$Resilient}, so a subclass bean of {@code C}
- *       does not make {@code C} ambiguous.
+ *       {@code C}; a resolution customizer ({@link ContextHooks}) applies that rule to {@code C$Resilient}, so
+ *       a subclass bean of {@code C} does not make {@code C} ambiguous.
  * </ul>
  *
  * <p>A beans predicate set before this one is kept; one the application sets afterwards replaces it, and an
@@ -54,25 +43,16 @@ public final class AnnotatedClassesFilter implements ApplicationContextConfigure
 
     @Override
     public void configure(ApplicationContextBuilder builder) {
-        Predicate<QualifiedBeanType<?>> keep = this::keep;
-        @Nullable Predicate<QualifiedBeanType<?>> existing = null;
-        BeanResolutionCustomizer customizer = BeanResolutionCustomizer.DEFAULT;
-        if (builder instanceof BeanContextConfiguration configuration) {
-            existing = configuration.beansPredicate();
-            customizer = configuration.beanResolutionCustomizer();
-        }
-        builder.beansPredicate(existing == null ? keep : existing.and(keep));
-        if (customizer == BeanResolutionCustomizer.DEFAULT) {
-            builder.beanResolutionCustomizer(new ExactTypeOfGeneratedSubclasses());
-        }
+        ContextHooks.install(builder, this::keep, generated);
     }
 
-    private boolean keep(QualifiedBeanType<?> bean) {
+    /** Whether the context keeps {@code bean}: false for an annotated class's own definition and its adapters. */
+    boolean keep(QualifiedBeanType<?> bean) {
         if (!(bean instanceof BeanDefinitionReference<?> reference)) {
             return true;
         }
         String className = definedClass(reference.getBeanDefinitionName());
-        if (className != null && reference.hasDeclaredAnnotation(ADAPTER)) {
+        if (className != null && reference.hasStereotype(ADAPTER)) { // a stereotype on Micronaut 4, declared on 5
             className = adaptedClass(className);
         }
         return className == null || !replaced(className, reference.getClass().getClassLoader());
@@ -140,30 +120,5 @@ public final class AnnotatedClassesFilter implements ApplicationContextConfigure
             return null;
         }
         return definitionName.substring(0, dot + 1) + definitionName.substring(dot + 2, end);
-    }
-
-    /** Micronaut's last tie-break, exact type match, with {@code C$Resilient} counted as {@code C}. */
-    private final class ExactTypeOfGeneratedSubclasses implements BeanResolutionCustomizer {
-
-        @Override
-        public <T> Optional<BeanDefinition<T>> resolveNonUniqueBean(Argument<T> beanType, @Nullable Qualifier<T> qualifier,
-                Collection<BeanDefinition<T>> candidates) {
-            List<BeanDefinition<T>> list = List.copyOf(candidates);
-            // only where Micronaut itself would come to exact matching: no @Secondary, one order, no default
-            if (list.size() < 2 || list.stream().anyMatch(c -> c.hasDeclaredStereotype(Secondary.class))
-                    || list.stream().mapToInt(BeanDefinition::getOrder).distinct().count() > 1
-                    || list.getFirst().getDefaultImplementation() != null
-                    || list.stream().anyMatch(c -> c.getBeanType() == beanType.getType())) {
-                return Optional.empty();
-            }
-            List<BeanDefinition<T>> exact = list.stream().filter(c -> effectiveType(c) == beanType.getType()).toList();
-            return exact.size() == 1 ? Optional.of(exact.getFirst()) : Optional.empty();
-        }
-
-        private Class<?> effectiveType(BeanDefinition<?> candidate) {
-            Class<?> type = candidate instanceof AdvisedBeanType<?> advised ? advised.getInterceptedType()
-                    : candidate.getBeanType();
-            return generated.isGeneratedSubclass(type) ? type.getSuperclass() : type;
-        }
     }
 }
