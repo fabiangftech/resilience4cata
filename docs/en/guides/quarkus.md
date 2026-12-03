@@ -286,6 +286,350 @@ public Multi<String> ticks(@PathParam("sku") String sku) {
 
 A `jakarta.transaction.Transactional` around a retried or hedged `Mono` or `Flux` method of an annotated class fails the build, as for other methods ([R4C-QK-002](../errors.md#r4c-qk-002)).
 
+## Every feature, the Quarkus way :id=features
+
+One bean per policy, as a Quarkus application writes it: an annotated class served by a Quarkus REST resource, its
+settings in `application.properties`, and its rejections turned into HTTP statuses. The attributes are on each
+policy's page; this section is about what changes in Quarkus. Every bean below runs in the project's tests, over HTTP.
+
+### Retry :id=feature-retry
+
+<!-- snippet: quarkus-feature-retry -->
+```java
+@ApplicationScoped
+public class ExchangeRates {
+
+    @Inject
+    PartnerApi partner;
+
+    @Retry(name = "feature-rates", maxAttempts = 3, delay = "200ms", abortOn = IllegalArgumentException.class)
+    public String rate(String currency) {
+        return partner.get("/rates/" + currency);
+    }
+}
+```
+
+Quarkus REST runs a method that returns a plain value on a worker thread, so the pause between attempts blocks that
+thread, never the event loop; a method that returns a `CompletionStage` retries without blocking at all. `abortOn`
+lists the failures that another attempt cannot fix, such as a bad currency code. Tune the attempts per environment in `application.properties` (a `%prod.` or `%dev.` prefix works too):
+
+<!-- snippet: quarkus-feature-retry-properties -->
+```properties
+resilience4cata.instances.feature-rates.retry.max-attempts=4
+```
+
+`maxAttempts` counts the first call, unlike SmallRye's `maxRetries` ([comparison](#smallrye)). A retried method of an
+annotated class cannot also be `@Transactional` ([R4C-QK-002](../errors.md#r4c-qk-002)): put `@Transactional` on the
+repository bean it calls, so that each attempt gets its own transaction ([annotated classes](#classes)). Attributes:
+[Retry](../policies/retry.md).
+
+### Circuit breaker :id=feature-circuit-breaker
+
+<!-- snippet: quarkus-feature-circuit-breaker -->
+```java
+@Singleton // no client proxy: constructor injection needs no constructor without parameters
+public class ShippingQuotes {
+
+    private final PartnerApi partner;
+
+    public ShippingQuotes(PartnerApi partner) {
+        this.partner = partner;
+    }
+
+    @CircuitBreaker(name = "feature-shipping", windowSize = 10, minimumCalls = 5, failureRateThreshold = 50,
+            waitInOpen = "30s")
+    public String quote(String zip) {
+        return partner.get("/shipping/" + zip);
+    }
+}
+```
+
+A `@Singleton` bean has no client proxy, so constructor injection works without the constructor without parameters
+that an `@ApplicationScoped` annotated class needs ([R4C-QK-005](../errors.md#r4c-qk-005)). While the breaker is
+open, calls fail at once with `CallNotPermittedException`, which [a mapper](#feature-rejections) turns into a 503.
+The readiness check on `/q/health/ready` shows each breaker's state and stays UP; add the breaker's id to
+`quarkus.resilience4cata.health.down-when-open` only if the instance is useless without that dependency
+([metrics and health](#observability)). Attributes: [Circuit breaker](../policies/circuit-breaker.md).
+
+### Rate limiter :id=feature-rate-limiter
+
+<!-- snippet: quarkus-feature-rate-limiter -->
+```java
+@ApplicationScoped
+public class SmsGateway {
+
+    @Inject
+    PartnerApi partner;
+
+    @RateLimiter(name = "feature-sms", permits = 5, period = "1s") // the provider's quota
+    public String send(String phone) {
+        return partner.get("/sms/" + phone);
+    }
+}
+```
+
+The limiter caps the calls this application instance makes, for example to stay within a provider's quota; with
+several replicas, each has its own permits. Past the permits, the call fails with `RateLimitExceededException`,
+mapped to a 429 [below](#feature-rejections). A `maxWait` makes the call wait for its permit instead: on a worker
+thread that blocks the thread, so for an endpoint on the event loop return a `CompletionStage`, whose wait blocks
+nothing. Attributes: [Rate limiter](../policies/rate-limiter.md).
+
+### Bulkhead :id=feature-bulkhead
+
+<!-- snippet: quarkus-feature-bulkhead -->
+```java
+@ApplicationScoped
+public class ReportRenderer {
+
+    @Inject
+    PartnerApi partner;
+
+    @Bulkhead(name = "feature-reports", maxConcurrent = 2) // at most 2 worker threads in slow reports
+    public String render(String id) {
+        return partner.get("/reports/" + id);
+    }
+}
+```
+
+Blocking endpoints share Quarkus's worker pool (`quarkus.thread-pool.max-threads`): a bulkhead keeps one slow
+dependency from taking all of its threads, and the call past the limit fails at once with `BulkheadFullException`
+(a 503 with the [mapper](#feature-rejections)). With a `maxWait`, a sync call waits on its worker thread. It replaces
+SmallRye's `@Bulkhead(10)`, without `@Asynchronous` ([comparison](#smallrye)). Attributes:
+[Bulkhead](../policies/bulkhead.md).
+
+### Adaptive limit :id=feature-adaptive-limit
+
+<!-- snippet: quarkus-feature-adaptive-limit -->
+```java
+@ApplicationScoped
+public class ProductSearch {
+
+    @Inject
+    PartnerApi partner;
+
+    @AdaptiveLimit(name = "feature-search", maxLimit = 50) // learns how many concurrent searches the engine takes
+    public String search(String query) {
+        return partner.get("/search/" + query);
+    }
+}
+```
+
+Instead of a fixed `maxConcurrent`, the limit follows the dependency's latency between `minLimit` and `maxLimit`; a
+call past it fails with `AdaptiveLimitFullException` (a 503 with the [mapper](#feature-rejections)). A test that
+fills the limit needs to know it, so pin it in the `%test` profile:
+
+<!-- snippet: quarkus-feature-adaptive-limit-properties -->
+```properties
+%test.resilience4cata.instances.feature-search.adaptive-limit.initial-limit=2
+%test.resilience4cata.instances.feature-search.adaptive-limit.min-limit=2
+%test.resilience4cata.instances.feature-search.adaptive-limit.max-limit=2
+```
+
+The Dev UI card shows the current limit while you load the application in dev mode ([Dev UI](#dev-ui)). Attributes:
+[Adaptive limit](../policies/adaptive-limit.md).
+
+### Timeout :id=feature-timeout
+
+<!-- snippet: quarkus-feature-timeout -->
+```java
+@ApplicationScoped
+public class Forecasts {
+
+    @Inject
+    PartnerApi partner;
+
+    @Timeout("2s")                          // interrupts the worker thread
+    @Fallback(method = "unavailable")
+    public String today(String city) {
+        return partner.get("/forecast/" + city);
+    }
+
+    String unavailable(String city, CallTimeoutException timeout) { // timeouts only: other failures propagate
+        return city + ": no forecast right now";
+    }
+
+    @Timeout("2s")                          // fails the stage: nothing blocks
+    public CompletionStage<String> week(String city) {
+        return partner.getAsync("/forecast/" + city + "/week");
+    }
+}
+```
+
+A sync timeout interrupts the thread that runs the call, so keep sync `@Timeout` methods on worker threads (blocking
+endpoints, the default for a plain return type), never on the event loop. The fallback takes a
+`CallTimeoutException`, so it answers timeouts only and other failures still reach the caller. A method that returns a
+`CompletionStage` or `CompletableFuture` is not interrupted: its stage fails with `CallTimeoutException`, which suits
+an endpoint on the event loop:
+
+<!-- snippet: quarkus-feature-timeout-endpoints -->
+```java
+@GET
+@Path("/forecast/{city}")
+public String today(@PathParam("city") String city) {               // blocking: a worker thread
+    return forecasts.today(city);
+}
+
+@GET
+@Path("/forecast/{city}/week")
+public CompletionStage<String> week(@PathParam("city") String city) { // a stage: the event loop
+    return forecasts.week(city);
+}
+```
+
+Without a fallback, the [mapper](#feature-rejections) turns the timeout into a 504. Attributes:
+[Timeout](../policies/timeout.md).
+
+### Hedge :id=feature-hedge
+
+<!-- snippet: quarkus-feature-hedge -->
+```java
+@ApplicationScoped
+public class ProductCatalog {
+
+    @Inject
+    PartnerApi partner;
+
+    @Hedge(name = "feature-catalog", delay = "100ms") // a read: safe to send twice
+    public CompletableFuture<String> product(String sku) {
+        return partner.getAsync("/products/" + sku);
+    }
+}
+```
+
+A hedge needs an async method (`CompletionStage`, `CompletableFuture` or `Mono`): if the first attempt has no answer
+after `delay`, a second one starts and the first answer wins. Hedge reads only, since the dependency gets the
+request twice. Later attempts start on a new virtual thread, without the caller's `ThreadLocal`s, so do not rely on
+`@RequestScoped` beans or the MDC inside the method. SmallRye Fault Tolerance has no hedging. Attributes:
+[Hedge](../policies/hedge.md).
+
+### Fallback :id=feature-fallback
+
+<!-- snippet: quarkus-feature-fallback -->
+```java
+@ApplicationScoped
+public class Recommendations {
+
+    @Inject
+    PartnerApi partner;
+
+    @Fallback(method = "bestSellers")
+    public String forUser(String user) {
+        return partner.get("/recommendations/" + user);
+    }
+
+    String bestSellers(String user, Exception failure) { // not private: the generated subclass calls it
+        return "best-sellers";
+    }
+}
+```
+
+The fallback method is checked at compile time: its name, parameters and return type. It must not be `private`,
+because the generated subclass calls it; its exception parameter chooses the failures it answers (`Exception` here,
+so `Error`s propagate). It also answers rejections, such as an open breaker, which is usually what you want for a
+page fragment. It replaces SmallRye's `@Fallback(fallbackMethod = …)` ([comparison](#smallrye)). Attributes:
+[Fallback](../policies/fallback.md).
+
+### Combining and ordering :id=feature-combining
+
+<!-- snippet: quarkus-feature-combining -->
+```java
+@ApplicationScoped
+public class Inventory {
+
+    @Inject
+    PartnerApi partner;
+
+    // Fallback → Retry → CircuitBreaker → Timeout → Bulkhead → method
+    @Fallback(method = "unknown")
+    @Retry(name = "feature-inventory", maxAttempts = 3, delay = "100ms")
+    @CircuitBreaker(name = "feature-inventory", windowSize = 20, minimumCalls = 10)
+    @Timeout("1s")
+    @Bulkhead(name = "feature-inventory", maxConcurrent = 10)
+    public String stock(String sku) {
+        return partner.get("/stock/" + sku);
+    }
+
+    String unknown(String sku) {
+        return sku + ": unknown";
+    }
+
+    // one 2 s timeout for every attempt and pause together, instead of 2 s per attempt
+    @PolicyOrder({Layer.TIMEOUT, Layer.RETRY})
+    @Timeout("2s")
+    @Retry(name = "feature-reservations", maxAttempts = 5, delay = "1s", jitter = Jitter.NONE)
+    public String reserve(String sku) {
+        return partner.get("/reservations/" + sku);
+    }
+}
+```
+
+The policies nest in a fixed order, whatever the order of the annotations: Fallback → Retry → CircuitBreaker →
+RateLimiter → AdaptiveLimit → Timeout → Bulkhead → method. So each attempt goes through the breaker (which records
+every failed attempt) and gets its own timeout. `@PolicyOrder` moves the listed layers to the place of the outermost
+of them: `{TIMEOUT, RETRY}` gives one deadline for all the attempts and pauses together. When the same stack repeats
+across beans, give it a name with a [bundle](bundles.md). Instance settings still come from `application.properties`
+([configuration](#configuration)).
+
+### Pipeline :id=feature-pipeline
+
+<!-- snippet: quarkus-feature-pipeline -->
+```java
+@Singleton
+public class TaxRates {
+
+    private final PartnerApi partner;
+    private final Pipeline<String> pipeline;
+
+    public TaxRates(ResilienceRegistry registry, PartnerApi partner) { // the extension's registry
+        this.partner = partner;
+        this.pipeline = Pipeline.builder(registry, "feature-taxes", String.class)
+                .retry(retry -> retry.maxAttempts(3).delay(Duration.ofMillis(100)))
+                .circuitBreaker(breaker -> breaker.windowSize(20).minimumCalls(10))
+                .fallback(failure -> "standard rate")
+                .build();
+    }
+
+    public String rate(String country) {
+        return pipeline.execute(() -> partner.get("/taxes/" + country));
+    }
+}
+```
+
+For code you cannot annotate (a third-party client, a lambda), inject the extension's `ResilienceRegistry` and build a
+`Pipeline` once, in the constructor: it is immutable and thread-safe. The registry is the one the annotated beans
+use, with the application's configuration, listeners, metrics and, in tests, the `ManualClock` ([tests](#testing)).
+`execute` declares the call's checked exception, and the pipeline's id names its instances. See
+[Pipeline API](pipeline.md).
+
+### Rejections as HTTP statuses :id=feature-rejections
+
+<!-- snippet: quarkus-feature-rejections -->
+```java
+public class ResilienceExceptionMappers { // outside a resource: for every resource
+
+    @ServerExceptionMapper
+    public Response rateLimited(RateLimitExceededException e) {
+        return Response.status(429).header("Retry-After", "1").entity("too many requests").build();
+    }
+
+    @ServerExceptionMapper // the other rejections: open breaker, full bulkhead, full adaptive limit
+    public Response rejected(CallRejectedException e) {
+        return Response.status(503).entity("temporarily unavailable").build();
+    }
+
+    @ServerExceptionMapper
+    public Response timedOut(CallTimeoutException e) {
+        return Response.status(504).entity("timed out").build();
+    }
+}
+```
+
+Without a mapper, every rejection is a 500. `@ServerExceptionMapper` methods outside a resource class apply to every
+resource, and the most specific type wins: `RateLimitExceededException` gets its 429 with `Retry-After`, and the other
+`CallRejectedException`s (open breaker, full bulkhead or adaptive limit) a 503. `CallTimeoutException` is not a
+rejection (the call ran): map it to a 504. Rejections are preallocated and have no stack trace, so they cost little
+to throw and there is nothing to log. A failed `Uni` goes through the same mappers ([reactive beans](#reactive)).
+
 ## Configuration :id=configuration
 
 The policies read the application's configuration under `resilience4cata.` (or `r4c.`), with the keys of the
