@@ -44,7 +44,7 @@ springBoot3Minimum = "3.5.0"
 springFramework6Minimum = "6.2.7"
 # Jackson 3 for the spring-boot3 module's tests, which read JSON with the spring module's test code: Spring Boot 3.5's
 # BOM manages only Jackson 2. Keep it on springBoot's Jackson (spring-boot-dependencies' jackson-bom.version).
-jackson3 = "3.1.7"
+jackson3 = "3.2.4"
 # Compile-only in the spring module: Mockito.mockingDetails, to leave spies unwrapped (same Dependabot rule).
 mockitoMinimum = "5.21.0"
 # Compile-only in the spring module: javac reads Jackson annotations on Spring Boot's health classes.
@@ -273,4 +273,4 @@ quarkus = { id = "io.quarkus", version.ref = "quarkus" }
 spring-boot = { id = "org.springframework.boot", version.ref = "springBoot" }
 # The Spring Boot 3.5 plugin for native:spring-boot3, the native test of resilience4cata-spring-boot3.
 spring-boot3 = { id = "org.springframework.boot", version.ref = "springBoot3" }
-graalvm-native = { id = "org.graalvm.buildtools.native", version = "1.1.18" }
+graalvm-native = { id = "org.graalvm.buildtools.native", version = "1.1.19" }
