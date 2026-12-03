@@ -71,7 +71,7 @@ micronaut4Minimum = "4.10.7"
 # quarkus:it-minimum runs the same tests on quarkusMinimum (BOM and plugin), like spring's minimumSpringBootTest and
 # micronaut's minimumMicronautTest.
 quarkus = "4.0.0"
-quarkusMinimum = "3.40.1"
+quarkusMinimum = "4.0.0"
 # Compile-only in the quarkus extension: the health check's API, at the version of quarkusMinimum's BOM.
 microprofileHealthMinimum = "4.0.1"
 
