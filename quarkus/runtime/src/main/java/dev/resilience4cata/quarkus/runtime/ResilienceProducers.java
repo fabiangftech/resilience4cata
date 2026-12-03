@@ -7,7 +7,6 @@ import dev.resilience4cata.event.EventListener;
 import dev.resilience4cata.event.ResilienceEvent;
 import dev.resilience4cata.quarkus.ResilienceRegistryCustomizer;
 import io.quarkus.arc.All;
-import io.quarkus.arc.DefaultBean;
 import io.quarkus.arc.InstanceHandle;
 import io.smallrye.config.SmallRyeConfig;
 import jakarta.enterprise.inject.Instance;
@@ -19,8 +18,9 @@ import java.util.List;
 import org.eclipse.microprofile.config.ConfigProvider;
 
 /**
- * The {@link ResilienceConfig} and {@link ResilienceRegistry} beans. Both are {@link DefaultBean}s: an application
- * that produces its own wins. The registry is built from the application's {@link Ticker} bean (if exactly one),
+ * The {@link ResilienceConfig} and {@link ResilienceRegistry} beans. Both are default beans, used only when the
+ * application has none of its own: the deployment module marks both methods at build time, with CDI's {@code @Reserve}
+ * on Quarkus 4 and with ArC's {@code @DefaultBean} (deprecated for removal there) on Quarkus 3. The registry is built from the application's {@link Ticker} bean (if exactly one),
  * its {@link EventListener} beans, its {@link ResilienceRegistryCustomizer}s in priority order, and then the
  * configuration, which wins. It is created at startup ({@link ResilienceStartup}), so a configuration error stops
  * the application before it serves anything.
@@ -39,7 +39,6 @@ public class ResilienceProducers {
      */
     @Produces
     @Singleton
-    @DefaultBean
     public ResilienceConfig resilienceConfig() {
         SmallRyeConfig config = ConfigProvider.getConfig().unwrap(SmallRyeConfig.class);
         return QuarkusConfigReader.read(config, Thread.currentThread().getContextClassLoader());
@@ -57,7 +56,6 @@ public class ResilienceProducers {
      */
     @Produces
     @Singleton
-    @DefaultBean
     public ResilienceRegistry resilienceRegistry(ResilienceConfig config,
             @All List<ResilienceRegistryCustomizer> customizers,
             @All List<InstanceHandle<EventListener<?>>> listeners, Instance<Ticker> ticker,
