@@ -239,7 +239,7 @@ Flux<String> ticks(@PathVariable String sku) {
 - **Un cliente que se desconecta** cancela la llamada a través de cada política: se cancela el `Mono` o el `Flux` del delegado y el bulkhead libera su lugar.
 - **Un `@Transactional` reactivo** alrededor de un método `Mono` o `Flux` con retry o hedge de una clase anotada hace fallar el arranque, como en los demás métodos ([R4C-SPR-004](../errors.md#r4c-spr-004)).
 
-## Cada funcionalidad, al estilo Spring :id=features
+## Cada funcionalidad, al estilo de Spring :id=features
 
 Cada política de esta sección está en un bean de Spring realista: una [clase anotada](#classes), con los valores que
 ajustan los operadores en `application.yml`, bajo `resilience4cata.instances.<name>`. Una clave ahí gana al valor de la

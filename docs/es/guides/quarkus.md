@@ -290,7 +290,7 @@ public Multi<String> ticks(@PathParam("sku") String sku) {
 
 Un `jakarta.transaction.Transactional` alrededor de un método `Mono` o `Flux` con retry o hedge de una clase anotada hace fallar el build, como en los demás métodos ([R4C-QK-002](../errors.md#r4c-qk-002)).
 
-## Cada función, al estilo de Quarkus :id=features
+## Cada funcionalidad, al estilo de Quarkus :id=features
 
 Un bean por política, tal como lo escribe una aplicación Quarkus: una clase anotada servida por un recurso de
 Quarkus REST, sus ajustes en `application.properties` y sus rechazos convertidos en estados HTTP. Los atributos están
