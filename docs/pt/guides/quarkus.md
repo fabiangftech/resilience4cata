@@ -859,7 +859,7 @@ O processor escreve metadados de alcançabilidade do GraalVM para cada classe ge
 threads de background em tempo de execução, então um build nativo (`-Dquarkus.native.enabled=true`) não precisa de configuração extra:
 classes anotadas são instanciadas pelo código gerado do ArC, e os wrappers de interface por `Resilient.of`, que os encontra
 através desses metadados. A configuração é lida em tempo de execução. A CI do projeto constrói a aplicação deste guia como
-native image (GraalVM para JDK 25) e a testa via HTTP: uma classe anotada, wrappers de interface e de REST client,
+native image (Mandrel, a distribuição do GraalVM do Quarkus, para JDK 25) e a testa via HTTP: uma classe anotada, wrappers de interface e de REST client,
 o readiness check, as métricas, e métodos `Mono` e `Flux` servidos através de `Uni` e `Multi`
 ([beans reativos](#reactive)).
 

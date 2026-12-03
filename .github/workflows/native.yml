@@ -76,11 +76,13 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      # GraalVM for JDK 25 builds the image; it becomes JAVA_HOME (Gradle runs on it) and sets GRAALVM_HOME.
+      # Mandrel (Quarkus's GraalVM distribution) for JDK 25 builds the image; it becomes JAVA_HOME (Gradle runs on it)
+      # and sets GRAALVM_HOME. Quarkus 4 needs 25.0.4 or later, which GraalVM Community for JDK 25 does not have.
       - uses: graalvm/setup-graalvm@60e76998d25690099182b796e99b8804da582d90 # v1.6.10
         with:
           java-version: '25'
-          distribution: graalvm-community
+          distribution: mandrel
+          version: mandrel-25.0.5.0-Final
 
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:

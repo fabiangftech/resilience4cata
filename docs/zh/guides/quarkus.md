@@ -723,7 +723,7 @@ normal-scoped bean 以客户端代理的形式注入：请通过方法读取和�
 
 ## 原生镜像 :id=native
 
-注解处理器为每个生成类写出 GraalVM 可达性元数据，并且 `core` 在运行时初始化它的后台线程，因此原生构建（`-Dquarkus.native.enabled=true`）不需要额外配置：带注解的类由 ArC 生成的代码实例化，接口包装器由 `Resilient.of` 实例化，它通过这些元数据找到它们。配置在运行时读取。本项目的 CI 把本指南的应用构建为原生镜像（GraalVM for JDK 25），并通过 HTTP 进行测试：一个带注解的类、接口和 REST 客户端包装器、就绪检查、指标，以及通过 `Uni` 和 `Multi` 提供的 `Mono` 和 `Flux` 方法（[响应式 bean](#reactive)）。
+注解处理器为每个生成类写出 GraalVM 可达性元数据，并且 `core` 在运行时初始化它的后台线程，因此原生构建（`-Dquarkus.native.enabled=true`）不需要额外配置：带注解的类由 ArC 生成的代码实例化，接口包装器由 `Resilient.of` 实例化，它通过这些元数据找到它们。配置在运行时读取。本项目的 CI 把本指南的应用构建为原生镜像（Mandrel，即 Quarkus 的 GraalVM 发行版，for JDK 25），并通过 HTTP 进行测试：一个带注解的类、接口和 REST 客户端包装器、就绪检查、指标，以及通过 `Uni` 和 `Multi` 提供的 `Mono` 和 `Flux` 方法（[响应式 bean](#reactive)）。
 
 ## 每次调用的开销 :id=cost
 
