@@ -210,9 +210,14 @@ public interface StockClient {
 
     @GET
     @Path("/{sku}")
-    int available(@PathParam("sku") String sku);
+    Integer available(@PathParam("sku") String sku);
 }
 ```
+
+> [!NOTE]
+> Em uma imagem nativa do Quarkus 4, um método de REST client que lê uma resposta `text/plain` como tipo primitivo
+> (`int`, `long` etc.) falha com `int has no String constructor`, com ou sem resilience4cata. Retorne o tipo wrapper
+> (`Integer`) ou uma `String`: ambos funcionam na JVM e em uma imagem nativa.
 
 O bean do REST client tem o qualifier `@RestClient`. A extensão adiciona um bean `@Default` em volta dele, então injetar
 a interface sem qualifier recebe o client protegido, e `@RestClient` continua recebendo o puro:

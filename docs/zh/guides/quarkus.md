@@ -173,9 +173,12 @@ public interface StockClient {
 
     @GET
     @Path("/{sku}")
-    int available(@PathParam("sku") String sku);
+    Integer available(@PathParam("sku") String sku);
 }
 ```
+
+> [!NOTE]
+> 在 Quarkus 4 原生镜像中，如果 REST 客户端方法把 `text/plain` 响应读取为基本类型（`int`、`long` 等），无论是否使用 resilience4cata，都会因 `int has no String constructor` 而失败。请返回包装类型（`Integer`）或 `String`：两者在 JVM 和原生镜像中都可以正常工作。
 
 REST 客户端 bean 带有 `@RestClient` 限定符。扩展会在它外面添加一个 `@Default` bean，因此不带限定符注入该接口得到的是受保护的客户端，而 `@RestClient` 仍然得到原始的客户端：
 
