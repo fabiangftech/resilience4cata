@@ -4,15 +4,17 @@ Mudanças relevantes em cada release do resilience4cata, da mais recente para a 
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), e o projeto usa [Versionamento Semântico](https://semver.org/spec/v2.0.0.html). Até a 1.0.0, uma versão minor pode mudar a API.
 
-## [Não lançado] :id=unreleased
+## [1.3.0] - 2026-12-03 :id=1.3.0
 
-### Adicionado :id=added-unreleased
+Dois módulos novos para a geração anterior dos frameworks, Spring Boot 3.5 e Micronaut 4.10, e suporte ao Quarkus 4. A API existente não muda: o código gerado por um processor 1.x continua rodando na 1.3.0, e a configuração não muda.
+
+### Adicionado :id=added-1-3-0
 
 - **`resilience4cata-spring-boot3`: suporte ao Spring Boot 3.5.** A integração com o Spring Boot para aplicações que ainda não estão no Spring Boot 4, compilada a partir das mesmas fontes para o Spring Boot 3.5 e o Java 21: as mesmas propriedades, beans, indicador de saúde, endpoint e códigos de erro. Testada no Spring Boot 3.5.0 e na 3.5 mais recente com os testes do módulo do Spring Boot 4, e numa imagem nativa ([Spring Boot 3](guides/spring.md#spring-boot-3)).
 - **`resilience4cata-micronaut4`: suporte ao Micronaut 4.10, no Java 21.** A integração com o Micronaut para aplicações que ainda não estão no Micronaut 5, compilada a partir das mesmas fontes: as mesmas propriedades, beans, indicador de saúde, endpoint e códigos de erro. No Micronaut 4, um `@ResilientBean` precisa também de `@Bean(typed = ...)`, e uma classe base anotada ao lado de um bean de uma subclasse anotada precisa de `@Primary` para ser encontrada sem qualificador. Testada no Micronaut 4.10.0 e na 4.10 mais recente com os testes do módulo do Micronaut 5, e numa imagem nativa ([Micronaut 4](guides/micronaut.md#micronaut-4)).
 - **Suporte ao Quarkus 4.** `resilience4cata-quarkus` funciona no Quarkus 4 além do Quarkus 3.40+, sem mudanças na extensão: seus testes agora rodam no Quarkus 4.0 e no Quarkus mais antigo suportado, 3.40.1 ([guia do Quarkus](guides/quarkus.md)).
 
-### Alterado :id=changed-unreleased
+### Alterado :id=changed-1-3-0
 
 - **Quarkus: beans padrão sem `@DefaultBean`.** Os beans `ResilienceConfig` e `ResilienceRegistry` da extensão continuam sendo substituídos pelos da aplicação, mas agora são marcados em tempo de build: como beans de reserva do CDI no Quarkus 4, onde `@DefaultBean` está marcado para remoção, e com `@DefaultBean` no Quarkus 3.
 
