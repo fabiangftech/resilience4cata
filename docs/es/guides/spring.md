@@ -9,7 +9,7 @@ generó el procesador de anotaciones, así que una llamada cuesta lo mismo que s
 
 **Requisitos:** Spring Boot 4.1 o posterior (probado en 4.1.0, la más antigua soportada, y en la última versión
 4.1) y Java 21.
-Spring Boot 3 no está soportado.
+Para Spring Boot 3.5, mira [Spring Boot 3](#spring-boot-3).
 
 ## Instalación :id=install
 
@@ -91,6 +91,22 @@ dependencies {
 > beans (las anotaciones tienen retención `CLASS`). Para una imagen nativa se ejecuta durante el procesamiento AOT de
 > Spring, en el build, que falla de la misma forma (desde 1.2.0); la imagen en sí no puede leer archivos de clase.
 > `resilience4cata.spring.allow-missing-processor=true` la desactiva.
+
+### Spring Boot 3 :id=spring-boot-3
+
+En una aplicación Spring Boot 3.5, depende de `resilience4cata-spring-boot3` (desde 1.3.0) en lugar de
+`resilience4cata-spring`; la BOM gestiona ambos. Es la misma autoconfiguración, compilada desde las mismas fuentes
+para Spring Boot 3.5 y Java 21, así que todo lo de esta guía vale igual: los mismos paquetes, propiedades, beans,
+códigos de error y endpoint. El indicador de salud es el de Spring Boot 3 (`spring-boot-actuator`), y los clientes
+de servicios HTTP de Spring quedan para Spring Boot 4. Pon solo uno de los dos módulos en el classpath.
+
+```groovy
+implementation 'dev.resilience4cata:resilience4cata-spring-boot3'   // in place of resilience4cata-spring
+```
+
+Se prueba en Spring Boot 3.5.0, la más antigua soportada, y en la última versión 3.5, con los mismos tests del
+módulo de Spring Boot 4, y la CI del proyecto ejecuta los escenarios compartidos de imagen nativa en una aplicación
+Spring Boot 3.
 
 ## Clases anotadas :id=classes
 

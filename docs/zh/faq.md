@@ -17,6 +17,7 @@ Java 21 或更高版本，编译时和运行时都是如此。库使用 `--relea
 | 框架 | 集成 |
 |---|---|
 | Spring Boot 4.1+ | `resilience4cata-spring`（从 0.4.0 起）：带注解的类以其生成的子类实例化，带注解接口的 bean 会被包装，注册表从 `application.yml` 配置，另外还有健康检查、actuator 端点和指标。不使用 AOP。[Spring Boot 指南](guides/spring.md) |
+| Spring Boot 3.5+ | `resilience4cata-spring-boot3`（从 1.3.0 起）：Spring Boot 4 模块的自动配置，用于 Spring Boot 3。[Spring Boot 3](guides/spring.md#spring-boot-3) |
 | Spring Boot 3 | 不支持 |
 | Micronaut 5.2+（Java 25） | `resilience4cata-micronaut`（从 0.5.0 起）：标记了 `@ResilientBean` 的带注解接口的 bean 会被包装，使用 `-Ar4c.inject=micronaut` 编译的带注解类以其生成的子类创建，注册表从 `application.yml` 配置，另外还有健康检查、管理端点和指标。不使用 AOP。[Micronaut 指南](guides/micronaut.md) |
 | Micronaut 4.10+（Java 21） | `resilience4cata-micronaut4`（从 1.3.0 起）：Micronaut 5 模块的集成，用于 Micronaut 4。[Micronaut 4](guides/micronaut.md#micronaut-4) |

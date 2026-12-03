@@ -1,0 +1,180 @@
+plugins {
+    id 'r4c.java-library'
+    id 'r4c.publish'
+}
+
+description = 'Spring Boot 3.5 auto-configuration: resilience4cata-spring for applications not yet on Spring Boot 4.'
+
+// The API is dev.resilience4cata.spring only, as in the spring module.
+r4cApi.packages = ['dev.resilience4cata.spring']
+
+// No sources of its own but module-info.java: the spring module's sources, with the few names that Spring Boot 4 moved
+// written back to where Spring Boot 3 has them (health in spring-boot-actuator, Micrometer's auto-configuration in
+// spring-boot-actuator-autoconfigure). Everything else compiles unchanged against Boot 3.5, so both modules keep the
+// same behavior with one source tree.
+def springSources = tasks.register('springSources', Sync) {
+    from('../spring/src/main/java') {
+        exclude 'module-info.java'
+        filter { String line ->
+            line.replace('org.springframework.boot.health.autoconfigure.contributor.ConditionalOnEnabledHealthIndicator',
+                            'org.springframework.boot.actuate.autoconfigure.health.ConditionalOnEnabledHealthIndicator')
+                    .replace('org.springframework.boot.health.contributor.', 'org.springframework.boot.actuate.health.')
+                    .replace('org.springframework.boot.micrometer.metrics.autoconfigure.CompositeMeterRegistryAutoConfiguration',
+                            'org.springframework.boot.actuate.autoconfigure.metrics.CompositeMeterRegistryAutoConfiguration')
+                    .replace('{@code spring-boot-health} is on the class path', '{@code spring-boot-actuator} is on the class path')
+        }
+    }
+    into layout.buildDirectory.dir('generated/sources/spring/java')
+}
+sourceSets {
+    main {
+        java.srcDir(springSources)
+        resources.srcDir('../spring/src/main/resources')
+    }
+}
+
+dependencies {
+    api project(':core')
+    api project(':config')
+    // Compiled against the oldest supported Spring Boot 3.5; the application's own, newer 3.5 wins at resolution.
+    api libs.spring.boot3.autoconfigure.minimum
+    // Optional integrations, each behind @ConditionalOnClass, as in the spring module.
+    compileOnly project(':micrometer')
+    compileOnly libs.spring.boot3.actuator.minimum
+    compileOnly libs.spring.boot3.actuator.autoconfigure.minimum
+    compileOnly libs.spring6.tx.minimum
+    compileOnly libs.mockito.core.minimum
+    compileOnly libs.jackson.annotations
+    annotationProcessor libs.spring.boot3.autoconfigure.processor.minimum
+    annotationProcessor libs.spring.boot3.configuration.processor.minimum
+}
+
+tasks.named('compileJava') {
+    inputs.files(tasks.named('processResources')).withPropertyName('resources').withPathSensitivity(PathSensitivity.RELATIVE)
+    options.incremental = false
+    options.compilerArgs.add('-parameters')
+}
+
+// The spring module's tests, on the last Spring Boot 3.5, with the same renames as the main sources (and those of the
+// Boot 3 test APIs). Not the tests of Spring's HTTP service clients (httpservice), which Spring Boot 3 does not have.
+def springTestSources = tasks.register('springTestSources', Sync) {
+    from('../spring/src/test/java') {
+        exclude 'dev/resilience4cata/spring/httpservice/**'
+        // It compares the spring module's committed metadata file, by its path there: :spring:test checks it.
+        exclude 'dev/resilience4cata/spring/ConfigurationMetadataTest.java'
+        filter { String line ->
+            line.replace('org.springframework.boot.health.contributor.', 'org.springframework.boot.actuate.health.')
+                    .replace('org.springframework.boot.reactor.netty.NettyReactiveWebServerFactory',
+                            'org.springframework.boot.web.embedded.netty.NettyReactiveWebServerFactory')
+        }
+    }
+    into layout.buildDirectory.dir('generated/sources/springTest/java')
+}
+sourceSets {
+    test {
+        java.srcDir(springTestSources)
+        resources.srcDir('../spring/src/test/resources')
+    }
+}
+
+// The test libraries, shared by `test` (the last Spring Boot 3.5) and `minimumSpringBootTest` (the oldest supported 3.5),
+// which differ only in Boot's BOM.
+def springTestLibraries = [
+        libs.spring.boot.autoconfigure,
+        libs.spring.boot.actuator,
+        libs.spring.boot.actuator.autoconfigure,
+        libs.spring.boot.test,
+        libs.spring.boot.devtools,
+        libs.spring.test,
+        libs.spring.tx,
+        libs.spring.webmvc,
+        libs.spring.webflux,
+        libs.tomcat.embed.core,
+        libs.reactor.netty.http,
+        libs.micrometer.core.managed,
+        libs.jackson2.databind,
+        libs.jackson3.databind,
+        libs.jakarta.transaction.api,
+        libs.spring.core.test,
+        libs.snakeyaml,
+        libs.mockito.core,
+        libs.aspectjweaver,
+        libs.hibernate.validator,
+        libs.tomcat.embed.el,
+        libs.reactor.test,
+        project(':micrometer'),
+        project(':opentelemetry'),
+        libs.opentelemetry.sdk.testing,
+        project(':testkit'),
+        project(':reactor')
+]
+
+dependencies {
+    testImplementation platform(libs.spring.boot3.dependencies)
+    springTestLibraries.each { testImplementation it }
+    testCompileOnly project(':annotations')
+    testAnnotationProcessor project(':processor')
+}
+
+// The same tests with every version that Boot's BOM manages forced to the oldest supported Boot 3.5's, as in the spring
+// module.
+testing {
+    suites {
+        minimumSpringBootTest(JvmTestSuite) {
+            sources {
+                java {
+                    srcDir(springTestSources)
+                }
+                resources {
+                    srcDirs = ['../spring/src/test/resources']
+                }
+            }
+            dependencies {
+                implementation project()
+                implementation enforcedPlatform(libs.spring.boot3.dependencies.minimum)
+                implementation libs.assertj
+            }
+            targets.configureEach {
+                testTask.configure {
+                    systemProperty 'spring.dao.exceptiontranslation.enabled', 'false'
+                }
+            }
+        }
+    }
+}
+
+configurations {
+    minimumSpringBootTestCompileOnly.extendsFrom testCompileOnly
+    minimumSpringBootTestAnnotationProcessor.extendsFrom testAnnotationProcessor
+}
+
+dependencies {
+    springTestLibraries.each { minimumSpringBootTestImplementation it }
+}
+
+tasks.named('compileMinimumSpringBootTestJava') {
+    options.compilerArgs.add('-parameters')
+}
+
+tasks.named('check') {
+    dependsOn testing.suites.minimumSpringBootTest
+}
+
+tasks.named('compileTestJava') {
+    options.compilerArgs.add('-parameters')
+}
+
+tasks.withType(Test).configureEach {
+    // Spring Boot 3 proxies @Repository beans for persistence exception translation when spring-tx is present (Boot 4
+    // has that in a module these tests leave out): the guide's test reads its repository's fields, not a proxy's.
+    systemProperty 'spring.dao.exceptiontranslation.enabled', 'false'
+    // ErrorCodeTest checks the error codes against the error reference pages; ContractTest the contract directory.
+    inputs.files('../docs/en/errors.md', '../docs/es/errors.md', '../docs/pt/errors.md', '../docs/zh/errors.md').withPropertyName('errorPages').withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir("$rootDir/contract").withPropertyName('contract').withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+// Boot 3.5.0's BOM holds jackson-annotations at 2.19, older than the Jackson 3 that ContractTest and ObservabilityTest
+// read JSON with needs; Jackson 2's databind keeps working on the newer annotations.
+configurations.named('minimumSpringBootTestRuntimeClasspath') {
+    resolutionStrategy.force(libs.jackson.annotations)
+}

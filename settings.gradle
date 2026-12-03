@@ -11,7 +11,7 @@ dependencyResolutionManagement {
 
 rootProject.name = 'resilience4cata'
 
-include 'annotations', 'core', 'processor', 'config', 'all', 'testkit', 'micrometer', 'opentelemetry', 'reactor', 'junit', 'spring', 'micronaut', 'micronaut4',
+include 'annotations', 'core', 'processor', 'config', 'all', 'testkit', 'micrometer', 'opentelemetry', 'reactor', 'junit', 'spring', 'spring-boot3', 'micronaut', 'micronaut4',
         // The Quarkus extension: runtime (resilience4cata-quarkus) and deployment (resilience4cata-quarkus-deployment),
         // as Quarkus requires; it is the one module split in nested projects. Its tests are in the unpublished
         // quarkus:it, the only project that applies the Quarkus Gradle plugin.
@@ -24,4 +24,4 @@ include 'annotations', 'core', 'processor', 'config', 'all', 'testkit', 'microme
         // Spring Boot, Micronaut and plain Java applications tested on the JVM and as GraalVM native images (CI:
         // native.yml), the framework applications without resilience4cata, and the measurement of what the library
         // adds to their images.
-        'native:scenarios', 'native:spring', 'native:micronaut', 'native:micronaut4', 'native:java', 'native:spring-plain', 'native:micronaut-plain', 'native:footprint'
+        'native:scenarios', 'native:spring', 'native:spring-boot3', 'native:micronaut', 'native:micronaut4', 'native:java', 'native:spring-plain', 'native:micronaut-plain', 'native:footprint'

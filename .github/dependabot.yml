@@ -36,11 +36,14 @@ updates:
       - dependency-name: 'io.micronaut:micronaut-management'
       # minimumMicronautTest forces core to micronautMinimum through this BOM (micronaut-core-bom-minimum).
       - dependency-name: 'io.micronaut:micronaut-core-bom'
+      # The rules above also hold springBoot3Minimum and springFramework6Minimum (spring-boot3 module), the same
+      # artifacts.
       # The rules above also hold micronaut4Minimum (micronaut4 module), the same artifacts. micronaut4Platform and
       # micronaut4PlatformMinimum share micronaut-platform with micronautPlatform: keep them on 4.10 by hand.
       # Not ignorable: springBootMinimum's spring-boot-dependencies and micronautPlatformMinimum's micronaut-platform
       # share their artifact with springBoot and micronautPlatform, which must keep being updated. Revert the minimum
-      # versions by hand in the PR that bumps them (usually the `others` group).
+      # versions by hand in the PR that bumps them (usually the `others` group). The same for springBoot3's
+      # spring-boot-dependencies (the spring-boot3 module's tests): keep it on the last 3.5 release.
       # The oldest Quarkus that resilience4cata-quarkus supports (quarkusMinimum): the extension's runtime and
       # deployment modules compile against these artifacts. Its tests get Quarkus through the quarkus-bom entry and
       # the io.quarkus plugin (quarkus), which these rules do not touch.
