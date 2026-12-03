@@ -3,6 +3,10 @@ micronaut:
     name: native-micronaut4
   metrics:
     enabled: true
+resilience4cata:
+  instances:
+    inventory:
+      retry.max-attempts: 4
 endpoints:
   health:
     details-visible: ANONYMOUS

@@ -144,7 +144,8 @@ final class HttpPayments implements Payments { ... }
   which its generated subclass carries too, or inject it qualified.
 
 It is tested on Micronaut platform 4.10.0, the oldest supported, and on the latest 4.10, with the Micronaut 5
-module's own tests, and the project's CI runs the shared native-image scenarios on a Micronaut 4 application.
+module's own tests. The project's CI also builds a Micronaut 4 application as a native image and tests in it the
+shared scenarios, `@ResilientBean` interfaces, configuration from YAML, and `Mono` and `Flux` methods.
 
 ## Annotated classes :id=classes
 
