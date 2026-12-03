@@ -8,7 +8,7 @@ nothing to the call path: there are no proxies, aspects or interceptors. A prote
 the annotation processor generated, so a call costs what it costs without Spring.
 
 **Requirements:** Spring Boot 4.1 or newer (tested on 4.1.0, the oldest supported, and on the latest 4.1
-release) and Java 21. Spring Boot 3 is not supported.
+release) and Java 21. For Spring Boot 3.5, see [Spring Boot 3](#spring-boot-3).
 
 ## Install :id=install
 
@@ -91,6 +91,21 @@ dependencies {
 > `CLASS` retention). For a native image it runs during Spring's AOT processing, at build time, which fails the same
 > way (from 1.2.0); the image itself cannot read class files.
 > `resilience4cata.spring.allow-missing-processor=true` turns it off.
+
+### Spring Boot 3 :id=spring-boot-3
+
+For a Spring Boot 3.5 application, depend on `resilience4cata-spring-boot3` (from 1.3.0) in place of
+`resilience4cata-spring`; the BOM manages both. It is the same auto-configuration, built from the same sources for
+Spring Boot 3.5 and Java 21, so everything in this guide applies: the same packages, properties, beans, error codes
+and endpoint. The health indicator is Spring Boot 3's (`spring-boot-actuator`), and Spring's HTTP service clients
+are left to Spring Boot 4. Put only one of the two modules on the class path.
+
+```groovy
+implementation 'dev.resilience4cata:resilience4cata-spring-boot3'   // in place of resilience4cata-spring
+```
+
+It is tested on Spring Boot 3.5.0, the oldest supported, and on the latest 3.5 release, with the Spring Boot 4
+module's own tests, and the project's CI runs the shared native-image scenarios on a Spring Boot 3 application.
 
 ## Annotated classes :id=classes
 

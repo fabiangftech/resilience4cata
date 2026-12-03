@@ -18,6 +18,7 @@ dependencies {
         api project(':micrometer')
         api project(':reactor')
         api project(':spring')
+        api project(':spring-boot3')
         api project(':micronaut')
         api project(':quarkus:runtime')
         api project(':quarkus:deployment')

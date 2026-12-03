@@ -17,6 +17,7 @@
 | `resilience4cata-micrometer` | 可选，从 0.3.0 起提供。Micrometer 指标：来自事件的计数器，熔断器、舱壁隔离和限流器的 gauge（[Micrometer 指南](../guides/micrometer.md)）。会引入 `micrometer-core` | `implementation` / 默认作用域 |
 | `resilience4cata-reactor` | 可选，从 0.11.0 起提供。Project Reactor：返回 `Mono` 或 `Flux` 的带注解方法，以及 `MonoPipelineOperator`/`FluxPipelineOperator`（[Project Reactor 指南](../guides/reactor.md)）。会引入 `reactor-core`（3.6 或更高版本） | `implementation` / 默认作用域 |
 | `resilience4cata-spring` | 可选，从 0.4.0 起提供。Spring Boot 4.1+ 自动配置：从 `application.yml` 构建注册表、保护带注解的 bean、健康指示器、actuator 端点、指标（[Spring Boot 指南](../guides/spring.md)）。会引入 `core` 和 `config` | `implementation` / 默认作用域 |
+| `resilience4cata-spring-boot3` | 可选，从 1.3.0 起提供。面向 Spring Boot 3.5+ 的同一个自动配置（[Spring Boot 3](../guides/spring.md#spring-boot-3)）。会引入 `core` 和 `config` | `implementation` / 默认 scope |
 | `resilience4cata-micronaut` | 可选，从 0.5.0 起提供。Micronaut 5.2+ 集成（需要 Java 25，是唯一高于 Java 21 的模块）：从 `application.yml` 构建注册表、保护 `@ResilientBean` 接口 bean 和带注解的类、健康指示器、管理端点、指标（[Micronaut 指南](../guides/micronaut.md)）。会引入 `core` 和 `config` | `implementation` / 默认作用域 |
 | `resilience4cata-quarkus` | 可选，从 0.5.0 起提供。Quarkus 3.40+ 扩展：从 `application.properties` 构建注册表、保护带注解的 bean 和 REST 客户端、就绪检查、指标、构建时检查（[Quarkus 指南](../guides/quarkus.md)）。会引入 `core` 和 `config`；Quarkus 在构建时添加 `resilience4cata-quarkus-deployment` | `implementation` / 默认作用域 |
 | `resilience4cata-testkit` | 可选。用于确定性测试的 `ManualClock` 和 `ResilienceTesting`（[测试指南](../guides/testing.md)）。不依赖 JUnit | `testImplementation` / `test` |
@@ -215,6 +216,8 @@ dependencies {
 ## Spring Boot
 
 对于 Spring Boot 4.1+ 应用，用 `resilience4cata-spring` 代替 `core` 作为依赖（它会引入 `core` 和 `config`）；注解和处理器与上面相同。其余内容见 [Spring Boot 指南](../guides/spring.md)。
+
+对于 Spring Boot 3.5 应用，改用 `resilience4cata-spring-boot3`（[Spring Boot 3](../guides/spring.md#spring-boot-3)）。
 
 <!-- tabs:start -->
 

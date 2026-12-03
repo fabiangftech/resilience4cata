@@ -4,6 +4,12 @@ Mudanças relevantes em cada release do resilience4cata, da mais recente para a 
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), e o projeto usa [Versionamento Semântico](https://semver.org/spec/v2.0.0.html). Até a 1.0.0, uma versão minor pode mudar a API.
 
+## [Não lançado] :id=unreleased
+
+### Adicionado :id=added-unreleased
+
+- **`resilience4cata-spring-boot3`: suporte ao Spring Boot 3.5.** A integração com o Spring Boot para aplicações que ainda não estão no Spring Boot 4, compilada a partir das mesmas fontes para o Spring Boot 3.5 e o Java 21: as mesmas propriedades, beans, indicador de saúde, endpoint e códigos de erro. Testada no Spring Boot 3.5.0 e na 3.5 mais recente com os testes do módulo do Spring Boot 4, e numa imagem nativa ([Spring Boot 3](guides/spring.md#spring-boot-3)).
+
 ## [1.2.0] - 2026-12-01 :id=1.2.0
 
 API nova desde a 1.1.1, toda aditiva: o código gerado por um processor 1.0.x ou 1.1.x continua rodando na 1.2.0, e a configuração não muda. Um build que antes passava agora pode falhar: uma native image do Spring Boot com beans do resilience4cata e sem suas classes geradas falha durante o processamento AOT, onde antes os rodava sem proteção.

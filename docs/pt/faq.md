@@ -17,6 +17,7 @@ Java 21 ou posterior, em tempo de compilação e em tempo de execução. A bibli
 | Framework | Integração |
 |---|---|
 | Spring Boot 4.1+ | `resilience4cata-spring` (desde a 0.4.0): classes anotadas são instanciadas como sua subclasse gerada, beans de interfaces anotadas são envolvidos, o registry é configurado a partir de `application.yml`, mais health, um endpoint do actuator e métricas. Sem AOP. [Guia do Spring Boot](guides/spring.md) |
+| Spring Boot 3.5+ | `resilience4cata-spring-boot3` (desde a 1.3.0): a auto-configuração do módulo do Spring Boot 4 para o Spring Boot 3. [Spring Boot 3](guides/spring.md#spring-boot-3) |
 | Spring Boot 3 | não suportado |
 | Micronaut 5.2+ (Java 25) | `resilience4cata-micronaut` (desde a 0.5.0): beans de interfaces anotadas marcados com `@ResilientBean` são envolvidos, classes anotadas compiladas com `-Ar4c.inject=micronaut` são criadas como sua subclasse gerada, o registry é configurado a partir de `application.yml`, mais health, um endpoint de gerenciamento e métricas. Sem AOP. [Guia do Micronaut](guides/micronaut.md) |
 | Micronaut 4 | não suportado |

@@ -17,6 +17,7 @@ Para empezar bastan dos líneas: `resilience4cata-all` y el procesador de anotac
 | `resilience4cata-micrometer` | Opcional, desde 0.3.0. Métricas de Micrometer: counters a partir de eventos, gauges para breakers, bulkheads y rate limiters ([guía de Micrometer](../guides/micrometer.md)). Trae `micrometer-core` | `implementation` / scope por defecto |
 | `resilience4cata-reactor` | Opcional, desde 0.11.0. Project Reactor: métodos anotados que devuelven `Mono` o `Flux`, y `MonoPipelineOperator`/`FluxPipelineOperator` ([guía de Project Reactor](../guides/reactor.md)). Trae `reactor-core` (3.6 o posterior) | `implementation` / scope por defecto |
 | `resilience4cata-spring` | Opcional, desde 0.4.0. Autoconfiguración para Spring Boot 4.1+: el registry desde `application.yml`, beans anotados protegidos, indicador de salud, endpoint de actuator, métricas ([guía de Spring Boot](../guides/spring.md)). Trae `core` y `config` | `implementation` / scope por defecto |
+| `resilience4cata-spring-boot3` | Opcional, desde 1.3.0. La misma autoconfiguración para Spring Boot 3.5+ ([Spring Boot 3](../guides/spring.md#spring-boot-3)). Trae `core` y `config` | `implementation` / scope por defecto |
 | `resilience4cata-micronaut` | Opcional, desde 0.5.0. Integración con Micronaut 5.2+ (necesita Java 25, el único módulo por encima de Java 21): el registry desde `application.yml`, beans de interfaces `@ResilientBean` y clases anotadas protegidos, indicador de salud, endpoint de gestión, métricas ([guía de Micronaut](../guides/micronaut.md)). Trae `core` y `config` | `implementation` / scope por defecto |
 | `resilience4cata-quarkus` | Opcional, desde 0.5.0. Extensión para Quarkus 3.40+: el registry desde `application.properties`, beans anotados y clientes REST protegidos, comprobación de preparación, métricas, comprobaciones al construir ([guía de Quarkus](../guides/quarkus.md)). Trae `core` y `config`; Quarkus añade `resilience4cata-quarkus-deployment` al construir | `implementation` / scope por defecto |
 | `resilience4cata-testkit` | Opcional. `ManualClock` y `ResilienceTesting` para tests deterministas ([guía de tests](../guides/testing.md)). No depende de JUnit | `testImplementation` / `test` |
@@ -215,6 +216,8 @@ No hay nada que agregar: la configuración de `maven-compiler-plugin` también s
 ## Spring Boot
 
 En una aplicación Spring Boot 4.1+, depende de `resilience4cata-spring` en lugar de `core` (trae `core` y `config`); las anotaciones y el procesador quedan como arriba. La [guía de Spring Boot](../guides/spring.md) cubre el resto.
+
+En una aplicación Spring Boot 3.5, depende en cambio de `resilience4cata-spring-boot3` ([Spring Boot 3](../guides/spring.md#spring-boot-3)).
 
 <!-- tabs:start -->
 
