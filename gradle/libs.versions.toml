@@ -39,7 +39,7 @@ springFrameworkMinimum = "7.0.8"
 # compiles against the oldest supported 3.5 (springBoot3Minimum and the Spring Framework it brings: never bump them
 # with the rest, .github/dependabot.yml ignores the artifacts that use them) and its tests run on springBoot3, the
 # last 3.5 release, through its BOM.
-springBoot3 = "3.5.16"
+springBoot3 = "4.1.2"
 springBoot3Minimum = "3.5.0"
 springFramework6Minimum = "6.2.7"
 # Jackson 3 for the spring-boot3 module's tests, which read JSON with the spring module's test code: Spring Boot 3.5's
