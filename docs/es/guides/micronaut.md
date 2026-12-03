@@ -143,8 +143,9 @@ final class HttpPayments implements Payments { ... }
   generada también lleva, o inyéctala con calificador.
 
 Se prueba en la plataforma Micronaut 4.10.0, la más antigua soportada, y en la última 4.10, con los mismos tests
-del módulo de Micronaut 5, y la CI del proyecto ejecuta los escenarios compartidos de imagen nativa en una
-aplicación Micronaut 4.
+del módulo de Micronaut 5. La CI del proyecto también construye una aplicación Micronaut 4 como imagen nativa y
+prueba en ella los escenarios compartidos, las interfaces con `@ResilientBean`, la configuración desde YAML y los
+métodos `Mono` y `Flux`.
 
 ## Clases anotadas :id=classes
 

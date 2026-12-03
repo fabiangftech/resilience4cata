@@ -8,7 +8,7 @@ plugins {
 
 group = 'dev.resilience4cata.nativeimage'
 
-description = 'A Micronaut 4 application with resilience4cata-micronaut4 that serves the shared scenarios, tested on the JVM (test) and as a GraalVM native image (nativeTest). Not published.'
+description = 'A Micronaut 4 application with resilience4cata-micronaut4: the shop and the reactive beans of native:micronaut, and the shared scenarios, tested on the JVM (test) and as a GraalVM native image (nativeTest). Not published.'
 
 application {
     mainClass = 'dev.resilience4cata.nativeimage.micronaut4.NativeMicronaut4App'
@@ -19,6 +19,8 @@ dependencies {
     implementation project(':micronaut4')
     implementation project(':micrometer')
     implementation project(':native:scenarios')
+    // Mono and Flux methods (reactive package): the reactor module, on the platform's Reactor.
+    implementation project(':reactor')
     implementation libs.micronaut.inject
     implementation libs.micronaut.http.server.netty
     implementation libs.micronaut.management
@@ -59,6 +61,9 @@ graalvmNative {
     }
     binaries.all {
         resources.autodetect()
+        // Micronaut 4.10 brings Netty 4.2 too, and the image runs on Java 25: the same option as native:micronaut, for
+        // the chunked responses of the reactive package's server-sent events.
+        buildArgs.add('-H:+SharedArenaSupport')
     }
 }
 

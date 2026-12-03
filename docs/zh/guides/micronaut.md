@@ -119,7 +119,7 @@ final class HttpPayments implements Payments { ... }
 
 - 当一个带注解的类及其带注解的子类都是 bean 时，不带限定符查找基类会产生歧义（Micronaut 5 会解析为基类生成的子类）。把基类标记为 `@Primary`（其生成的子类也会带上它），或者带限定符注入。
 
-它在最旧的受支持版本 Micronaut platform 4.10.0 以及最新的 4.10 上测试，使用的就是 Micronaut 5 模块自己的测试；项目的 CI 还在一个 Micronaut 4 应用上运行共享的原生镜像场景。
+它在最旧的受支持版本 Micronaut platform 4.10.0 以及最新的 4.10 上测试，使用的就是 Micronaut 5 模块自己的测试；项目的 CI 还把一个 Micronaut 4 应用构建成原生镜像，并在其中测试共享场景、`@ResilientBean` 接口、来自 YAML 的配置，以及 `Mono` 和 `Flux` 方法。
 
 ## 注解类 :id=classes
 
