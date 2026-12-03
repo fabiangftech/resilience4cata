@@ -29,6 +29,14 @@ API 是指已发布模块所导出的包中的每个 public 和 protected 成员
 - Spring Boot 和 Micronaut 端点的 JSON，即 `ResilienceSnapshot.toMap()`（[快照](../guides/observability.md#snapshots)），以及它们的操作：路径、写操作请求体的键及其接受的值。
 - 诸如 `R4C-ATR-001` 的错误码。错误码从不重新编号或重复使用，已停用的错误码在[错误参考](../errors.md)中保留其章节。消息文本可能在任何版本中改进，所以请按错误码匹配，而不是按文本匹配。
 
+## 框架版本 :id=framework-versions
+
+每个集成都写明了它支持的最旧框架版本（[安装](../start/installation.md)），并在该版本和同一版本线的最新版本上测试。有两个模块服务于框架的较旧版本线，与当前版本线使用相同的源码构建：`resilience4cata-spring-boot3`（Spring Boot 3.5）和 `resilience4cata-micronaut4`（Micronaut 4.10）。
+
+- **只要框架项目仍在为该版本线发布修复**，这两个模块就会随 resilience4cata 的每个版本发布，功能、属性、指标、端点和错误码都与当前版本线的模块相同。
+- **一旦停止**，之后的某个次版本可以不再发布该模块。变更日志会至少提前一个次版本，在单独的标题下公布。
+- **已发布的内容不会改变**：该模块已发布的版本仍保留在 Maven Central 上。仍停留在该版本线上的应用，继续使用最后一个发布该模块的 resilience4cata 版本，其 BOM 仍包含它；之后版本的 BOM 不再包含。
+
 ## 如何检查 :id=how-it-is-checked
 
 每次对 resilience4cata 的更改，CI 都会运行以下检查：

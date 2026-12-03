@@ -29,6 +29,14 @@ Estes também se mantêm dentro de uma versão major:
 - O JSON dos endpoints do Spring Boot e do Micronaut, que é `ResilienceSnapshot.toMap()` ([Snapshots](../guides/observability.md#snapshots)), e suas operações: os caminhos, as chaves do corpo de uma escrita e os valores que aceitam.
 - Códigos de erro como `R4C-ATR-001`. Um código nunca é renumerado nem reutilizado, e um código aposentado mantém sua seção na [referência de erros](../errors.md). O texto de uma mensagem pode melhorar em qualquer versão, então compare pelo código, não pelo texto.
 
+## Versões dos frameworks :id=framework-versions
+
+Cada integração indica a versão mais antiga do framework que suporta ([Instalação](../start/installation.md)) e é testada nessa versão e na mais recente da sua linha. Dois módulos atendem uma linha anterior de um framework, compilados a partir das mesmas fontes da atual: `resilience4cata-spring-boot3` (Spring Boot 3.5) e `resilience4cata-micronaut4` (Micronaut 4.10).
+
+- **Enquanto o projeto do framework continuar publicando correções para essa linha**, esses módulos recebem cada versão do resilience4cata, com os mesmos recursos, propriedades, métricas, endpoints e códigos de erro do módulo da linha atual.
+- **Quando parar**, uma versão minor posterior pode deixar de publicar o módulo. O changelog anuncia isso com pelo menos uma versão minor de antecedência, sob um título próprio.
+- **Nada do que já foi publicado muda**: as versões publicadas do módulo continuam no Maven Central. Uma aplicação que continue nessa linha fica na última versão do resilience4cata que o publicou, cujo BOM ainda o lista; o BOM das versões posteriores não.
+
 ## Como é verificado :id=how-it-is-checked
 
 O CI executa estas verificações a cada mudança no resilience4cata:
