@@ -21,6 +21,9 @@
 #   library's own metadata makes it work. Its tests run on the JVM in `check` and inside the image (nativeTest).
 # - footprint: the spring and micronaut images and the same applications without resilience4cata (native:*-plain),
 #   started in turn; startup time and RSS go to the job summary (native:footprint). A report, not a gate.
+# Each job runs with --configure-on-demand: only the projects its application needs are configured, so a plugin
+# that only other projects apply (Quarkus, Spring Boot 3, the benchmarks') is not resolved, and a rate-limited
+# download of it cannot fail the job (as in alloc-gate.yml).
 # Locally (GraalVM for JDK 25 in GRAALVM_HOME):
 #   ./gradlew :quarkus:it:testNative -Dquarkus.native.enabled=true -Dquarkus.package.jar.enabled=false \
 #     -Dquarkus.native.graalvm-home=<GraalVM>
@@ -91,7 +94,7 @@ jobs:
 
       - name: Native image tests
         run: >-
-          ./gradlew :quarkus:it:testNative
+          ./gradlew --configure-on-demand :quarkus:it:testNative
           -Dquarkus.native.enabled=true -Dquarkus.package.jar.enabled=false
           -Dquarkus.native.graalvm-home="$GRAALVM_HOME"
           -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64
@@ -133,7 +136,7 @@ jobs:
           cache-overwrite-existing: true
 
       - name: Native image tests
-        run: ./gradlew :native:spring:nativeTest -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64
+        run: ./gradlew --configure-on-demand :native:spring:nativeTest -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64
 
       - name: Upload test reports
         if: failure()
@@ -170,7 +173,7 @@ jobs:
           cache-overwrite-existing: true
 
       - name: Native image tests
-        run: ./gradlew :native:spring-boot3:nativeTest -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64
+        run: ./gradlew --configure-on-demand :native:spring-boot3:nativeTest -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64
 
       - name: Upload test reports
         if: failure()
@@ -207,7 +210,7 @@ jobs:
           cache-overwrite-existing: true
 
       - name: Native image tests
-        run: ./gradlew :native:micronaut:nativeTest -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64
+        run: ./gradlew --configure-on-demand :native:micronaut:nativeTest -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64
 
       - name: Upload test reports
         if: failure()
@@ -244,7 +247,7 @@ jobs:
           cache-overwrite-existing: true
 
       - name: Native image tests
-        run: ./gradlew :native:micronaut4:nativeTest -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64
+        run: ./gradlew --configure-on-demand :native:micronaut4:nativeTest -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64
 
       - name: Upload test reports
         if: failure()
@@ -281,7 +284,7 @@ jobs:
           cache-overwrite-existing: true
 
       - name: Native image tests
-        run: ./gradlew :native:java:nativeTest -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64
+        run: ./gradlew --configure-on-demand :native:java:nativeTest -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64
 
       - name: Upload test reports
         if: failure()
@@ -318,7 +321,7 @@ jobs:
           cache-overwrite-existing: true
 
       - name: Measure
-        run: ./gradlew :native:footprint:footprint -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64
+        run: ./gradlew --configure-on-demand :native:footprint:footprint -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64
 
       - name: Summary
         if: always()
