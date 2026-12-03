@@ -52,6 +52,7 @@ on:
       - 'micronaut4/**'
       - 'native/**'
       - 'gradle/libs.versions.toml'
+      - 'gradle/pinned-versions.gradle'
       - '.github/workflows/native.yml'
   schedule:
     - cron: '41 3 * * *'

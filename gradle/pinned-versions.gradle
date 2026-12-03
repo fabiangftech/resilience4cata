@@ -1,0 +1,72 @@
+// Versions that must not follow the latest release, and the catalog entries that use them: the oldest supported
+// version of each framework, and the older framework lines (Spring Boot 3, Micronaut 4). They are added here to the
+// libs catalog (gradle/libs.versions.toml), with the same names, so that Dependabot, which reads that file, does not
+// see them: their artifacts are the same as the latest versions' (spring-boot-dependencies, micronaut-platform,
+// quarkus-bom, the Spring Boot and Quarkus plugins), so Dependabot would move them with the latest release, and no
+// ignore rule can tell them apart. Change them by hand, only to raise a minimum (docs/en/reference/compatibility.md).
+dependencyResolutionManagement {
+    versionCatalogs {
+        libs {
+            // Spring Boot 4: the spring module compiles against the oldest supported Spring Boot (springBootMinimum)
+            // and the Spring Framework it brings, and minimumSpringBootTest runs its tests on that Boot's BOM. Its other
+            // tests run on springBoot (libs.versions.toml).
+            version('springBootMinimum', '4.1.0')
+            version('springFrameworkMinimum', '7.0.8')
+            library('spring-boot-dependencies-minimum', 'org.springframework.boot', 'spring-boot-dependencies').versionRef('springBootMinimum')
+            library('spring-boot-autoconfigure-minimum', 'org.springframework.boot', 'spring-boot-autoconfigure').versionRef('springBootMinimum')
+            library('spring-boot-health-minimum', 'org.springframework.boot', 'spring-boot-health').versionRef('springBootMinimum')
+            library('spring-boot-actuator-minimum', 'org.springframework.boot', 'spring-boot-actuator').versionRef('springBootMinimum')
+            library('spring-boot-actuator-autoconfigure-minimum', 'org.springframework.boot', 'spring-boot-actuator-autoconfigure').versionRef('springBootMinimum')
+            library('spring-boot-autoconfigure-processor-minimum', 'org.springframework.boot', 'spring-boot-autoconfigure-processor').versionRef('springBootMinimum')
+            library('spring-boot-configuration-processor-minimum', 'org.springframework.boot', 'spring-boot-configuration-processor').versionRef('springBootMinimum')
+            library('spring-tx-minimum', 'org.springframework', 'spring-tx').versionRef('springFrameworkMinimum')
+
+            // Spring Boot 3: the spring-boot3 module (the spring module's sources on Spring Boot 3.5) compiles against
+            // the oldest supported 3.5 (springBoot3Minimum and the Spring Framework it brings) and its tests run on
+            // springBoot3, the last 3.5 release, through its BOM, also the Spring Boot plugin of native:spring-boot3.
+            // Bump springBoot3 by hand to each new 3.5 release (at least two weeks old).
+            version('springBoot3', '3.5.16')
+            version('springBoot3Minimum', '3.5.0')
+            version('springFramework6Minimum', '6.2.7')
+            library('spring-boot3-dependencies', 'org.springframework.boot', 'spring-boot-dependencies').versionRef('springBoot3')
+            library('spring-boot3-dependencies-minimum', 'org.springframework.boot', 'spring-boot-dependencies').versionRef('springBoot3Minimum')
+            library('spring-boot3-autoconfigure-minimum', 'org.springframework.boot', 'spring-boot-autoconfigure').versionRef('springBoot3Minimum')
+            library('spring-boot3-actuator-minimum', 'org.springframework.boot', 'spring-boot-actuator').versionRef('springBoot3Minimum')
+            library('spring-boot3-actuator-autoconfigure-minimum', 'org.springframework.boot', 'spring-boot-actuator-autoconfigure').versionRef('springBoot3Minimum')
+            library('spring-boot3-autoconfigure-processor-minimum', 'org.springframework.boot', 'spring-boot-autoconfigure-processor').versionRef('springBoot3Minimum')
+            library('spring-boot3-configuration-processor-minimum', 'org.springframework.boot', 'spring-boot-configuration-processor').versionRef('springBoot3Minimum')
+            library('spring6-tx-minimum', 'org.springframework', 'spring-tx').versionRef('springFramework6Minimum')
+            plugin('spring-boot3', 'org.springframework.boot').versionRef('springBoot3')
+
+            // Micronaut 5: the oldest Micronaut platform BOM, for the other Micronaut modules in the micronaut
+            // module's minimumMicronautTest suite (no platform ships core 5.2.0: platform 5.2.0 has core 5.2.8, so the
+            // suite forces core to micronautMinimum, in libs.versions.toml).
+            version('micronautPlatformMinimum', '5.2.0')
+            library('micronaut-platform-minimum', 'io.micronaut.platform', 'micronaut-platform').versionRef('micronautPlatformMinimum')
+
+            // Micronaut 4: the micronaut4 module (the micronaut module's sources on Micronaut 4.10 and Java 21)
+            // compiles against the core of the oldest supported 4.10 platform (micronaut4Minimum, the core that
+            // micronaut4PlatformMinimum ships) and its tests run on micronaut4Platform, the last 4.10 platform. Bump
+            // micronaut4Platform by hand to each new 4.10 platform (at least two weeks old).
+            version('micronaut4Platform', '4.10.24')
+            version('micronaut4PlatformMinimum', '4.10.0')
+            version('micronaut4Minimum', '4.10.7')
+            library('micronaut4-platform', 'io.micronaut.platform', 'micronaut-platform').versionRef('micronaut4Platform')
+            library('micronaut4-platform-minimum', 'io.micronaut.platform', 'micronaut-platform').versionRef('micronaut4PlatformMinimum')
+            library('micronaut4-inject-minimum', 'io.micronaut', 'micronaut-inject').versionRef('micronaut4Minimum')
+            library('micronaut4-inject-java-minimum', 'io.micronaut', 'micronaut-inject-java').versionRef('micronaut4Minimum')
+            library('micronaut4-management-minimum', 'io.micronaut', 'micronaut-management').versionRef('micronaut4Minimum')
+
+            // Quarkus: the extension (runtime and deployment) compiles against the oldest supported Quarkus
+            // (quarkusMinimum, also the Quarkus core version written to META-INF/quarkus-extension.yaml), and
+            // quarkus:it-minimum runs quarkus:it's tests on it, with its BOM and Gradle plugin.
+            version('quarkusMinimum', '3.40.1')
+            library('quarkus-arc-minimum', 'io.quarkus', 'quarkus-arc').versionRef('quarkusMinimum')
+            library('quarkus-arc-deployment-minimum', 'io.quarkus', 'quarkus-arc-deployment').versionRef('quarkusMinimum')
+            library('quarkus-extension-processor-minimum', 'io.quarkus', 'quarkus-extension-processor').versionRef('quarkusMinimum')
+            library('quarkus-devui-deployment-spi-minimum', 'io.quarkus', 'quarkus-devui-deployment-spi').versionRef('quarkusMinimum')
+            library('quarkus-bom-minimum', 'io.quarkus', 'quarkus-bom').versionRef('quarkusMinimum')
+            plugin('quarkus-minimum', 'io.quarkus').versionRef('quarkusMinimum')
+        }
+    }
+}
