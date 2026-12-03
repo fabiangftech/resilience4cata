@@ -273,4 +273,4 @@ quarkus = { id = "io.quarkus", version.ref = "quarkus" }
 spring-boot = { id = "org.springframework.boot", version.ref = "springBoot" }
 # The Spring Boot 3.5 plugin for native:spring-boot3, the native test of resilience4cata-spring-boot3.
 spring-boot3 = { id = "org.springframework.boot", version.ref = "springBoot3" }
-graalvm-native = { id = "org.graalvm.buildtools.native", version = "1.1.19" }
+graalvm-native = { id = "org.graalvm.buildtools.native", version = "1.1.18" }
