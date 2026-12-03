@@ -43,7 +43,7 @@ fi
 echo "== The BOM lists every published artifact"
 bom=$(find "$group/resilience4cata-bom/$version" -name '*.pom' | head -1)
 published=$(find "$group" -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | grep -v '^resilience4cata-bom$' | sort)
-listed=$(grep -o '<artifactId>resilience4cata-[a-z-]*</artifactId>' "$bom" | sed 's/<[^>]*>//g' \
+listed=$(grep -o '<artifactId>resilience4cata-[a-z0-9-]*</artifactId>' "$bom" | sed 's/<[^>]*>//g' \
   | grep -v '^resilience4cata-bom$' | sort -u)
 if [ "$published" != "$listed" ]; then
   echo "error: published and listed in the BOM differ (< published only, > BOM only):" >&2
