@@ -131,6 +131,10 @@ tasks.named('test') {
 }
 extensionTest.configure {
     systemProperty 'quarkus.otel.traces.enabled', 'false'
+    // QuarkusDevModeTest (DevUiTest, ReloadTest) starts the application in dev mode, on quarkus.http.port (8080
+    // by default), not on the test port: a random one too, because CI runs quarkus:it and quarkus:it-minimum in
+    // parallel, and a dev-mode test of one would otherwise reach the other's application (404) or find the port taken.
+    systemProperty 'quarkus.http.port', '0'
 }
 
 // The Quarkus plugin finds the deployment module through META-INF/quarkus-extension.properties of the runtime jar,
