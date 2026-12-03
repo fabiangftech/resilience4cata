@@ -8,8 +8,8 @@ a deployment module. It adds nothing to the call path: there are no CDI intercep
 classes that the annotation processor generated the beans your application gets, so a call costs what it costs
 without Quarkus, plus ArC's client proxy when the bean is normal-scoped.
 
-**Requirements:** Quarkus 3.40 or newer (the extension is compiled against and tested on 3.40.1, the current LTS
-line) and Java 21.
+**Requirements:** Quarkus 3.40 or newer, Quarkus 4 included (the extension is compiled against 3.40.1, the current
+LTS line, and its tests run on 3.40.1 and on Quarkus 4.0) and Java 21.
 
 ## Install :id=install
 
@@ -210,9 +210,14 @@ public interface StockClient {
 
     @GET
     @Path("/{sku}")
-    int available(@PathParam("sku") String sku);
+    Integer available(@PathParam("sku") String sku);
 }
 ```
+
+> [!NOTE]
+> In a Quarkus 4 native image, a REST client method that reads a `text/plain` answer into a primitive (`int`, `long`
+> and so on) fails with `int has no String constructor`, with or without resilience4cata. Return the wrapper type
+> (`Integer`) or a `String`; both work on the JVM and in a native image.
 
 The REST client bean has the `@RestClient` qualifier. The extension adds a `@Default` bean around it, so injecting
 the interface without a qualifier gets the protected client, and `@RestClient` still gets the raw one:
@@ -857,7 +862,7 @@ The processor writes GraalVM reachability metadata for every generated class, an
 background threads at run time, so a native build (`-Dquarkus.native.enabled=true`) needs no extra configuration:
 annotated classes are instantiated by ArC's generated code, interface wrappers by `Resilient.of`, which finds them
 through that metadata. Configuration is read at run time. The project's CI builds this guide's application as a
-native image (GraalVM for JDK 25) and tests it over HTTP: an annotated class, interface and REST client wrappers,
+native image (Mandrel, Quarkus's GraalVM distribution, for JDK 25) and tests it over HTTP: an annotated class, interface and REST client wrappers,
 the readiness check, the metrics, and `Mono` and `Flux` methods served through `Uni` and `Multi`
 ([reactive beans](#reactive)).
 

@@ -9,8 +9,8 @@ construcción hacen que las clases generadas por el procesador de anotaciones se
 aplicación, así que una llamada cuesta lo mismo que sin Quarkus, más el proxy de cliente de ArC cuando el bean es de
 ámbito normal.
 
-**Requisitos:** Quarkus 3.40 o posterior (la extensión se compila y se prueba con 3.40.1, la línea LTS actual) y
-Java 21.
+**Requisitos:** Quarkus 3.40 o posterior, Quarkus 4 incluido (la extensión se compila con 3.40.1, la línea LTS actual,
+y sus tests se ejecutan con 3.40.1 y con Quarkus 4.0) y Java 21.
 
 ## Instalación :id=install
 
@@ -214,9 +214,14 @@ public interface StockClient {
 
     @GET
     @Path("/{sku}")
-    int available(@PathParam("sku") String sku);
+    Integer available(@PathParam("sku") String sku);
 }
 ```
+
+> [!NOTE]
+> En una imagen nativa de Quarkus 4, un método de un REST client que lee una respuesta `text/plain` como tipo primitivo
+> (`int`, `long`, etc.) falla con `int has no String constructor`, con o sin resilience4cata. Devuelve el tipo envoltorio
+> (`Integer`) o un `String`: los dos funcionan en la JVM y en una imagen nativa.
 
 El bean del cliente REST tiene el calificador `@RestClient`. La extensión añade un bean `@Default` a su alrededor,
 así que inyectar la interfaz sin calificador da el cliente protegido, y `@RestClient` sigue dando el original:
@@ -871,7 +876,7 @@ El procesador escribe metadatos de alcanzabilidad de GraalVM para cada clase gen
 en segundo plano en ejecución, así que una construcción nativa (`-Dquarkus.native.enabled=true`) no necesita
 configuración adicional: el código generado por ArC instancia las clases anotadas, y `Resilient.of` los envoltorios
 de interfaces, que encuentra gracias a esos metadatos. La configuración se lee en ejecución. La CI del proyecto
-construye la aplicación de esta guía como imagen nativa (GraalVM para JDK 25) y la prueba por HTTP: una clase
+construye la aplicación de esta guía como imagen nativa (Mandrel, la distribución de GraalVM de Quarkus, para JDK 25) y la prueba por HTTP: una clase
 anotada, envoltorios de interfaces y de clientes REST, la comprobación de disponibilidad, las métricas, y métodos
 `Mono` y `Flux` servidos con `Uni` y `Multi` ([beans reactivos](#reactive)).
 

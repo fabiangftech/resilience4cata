@@ -1,151 +1,20 @@
 plugins {
     id 'r4c.java-library'
     // The official Quarkus Gradle plugin: the second documented exception to "no third-party Gradle plugins"
-    // (CLAUDE.md). Only this unpublished project applies it: @QuarkusTest and QuarkusExtensionTest need the
-    // application model it provides, and it builds the guide's application, also as a native image.
+    // (CLAUDE.md). Only unpublished projects apply it, this one at the latest Quarkus (quarkus:it-minimum at the
+    // oldest supported one): @QuarkusTest and QuarkusExtensionTest need the application model it provides, and it
+    // builds the guide's application, also as a native image.
     alias(libs.plugins.quarkus)
 }
 
 description = 'Tests of the Quarkus extension: the guide application (src/main) with @QuarkusTest (src/test), and QuarkusExtensionTest applications (src/extensionTest). Not published.'
 
-// QuarkusExtensionTest (one small application per test class, failures at build time included) cannot run in the
-// same JVM as @QuarkusTest, and its fixtures must stay out of the @QuarkusTest application, which indexes every
-// test class: so they have their own source set and Test task.
-sourceSets {
-    extensionTest {
-        compileClasspath += sourceSets.main.output
-        runtimeClasspath += sourceSets.main.output
-    }
-}
-configurations {
-    micrometerJar {
-        canBeConsumed = false
-        transitive = false
-    }
-    openTelemetryJar {
-        canBeConsumed = false
-        transitive = false
-    }
-    extensionTestImplementation.extendsFrom implementation, testImplementation
-    extensionTestRuntimeOnly.extendsFrom runtimeOnly, testRuntimeOnly
-    extensionTestCompileOnly.extendsFrom testCompileOnly
-    extensionTestAnnotationProcessor.extendsFrom testAnnotationProcessor
-}
+ext.quarkusPlatform = libs.quarkus.bom
+ext.extensionTestSourcePath = file('src/extensionTest/java')
+apply from: 'quarkus-tests.gradle'
 
 dependencies {
-    implementation enforcedPlatform(libs.quarkus.bom)
-    implementation project(':quarkus:runtime')
-    implementation libs.quarkus.arc
-    implementation libs.quarkus.rest
-    implementation libs.quarkus.rest.client
-    implementation libs.quarkus.smallrye.health
-    implementation libs.quarkus.micrometer.registry.prometheus
-    // resilience4cata-micrometer as a jar file, not a project: Quarkus loads the application's own project
-    // dependencies in its reloadable class loader, which the extension's classes (in the base class loader) cannot see.
-    // An application gets the module from a repository, which Quarkus loads with the extension.
-    micrometerJar project(':micrometer')
-    implementation files(configurations.micrometerJar)
-    // The reactive beans (src/main/java/dev/resilience4cata/quarkus/reactive), also in the native image.
-    implementation project(':reactor')
-    // The scenarios every native test application serves (src/main/java/dev/resilience4cata/quarkus/scenarios), and
-    // their tests (ScenarioCatalog), run against the packaged application by ScenariosIT.
-    implementation project(':native:scenarios')
-    integrationTestImplementation testFixtures(project(':native:scenarios'))
-    // testNative runs the same classes against the native image, with a classpath of its own.
-    nativeTestImplementation testFixtures(project(':native:scenarios'))
-    compileOnly project(':annotations')
-    annotationProcessor project(':processor')
-
-    testImplementation libs.quarkus.junit
-    testImplementation libs.rest.assured
-    testImplementation project(':testkit')
-    // R4C-QK-001 and R4C-QK-002 need SmallRye Fault Tolerance and Narayana. They are test dependencies, not
-    // extensionTest ones: QuarkusExtensionTest builds its applications from the test source set's application model.
-    testImplementation libs.quarkus.smallrye.fault.tolerance
-    testImplementation libs.quarkus.narayana.jta
-    // OpenTelemetryBindingTest and MetricsBindingChoiceTest (extensionTest): Quarkus OpenTelemetry and
-    // resilience4cata-opentelemetry, as a jar file for the same reason as resilience4cata-micrometer. With Micrometer
-    // present too, the extension binds Micrometer, so the other applications are unchanged.
-    testImplementation libs.quarkus.opentelemetry
-    testImplementation libs.opentelemetry.sdk.testing
-    openTelemetryJar project(':opentelemetry')
-    testImplementation files(configurations.openTelemetryJar)
-    // Usability tests (usability packages): Quarkus features users combine with the policies, and @InjectMock.
-    testImplementation libs.quarkus.hibernate.validator
-    testImplementation libs.quarkus.scheduler
-    testImplementation libs.quarkus.junit.mockito
-    // DevUiTest (extensionTest, whose applications are built from this model too) runs an application in dev mode.
-    // A real dev-mode application model adds each extension's conditional dev dependencies: the Dev UI itself
-    // (from quarkus-vertx-http) and the -dev artifacts with the other extensions' Dev UI services; this model is
-    // the test one, so they are listed here. In test mode they do nothing. Keep the list in sync with the
-    // extensions above (conditional-dev-dependencies in their META-INF/quarkus-extension.properties).
-    testImplementation libs.quarkus.devui
-    testImplementation libs.quarkus.arc.dev
-    testImplementation libs.quarkus.rest.dev
-    testImplementation libs.quarkus.smallrye.health.dev
-    testImplementation libs.quarkus.smallrye.fault.tolerance.dev
-    testImplementation libs.quarkus.scheduler.dev
-    testCompileOnly project(':annotations')
-    testAnnotationProcessor project(':processor')
-
-    extensionTestImplementation libs.quarkus.junit.internal
-    // Dev mode's compiler finds annotation processors on the class path (ReloadTest recompiles an annotated class).
-    extensionTestRuntimeOnly project(':processor')
-    // DevUiTest: JsonRPC calls to the Dev UI of a dev-mode application.
-    extensionTestImplementation libs.quarkus.devui.test.spi
-    // QuarkusExtensionTest builds its applications with the deployment modules on the test class path, as in an
-    // extension's own deployment module.
-    extensionTestImplementation project(':quarkus:deployment')
-}
-
-def extensionTest = tasks.register('extensionTest', Test) {
-    description = 'Runs the QuarkusExtensionTest applications.'
-    group = 'verification'
-    testClassesDirs = sourceSets.extensionTest.output.classesDirs
-    classpath = sourceSets.extensionTest.runtimeClasspath
-    mustRunAfter tasks.named('test')
-    // One JVM per test class: SmallRye Context Propagation (brought by Fault Tolerance and Narayana) keeps static
-    // state that does not survive a second Quarkus application in the same JVM.
-    forkEvery = 1
-    include '**/*Test.class'
-    // QuarkusDevModeTest's modifySourceFile (ReloadTest) looks for the test's sources here, not in src/test/java.
-    systemProperty 'quarkus.test.source-path', file('src/extensionTest/java').absolutePath
-    // ErrorCodeTest checks the error codes against the error reference pages.
-    inputs.files('../../docs/en/errors.md', '../../docs/es/errors.md', '../../docs/pt/errors.md', '../../docs/zh/errors.md').withPropertyName('errorPages')
-            .withPathSensitivity(PathSensitivity.RELATIVE)
-}
-// Quarkus applications compile with -parameters (Quarkus REST and Hibernate Validator use the names): the usability
-// tests' applications do too.
-tasks.named('compileExtensionTestJava') {
-    options.compilerArgs.add('-parameters')
-}
-tasks.named('check') {
-    dependsOn extensionTest
-}
-// A random HTTP port: other builds on the machine (and CI's parallel jobs) may hold Quarkus's default test port.
-tasks.withType(Test).configureEach {
-    systemProperty 'quarkus.http.test-port', '0'
-}
-// quarkus-opentelemetry is a test dependency (the metrics binding tests): its tracing, on by default, would export
-// every request's spans to an OTLP collector that is not there and log each failure. The applications built for the
-// tests (test, extensionTest) turn it off; a system property wins over each application's own configuration.
-tasks.named('test') {
-    systemProperty 'quarkus.otel.traces.enabled', 'false'
-}
-extensionTest.configure {
-    systemProperty 'quarkus.otel.traces.enabled', 'false'
-}
-
-// The Quarkus plugin finds the deployment module through META-INF/quarkus-extension.properties of the runtime jar,
-// by its published coordinates; in this build they are projects.
-configurations.configureEach {
-    resolutionStrategy.dependencySubstitution {
-        substitute module('dev.resilience4cata:resilience4cata-quarkus') using project(':quarkus:runtime')
-        substitute module('dev.resilience4cata:resilience4cata-quarkus-deployment') using project(':quarkus:deployment')
-    }
-}
-
-// ContractTest compares the code with the repository's contract directory (docs/en/reference/compatibility.md).
-tasks.named('test') {
-    inputs.dir("$rootDir/contract").withPropertyName('contract').withPathSensitivity(PathSensitivity.RELATIVE)
+    // Dev UI services that Quarkus 4 moved into -dev artifacts of their own (see quarkus-tests.gradle).
+    testImplementation libs.quarkus.opentelemetry.dev
+    testImplementation libs.quarkus.micrometer.dev
 }

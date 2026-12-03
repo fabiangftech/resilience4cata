@@ -1,0 +1,38 @@
+plugins {
+    id 'r4c.java-library'
+    // The official Quarkus Gradle plugin at the oldest supported Quarkus (see quarkus:it).
+    alias(libs.plugins.quarkus.minimum)
+}
+
+description = 'The tests of quarkus:it on the oldest supported Quarkus (quarkusMinimum), built from its sources. Not published.'
+
+// quarkus:it's sources, copied so that the few lines that differ between Quarkus lines can be adapted: on Quarkus 3,
+// the Dev UI's JsonRPC answers are Jackson 2 trees. Resources are used in place.
+def itSrc = '../it/src'
+def itSources = ['main', 'test', 'extensionTest', 'integrationTest'].collectEntries { name ->
+    [(name): tasks.register("${name}ItSources", Sync) {
+        from "$itSrc/$name/java"
+        into layout.buildDirectory.dir("it-sources/$name")
+        filesMatching('**/DevUiTest.java') {
+            filter { String line ->
+                line.replace('import tools.jackson.databind.JsonNode;', 'import com.fasterxml.jackson.databind.JsonNode;')
+                        .replace('.asString()', '.asText()')
+            }
+        }
+        // ErrorCodeTest reads the trigger classes' sources: read quarkus:it's.
+        filesMatching('**/ErrorCodeTest.java') {
+            filter { String line ->
+                line.replace('Path.of("src", "extensionTest", "java",', 'Path.of("..", "it", "src", "extensionTest", "java",')
+            }
+        }
+    }]
+}
+
+ext.quarkusPlatform = libs.quarkus.bom.minimum
+ext.extensionTestSourcePath = itSources.extensionTest.get().destinationDir
+apply from: '../it/quarkus-tests.gradle'
+
+itSources.each { name, sync ->
+    sourceSets[name].java.srcDirs = [sync]
+    sourceSets[name].resources.srcDirs = ["$itSrc/$name/resources"]
+}

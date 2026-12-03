@@ -14,8 +14,8 @@ rootProject.name = 'resilience4cata'
 include 'annotations', 'core', 'processor', 'config', 'all', 'testkit', 'micrometer', 'opentelemetry', 'reactor', 'junit', 'spring', 'spring-boot3', 'micronaut', 'micronaut4',
         // The Quarkus extension: runtime (resilience4cata-quarkus) and deployment (resilience4cata-quarkus-deployment),
         // as Quarkus requires; it is the one module split in nested projects. Its tests are in the unpublished
-        // quarkus:it, the only project that applies the Quarkus Gradle plugin.
-        'quarkus:runtime', 'quarkus:deployment', 'quarkus:it',
+        // quarkus:it (the latest Quarkus) and quarkus:it-minimum (the same tests on the oldest supported Quarkus).
+        'quarkus:runtime', 'quarkus:deployment', 'quarkus:it', 'quarkus:it-minimum',
         'bom', 'examples', 'benchmark', 'stress', 'site',
         // PIT mutation testing of core, run by hand and weekly (CI: mutation.yml); not in the library's build.
         'mutation',

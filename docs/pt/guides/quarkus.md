@@ -8,8 +8,8 @@ um de deployment. Ela não adiciona nada ao caminho da chamada: não há interce
 classes que o annotation processor gerou os beans que a sua aplicação recebe, então uma chamada custa o que custaria
 sem o Quarkus, mais o client proxy do ArC quando o bean tem escopo normal.
 
-**Requisitos:** Quarkus 3.40 ou mais recente (a extensão é compilada e testada contra a 3.40.1, a linha LTS
-atual) e Java 21.
+**Requisitos:** Quarkus 3.40 ou mais recente, Quarkus 4 incluído (a extensão é compilada contra a 3.40.1, a linha
+LTS atual, e seus testes rodam na 3.40.1 e no Quarkus 4.0) e Java 21.
 
 ## Instalação :id=install
 
@@ -210,9 +210,14 @@ public interface StockClient {
 
     @GET
     @Path("/{sku}")
-    int available(@PathParam("sku") String sku);
+    Integer available(@PathParam("sku") String sku);
 }
 ```
+
+> [!NOTE]
+> Em uma imagem nativa do Quarkus 4, um método de REST client que lê uma resposta `text/plain` como tipo primitivo
+> (`int`, `long` etc.) falha com `int has no String constructor`, com ou sem resilience4cata. Retorne o tipo wrapper
+> (`Integer`) ou uma `String`: ambos funcionam na JVM e em uma imagem nativa.
 
 O bean do REST client tem o qualifier `@RestClient`. A extensão adiciona um bean `@Default` em volta dele, então injetar
 a interface sem qualifier recebe o client protegido, e `@RestClient` continua recebendo o puro:
@@ -859,7 +864,7 @@ O processor escreve metadados de alcançabilidade do GraalVM para cada classe ge
 threads de background em tempo de execução, então um build nativo (`-Dquarkus.native.enabled=true`) não precisa de configuração extra:
 classes anotadas são instanciadas pelo código gerado do ArC, e os wrappers de interface por `Resilient.of`, que os encontra
 através desses metadados. A configuração é lida em tempo de execução. A CI do projeto constrói a aplicação deste guia como
-native image (GraalVM para JDK 25) e a testa via HTTP: uma classe anotada, wrappers de interface e de REST client,
+native image (Mandrel, a distribuição do GraalVM do Quarkus, para JDK 25) e a testa via HTTP: uma classe anotada, wrappers de interface e de REST client,
 o readiness check, as métricas, e métodos `Mono` e `Flux` servidos através de `Uni` e `Multi`
 ([beans reativos](#reactive)).
 

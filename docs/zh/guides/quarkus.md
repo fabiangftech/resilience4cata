@@ -4,7 +4,7 @@
 
 扩展 `resilience4cata-quarkus`（自 0.5.0 起提供）是一个常规的 Quarkus 扩展，包含一个 runtime 模块和一个 deployment 模块。它不会在调用路径上添加任何东西：没有 CDI 拦截器。它的构建步骤让注解处理器生成的类成为你的应用得到的 bean，因此一次调用的开销与不使用 Quarkus 时相同，当 bean 是 normal-scoped 时再加上 ArC 的客户端代理。
 
-**要求：** Quarkus 3.40 或更新版本（该扩展针对当前 LTS 线 3.40.1 编译并在其上测试）和 Java 21。
+**要求：** Quarkus 3.40 或更新版本，包括 Quarkus 4（该扩展针对当前 LTS 线 3.40.1 编译，测试在 3.40.1 和 Quarkus 4.0 上运行）和 Java 21。
 
 ## 安装 :id=install
 
@@ -173,9 +173,12 @@ public interface StockClient {
 
     @GET
     @Path("/{sku}")
-    int available(@PathParam("sku") String sku);
+    Integer available(@PathParam("sku") String sku);
 }
 ```
+
+> [!NOTE]
+> 在 Quarkus 4 原生镜像中，如果 REST 客户端方法把 `text/plain` 响应读取为基本类型（`int`、`long` 等），无论是否使用 resilience4cata，都会因 `int has no String constructor` 而失败。请返回包装类型（`Integer`）或 `String`：两者在 JVM 和原生镜像中都可以正常工作。
 
 REST 客户端 bean 带有 `@RestClient` 限定符。扩展会在它外面添加一个 `@Default` bean，因此不带限定符注入该接口得到的是受保护的客户端，而 `@RestClient` 仍然得到原始的客户端：
 
@@ -723,7 +726,7 @@ normal-scoped bean 以客户端代理的形式注入：请通过方法读取和�
 
 ## 原生镜像 :id=native
 
-注解处理器为每个生成类写出 GraalVM 可达性元数据，并且 `core` 在运行时初始化它的后台线程，因此原生构建（`-Dquarkus.native.enabled=true`）不需要额外配置：带注解的类由 ArC 生成的代码实例化，接口包装器由 `Resilient.of` 实例化，它通过这些元数据找到它们。配置在运行时读取。本项目的 CI 把本指南的应用构建为原生镜像（GraalVM for JDK 25），并通过 HTTP 进行测试：一个带注解的类、接口和 REST 客户端包装器、就绪检查、指标，以及通过 `Uni` 和 `Multi` 提供的 `Mono` 和 `Flux` 方法（[响应式 bean](#reactive)）。
+注解处理器为每个生成类写出 GraalVM 可达性元数据，并且 `core` 在运行时初始化它的后台线程，因此原生构建（`-Dquarkus.native.enabled=true`）不需要额外配置：带注解的类由 ArC 生成的代码实例化，接口包装器由 `Resilient.of` 实例化，它通过这些元数据找到它们。配置在运行时读取。本项目的 CI 把本指南的应用构建为原生镜像（Mandrel，即 Quarkus 的 GraalVM 发行版，for JDK 25），并通过 HTTP 进行测试：一个带注解的类、接口和 REST 客户端包装器、就绪检查、指标，以及通过 `Uni` 和 `Multi` 提供的 `Mono` 和 `Flux` 方法（[响应式 bean](#reactive)）。
 
 ## 每次调用的开销 :id=cost
 
