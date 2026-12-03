@@ -4,7 +4,7 @@
 
 模块 `resilience4cata-spring`（自 0.4.0 起提供）是一个 Spring Boot 自动配置。它不会在调用路径上添加任何东西：没有代理、切面或拦截器。受保护的 bean *就是*注解处理器生成的那个类，因此一次调用的开销与不使用 Spring 时相同。
 
-**要求：** Spring Boot 4.1 或更新版本（在最旧的受支持版本 4.1.0 以及最新的 4.1 版本上测试）和 Java 21。不支持 Spring Boot 3。
+**要求：** Spring Boot 4.1 或更新版本（在最旧的受支持版本 4.1.0 以及最新的 4.1 版本上测试）和 Java 21。Spring Boot 3.5 请见 [Spring Boot 3](#spring-boot-3)。
 
 ## 安装 :id=install
 
@@ -80,6 +80,16 @@ dependencies {
 <!-- tabs:end -->
 
 > 没有注解处理器就不会生成任何东西，因此启动会以 [`R4C-SPR-006`](../errors.md#r4c-spr-006) 失败：一个类或接口带有 resilience4cata 注解但没有生成类的 bean 将在没有保护的情况下运行。该检查读取 bean 类型的类文件（注解的保留策略是 `CLASS`），对于原生镜像，它在构建时的 Spring AOT 处理阶段运行，并以同样的方式让构建失败（自 1.2.0 起）；镜像本身无法读取类文件。`resilience4cata.spring.allow-missing-processor=true` 可以关闭它。
+
+### Spring Boot 3 :id=spring-boot-3
+
+对于 Spring Boot 3.5 应用，用 `resilience4cata-spring-boot3`（从 1.3.0 起）代替 `resilience4cata-spring` 作为依赖；BOM 管理这两者的版本。它是同一个自动配置，由同一份源码针对 Spring Boot 3.5 和 Java 21 编译，因此本指南的全部内容都同样适用：相同的包、属性、bean、错误码和端点。健康指示器使用 Spring Boot 3 的（`spring-boot-actuator`），Spring 的 HTTP 服务客户端只在 Spring Boot 4 上支持。classpath 上只放这两个模块中的一个。
+
+```groovy
+implementation 'dev.resilience4cata:resilience4cata-spring-boot3'   // in place of resilience4cata-spring
+```
+
+它在最旧的受支持版本 Spring Boot 3.5.0 以及最新的 3.5 版本上测试，使用的就是 Spring Boot 4 模块自己的测试；项目的 CI 还在一个 Spring Boot 3 应用上运行共享的原生镜像场景。
 
 ## 带注解的类 :id=classes
 

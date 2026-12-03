@@ -199,7 +199,7 @@ Aditivo, así que no bloquea congelar la API. Más o menos en orden de valor. Lo
 - ~~Benchmarks de percentiles (`SampleTime`) para el rate limiter y el bulkhead con contención.~~ Hecho antes de 1.0 ([percentiles](benchmarks.md#percentiles)): con cuatro threads saturando un limiter, entre el 0,1 y el 1 % de las llamadas aparcan y esperan 110 µs o más (p99.9; Resilience4j 910 µs); el bulkhead no tiene cola de park. Queda: una corrida en bucle abierto (llamadas a tasa fija, latencia desde el inicio planeado). *(pedido antes de 1.0)*
 - ~~Un fallo visible en Spring, Micronaut y Quarkus cuando hay clases anotadas sin clase generada.~~ Hecho antes de 1.0: ver la fase 4.
 - Métricas opcionales de éxito y latencia, medidas antes de añadirlas (escrituras compartidas por llamada), para tener paridad con los dashboards de Resilience4j. *(pedido antes de 1.0)*
-- Soporte de Spring Boot 3, o una razón documentada y una ruta de migración. *(pedido antes de 1.0)*
+- ~~Soporte de Spring Boot 3, o una razón documentada y una ruta de migración.~~ Hecho para 1.3.0: `resilience4cata-spring-boot3`, la misma autoconfiguración en Spring Boot 3.5 ([Spring Boot 3](guides/spring.md#spring-boot-3)). *(pedido antes de 1.0)*
 - Salud del proyecto: un segundo mantenedor con permisos de release, una política de seguridad (`SECURITY.md`) y una política de soporte. *(pedido antes de 1.0)*
 - Huecos aditivos de la API que listó su revisor:
   - `Ticker.onAdvance` no tiene forma de darse de baja.
