@@ -223,4 +223,4 @@ quarkus = { id = "io.quarkus", version.ref = "quarkus" }
 # it needs Gradle on Java 25). native:spring-boot3's Spring Boot 3.5 plugin (spring-boot3) is in
 # gradle/pinned-versions.gradle.
 spring-boot = { id = "org.springframework.boot", version.ref = "springBoot" }
-graalvm-native = { id = "org.graalvm.buildtools.native", version = "1.1.19" }
+graalvm-native = { id = "org.graalvm.buildtools.native", version = "1.1.18" }

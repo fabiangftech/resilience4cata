@@ -43,6 +43,10 @@ updates:
       - dependency-name: 'io.opentelemetry:opentelemetry-api'
       - dependency-name: 'io.opentelemetry:opentelemetry-sdk'
       - dependency-name: 'io.opentelemetry:opentelemetry-sdk-testing'
+      # GraalVM Native Build Tools 1.1.19 breaks native:spring-boot3's test image (type not found during analysis,
+      # #180, #185, #191). Only that version is skipped: the next one is proposed and tested as usual.
+      - dependency-name: 'org.graalvm.buildtools.native'
+        versions: ['1.1.19']
     groups:
       junit:
         patterns: ['org.junit*']
