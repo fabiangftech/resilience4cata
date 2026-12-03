@@ -18,7 +18,7 @@ japicmp = "0.27.0"
 resilience4j = "2.4.0"
 concurrencyLimits = "0.5.4"
 # api of the micrometer module; the Prometheus registry is test-only (examples), for the sample scrape in the docs.
-micrometer = "1.17.2"
+micrometer = "1.18.0"
 # The opentelemetry module compiles against the oldest supported OpenTelemetry API (opentelemetryMinimum: never bump it
 # with the rest, .github/dependabot.yml ignores the artifacts that use it; 1.62.0 is the oldest that Spring Boot 4.1,
 # Quarkus 3.40 and Micronaut 5.2 ship) and minimumOpenTelemetryTest runs its tests on that API and SDK. Every other test
@@ -83,7 +83,7 @@ reactorMinimum = "3.6.0"
 # Test-only, in examples: the Reactive Streams TCK (TestNG-based; its rules are run as JUnit dynamic tests) and
 # BlockHound (run in its own Test task, blockHoundTest).
 reactiveStreamsTck = "1.0.4"
-blockhound = "1.0.18.RELEASE"
+blockhound = "1.0.19.RELEASE"
 
 # Test-only, in processor: the Eclipse compiler (ECJ), which runs annotation processors in Eclipse and in IntelliJ
 # when it is set to compile with Eclipse. EclipseCompilerTest compiles with it and with javac and compares.
@@ -277,4 +277,4 @@ quarkus-minimum = { id = "io.quarkus", version.ref = "quarkusMinimum" }
 spring-boot = { id = "org.springframework.boot", version.ref = "springBoot" }
 # The Spring Boot 3.5 plugin for native:spring-boot3, the native test of resilience4cata-spring-boot3.
 spring-boot3 = { id = "org.springframework.boot", version.ref = "springBoot3" }
-graalvm-native = { id = "org.graalvm.buildtools.native", version = "1.1.18" }
+graalvm-native = { id = "org.graalvm.buildtools.native", version = "1.1.19" }
