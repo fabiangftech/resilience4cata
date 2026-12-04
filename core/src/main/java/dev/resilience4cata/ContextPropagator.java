@@ -17,10 +17,18 @@ package dev.resilience4cata;
  *     Map<String, String> captured = MDC.getCopyOfContextMap();
  *     return () -> {
  *         Map<String, String> previous = MDC.getCopyOfContextMap();
- *         replace(captured);
- *         return () -> replace(previous);
+ *         setMdc(captured);
+ *         return () -> setMdc(previous); // the thread may be one that runs other work afterwards
  *     };
  * };
+ *
+ * static void setMdc(Map<String, String> values) {
+ *     if (values == null) {
+ *         MDC.clear();
+ *     } else {
+ *         MDC.setContextMap(values);
+ *     }
+ * }
  * }</pre>
  *
  * <p>Failures:
