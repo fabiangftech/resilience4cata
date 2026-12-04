@@ -21,7 +21,7 @@ Resilience4j 提供而 resilience4cata 没有的功能、我们对每一项的�
 | Spring Boot 3 | `resilience4cata-spring-boot3`（1.3.0） | 已覆盖（[Spring Boot 3](guides/spring.md#spring-boot-3)） |
 | 每次调用的成功和延迟指标 | 不统计 | [第 1 阶段](#phase-1)：可选开启 |
 | 上下文传播器（`ContextPropagator`） | 注册表上的 `ContextPropagator`（1.4.0） | 已覆盖（[异步方法](guides/async.md#context)） |
-| Retrofit 和 Vert.x 装饰器 | 未测试 | [第 1 阶段](#phase-1)：测试并编写文档 |
+| Retrofit 和 Vert.x 装饰器 | `Resilient.of` 包装客户端 | 已覆盖（[Retrofit](guides/http-calls.md#retrofit)、[Vert.x](guides/http-calls.md#vertx)） |
 | 自动的 open → half-open | 在下一次调用时进入半开 | [第 2 阶段](#phase-2)：可选开启 |
 | `waitIntervalFunctionInOpenState` | 固定的 `waitInOpen` | [第 2 阶段](#phase-2) |
 | 事件端点（`/actuator/circuitbreakerevents`……） | 事件只能通过监听器获取 | [第 2 阶段](#phase-2)：可选开启 |
@@ -66,6 +66,8 @@ Resilience4j 按结果统计每一次调用并为其计时；基于它构建的�
 - **完成标准：** 对每条启动虚拟线程的路径（重试、对冲请求、限流器、舱壁隔离）都有确定性测试，包括被取消的调用，并有一节带 MDC 示例的指南。
 
 ### Retrofit 和 Vert.x :id=retrofit-vertx
+
+**已完成**，见 #208：[Retrofit](guides/http-calls.md#retrofit) 和 [Vert.x](guides/http-calls.md#vertx)，并分别说明了一种不起作用的返回类型及其原因。
 
 两者都是现有集成可能已经覆盖的接口客户端或 future 类型，就像 #199 中的 Feign 一样。
 

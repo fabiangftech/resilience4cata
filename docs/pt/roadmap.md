@@ -31,7 +31,7 @@ marcado como feito aqui, e no [plano](plan-1.0.md#after-10), no pull request que
 | Spring Boot 3 | `resilience4cata-spring-boot3` (1.3.0) | Coberto ([Spring Boot 3](guides/spring.md#spring-boot-3)) |
 | Métricas de sucesso e de latência para cada chamada | Não contadas | [Fase 1](#phase-1): opt-in |
 | Propagadores de contexto (`ContextPropagator`) | `ContextPropagator` no registry (1.4.0) | Coberto ([métodos assíncronos](guides/async.md#context)) |
-| Decorators de Retrofit e Vert.x | Não testados | [Fase 1](#phase-1): testar e documentar |
+| Decorators de Retrofit e Vert.x | `Resilient.of` envolve o cliente | Coberto ([Retrofit](guides/http-calls.md#retrofit), [Vert.x](guides/http-calls.md#vertx)) |
 | Open → half-open automático | Half-open na próxima chamada | [Fase 2](#phase-2): opt-in |
 | `waitIntervalFunctionInOpenState` | Um `waitInOpen` fixo | [Fase 2](#phase-2) |
 | Endpoints de eventos (`/actuator/circuitbreakerevents`, …) | Eventos só por listeners | [Fase 2](#phase-2): opt-in |
@@ -88,6 +88,8 @@ tem `ContextPropagator`s para o seu bulkhead com pool de threads e o seu hedge.
   limiter, bulkhead), incluindo uma chamada cancelada, e uma seção de guia com um exemplo de MDC.
 
 ### Retrofit e Vert.x :id=retrofit-vertx
+
+**Feito** em #208: [Retrofit](guides/http-calls.md#retrofit) e [Vert.x](guides/http-calls.md#vertx), cada um com um tipo de retorno que não funciona e o porquê.
 
 Ambos são clientes de interface ou tipos de future que a integração existente talvez já cubra, como foi o caso do
 Feign em #199.

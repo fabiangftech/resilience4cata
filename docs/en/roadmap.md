@@ -30,7 +30,7 @@ marked done here, and in the [plan](plan-1.0.md#after-10), in the pull request t
 | Spring Boot 3 | `resilience4cata-spring-boot3` (1.3.0) | Covered ([Spring Boot 3](guides/spring.md#spring-boot-3)) |
 | Success and latency metrics for every call | Not counted | [Phase 1](#phase-1): opt-in |
 | Context propagators (`ContextPropagator`) | `ContextPropagator` on the registry (1.4.0) | Covered ([async methods](guides/async.md#context)) |
-| Retrofit and Vert.x decorators | Not tested | [Phase 1](#phase-1): test and document |
+| Retrofit and Vert.x decorators | `Resilient.of` wraps the client | Covered ([Retrofit](guides/http-calls.md#retrofit), [Vert.x](guides/http-calls.md#vertx)) |
 | Automatic open → half-open | Half-open on the next call | [Phase 2](#phase-2): opt-in |
 | `waitIntervalFunctionInOpenState` | A fixed `waitInOpen` | [Phase 2](#phase-2) |
 | Event endpoints (`/actuator/circuitbreakerevents`, …) | Events only through listeners | [Phase 2](#phase-2): opt-in |
@@ -86,6 +86,8 @@ thread-pool bulkhead and its hedge.
   including a cancelled call, and a guide section with an MDC example.
 
 ### Retrofit and Vert.x :id=retrofit-vertx
+
+**Done** in #208: [Retrofit](guides/http-calls.md#retrofit) and [Vert.x](guides/http-calls.md#vertx), each with a return type that does not work and why.
 
 Both are interface clients or future types that the existing integration may already cover, as Feign was in #199.
 

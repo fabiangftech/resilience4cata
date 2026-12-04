@@ -212,7 +212,7 @@ Aditivo, así que no bloquea congelar la API. Más o menos en orden de valor. Lo
   - **Resultado:** cada una decidida en la [hoja de ruta](roadmap.md) (propuesto, para que el dueño lo confirme punto por punto). Sus tareas:
   - [ ] Fase 1 (1.4.0): [métricas de llamadas y de latencia](roadmap.md#call-metrics), opcionales.
   - [x] Fase 1 (1.4.0): [contexto para los inicios asíncronos](roadmap.md#context) (#204, #205, #207).
-  - [ ] Fase 1 (1.4.0): [Retrofit y Vert.x](roadmap.md#retrofit-vertx), probados y documentados.
+  - [x] Fase 1 (1.4.0): [Retrofit y Vert.x](roadmap.md#retrofit-vertx), probados y documentados (#208).
   - [ ] Fase 2 (1.5.0): [paso automático a half-open](roadmap.md#auto-half-open), opcional.
   - [ ] Fase 2 (1.5.0): [espera creciente en el estado abierto](roadmap.md#open-backoff).
   - [ ] Fase 2 (1.5.0): [endpoints con el historial de eventos](roadmap.md#event-endpoints), opcionales.

@@ -37,6 +37,13 @@ dependencies {
     testImplementation libs.feign.core
     // ReactorFeignClientTest: Feign's Reactor wrapper, Mono methods.
     testImplementation libs.feign.reactive.wrappers
+    // docs/en/guides/http-calls.md: a Retrofit client (RetrofitClientTest) and a Vert.x WebClient (VertxClientTest).
+    testImplementation libs.retrofit
+    testImplementation libs.retrofit.converter.scalars
+    testImplementation libs.vertx.web.client
+    // The annotations on Vert.x's classes, which javac reads (and -Werror would reject a missing one): compile only.
+    testCompileOnly libs.vertx.codegen.api
+    testCompileOnly libs.vertx.codegen.json
     testCompileOnly project(':annotations')
     testAnnotationProcessor project(':processor')
 }

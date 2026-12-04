@@ -277,6 +277,161 @@ Con el cliente por defecto de Feign, `HttpURLConnection`, construye además la i
 `--enable-https` para HTTPS). Sin eso cada petición falla con una `IOException`, y el fallback oculta la causa. La
 CI del proyecto ejecuta clientes `Feign` y `AsyncFeign` envueltos con `Resilient.of` en una imagen nativa.
 
+## Con Retrofit :id=retrofit
+
+Un servicio de Retrofit es una interfaz, y `retrofit.create(...)` devuelve una implementación de ella: pon las
+políticas en la interfaz de Retrofit y envuelve ese objeto, como con Feign. Devuelve un `CompletableFuture<T>`, que
+Retrofit soporta sin adapter: la petición corre dentro de la llamada, así que las políticas ven su resultado.
+
+<!-- snippet: http-calls-retrofit-interface -->
+```java
+import dev.resilience4cata.annotation.CircuitBreaker;
+import dev.resilience4cata.annotation.Fallback;
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.Timeout;
+import java.io.IOException;
+import java.util.concurrent.CompletableFuture;
+import retrofit2.http.GET;
+import retrofit2.http.Path;
+
+public interface QuoteApi {
+
+    @GET("quotes/{sku}")
+    @Retry(maxAttempts = 3, delay = "200ms", classifier = HttpStatus.class)
+    @CircuitBreaker(name = "quotes", classifier = HttpStatus.class)
+    @Timeout("2s")
+    @Fallback(method = "unknown")
+    CompletableFuture<String> quote(@Path("sku") String sku);
+
+    /** No answer, even after the retries: OkHttp reports I/O errors and read timeouts as IOException. */
+    default String unknown(String sku, IOException unreachable) {
+        return "unknown";
+    }
+}
+```
+
+Retrofit falla con una sola `HttpException` para cualquier status, así que un [clasificador](classifiers.md) separa
+un 5xx o un 429, que vale la pena reintentar, de un 4xx:
+
+<!-- snippet: http-calls-retrofit-classifier -->
+```java
+import dev.resilience4cata.Classifier;
+import org.jspecify.annotations.Nullable;
+import retrofit2.HttpException;
+
+/** Retrofit fails with one HttpException for every status: a 5xx or 429 is worth a retry, a 4xx is not. */
+public final class HttpStatus implements Classifier<Object> {
+
+    @Override
+    public Outcome classify(@Nullable Object result, @Nullable Throwable failure) {
+        if (failure instanceof HttpException http) {
+            return http.code() >= 500 || http.code() == 429 ? Outcome.FAILURE : Outcome.IGNORE;
+        }
+        return failure == null ? Outcome.SUCCESS : Outcome.FAILURE;   // an IOException, or a timeout
+    }
+}
+```
+
+<!-- snippet: http-calls-retrofit-wiring -->
+```java
+static QuoteApi connect(String url, ResilienceRegistry registry) {
+    Retrofit retrofit = new Retrofit.Builder()
+            .baseUrl(url)
+            .client(new OkHttpClient.Builder().readTimeout(1, TimeUnit.SECONDS).build()) // below @Timeout
+            .addConverterFactory(ScalarsConverterFactory.create())
+            .build();
+    return Resilient.of(QuoteApi.class, retrofit.create(QuoteApi.class), registry);
+}
+```
+
+- **`IGNORE` para un 4xx**: el retry se detiene y quien llama recibe la `HttpException`; el breaker no la cuenta.
+- **El read timeout de OkHttp (1 s) está por debajo de `@Timeout` (2 s)**: una respuesta lenta termina como una
+  `IOException`, se reintenta, y después del último intento responde el fallback.
+- **No `Call<T>`**: un método que devuelve el `Call` de Retrofit solo construye la petición; esta corre después,
+  cuando llamas a `execute()` o `enqueue(...)`, fuera de las políticas. Nada falla mientras corre el método, así que
+  nada se reintenta. Lo mismo vale para un call adapter que devuelve un tipo perezoso, como los de RxJava.
+
+## Con Vert.x :id=vertx
+
+El `Future` de Vert.x no es un `CompletionStage`: un método que lo devuelve les da a las políticas un valor, no un
+resultado que esperar, así que nada se reintenta. Declara el método con `CompletionStage<T>` y convierte con
+`toCompletionStage()`:
+
+<!-- snippet: http-calls-vertx-interface -->
+```java
+import dev.resilience4cata.annotation.CircuitBreaker;
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.Timeout;
+import dev.resilience4cata.examples.docs.httpcalls.InventoryClient.ClientError;
+import java.util.concurrent.CompletionStage;
+
+public interface StockApi {
+
+    @Retry(maxAttempts = 3, delay = "200ms", abortOn = ClientError.class)
+    @CircuitBreaker(name = "stock", ignoreOn = ClientError.class)
+    @Timeout("2s")
+    CompletionStage<Integer> stock(String sku);
+}
+```
+
+<!-- snippet: http-calls-vertx-implementation -->
+```java
+import dev.resilience4cata.examples.docs.httpcalls.InventoryClient.ClientError;
+import dev.resilience4cata.examples.docs.httpcalls.InventoryClient.ServerError;
+import io.vertx.core.Future;
+import io.vertx.ext.web.client.WebClient;
+import java.util.concurrent.CompletionStage;
+
+public final class VertxStockApi implements StockApi {
+    private final WebClient web;
+
+    public VertxStockApi(WebClient web) {
+        this.web = web;
+    }
+
+    @Override
+    public CompletionStage<Integer> stock(String sku) {
+        return web.get("/stock/" + sku)
+                .timeout(1_000)   // below @Timeout: cancelling the stage does not stop a Vert.x request
+                .send()
+                .compose(response -> {
+                    int status = response.statusCode();
+                    if (status >= 500 || status == 429) {
+                        return Future.<Integer>failedFuture(new ServerError(status));
+                    }
+                    if (status >= 400) {
+                        return Future.<Integer>failedFuture(new ClientError(status));
+                    }
+                    return Future.succeededFuture(Integer.parseInt(response.bodyAsString().trim()));
+                })
+                .toCompletionStage();
+    }
+}
+```
+
+<!-- snippet: http-calls-vertx-wiring -->
+```java
+StockApi stock = Resilient.of(StockApi.class, new VertxStockApi(web), registry);
+```
+
+- **El timeout propio de la petición**: cancelar el stage, como hace `@Timeout` cuando se dispara, no detiene una
+  petición de Vert.x. Dale a la petición un timeout por debajo de `@Timeout`, para que una respuesta lenta haga fallar
+  el intento y se reintente.
+- **Threads**: el primer intento corre en el thread de quien llama, el event loop si la llamada viene de un handler;
+  solo manda la petición y retorna. Los intentos siguientes empiezan en un thread virtual, y el stage puede
+  completarse en cualquier thread. Para seguir en el event loop, vuelve a convertir con el contexto:
+
+<!-- snippet: http-calls-vertx-event-loop -->
+```java
+Context context = vertx.getOrCreateContext();
+Future<Integer> answer = Future.fromCompletionStage(stock.stock("abc"), context);
+answer.onSuccess(units -> {
+    // back on the event loop, whichever thread completed the stage
+});
+```
+
+Para llevar el MDC u otros thread-locals a esos intentos, registra un [propagador de contexto](async.md#context).
+
 ## Reintenta solo lo que es seguro repetir :id=idempotency
 
 Un retry vuelve a mandar la misma petición. Eso es seguro con `GET`, `PUT` y `DELETE`, que dan el mismo resultado al repetirse, y no con un `POST` que crea un pedido o cobra una tarjeta: un timeout no te dice si el primer intento llegó. Para esos, o no pongas `@Retry`, o manda una clave de idempotencia que el servicio use para descartar duplicados. El breaker y el timeout son seguros en cualquier petición.
