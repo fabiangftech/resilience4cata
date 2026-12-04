@@ -6,11 +6,14 @@ Resilience4j 的注册表、配置、装饰器和 Spring 注解如何对应到 r
 
 resilience4cata 为纯 Java 21+ 提供八种策略（重试、对冲请求、熔断器、限流器、自适应限流、超时、舱壁隔离、降级），代码在编译时生成。如果你需要以下任何一项，**请继续使用 Resilience4j**，resilience4cata 目前还没有它们：
 
-- Spring Boot 3、CDI 或 AspectJ 集成（resilience4cata 只与 Spring Boot 4.1+ 集成，见[下文](#spring-boot)）；
+- Quarkus 之外的 CDI，或 AspectJ（resilience4cata 与 Spring Boot 4 和 3.5、Micronaut 5 和 4 以及 Quarkus 集成：见[下文](#spring-boot)）；
 - RxJava 或 Kotlin 协程操作符（resilience4cata 支持 `CompletionStage`、`CompletableFuture`，以及借助 `resilience4cata-reactor` 支持 Reactor 的 `Mono` 和 `Flux`：见[下文](#reactor)）；
-- 线程池舱壁隔离、缓存，或用于任意 future 的 time limiter；
+- 线程池舱壁隔离或缓存；
+- 每次调用的计数和延迟，或列出最近事件的端点（[下文](#no-success-metrics)）；
 - 在运行时修改策略的配置（resilience4cata 在设计上只解析一次配置）；
 - 21 之前的 Java 版本。
+
+[路线图](../roadmap.md)针对其中每一项以及下面表格中较小的差异，说明它是否在计划中、何时实现，或者为何不实现。
 
 如果每次调用的开销和内存分配对你很重要（参见[性能](../performance.md)），如果你希望在编译时发现错误配置，或者你更喜欢简单的注解和可以阅读的生成代码而不是 AOP 代理，**可以考虑迁移**。
 
@@ -163,7 +166,7 @@ Resilience4j 的 `resilience4j-hedge` 模块（2.x）与我们一样是纯编程
 
 ### 熔断器在下一次调用时进入半开 :id=half-open
 
-没有定时器把打开的熔断器转为半开：由 `waitInOpen` 之后的第一次调用完成这一转换。在此期间获取的快照仍显示 `OPEN`。
+没有定时器把打开的熔断器转为半开：由 `waitInOpen` 之后的第一次调用完成这一转换。在此期间获取的快照仍显示 `OPEN`。计划提供一个可选开启的定时器（[路线图](../roadmap.md#auto-half-open)）。
 
 ### 配置只解析一次 :id=no-reload
 
@@ -183,7 +186,7 @@ Resilience4j 的实例由使用其名称的所有地方共享。在 resilience4c
 
 ### 没有成功或延迟指标 :id=no-success-metrics
 
-Resilience4j 统计每一次调用（它的重试和熔断器的 `calls` meter，以及它的 time limiter 的）。resilience4cata 不保留按调用的计数器，因为那会在每次调用时产生一次共享写入；它统计出错的情况（拒绝、重试、放弃、超时、降级），并以 gauge 暴露状态。请在你已经测量请求的地方统计成功次数和延迟，例如使用 Micrometer 的 `@Timed` 或你的 HTTP 服务器的指标（[原因](../faq.md#success-metrics)）。
+Resilience4j 统计每一次调用（它的重试和熔断器的 `calls` meter，以及它的 time limiter 的）。resilience4cata 不保留按调用的计数器，因为那会在每次调用时产生一次共享写入；它统计出错的情况（拒绝、重试、放弃、超时、降级），并以 gauge 暴露状态。请在你已经测量请求的地方统计成功次数和延迟，例如使用 Micrometer 的 `@Timed` 或你的 HTTP 服务器的指标（[原因](../faq.md#success-metrics)）。计划提供可选开启的调用指标（[路线图](../roadmap.md#call-metrics)）。
 
 ### 带注解的类与 `@Transactional` :id=transactions
 
@@ -191,7 +194,7 @@ Resilience4j 统计每一次调用（它的重试和熔断器的 `calls` meter�
 
 ### 对冲请求不携带线程局部变量 :id=hedge-context
 
-对冲的尝试在新的虚拟线程上启动，没有调用方的 `ThreadLocal` 或 MDC，与异步重试一样（[Hedge](../policies/hedge.md)）。Reactor 的 context 确实会到达 `Mono` 方法的每一次尝试。
+对冲的尝试在新的虚拟线程上启动，没有调用方的 `ThreadLocal` 或 MDC，与异步重试一样（[Hedge](../policies/hedge.md)）。Reactor 的 context 确实会到达 `Mono` 方法的每一次尝试。计划提供上下文传播器（[路线图](../roadmap.md#context)）。
 
 ## 同一个服务，两种写法 :id=example
 
@@ -280,7 +283,7 @@ defaults.circuitBreaker.failureRateThreshold=40
 
 ## 从 resilience4j-spring-boot3 迁移 :id=spring-boot
 
-`resilience4cata-spring` 在 Spring Boot 4.1 或更新版本上取代 `resilience4j-spring-boot3`（[Spring Boot 指南](../guides/spring.md)）。去掉 `spring-boot-starter-aop`：没有任何织入或代理；注解处理器生成受保护的类，集成负责让 Spring 实例化它们。
+`resilience4cata-spring` 在 Spring Boot 4.1 或更新版本上取代 `resilience4j-spring-boot3`，`resilience4cata-spring-boot3` 则在 Spring Boot 3.5 上取代它（[Spring Boot 指南](../guides/spring.md#spring-boot-3)）。去掉 `spring-boot-starter-aop`：没有任何织入或代理；注解处理器生成受保护的类，集成负责让 Spring 实例化它们。
 
 | resilience4j-spring-boot3 | resilience4cata-spring |
 |---|---|

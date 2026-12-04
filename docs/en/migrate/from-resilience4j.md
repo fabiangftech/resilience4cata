@@ -6,11 +6,14 @@ How Resilience4j's registries, configs, decorators and Spring annotations map to
 
 resilience4cata covers eight policies (retry, hedge, circuit breaker, rate limiter, adaptive limit, timeout, bulkhead, fallback) for plain Java 21+, with code generated at compile time. **Stay on Resilience4j** if you need any of these, which resilience4cata does not have yet:
 
-- Spring Boot 3, CDI or AspectJ integration (resilience4cata integrates with Spring Boot 4.1+ only, [below](#spring-boot));
+- CDI outside Quarkus, or AspectJ (resilience4cata integrates with Spring Boot 4 and 3.5, Micronaut 5 and 4, and Quarkus: [below](#spring-boot));
 - RxJava or Kotlin coroutine operators (resilience4cata supports `CompletionStage`, `CompletableFuture` and, with `resilience4cata-reactor`, Reactor's `Mono` and `Flux`: [below](#reactor));
-- a thread-pool bulkhead, a cache, or a time limiter for arbitrary futures;
+- a thread-pool bulkhead or a cache;
+- a count and the latency of every call, or endpoints that list recent events ([below](#no-success-metrics));
 - changing a policy's configuration at runtime (resilience4cata resolves configuration once, by design);
 - a Java version before 21.
+
+The [roadmap](../roadmap.md) says, for each of these and for the smaller differences in the tables below, whether it is planned, when, or why not.
 
 **Consider migrating** if per-call overhead and allocation matter to you (see [Performance](../performance.md)), if you want misconfiguration caught at compile time, or if you prefer plain annotations and generated code you can read over AOP proxies.
 
@@ -163,7 +166,7 @@ A sync `@Timeout` does not move the call to another thread: it runs where you ca
 
 ### Breakers move to half-open on the next call :id=half-open
 
-There is no timer that moves an open breaker to half-open: the first call after `waitInOpen` does. A snapshot taken in between still says `OPEN`.
+There is no timer that moves an open breaker to half-open: the first call after `waitInOpen` does. A snapshot taken in between still says `OPEN`. An opt-in timer is planned ([roadmap](../roadmap.md#auto-half-open)).
 
 ### Configuration is resolved once :id=no-reload
 
@@ -183,7 +186,7 @@ Without the annotation processor nothing is generated and `Resilient.of` fails w
 
 ### No success or latency metrics :id=no-success-metrics
 
-Resilience4j counts every call (its retry's and breaker's `calls` meters, and its time limiter's). resilience4cata keeps no per-call counter, because one would be a shared write on every call; it counts what goes wrong (rejections, retries, give-ups, timeouts, fallbacks) and exposes state as gauges. Count successes and latency where you already measure requests, for example with Micrometer's `@Timed` or your HTTP server's metrics ([why](../faq.md#success-metrics)).
+Resilience4j counts every call (its retry's and breaker's `calls` meters, and its time limiter's). resilience4cata keeps no per-call counter, because one would be a shared write on every call; it counts what goes wrong (rejections, retries, give-ups, timeouts, fallbacks) and exposes state as gauges. Count successes and latency where you already measure requests, for example with Micrometer's `@Timed` or your HTTP server's metrics ([why](../faq.md#success-metrics)). Opt-in call metrics are planned ([roadmap](../roadmap.md#call-metrics)).
 
 ### Annotated classes and `@Transactional` :id=transactions
 
@@ -191,7 +194,7 @@ With Spring's annotations on a class, Resilience4j's aspect and Spring's transac
 
 ### Hedges do not carry thread-locals :id=hedge-context
 
-A hedged attempt starts on a new virtual thread without the caller's `ThreadLocal`s or MDC, like an async retry ([Hedge](../policies/hedge.md)). Reactor's context does reach every attempt of a `Mono` method.
+A hedged attempt starts on a new virtual thread without the caller's `ThreadLocal`s or MDC, like an async retry ([Hedge](../policies/hedge.md)). Reactor's context does reach every attempt of a `Mono` method. Context propagators are planned ([roadmap](../roadmap.md#context)).
 
 ## The same service, both ways :id=example
 
@@ -280,8 +283,8 @@ Load it with `ResilienceConfig.load()` (as `resilience4cata.properties` on the c
 
 ## From resilience4j-spring-boot3 :id=spring-boot
 
-`resilience4cata-spring` replaces `resilience4j-spring-boot3` on Spring Boot 4.1 or newer
-([Spring Boot guide](../guides/spring.md)). Drop `spring-boot-starter-aop`: nothing is woven or proxied; the
+`resilience4cata-spring` replaces `resilience4j-spring-boot3` on Spring Boot 4.1 or newer, and
+`resilience4cata-spring-boot3` on Spring Boot 3.5 ([Spring Boot guide](../guides/spring.md#spring-boot-3)). Drop `spring-boot-starter-aop`: nothing is woven or proxied; the
 annotation processor generates the protected classes, and the integration makes Spring instantiate them.
 
 | resilience4j-spring-boot3 | resilience4cata-spring |
