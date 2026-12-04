@@ -2,7 +2,7 @@
 
 Two lines are enough to start: `resilience4cata-all` and the annotation processor. This page covers that setup, the individual modules, Gradle and Maven, IDEs, JPMS and other annotation processors.
 
-**Requirements:** Java 21 or newer, both to compile and to run (the jars are built with `--release 21` and tested on Java 21 and 25). Coordinates: groupId `dev.resilience4cata`, version `1.2.0`, on Maven Central (stable since 1.0.0: within 1.x it stays [compatible](../reference/compatibility.md); the last 0.x release is 0.13.0).
+**Requirements:** Java 21 or newer, both to compile and to run (the jars are built with `--release 21` and tested on Java 21 and 25). Coordinates: groupId `dev.resilience4cata`, version `1.3.0`, on Maven Central (stable since 1.0.0: within 1.x it stays [compatible](../reference/compatibility.md); the last 0.x release is 0.13.0).
 
 ## The artifacts
 
@@ -36,8 +36,8 @@ Two lines are enough to start: `resilience4cata-all` and the annotation processo
 
 ```groovy
 dependencies {
-    implementation 'dev.resilience4cata:resilience4cata-all:1.2.0'
-    annotationProcessor 'dev.resilience4cata:resilience4cata-processor:1.2.0'
+    implementation 'dev.resilience4cata:resilience4cata-all:1.3.0'
+    annotationProcessor 'dev.resilience4cata:resilience4cata-processor:1.3.0'
 }
 ```
 
@@ -45,8 +45,8 @@ dependencies {
 
 ```kotlin
 dependencies {
-    implementation("dev.resilience4cata:resilience4cata-all:1.2.0")
-    annotationProcessor("dev.resilience4cata:resilience4cata-processor:1.2.0")
+    implementation("dev.resilience4cata:resilience4cata-all:1.3.0")
+    annotationProcessor("dev.resilience4cata:resilience4cata-processor:1.3.0")
 }
 ```
 
@@ -56,7 +56,7 @@ dependencies {
 <dependency>
   <groupId>dev.resilience4cata</groupId>
   <artifactId>resilience4cata-all</artifactId>
-  <version>1.2.0</version>
+  <version>1.3.0</version>
 </dependency>
 
 <!-- in the maven-compiler-plugin <configuration> -->
@@ -64,7 +64,7 @@ dependencies {
   <path>
     <groupId>dev.resilience4cata</groupId>
     <artifactId>resilience4cata-processor</artifactId>
-    <version>1.2.0</version>
+    <version>1.3.0</version>
   </path>
 </annotationProcessorPaths>
 ```
@@ -85,8 +85,8 @@ Import the BOM first, then add the artifacts without versions.
 
 ```groovy
 dependencies {
-    implementation platform('dev.resilience4cata:resilience4cata-bom:1.2.0')
-    annotationProcessor platform('dev.resilience4cata:resilience4cata-bom:1.2.0')   // processor path is resolved separately
+    implementation platform('dev.resilience4cata:resilience4cata-bom:1.3.0')
+    annotationProcessor platform('dev.resilience4cata:resilience4cata-bom:1.3.0')   // processor path is resolved separately
 
     implementation 'dev.resilience4cata:resilience4cata-core'
     compileOnly 'dev.resilience4cata:resilience4cata-annotations'
@@ -101,7 +101,7 @@ dependencies {
 
 ```kotlin
 dependencies {
-    val r4cBom = platform("dev.resilience4cata:resilience4cata-bom:1.2.0")
+    val r4cBom = platform("dev.resilience4cata:resilience4cata-bom:1.3.0")
     implementation(r4cBom)
     annotationProcessor(r4cBom)
 
@@ -122,7 +122,7 @@ dependencies {
     <dependency>
       <groupId>dev.resilience4cata</groupId>
       <artifactId>resilience4cata-bom</artifactId>
-      <version>1.2.0</version>
+      <version>1.3.0</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>
@@ -163,7 +163,7 @@ dependencies {
           <path>
             <groupId>dev.resilience4cata</groupId>
             <artifactId>resilience4cata-processor</artifactId>
-            <version>1.2.0</version>
+            <version>1.3.0</version>
           </path>
         </annotationProcessorPaths>
       </configuration>
@@ -193,7 +193,7 @@ If you annotate interfaces or classes under `src/test` (test doubles, test-only 
 ```groovy
 dependencies {
     testCompileOnly 'dev.resilience4cata:resilience4cata-annotations'
-    testAnnotationProcessor platform('dev.resilience4cata:resilience4cata-bom:1.2.0')
+    testAnnotationProcessor platform('dev.resilience4cata:resilience4cata-bom:1.3.0')
     testAnnotationProcessor 'dev.resilience4cata:resilience4cata-processor'
 }
 ```
@@ -203,7 +203,7 @@ dependencies {
 ```kotlin
 dependencies {
     testCompileOnly("dev.resilience4cata:resilience4cata-annotations")
-    testAnnotationProcessor(platform("dev.resilience4cata:resilience4cata-bom:1.2.0"))
+    testAnnotationProcessor(platform("dev.resilience4cata:resilience4cata-bom:1.3.0"))
     testAnnotationProcessor("dev.resilience4cata:resilience4cata-processor")
 }
 ```
@@ -226,8 +226,8 @@ For a Spring Boot 3.5 application, depend on `resilience4cata-spring-boot3` inst
 
 ```groovy
 dependencies {
-    implementation platform('dev.resilience4cata:resilience4cata-bom:1.2.0')
-    annotationProcessor platform('dev.resilience4cata:resilience4cata-bom:1.2.0')
+    implementation platform('dev.resilience4cata:resilience4cata-bom:1.3.0')
+    annotationProcessor platform('dev.resilience4cata:resilience4cata-bom:1.3.0')
 
     implementation 'dev.resilience4cata:resilience4cata-spring'           // brings core and config
     compileOnly 'dev.resilience4cata:resilience4cata-annotations'
@@ -239,7 +239,7 @@ dependencies {
 
 ```kotlin
 dependencies {
-    val r4cBom = platform("dev.resilience4cata:resilience4cata-bom:1.2.0")
+    val r4cBom = platform("dev.resilience4cata:resilience4cata-bom:1.3.0")
     implementation(r4cBom)
     annotationProcessor(r4cBom)
 
@@ -282,8 +282,8 @@ For a Micronaut 4.10 application on Java 21, depend on `resilience4cata-micronau
 
 ```groovy
 dependencies {
-    implementation platform('dev.resilience4cata:resilience4cata-bom:1.2.0')
-    annotationProcessor platform('dev.resilience4cata:resilience4cata-bom:1.2.0')
+    implementation platform('dev.resilience4cata:resilience4cata-bom:1.3.0')
+    annotationProcessor platform('dev.resilience4cata:resilience4cata-bom:1.3.0')
 
     implementation 'dev.resilience4cata:resilience4cata-micronaut'       // brings core and config
     compileOnly 'dev.resilience4cata:resilience4cata-annotations'
@@ -299,7 +299,7 @@ tasks.withType(JavaCompile).configureEach {
 
 ```kotlin
 dependencies {
-    val r4cBom = platform("dev.resilience4cata:resilience4cata-bom:1.2.0")
+    val r4cBom = platform("dev.resilience4cata:resilience4cata-bom:1.3.0")
     implementation(r4cBom)
     annotationProcessor(r4cBom)
 
@@ -406,8 +406,8 @@ dependencies {
     compileOnly 'org.projectlombok:lombok:1.18.38'
     annotationProcessor 'org.projectlombok:lombok:1.18.38'
 
-    implementation platform('dev.resilience4cata:resilience4cata-bom:1.2.0')
-    annotationProcessor platform('dev.resilience4cata:resilience4cata-bom:1.2.0')
+    implementation platform('dev.resilience4cata:resilience4cata-bom:1.3.0')
+    annotationProcessor platform('dev.resilience4cata:resilience4cata-bom:1.3.0')
     implementation 'dev.resilience4cata:resilience4cata-core'
     compileOnly 'dev.resilience4cata:resilience4cata-annotations'
     annotationProcessor 'dev.resilience4cata:resilience4cata-processor'
@@ -421,7 +421,7 @@ dependencies {
     compileOnly("org.projectlombok:lombok:1.18.38")
     annotationProcessor("org.projectlombok:lombok:1.18.38")
 
-    val r4cBom = platform("dev.resilience4cata:resilience4cata-bom:1.2.0")
+    val r4cBom = platform("dev.resilience4cata:resilience4cata-bom:1.3.0")
     implementation(r4cBom)
     annotationProcessor(r4cBom)
     implementation("dev.resilience4cata:resilience4cata-core")
@@ -442,7 +442,7 @@ dependencies {
   <path>
     <groupId>dev.resilience4cata</groupId>
     <artifactId>resilience4cata-processor</artifactId>
-    <version>1.2.0</version>
+    <version>1.3.0</version>
   </path>
 </annotationProcessorPaths>
 ```

@@ -22,6 +22,7 @@
 - 1.1.0（2026-11-24）：五处兼容的修复，部分是通过与 Resilience4j 的测试对比发现的（[更新日志](changelog.md#1.1.0)）。安装代码片段显示该版本，且它为 *Latest*。`main` 为 1.2.0-SNAPSHOT，API 基线为 1.1.0。
 - 1.1.1（2026-11-25 打标签，2026-12-01 发布到 Maven Central）：四处兼容的修复，其中包括 Micronaut 在 YAML 中使用不带引号的 `verify-instances: off` 时无法启动的问题（[更新日志](changelog.md#1.1.1)）。它的第一次部署没有到达 Maven Central；`release.yml` 于 2026-12-01 重新上传（运行 46641337397）。安装代码片段显示该版本，且它为 *Latest*。`main` 为 1.2.0-SNAPSHOT，API 基线为 1.1.1。
 - 1.2.0（2026-12-01 打标签，2026-12-02 发布到 Maven Central）：增量的 API（重试、对冲和超时的 handle，实例监听器，结构化的配置问题，可移除的 ticker 监听器），Spring Boot 和 Micronaut 端点上的熔断器操作，`Resilient.shutdownThreads`，Spring AOT 阶段的注解处理器缺失检查，以及会重新变长的 tick（#167、#169 和 #170，[更新日志](changelog.md#1.2.0)）。`release.yml` 运行 46786148750。安装代码片段显示该版本，且它为 *Latest*。`main` 为 1.3.0-SNAPSHOT，API 基线为 1.2.0。
+- 1.3.0（2026-12-03 打标签，同日发布到 Maven Central）：面向 Spring Boot 3.5 的 `resilience4cata-spring-boot3` 和面向 Java 21 上 Micronaut 4.10 的 `resilience4cata-micronaut4`，由 Spring Boot 4 和 Micronaut 5 模块的源码编译，支持 Quarkus 4，Quarkus 默认 bean 不再使用 `@DefaultBean`（#176、#177、#179 和 #188，[更新日志](changelog.md#1.3.0)）。`release.yml` 运行 47217540034。安装代码片段显示该版本，且它为 *Latest*。`main` 为 1.4.0-SNAPSHOT，API 基线为 1.3.0。
 
 ## 评审 :id=the-review
 
