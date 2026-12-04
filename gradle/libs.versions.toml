@@ -21,6 +21,8 @@ concurrencyLimits = "0.5.4"
 micrometer = "1.18.0"
 # optional (compileOnly) in the micrometer module, for MicrometerContextPropagator; the version micrometer-core 1.18.0 uses.
 micrometer-context-propagation = "1.2.1"
+# test-only (examples): the MDC of the context propagation guide, with slf4j-jdk14, whose MDC stores values (slf4j-simple's does not).
+slf4j = "2.0.20"
 # The opentelemetry module compiles against the oldest supported OpenTelemetry API (opentelemetryMinimum: never bump it
 # with the rest, .github/dependabot.yml ignores the artifacts that use it; 1.62.0 is the oldest that Spring Boot 4.1,
 # Quarkus 3.40 and Micronaut 5.2 ship) and minimumOpenTelemetryTest runs its tests on that API and SDK. Every other test
@@ -125,6 +127,8 @@ reactor-test-minimum = { module = "io.projectreactor:reactor-test", version.ref 
 reactive-streams-tck = { module = "org.reactivestreams:reactive-streams-tck", version.ref = "reactiveStreamsTck" }
 blockhound = { module = "io.projectreactor.tools:blockhound", version.ref = "blockhound" }
 micrometer-core = { module = "io.micrometer:micrometer-core", version.ref = "micrometer" }
+slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
+slf4j-jdk14 = { module = "org.slf4j:slf4j-jdk14", version.ref = "slf4j" }
 micrometer-context-propagation = { module = "io.micrometer:context-propagation", version.ref = "micrometer-context-propagation" }
 opentelemetry-bom = { module = "io.opentelemetry:opentelemetry-bom", version.ref = "opentelemetry" }
 opentelemetry-sdk = { module = "io.opentelemetry:opentelemetry-sdk" }

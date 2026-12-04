@@ -117,7 +117,7 @@ Resilience4j 的 `resilience4j-hedge` 模块（2.x）与我们一样是纯编程
 | `averagePlusPercentageDuration(…)`、`averagePlusAmountDuration(…)` | 没有对应物 | 只有固定延迟；把它设置在依赖的 p95 附近 |
 | 总是一次对冲请求 | `@Hedge(maxAttempts = 2)`（默认值） | 最多 10 次尝试 |
 | `withMaxConcurrency(n)`（对冲请求线程池的核心大小） | 没有对应物 | 对冲请求在新的虚拟线程上启动；改由[对冲预算](../policies/hedge.md#the-hedge-budget)限制其数量 |
-| `withContextPropagators(…)` | 没有对应物 | 第 2 次及以后的尝试运行时没有调用方的 `ThreadLocal` |
+| `withContextPropagators(…)` | `ResilienceRegistry.Builder.contextPropagator(…)`（1.4.0） | 一次注册即可到达每一个异步启动：对冲请求、重试、限流器等待、排队的舱壁隔离调用（[上下文](../guides/async.md#context)） |
 | 用于阻塞代码的 `submit(callable, executor)` | 没有对应物 | 同步方法是编译错误（[R4C-HDG-001](../errors.md#r4c-hdg-001)）：请返回 `CompletableFuture` |
 | `HedgeOnPrimarySuccessEvent`、`…OnSecondarySuccessEvent`、`…Failure…` | `HedgeEvent.Hedged`、`Won`、`Skipped`、`Failed` | 在延迟之前就胜出的第一次尝试不发布任何事件 |
 
@@ -192,9 +192,9 @@ Resilience4j 统计每一次调用（它的重试和熔断器的 `calls` meter�
 
 当 Spring 的注解位于类上时，Resilience4j 的切面和 Spring 的事务代理按切面优先级排序。在 resilience4cata 中，带注解的类会变成一个生成的子类，而 Spring 的代理包在它外面，位于策略之外：一个事务会横跨每一次尝试。因此，同时被重试（或对冲）且带事务的 bean 会以 [`R4C-SPR-004`](../errors.md#r4c-spr-004)（Micronaut 为 `R4C-MN-005`，Quarkus 为 `R4C-QK-002`）终止启动。请把策略放到接口上，或者把事务移到另一个 bean 中（[Spring：带注解的类](../guides/spring.md#classes)）。
 
-### 对冲请求不携带线程局部变量 :id=hedge-context
+### 对冲请求和重试中的线程局部变量 :id=hedge-context
 
-对冲的尝试在新的虚拟线程上启动，没有调用方的 `ThreadLocal` 或 MDC，与异步重试一样（[Hedge](../policies/hedge.md)）。Reactor 的 context 确实会到达 `Mono` 方法的每一次尝试。计划提供上下文传播器（[路线图](../roadmap.md#context)）。
+对冲的尝试在新的虚拟线程上启动，该线程不会继承调用方的 `ThreadLocal` 或 MDC，与异步重试一样（[Hedge](../policies/hedge.md)）。Resilience4j 的对冲接受 `withContextPropagators(…)` 的地方，从 1.4.0 起改为在注册表上注册一个 `ContextPropagator`：它把这些值带到每一个异步启动中，而不仅是对冲请求（[异步方法](../guides/async.md#context)）。`Mono` 方法不需要它，Reactor 的 context 就会到达每一次尝试。
 
 ## 同一个服务，两种写法 :id=example
 

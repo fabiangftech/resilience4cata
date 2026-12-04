@@ -211,7 +211,7 @@ Aditivo, então não bloqueia o congelamento. Aproximadamente em ordem de valor.
 - Funcionalidades que o Resilience4j tem, cada uma a decidir (construir, ou documentar por que não): bulkhead com pool de threads, cache, RxJava, suporte a Kotlin, uma transição automática open → half-open, endpoints de eventos, levar o contexto de quem chama às tentativas com hedge.
   - **Resultado:** cada uma decidida no [roadmap](roadmap.md) (proposto, para o dono confirmar item por item). Suas tarefas:
   - [ ] Fase 1 (1.4.0): [métricas de chamadas e de latência](roadmap.md#call-metrics), opt-in.
-  - [ ] Fase 1 (1.4.0): [contexto para inícios assíncronos](roadmap.md#context).
+  - [x] Fase 1 (1.4.0): [contexto para inícios assíncronos](roadmap.md#context) (#204, #205, #207).
   - [ ] Fase 1 (1.4.0): [Retrofit e Vert.x](roadmap.md#retrofit-vertx), testados e documentados.
   - [ ] Fase 2 (1.5.0): [transição automática para half-open](roadmap.md#auto-half-open), opt-in.
   - [ ] Fase 2 (1.5.0): [espera crescente no estado open](roadmap.md#open-backoff).

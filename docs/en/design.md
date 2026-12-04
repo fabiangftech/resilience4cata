@@ -214,7 +214,7 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
 1. This design, approved (#202).
 2. `core`: the API, the capture and restore, the class loader fix, tests and JMH numbers. Done.
 3. The integrations' beans, and the Micrometer propagator. Done.
-4. The guide, in every language.
+4. The guide, in every language. Done.
 
 ## Open questions
 

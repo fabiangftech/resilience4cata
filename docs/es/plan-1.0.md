@@ -211,7 +211,7 @@ Aditivo, así que no bloquea congelar la API. Más o menos en orden de valor. Lo
 - Funciones que Resilience4j tiene, cada una por decidir (construirla, o documentar por qué no): bulkhead con thread pool, cache, RxJava, soporte de Kotlin, una transición automática de open a half-open, endpoints de eventos, llevar el contexto de quien llama a los intentos de un hedge.
   - **Resultado:** cada una decidida en la [hoja de ruta](roadmap.md) (propuesto, para que el dueño lo confirme punto por punto). Sus tareas:
   - [ ] Fase 1 (1.4.0): [métricas de llamadas y de latencia](roadmap.md#call-metrics), opcionales.
-  - [ ] Fase 1 (1.4.0): [contexto para los inicios asíncronos](roadmap.md#context).
+  - [x] Fase 1 (1.4.0): [contexto para los inicios asíncronos](roadmap.md#context) (#204, #205, #207).
   - [ ] Fase 1 (1.4.0): [Retrofit y Vert.x](roadmap.md#retrofit-vertx), probados y documentados.
   - [ ] Fase 2 (1.5.0): [paso automático a half-open](roadmap.md#auto-half-open), opcional.
   - [ ] Fase 2 (1.5.0): [espera creciente en el estado abierto](roadmap.md#open-backoff).

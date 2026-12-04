@@ -211,7 +211,7 @@
 - Resilience4j 拥有的功能，逐项决定（实现，或写明为何不实现）：线程池舱壁隔离、缓存、RxJava、Kotlin 支持、自动的 open → half-open 转换、事件端点、把调用方的上下文带入对冲的尝试。
   - **结果：** 每一项都已在[路线图](roadmap.md)中决定（作为提议，由所有者逐项确认）。其任务：
   - [ ] 第 1 阶段（1.4.0）：[调用和延迟指标](roadmap.md#call-metrics)，可选开启。
-  - [ ] 第 1 阶段（1.4.0）：[异步启动的上下文](roadmap.md#context)。
+  - [x] 第 1 阶段（1.4.0）：[异步启动的上下文](roadmap.md#context)（#204、#205、#207）。
   - [ ] 第 1 阶段（1.4.0）：[Retrofit 和 Vert.x](roadmap.md#retrofit-vertx)，经过测试并有文档。
   - [ ] 第 2 阶段（1.5.0）：[自动转换为半开](roadmap.md#auto-half-open)，可选开启。
   - [ ] 第 2 阶段（1.5.0）：[打开状态下逐渐增长的等待](roadmap.md#open-backoff)。

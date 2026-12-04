@@ -433,7 +433,7 @@ public class ProductCatalog {
 }
 ```
 
-对冲需要异步方法（`CompletionStage`、`CompletableFuture` 或 `Mono`）：如果第一次尝试在 `delay` 之后仍没有结果，就开始第二次，先到的结果胜出。只对读操作使用对冲，因为依赖会收到两次请求。之后的尝试在新的虚拟线程上开始，没有调用方的 `ThreadLocal`，所以不要在方法里依赖 `@RequestScoped` bean 或 MDC。SmallRye Fault Tolerance 没有对冲。属性：[对冲](../policies/hedge.md)。
+对冲需要异步方法（`CompletionStage`、`CompletableFuture` 或 `Mono`）：如果第一次尝试在 `delay` 之后仍没有结果，就开始第二次，先到的结果胜出。只对读操作使用对冲，因为依赖会收到两次请求。之后的尝试在新的虚拟线程上开始，没有调用方的 `ThreadLocal`，所以不要在方法里依赖 `@RequestScoped` bean；[`ContextPropagator`](async.md#context) bean 会把 MDC 和其他 thread-local 带到那里。SmallRye Fault Tolerance 没有对冲。属性：[对冲](../policies/hedge.md)。
 
 ### 回退 :id=feature-fallback
 

@@ -510,7 +510,8 @@ public class ProductCatalog {
 Un hedge necesita un método asíncrono (`CompletionStage`, `CompletableFuture` o `Mono`): si el primer intento no ha
 respondido tras `delay`, empieza un segundo y gana la primera respuesta. Usa hedge solo en lecturas, porque la
 dependencia recibe la petición dos veces. Los intentos siguientes empiezan en un hilo virtual nuevo, sin los
-`ThreadLocal` del llamador, así que no cuentes con beans `@RequestScoped` ni con el MDC dentro del método. SmallRye
+`ThreadLocal` del llamador, así que no cuentes con beans `@RequestScoped` dentro del método; un bean
+[`ContextPropagator`](async.md#context) lleva ahí el MDC y otros thread-locals. SmallRye
 Fault Tolerance no tiene hedging. Atributos: [Hedge](../policies/hedge.md).
 
 ### Fallback :id=feature-fallback

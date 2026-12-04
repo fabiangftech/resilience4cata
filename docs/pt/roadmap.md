@@ -30,7 +30,7 @@ marcado como feito aqui, e no [plano](plan-1.0.md#after-10), no pull request que
 | O `initialState` de um breaker | `enabled = false`, ou `forceOpen()` / `disable()` do handle na inicialização | Coberto ([handle](policies/circuit-breaker.md#handle)) |
 | Spring Boot 3 | `resilience4cata-spring-boot3` (1.3.0) | Coberto ([Spring Boot 3](guides/spring.md#spring-boot-3)) |
 | Métricas de sucesso e de latência para cada chamada | Não contadas | [Fase 1](#phase-1): opt-in |
-| Propagadores de contexto (`ContextPropagator`) | Inícios assíncronos não levam `ThreadLocal`s nem MDC | [Fase 1](#phase-1) |
+| Propagadores de contexto (`ContextPropagator`) | `ContextPropagator` no registry (1.4.0) | Coberto ([métodos assíncronos](guides/async.md#context)) |
 | Decorators de Retrofit e Vert.x | Não testados | [Fase 1](#phase-1): testar e documentar |
 | Open → half-open automático | Half-open na próxima chamada | [Fase 2](#phase-2): opt-in |
 | `waitIntervalFunctionInOpenState` | Um `waitInOpen` fixo | [Fase 2](#phase-2) |
@@ -72,6 +72,8 @@ compartilhada no hot path ([por quê](faq.md#success-metrics)).
   desligado; novas linhas em `contract/metrics.txt`; o FAQ e a página de migração dizem como ligá-lo.
 
 ### Contexto para inícios assíncronos :id=context
+
+**Feito** em #204, #205 e #207, para a 1.4.0: [métodos assíncronos](guides/async.md#context).
 
 Retries assíncronos com atraso, hedges, esperas do rate limiter e chamadas enfileiradas no bulkhead começam em uma nova
 virtual thread, sem os `ThreadLocal`s nem o MDC do chamador ([métodos assíncronos](guides/async.md)). O Resilience4j

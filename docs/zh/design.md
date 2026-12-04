@@ -175,7 +175,7 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
 1. 本设计已获批准（#202）。
 2. `core`：API、捕获和恢复、类加载器修复、测试和 JMH 数据。已完成。
 3. 各集成的 bean，以及 Micrometer 传播器。已完成。
-4. 指南，覆盖每种语言。
+4. 指南，覆盖每种语言。已完成。
 
 ## 未决问题 :id=open-questions
 

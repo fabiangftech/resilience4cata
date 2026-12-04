@@ -254,6 +254,25 @@ class ContextPropagationTest {
     }
 
     @Test
+    void aCallCancelledBeforeItsWorkStartsNeverRestores() throws Exception {
+        StepTicker ticker = new StepTicker();
+        RetryPolicy retry = new RetryPolicy("r", RetryConfig.builder().maxAttempts(2).delay(Duration.ofMillis(1))
+                .build(), PolicyEnvironment.of(ticker, null).withPropagators(List.of(trace)));
+        CompletableFuture<String> first = new CompletableFuture<>();
+        AtomicInteger attempts = new AtomicInteger();
+        TRACE.set("request-1");
+        CompletableFuture<String> result = retry.executeAsync(() -> attempts.incrementAndGet() == 1 ? first : seen());
+        failFromAnotherRequest(first); // the next attempt now waits for its delay
+
+        result.cancel(true);
+        ticker.runDue();
+
+        assertThat(trace.captures).hasValue(1);
+        assertThat(trace.restores).as("the snapshot is dropped").hasValue(0);
+        assertThat(attempts).hasValue(1);
+    }
+
+    @Test
     void theRegistrysPropagatorsReachPipelinesAndASynchronousCallCapturesNothing() throws Exception {
         ResilienceRegistry registry = ResilienceRegistry.builder().contextPropagator(trace).build();
         Pipeline<String> pipeline = Pipeline.builder(registry, "p", String.class)

@@ -31,7 +31,7 @@ número.
 | El `initialState` de un breaker | `enabled = false`, o `forceOpen()` / `disable()` del handle al arrancar | Cubierto ([handle](policies/circuit-breaker.md#handle)) |
 | Spring Boot 3 | `resilience4cata-spring-boot3` (1.3.0) | Cubierto ([Spring Boot 3](guides/spring.md#spring-boot-3)) |
 | Métricas de éxito y latencia de cada llamada | No se cuentan | [Fase 1](#phase-1): opcional |
-| Propagadores de contexto (`ContextPropagator`) | Los inicios async no llevan `ThreadLocal` ni MDC | [Fase 1](#phase-1) |
+| Propagadores de contexto (`ContextPropagator`) | `ContextPropagator` en el registro (1.4.0) | Cubierto ([métodos async](guides/async.md#context)) |
 | Decoradores de Retrofit y Vert.x | Sin probar | [Fase 1](#phase-1): probar y documentar |
 | Paso automático de open a half-open | Half-open en la siguiente llamada | [Fase 2](#phase-2): opcional |
 | `waitIntervalFunctionInOpenState` | Un `waitInOpen` fijo | [Fase 2](#phase-2) |
@@ -74,6 +74,8 @@ compartida en la ruta crítica ([por qué](faq.md#success-metrics)).
   encenderla.
 
 ### Contexto para los inicios asíncronos :id=context
+
+**Hecho** en #204, #205 y #207, para la 1.4.0: [métodos async](guides/async.md#context).
 
 Los retries async con espera, los hedges, las esperas del rate limiter y las llamadas encoladas del bulkhead empiezan
 en un virtual thread nuevo, sin los `ThreadLocal` ni el MDC de quien llama ([métodos async](guides/async.md)).

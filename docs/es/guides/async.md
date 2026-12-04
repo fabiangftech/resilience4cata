@@ -52,7 +52,7 @@ Reglas que valen para todas las políticas:
 - **Un método que lanza una excepción en lugar de devolver un stage** se trata como un stage fallido: las políticas ven la excepción y, si nada la recupera, el future devuelto falla con ella. Un método que devuelve `null` en lugar de un stage falla de la misma forma con una `NullPointerException`.
 - **Las fallas se desenvuelven.** Un stage que falla con `CompletionException` o `ExecutionException` se juzga por su causa, así que `retryOn`, `recordOn`, los classifiers y las firmas de los fallbacks ven tu excepción (`IOException` en el ejemplo), no el envoltorio.
 - **Los rechazos hacen fallar el future.** Un breaker abierto, un bulkhead lleno, un adaptive limit lleno o un rate limiter agotado hacen fallar el future devuelto con `CallNotPermittedException`, `BulkheadFullException`, `AdaptiveLimitFullException` o `RateLimitExceededException`.
-- **Los callbacks no corren en el timer.** Los reintentos diferidos, los hedges, las esperas del rate limiter y los timeouts se disparan en un timer de la librería, que pasa el trabajo a un thread virtual nuevo; lo mismo hace una llamada en cola de un bulkhead cuando obtiene su lugar. Ese thread tiene el context class loader de quien llama (el del thread que hizo la llamada) y ningún `ThreadLocal`, MDC ni valor thread-local heredado: nunca los de otro request. Pasa explícitamente lo que necesita un intento (en los métodos `Mono` y `Flux`, el contexto de Reactor llega a cada intento).
+- **Los callbacks no corren en el timer.** Los reintentos diferidos, los hedges, las esperas del rate limiter y los timeouts se disparan en un timer de la librería, que pasa el trabajo a un thread virtual nuevo; lo mismo hace una llamada en cola de un bulkhead cuando obtiene su lugar. Ese thread tiene el context class loader de quien llama (el del thread que hizo la llamada) y ningún `ThreadLocal`, MDC ni valor thread-local heredado: nunca los de otro request. Para llevar ahí el MDC, el tracing u otros thread-locals, registra un [propagador de contexto](#context) (en los métodos `Mono` y `Flux`, el contexto de Reactor llega a cada intento).
 
 Una llamada que vence su timeout, del mismo test:
 
@@ -66,6 +66,77 @@ assertThatThrownBy(() -> eta.get(5, TimeUnit.SECONDS))
 ```
 
 Cuando haces `join()` o `get()` sobre el future, el JDK envuelve la falla: `join()` lanza `CompletionException` y `get()` lanza `ExecutionException`, con la excepción de la política como causa.
+
+## Contexto: MDC, tracing y otros thread-locals :id=context
+
+El trabajo que una política arranca después corre en un thread virtual nuevo, que no tiene ninguno de los thread-locals de quien llama. Sin nada más, el segundo intento de un retry escribe logs sin el MDC del request, y un span que empiece ahí no tiene padre. Registra un `ContextPropagator`, y la librería captura los valores de quien llama cuando empieza una llamada asíncrona y los restaura alrededor de ese trabajo: el siguiente intento de un retry, un hedge, el arranque diferido de un rate limiter, una llamada en cola de un bulkhead cuando obtiene su lugar, un timeout asíncrono que se dispara. El fallback, y tus stages dependientes que se completan en ese thread, también los ven.
+
+Un propagador de MDC, de `examples/src/test`:
+
+<!-- snippet: context-mdc -->
+```java
+public final class MdcPropagator implements ContextPropagator {
+
+    @Override
+    public Snapshot capture() {
+        Map<String, String> captured = MDC.getCopyOfContextMap();     // on the caller's thread
+        return () -> {
+            Map<String, String> previous = MDC.getCopyOfContextMap(); // on the thread that runs the work
+            set(captured);
+            return () -> set(previous);                               // after the work, on the same thread
+        };
+    }
+
+    private static void set(Map<String, String> values) {
+        if (values == null) {
+            MDC.clear();
+        } else {
+            MDC.setContextMap(values);
+        }
+    }
+}
+```
+
+Registrado en el registro:
+
+<!-- snippet: context-register -->
+```java
+ResilienceRegistry registry = ResilienceRegistry.builder()
+        .contextPropagator(new MdcPropagator())
+        .build();
+TrackingClient tracking = Resilient.of(TrackingClient.class, http, registry);
+
+MDC.put("requestId", "r-42");
+CompletableFuture<String> status = tracking.track("p-1");
+// every attempt, the retries on new virtual threads included, logs with requestId=r-42
+```
+
+- **`capture()`** corre en el thread de quien llama, una vez por llamada asíncrona y por política que pueda arrancar trabajo después. Las llamadas sincrónicas no capturan nada: sus reintentos y timeouts se quedan en el thread de quien llama.
+- **`restore()`** corre en el thread que ejecuta el trabajo, y el scope que devuelve se cierra después del trabajo, en el mismo thread. Con un `ManualClock` ese thread es el que avanza el reloj ([testing](testing.md)), así que `close()` debe devolverle lo que tenía, como hace `MdcPropagator`.
+- **Un snapshot puede no restaurarse nunca** (el primer intento tiene éxito, o la llamada se cancela), así que no debe retener nada que haya que liberar.
+- **Varios propagadores** se restauran en el orden en que se registraron, y se cierran en el orden inverso.
+- **Fallas.** `capture()` lanza: la llamada falla con esa excepción, como si el método la hubiera lanzado. `restore()` lanza: ningún intento empieza sin su contexto, y la llamada falla con esa excepción; un timeout que se dispara o una espera del bulkhead que vence terminan la llamada igual, y la excepción va al manejador de excepciones no capturadas del thread. `close()` lanza: la excepción va a ese manejador.
+- **Los métodos `Mono` y `Flux`** no lo necesitan: el contexto de Reactor llega a cada intento, y la propagación automática de contexto de Reactor cubre los thread-locals.
+- **Costo.** Sin propagador, nada. Con uno, `capture()` corre cuando empieza cada llamada asíncrona, también las que nunca arrancan trabajo después; `MDC.getCopyOfContextMap()` copia el mapa cada vez.
+
+### La propagación de contexto de Micrometer :id=context-micrometer
+
+Con `io.micrometer:context-propagation` en el class path (las aplicaciones de Spring Boot y Micronaut normalmente ya lo tienen), un solo propagador de `resilience4cata-micrometer` lleva todos los valores que esa librería conoce: los de los accessors que encuentra a través de `ServiceLoader`, como el de Micrometer Observation, y el MDC una vez registrado su accessor:
+
+<!-- snippet: context-micrometer -->
+```java
+ContextRegistry.getInstance().registerThreadLocalAccessor(new Slf4jThreadLocalAccessor()); // the MDC
+
+ResilienceRegistry registry = ResilienceRegistry.builder()
+        .contextPropagator(MicrometerContextPropagator.create())
+        .build();
+```
+
+`MicrometerContextPropagator.create(ContextSnapshotFactory)` acepta una factory propia: otro `ContextRegistry`, o `clearMissing(true)` para que el trabajo no vea ningún valor que quien llama no tenía.
+
+### Spring Boot, Micronaut y Quarkus :id=context-frameworks
+
+Declara beans `ContextPropagator`. La integración registra cada uno en el registro que construye, en el orden de `@Order` en Spring Boot y Micronaut, y en el orden de `@Priority`, la más alta primero, en Quarkus.
 
 ## Cancelación
 
@@ -133,3 +204,4 @@ Las llamadas async asignan memoria: cada capa crea futures y pasa por callbacks 
 
 - `Pipeline.executeAsync(...)` da el mismo comportamiento sin anotaciones ([Pipeline](pipeline.md)).
 - Con un `ManualClock`, los delays y timeouts async corren en el thread que avanza el reloj ([tests](testing.md)).
+- Por qué el contexto se captura cuando empieza la llamada, y las reglas de fallas en detalle ([diseño](../design.md#context)).
