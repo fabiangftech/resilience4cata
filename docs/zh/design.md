@@ -80,9 +80,106 @@ resilience4cata 是一个面向 **纯 Java 21+** 的弹性库：熔断器（circ
 | 用户指南 | **已完成**：[入门](start/quickstart.md)，每个代码片段都由 `examples/.../GuideTest.java` 编译并运行；GitHub 上的根目录 `README.md` |
 | CI（GitHub Actions） | **已完成**，在 GitHub 上：每次 push 和 PR 在 JDK 21 和 25 上运行 `build`（`./gradlew build -PtestJdk=N`），每个 PR 运行 `alloc-gate`（`./gradlew :benchmark:allocationCheck`：40 个基准测试对照 `benchmark/allocation-budgets.properties` 中的 B/op 预算），每次 push 到 main 之后以及每晚运行 `stress`（jcstress quick，在 x86 和 ARM 上），每周运行 `stress-default`（jcstress 默认模式，在 x86 和 ARM 上），`stress-mutants`（手动：一次削弱一个保护条件并检查 jcstress 能否捕获，在 x86 和 ARM 上），每晚运行 `fuzz`（使用新种子运行模型测试和注解处理器的模糊测试），每周运行 `soak`（每个策略在负载下运行 2 小时，检查没有任何东西增长：[浸泡测试](benchmarks.md#soak-test)），每周运行 `mutation`（针对 `core` 单元测试的 PIT 变异测试，报告没有被任何测试检测到的变异体），`sonar`（带覆盖率的 SonarCloud），在涉及构建或注解处理器的 PR 上运行 `consumer`（像用户那样，由一个 Gradle 项目和一个 Maven 项目在 class path 和 module path 上安装并使用已发布的构件），对工作流文件运行 `actionlint`；`release`（手动，在 `v<version>` 标签上）先运行完整的 `build`；Dependabot 负责版本目录和 actions，后者固定到提交 SHA |
 
+## 提议：异步启动的上下文（1.4.0） :id=context
+
+状态：**提议中**，在编写任何代码之前需由维护者批准（[路线图](roadmap.md#context)）。下面的 API 是公开的，并会在整个 1.x 系列中保留，因此先在这里确定下来。
+
+### 问题 :id=context-problem
+
+异步调用可能会在调用方从未见过的线程上继续执行。以下是库稍后启动工作的地方，每一处都在新的虚拟线程上（`Threads.startVirtual`）：
+
+| 位置 | 由谁启动 | 目前捕获的内容 |
+|---|---|---|
+| 重试的下一次尝试（`RetryPolicy.AsyncAttempts`） | 共享的延迟定时器（`AsyncSupport.later`） | 上下文类加载器，在 `later` 中 |
+| 对冲请求的下一次尝试（`HedgePolicy`），在其延迟之后，或在失败后立即发起 | 异步定时器，或 `later(0, …)` | 上下文类加载器 |
+| 限流器的延迟启动（`RateLimiterPolicy.DelayedStart`） | `later(wait, …)` | 上下文类加载器 |
+| 排队的舱壁隔离调用获得其槽位（`BulkheadPolicy`、`BulkheadWaiters`） | 释放槽位的那个调用 | 上下文类加载器，在创建等待者时 |
+| 异步超时触发（`TimeoutTimer`） | 超时定时器 | 上下文类加载器，在条目被推入时 |
+
+新线程不会继承任何 thread-local 值，这是有意为之（[异步方法](guides/async.md)）：启动它的线程属于另一个调用。因此 MDC、追踪 span、安全和区域设置的 thread-local 在尝试中、在策略的回调中、在降级中，以及在调用方于该线程上完成的依赖 stage 中都会缺失。同一个请求的日志和追踪会在没有任何错误的情况下丢失上下文。
+
+为这份设计阅读代码时发现了一个相关的 bug。上下文类加载器本应是调用方的，正如[异步方法](guides/async.md)所说。但重试以及失败后的对冲请求是在 `later` 中捕获它的，而 `later` 运行在失败尝试的 stage 的回调里。当 stage 在另一个线程（例如 HTTP 客户端的线程）上完成时，类加载器就是那个线程的。下面的设计用一次捕获同时修复这两个问题。
+
+### 设计 :id=context-design
+
+**在调用开始时于调用方线程上捕获。在新线程上围绕工作进行恢复。之后撤销。**
+
+```java
+package dev.resilience4cata;
+
+/** Carries a thread's context into the work the library starts on another thread for an asynchronous call. */
+@FunctionalInterface
+public interface ContextPropagator {
+
+    /** On the caller's thread, when an asynchronous call starts. Must not hold anything that needs releasing. */
+    Snapshot capture();
+
+    @FunctionalInterface
+    interface Snapshot {
+        /** On the thread that runs the work, before it; the scope is closed after the work, on the same thread. */
+        Scope restore();
+    }
+
+    @FunctionalInterface
+    interface Scope extends AutoCloseable {
+        @Override
+        void close();
+    }
+}
+```
+
+在注册表上注册，按给定的顺序：
+
+```java
+ResilienceRegistry registry = ResilienceRegistry.builder()
+        .contextPropagator(mdc)
+        .contextPropagator(tracing)
+        .build();
+```
+
+- **存放位置：**`PolicyEnvironment` 持有注册表的传播器，在构建时组合成一个；没有传播器时为 `null`。策略把它复制到一个 `final` 字段中，就像对时钟那样。
+- **何时捕获：**在每个可能稍后启动工作的策略（重试、对冲请求、带 `maxWait` 的限流器、带 `maxWait` 的舱壁隔离、异步超时）的每次异步调用开始时，在调用方线程上，捕获到调用已有的状态对象中（`AsyncAttempts`、对冲请求的调用、`DelayedStart`、舱壁隔离的等待者、定时器条目）。快照在那里取代类加载器字段：类加载器成为快照的一部分，在同一时刻被捕获，从而修复上面的 bug。
+- **在哪里恢复：**在 `Threads.startVirtual` 中，围绕任务：`try (Scope s = snapshot.restore()) { task.run(); }`。使用 `ManualClock` 时，任务在推进时钟的线程上运行，因此 `close()` 在那里很重要：它会把该线程原有的值放回去。
+- **嵌套策略：**内层策略的异步启动在外层策略已恢复的上下文中运行，因此它会再次捕获相同的值。每一层每次调用捕获一次；只在最外层捕获一次需要新的生成代码，而由旧版注解处理器生成的代码必须能在这个 core 上继续工作。
+- **同步调用：**什么都不做。它们的重试会睡眠，超时运行在调用方线程上。
+- **Reactor：**不变。`Mono` 和 `Flux` 方法已经把 Reactor 的上下文传递给每次尝试，而 Reactor 自身的自动上下文传播在那里覆盖了 thread-local。
+- **被取消的调用：**从未被恢复的快照会被丢弃。这就是 `capture()` 不能持有资源的原因。
+
+### 传播器中的失败 :id=context-failures
+
+- `capture()` 抛出异常：发生在调用方线程上，在任何策略起作用之前，因此异常会像它调用的任何代码抛出的那样到达调用方。调用不会开始。
+- `restore()` 抛出异常：工作不会在没有上下文的情况下运行。调用的结果以该异常失败，因此不会有调用永远等待。
+- `close()` 抛出异常：工作已经结束，其结果已设置，因此异常交给虚拟线程的未捕获异常处理器。
+
+### 开销 :id=context-cost
+
+- **没有传播器时：**在每个可能稍后启动工作的层中，每次异步调用一次 `null` 检查。状态对象保持原有大小：快照字段取代了类加载器字段。
+- **有传播器时：**`capture()` 的开销，每次调用每层一次，对于没有稍后启动任何工作就结束的调用（第一次尝试就成功的重试）也是如此。只在调度工作时才捕获会读到错误的线程，正如类加载器的 bug 所示。MDC 的 `getCopyOfContextMap()` 每次捕获都会分配一个 map。
+- **合并前测量：**异步基准测试在一个和四个线程下、修改前后的 JMH 数据，以及没有传播器时分配门禁保持不变。
+
+### 集成 :id=context-integrations
+
+- **Spring Boot、Micronaut、Quarkus：**注册每一个 `ContextPropagator` bean，按框架自身的排序方式排列（`@Order`、`@Order`/`Ordered`、`@Priority`）。
+- **Micrometer 的上下文传播：**`resilience4cata-micrometer` 提供 `MicrometerContextPropagator.create()`，基于 `io.micrometer:context-propagation` 的 `ContextSnapshotFactory`。它用一个传播器携带该库知道的所有值（通过其 SLF4J 访问器的 MDC、Micrometer 的观测和追踪）。该依赖保持可选（`compileOnly`），因为 Spring Boot 和 Micronaut 应用通常已经有它。
+- **指南：**在[异步方法](guides/async.md)中增加一节，包含一个手写的 MDC 传播器，以及 Micrometer 的传播器。
+
+### 测试 :id=context-tests
+
+- 首先，一个目前会失败的测试：一个被重试的异步调用，其 stage 在另一个线程上完成，检查下一次尝试的类加载器。
+- 针对上表每一行的确定性测试，使用 `ManualClock` 和包私有接缝：值在尝试、降级和依赖 stage 中被恢复，之后被移除；在工作开始前被取消的调用从不恢复；三个方法各自的失败。
+- 由上一个发布版本生成的代码在这个 core 上运行（`-Pr4c.generatedBy=baseline`），同样获得传播，因为它位于 core 中。
+- 对新路径进行变异测试（`:mutation:pitest`）。
+
+### 步骤 :id=context-steps
+
+1. 本设计获得批准（本 pull request）。
+2. `core`：API、捕获和恢复、类加载器修复、测试和 JMH 数据。
+3. 各集成的 bean，以及 Micrometer 传播器。
+4. 指南，覆盖每种语言。
+
 ## 未决问题 :id=open-questions
 
-目前没有未决问题。新的问题会添加在这里。
+- **上下文传播**（[提议](#context)）：API 的名称和结构、三条失败规则，以及 Micrometer 传播器是放在 `resilience4cata-micrometer` 中发布，还是放在单独的模块中。
 
 ## 研究文档 :id=research-documents
 

@@ -80,9 +80,146 @@ Tomadas quando a API foi revisada antes do congelamento ([plano até a 1.0](plan
 | Guia do usuário | **Pronto**: [primeiros passos](start/quickstart.md), cada snippet compilado e executado por `examples/.../GuideTest.java`; `README.md` na raiz para o GitHub |
 | CI (GitHub Actions) | **Pronto**, no GitHub: `build` em JDK 21 e 25 a cada push e PR (`./gradlew build -PtestJdk=N`), `alloc-gate` a cada PR (`./gradlew :benchmark:allocationCheck`: 40 benchmarks contra seus orçamentos de B/op em `benchmark/allocation-budgets.properties`), `stress` (jcstress quick, em x86 e ARM) depois de cada push para main e todas as noites, `stress-default` (jcstress no modo padrão em x86 e ARM) semanalmente, `stress-mutants` (manual: enfraquece uma guarda por vez e verifica que o jcstress a detecta, em x86 e ARM), `fuzz` (os testes de modelo e o teste de fuzz do processor com novas sementes) todas as noites, `soak` (todas as policies sob carga por 2 horas, verificando que nada cresce: [teste de soak](benchmarks.md#soak-test)) semanalmente, `mutation` (testes de mutação PIT do `core` contra seus testes unitários, um relatório dos mutantes que nenhum teste detecta) semanalmente, `sonar` (SonarCloud com cobertura), `consumer` (os artefatos publicados instalados e usados por um projeto Gradle e um Maven, no class path e no module path, como um usuário faria) em PRs que mexem no build ou no processor, `actionlint` nos arquivos de workflow; `release` (manual, numa tag `v<version>`) executa o `build` inteiro primeiro; Dependabot para o version catalog e as actions, que são fixadas por SHA de commit |
 
+## Proposta: contexto para inícios assíncronos (1.4.0) :id=context
+
+Status: **proposta**, para o mantenedor aprovar antes de qualquer código ([roadmap](roadmap.md#context)). A API abaixo
+é pública e permanece por toda a linha 1.x, então é definida aqui primeiro.
+
+### O problema :id=context-problem
+
+Uma chamada assíncrona pode continuar numa thread que quem chama nunca vê. Estes são os lugares onde a biblioteca
+inicia trabalho mais tarde, cada um numa nova virtual thread (`Threads.startVirtual`):
+
+| Onde | Iniciado por | Capturado hoje |
+|---|---|---|
+| A próxima tentativa de um retry (`RetryPolicy.AsyncAttempts`) | o timer de atraso compartilhado (`AsyncSupport.later`) | o context class loader, em `later` |
+| A próxima tentativa de um hedge (`HedgePolicy`), depois do seu atraso ou imediatamente depois de uma falha | o timer assíncrono, ou `later(0, …)` | o context class loader |
+| O início atrasado de um rate limiter (`RateLimiterPolicy.DelayedStart`) | `later(wait, …)` | o context class loader |
+| Uma chamada de bulkhead na fila que recebe seu slot (`BulkheadPolicy`, `BulkheadWaiters`) | a chamada que libera o slot | o context class loader, quando o waiter é criado |
+| Um timeout assíncrono que dispara (`TimeoutTimer`) | o timer de timeout | o context class loader, quando a entrada é inserida |
+
+A nova thread não herda nenhum valor thread-local, por design ([métodos assíncronos](guides/async.md)): a thread que
+a inicia pertence a outra chamada. Então MDC, spans de tracing e thread-locals de segurança e de locale faltam na
+tentativa, nos callbacks das policies, no fallback e nos stages dependentes de quem chama que completam nessa thread.
+Os logs e traces de uma requisição perdem seu contexto sem nenhum erro.
+
+Ler o código para este design revelou um bug relacionado. O context class loader deveria ser o de quem chama, como
+diz [métodos assíncronos](guides/async.md). Mas um retry e um hedge depois de uma falha o capturam em `later`, que
+roda no callback do stage da tentativa que falhou. Quando o stage completa em outra thread (a de um cliente HTTP), o
+class loader é o dessa thread. O design abaixo corrige os dois com uma única captura.
+
+### O design :id=context-design
+
+**Capturar na thread de quem chama, quando a chamada começa. Restaurar em volta do trabalho na nova thread. Desfazer
+depois.**
+
+```java
+package dev.resilience4cata;
+
+/** Carries a thread's context into the work the library starts on another thread for an asynchronous call. */
+@FunctionalInterface
+public interface ContextPropagator {
+
+    /** On the caller's thread, when an asynchronous call starts. Must not hold anything that needs releasing. */
+    Snapshot capture();
+
+    @FunctionalInterface
+    interface Snapshot {
+        /** On the thread that runs the work, before it; the scope is closed after the work, on the same thread. */
+        Scope restore();
+    }
+
+    @FunctionalInterface
+    interface Scope extends AutoCloseable {
+        @Override
+        void close();
+    }
+}
+```
+
+Registrados no registry, na ordem dada:
+
+```java
+ResilienceRegistry registry = ResilienceRegistry.builder()
+        .contextPropagator(mdc)
+        .contextPropagator(tracing)
+        .build();
+```
+
+- **Onde fica:** `PolicyEnvironment` guarda os propagators do registry, compostos em um só no momento do build, ou
+  `null` se não houver nenhum. As policies o copiam para um campo `final`, como fazem com o clock.
+- **Quando captura:** no início de toda chamada assíncrona de uma policy que pode iniciar trabalho mais tarde (retry,
+  hedge, rate limiter com `maxWait`, bulkhead com `maxWait`, timeout assíncrono), na thread de quem chama, dentro do
+  objeto de estado da chamada que já existe (`AsyncAttempts`, a chamada do hedge, `DelayedStart`, o waiter do
+  bulkhead, a entrada do timer). O snapshot substitui ali o campo do class loader: o class loader passa a fazer parte
+  do snapshot, capturado no mesmo momento, o que corrige o bug acima.
+- **Onde restaura:** em `Threads.startVirtual`, em volta da tarefa: `try (Scope s = snapshot.restore()) { task.run(); }`.
+  Com um `ManualClock`, as tarefas rodam na thread que avança o clock, então `close()` importa ali: ele devolve o que
+  essa thread tinha.
+- **Policies aninhadas:** o início assíncrono de uma policy interna roda dentro do contexto restaurado da externa,
+  então captura os mesmos valores de novo. Cada camada captura uma vez por chamada; uma única captura na camada mais
+  externa exigiria novo código gerado, e o código gerado por processors mais antigos deve continuar funcionando
+  com este core.
+- **Chamadas síncronas:** nada. Seus retries dormem e seus timeouts rodam na thread de quem chama.
+- **Reactor:** sem mudanças. Os métodos `Mono` e `Flux` já passam o contexto do Reactor para cada tentativa, e a
+  propagação automática de contexto do próprio Reactor cobre os thread-locals ali.
+- **Chamadas canceladas:** um snapshot que nunca é restaurado é descartado. É por isso que `capture()` não deve
+  segurar recursos.
+
+### Falhas num propagator :id=context-failures
+
+- `capture()` lança: na thread de quem chama, antes de qualquer policy agir, então a exceção chega a quem chama como
+  de qualquer código que ele chamou. A chamada não começa.
+- `restore()` lança: o trabalho não roda sem seu contexto. O resultado da chamada falha com essa exceção, então
+  nenhuma chamada espera para sempre.
+- `close()` lança: o trabalho terminou e seu resultado está definido, então a exceção vai para o uncaught exception
+  handler da virtual thread.
+
+### Custo :id=context-cost
+
+- **Sem propagator:** uma verificação de `null` por chamada assíncrona, em cada camada que pode iniciar trabalho mais
+  tarde. Os objetos de estado mantêm o tamanho que têm: o campo do snapshot substitui o campo do class loader.
+- **Com propagators:** o que `capture()` custa, uma vez por chamada e camada, também para as chamadas que terminam
+  sem iniciar nenhum trabalho mais tarde (um retry cuja primeira tentativa dá certo). Capturar só quando o trabalho é
+  agendado leria a thread errada, como mostra o bug do class loader. O `getCopyOfContextMap()` do MDC aloca um mapa
+  por captura.
+- **Medido antes do merge:** JMH com uma e quatro threads, antes e depois, para os benchmarks assíncronos, e o
+  allocation gate sem mudanças sem propagator.
+
+### As integrações :id=context-integrations
+
+- **Spring Boot, Micronaut, Quarkus:** todo bean `ContextPropagator` é registrado, ordenado pela ordenação do próprio
+  framework (`@Order`, `@Order`/`Ordered`, `@Priority`).
+- **Propagação de contexto do Micrometer:** `resilience4cata-micrometer` ganha `MicrometerContextPropagator.create()`,
+  apoiado no `ContextSnapshotFactory` de `io.micrometer:context-propagation`. Ele carrega todo valor que essa
+  biblioteca conhece (MDC através do seu acessor SLF4J, as observations e o tracing do Micrometer) com um único
+  propagator. A dependência continua opcional (`compileOnly`), já que aplicações Spring Boot e Micronaut geralmente
+  já a têm.
+- **O guia:** uma seção em [métodos assíncronos](guides/async.md) com um propagator de MDC escrito à mão, e o do
+  Micrometer.
+
+### Testes :id=context-tests
+
+- Primeiro, um teste que falha hoje: uma chamada assíncrona com retry cujo stage completa em outra thread, verificando
+  o class loader da próxima tentativa.
+- Testes determinísticos, com `ManualClock` e seams package-private, para cada linha da tabela acima: o valor é
+  restaurado para a tentativa, o fallback e os stages dependentes, e removido depois; uma chamada cancelada antes de
+  seu trabalho começar nunca restaura; uma falha em cada um dos três métodos.
+- O código gerado pelo último release, rodando sobre este core (`-Pr4c.generatedBy=baseline`), também recebe a
+  propagação, já que ela vive no core.
+- Testes de mutação dos novos caminhos (`:mutation:pitest`).
+
+### Passos :id=context-steps
+
+1. Este design, aprovado (este pull request).
+2. `core`: a API, a captura e a restauração, a correção do class loader, testes e números de JMH.
+3. Os beans das integrações, e o propagator do Micrometer.
+4. O guia, em todos os idiomas.
+
 ## Questões em aberto :id=open-questions
 
-Nenhuma em aberto. Novas questões são adicionadas aqui.
+- **Propagação de contexto** ([proposta](#context)): os nomes e a forma da API, as três regras de falha, e se o
+  propagator do Micrometer sai em `resilience4cata-micrometer` ou num módulo próprio.
 
 ## Documentos de pesquisa :id=research-documents
 
