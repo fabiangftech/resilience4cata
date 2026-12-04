@@ -40,6 +40,7 @@
 - [从 Resilience4j 迁移](/zh/migrate/from-resilience4j.md)
 - [常见问题](/zh/faq.md)
 - [博客](/zh/blog/README.md)
+- [关于](/zh/about.md)
 - **项目（面向贡献者）**
   - [设计决策](/zh/design.md)
   - [架构](/zh/architecture.md)
