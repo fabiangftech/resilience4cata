@@ -9,6 +9,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added :id=added-unreleased
 
 - **Context propagation into asynchronous starts.** `ResilienceRegistry.Builder.contextPropagator(ContextPropagator)` registers a propagator that captures a value on the caller's thread when an asynchronous call starts, and restores it around the work the policies start later on a new virtual thread: a retry's next attempt, a hedge, a rate limiter's delayed start, a queued bulkhead call, an async timeout that fires. MDC, tracing spans and other thread-locals then reach the attempt, the fallback and the caller's stages that complete there. Without a propagator nothing is captured ([design](design.md#context)).
+- **`ContextPropagator` beans in Spring Boot, Micronaut and Quarkus** are registered on the registry, in the framework's order.
+- **`MicrometerContextPropagator`** in `resilience4cata-micrometer`: one propagator for every value Micrometer's context propagation library knows (observations, tracing, the MDC through its accessor). `io.micrometer:context-propagation` is an optional dependency.
 
 ### Fixed :id=fixed-unreleased
 

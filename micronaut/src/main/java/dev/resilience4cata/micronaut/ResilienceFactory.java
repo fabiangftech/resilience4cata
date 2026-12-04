@@ -1,5 +1,6 @@
 package dev.resilience4cata.micronaut;
 
+import dev.resilience4cata.ContextPropagator;
 import dev.resilience4cata.ResilienceRegistry;
 import dev.resilience4cata.Ticker;
 import dev.resilience4cata.config.ResilienceConfig;
@@ -19,7 +20,8 @@ import java.util.List;
 
 /**
  * The registry: a {@link ResilienceConfig} read from the application's configuration, a
- * {@link ResilienceRegistry.Builder} with the application's {@link Ticker} and {@link EventListener} beans, and the
+ * {@link ResilienceRegistry.Builder} with the application's {@link Ticker}, {@link EventListener} and
+ * {@link ContextPropagator} beans (in {@code @Order}), and the
  * registry built from it once every {@code BeanCreatedEventListener<ResilienceRegistry.Builder>} has customized
  * the builder. The configuration is applied last, so it wins over code. Both the configuration and the registry
  * are {@link Context} beans: an invalid key stops the startup. An application replaces either with
@@ -44,12 +46,21 @@ final class ResilienceFactory {
             builder.ticker(ticker.get());
         }
         registerListeners(builder, context);
+        registerPropagators(builder, context);
         return builder;
     }
 
     @Context
     ResilienceRegistry resilienceRegistry(ResilienceRegistry.Builder builder, ResilienceConfig config) {
         return config.applyTo(builder).build();
+    }
+
+    /** Every {@link ContextPropagator} bean, in {@code @Order}. */
+    private static void registerPropagators(ResilienceRegistry.Builder builder, BeanContext context) {
+        List<BeanRegistration<ContextPropagator>> registrations =
+                new ArrayList<>(context.getBeanRegistrations(ContextPropagator.class));
+        registrations.sort(OrderUtil.COMPARATOR);
+        registrations.forEach(registration -> builder.contextPropagator(registration.getBean()));
     }
 
     /** Every {@link EventListener} bean, in {@code @Order}, for the event type of its bean definition. */

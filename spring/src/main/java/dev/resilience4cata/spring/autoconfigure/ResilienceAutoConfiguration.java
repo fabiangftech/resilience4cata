@@ -1,5 +1,6 @@
 package dev.resilience4cata.spring.autoconfigure;
 
+import dev.resilience4cata.ContextPropagator;
 import dev.resilience4cata.ResilienceRegistry;
 import dev.resilience4cata.Ticker;
 import dev.resilience4cata.config.ResilienceConfig;
@@ -84,11 +85,12 @@ public final class ResilienceAutoConfiguration {
     }
 
     /**
-     * The registry: ticker, listeners and customizers first, then the configuration, which wins.
+     * The registry: ticker, listeners, context propagators and customizers first, then the configuration, which wins.
      *
      * @param config the configuration
      * @param customizers applied in order
      * @param ticker a clock for tests, such as the testkit's {@code ManualClock}
+     * @param propagators registered in {@code @Order}
      * @param beanFactory to find the listener beans and their event types
      * @return the registry
      */
@@ -96,10 +98,11 @@ public final class ResilienceAutoConfiguration {
     @ConditionalOnMissingBean
     ResilienceRegistry resilienceRegistry(ResilienceConfig config,
             ObjectProvider<ResilienceRegistryCustomizer> customizers, ObjectProvider<Ticker> ticker,
-            ConfigurableListableBeanFactory beanFactory) {
+            ObjectProvider<ContextPropagator> propagators, ConfigurableListableBeanFactory beanFactory) {
         ResilienceRegistry.Builder builder = ResilienceRegistry.builder();
         ticker.ifUnique(builder::ticker);
         registerListeners(builder, beanFactory);
+        propagators.orderedStream().forEach(builder::contextPropagator);
         customizers.orderedStream().forEach(customizer -> customizer.customize(builder));
         config.applyTo(builder);
         return builder.build();

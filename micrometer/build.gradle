@@ -8,5 +8,8 @@ description = 'Micrometer metrics for resilience4cata: counters from events, gau
 dependencies {
     api project(':core')
     api libs.micrometer.core
+    // MicrometerContextPropagator only; applications that use it have it already (Spring Boot, Micronaut, Reactor)
+    compileOnly libs.micrometer.context.propagation
     testImplementation project(':testkit')
+    testImplementation libs.micrometer.context.propagation
 }

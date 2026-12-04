@@ -1,5 +1,6 @@
 package dev.resilience4cata.quarkus.runtime;
 
+import dev.resilience4cata.ContextPropagator;
 import dev.resilience4cata.ResilienceRegistry;
 import dev.resilience4cata.Ticker;
 import dev.resilience4cata.config.ResilienceConfig;
@@ -51,6 +52,7 @@ public class ResilienceProducers {
      * @param customizers applied in priority order
      * @param listeners registered for the event type in their bean types
      * @param ticker a clock for tests, such as the testkit's {@code ManualClock}
+     * @param propagators registered in priority order, highest first
      * @param bound told about the registry once it is built
      * @return the registry
      */
@@ -59,7 +61,7 @@ public class ResilienceProducers {
     public ResilienceRegistry resilienceRegistry(ResilienceConfig config,
             @All List<ResilienceRegistryCustomizer> customizers,
             @All List<InstanceHandle<EventListener<?>>> listeners, Instance<Ticker> ticker,
-            @All List<RegistryBound> bound) {
+            @All List<ContextPropagator> propagators, @All List<RegistryBound> bound) {
         ResilienceRegistry.Builder builder = ResilienceRegistry.builder();
         if (ticker.isResolvable()) {
             builder.ticker(ticker.get());
@@ -67,6 +69,7 @@ public class ResilienceProducers {
         for (InstanceHandle<EventListener<?>> listener : listeners) {
             listen(builder, eventType(listener.getBean().getTypes()), listener.get());
         }
+        propagators.forEach(builder::contextPropagator);
         customizers.forEach(customizer -> customizer.customize(builder));
         config.applyTo(builder);
         ResilienceRegistry registry = builder.build();
