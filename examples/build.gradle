@@ -29,6 +29,8 @@ dependencies {
     testImplementation libs.reactor.test
     testImplementation libs.reactive.streams.tck
     testImplementation libs.blockhound
+    // docs/en/guides/http-calls.md: a Feign client wrapped with Resilient.of (FeignClientTest).
+    testImplementation libs.feign.core
     testCompileOnly project(':annotations')
     testAnnotationProcessor project(':processor')
 }

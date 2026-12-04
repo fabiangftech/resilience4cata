@@ -105,6 +105,55 @@ static InventoryClient connect(URI base, ResilienceRegistry registry) {
 
 如果调用方应该得到默认值而不是异常，请添加 `@Fallback`（[降级](../policies/fallback.md)）。
 
+## 使用 Feign :id=feign
+
+Feign 客户端也是一个接口，Feign 构建的代理和其他实现没有区别：把策略放在 Feign 接口上，然后包装这个代理。
+
+<!-- snippet: http-calls-feign-interface -->
+```java
+import dev.resilience4cata.annotation.CircuitBreaker;
+import dev.resilience4cata.annotation.Fallback;
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.Timeout;
+import feign.FeignException.FeignClientException;
+import feign.Param;
+import feign.RequestLine;
+import feign.RetryableException;
+
+public interface PriceApi {
+
+    @RequestLine("GET /prices/{sku}")
+    @Retry(maxAttempts = 3, delay = "200ms", abortOn = FeignClientException.class)
+    @CircuitBreaker(name = "prices", ignoreOn = FeignClientException.class)
+    @Timeout("2s")
+    @Fallback(method = "unknown")
+    String price(@Param("sku") String sku);
+
+    /** No answer, even after the retries: Feign reports I/O errors and read timeouts as RetryableException. */
+    default String unknown(String sku, RetryableException unreachable) {
+        return "unknown";
+    }
+}
+```
+
+<!-- snippet: http-calls-feign-wiring -->
+```java
+static PriceApi connect(String url, ResilienceRegistry registry) {
+    PriceApi feign = Feign.builder()
+            .retryer(Retryer.NEVER_RETRY) // @Retry retries; Feign's own retryer would repeat inside each attempt
+            .options(new Request.Options(1, TimeUnit.SECONDS, 1, TimeUnit.SECONDS, true)) // below @Timeout
+            .target(PriceApi.class, url);
+    return Resilient.of(PriceApi.class, feign, registry);
+}
+```
+
+- **Feign 已经把状态码转换成异常**：4xx 响应为 `FeignClientException`，5xx 为 `FeignServerException`，I/O 错误或读取超时为 `RetryableException`。接口不需要自己的异常类型；和上文一样，`abortOn` 和 `ignoreOn` 让 4xx 响应不进入重试和熔断器。
+- **`Retryer.NEVER_RETRY`**：Feign 默认的 retryer 会在每次尝试内部重复失败的请求，这样 `@Retry` 的数字就不再是实际的次数。
+- **Feign 的读取超时（1 s）低于 `@Timeout`（2 s）**：慢响应会以 `RetryableException` 结束并被重试，最后一次尝试之后由回退方法给出结果。
+- **回退方法是 Feign 接口的 default 方法**；生成的类在 Feign 的代理上调用它，代理会像执行其他 default 方法一样执行它。
+
+各框架集成会替你包装这些客户端：[Spring 的 HTTP 服务客户端](spring.md#http-service-clients)、[Spring Cloud OpenFeign](spring.md#openfeign)、[Micronaut 的声明式客户端](micronaut.md#declarative-clients) 和 [Quarkus 的 REST 客户端](quarkus.md#rest-client)。
+
 ## 只重试可以安全重复的操作 :id=idempotency
 
 重试会再次发送同一个请求。对于 `GET`、`PUT` 和 `DELETE` 这是安全的，它们重复执行会得到相同的结果；但对于创建订单或扣款的 `POST` 则不安全：超时并不能告诉你第一次尝试是否已经成功。对于这类请求，要么不添加 `@Retry`，要么发送一个幂等键，供服务丢弃重复请求。熔断器和超时对任何请求都是安全的。

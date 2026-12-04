@@ -56,10 +56,12 @@ tasks.named('compileJava') {
 }
 
 // The spring module's tests, on the last Spring Boot 3.5, with the same renames as the main sources (and those of the
-// Boot 3 test APIs). Not the tests of Spring's HTTP service clients (httpservice), which Spring Boot 3 does not have.
+// Boot 3 test APIs). Not the tests of Spring's HTTP service clients (httpservice), which Spring Boot 3 does not have,
+// nor those of Spring Cloud OpenFeign (openfeign), whose version in the build is for Spring Boot 4.
 def springTestSources = tasks.register('springTestSources', Sync) {
     from('../spring/src/test/java') {
         exclude 'dev/resilience4cata/spring/httpservice/**'
+        exclude 'dev/resilience4cata/spring/openfeign/**'
         // It compares the spring module's committed metadata file, by its path there: :spring:test checks it.
         exclude 'dev/resilience4cata/spring/ConfigurationMetadataTest.java'
         filter { String line ->

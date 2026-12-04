@@ -304,6 +304,27 @@ public class StockReport {
   for beans created later. Why a marker and no automatic wrapping: it is explicit, and needs no class lookup for
   every bean.
 
+### Declarative HTTP clients :id=declarative-clients
+
+Micronaut generates the implementation of a declarative `@Client` interface, so the policies go on the interface
+itself, and `@ResilientBean` names the interface's own type:
+
+<!-- snippet: micronaut-declarative-client -->
+```java
+@Client("/")
+@ResilientBean(GreetingClient.class)
+public interface GreetingClient {
+
+    @Get("/usability/greeting")
+    @Retry(maxAttempts = 3)
+    String greeting();
+}
+```
+
+Inject `GreetingClient` as usual: the bean is `GreetingClient$Resilient`, around the client Micronaut generated. On
+Micronaut 4, add `@Bean(typed = GreetingClient.class)` next to `@ResilientBean`, as for every `@ResilientBean`
+([Micronaut 4](#micronaut-4)).
+
 ## Reactive beans :id=reactive
 
 Bean methods that return Reactor's `Mono` or `Flux` are protected the same way, with `resilience4cata-reactor` on the class path (it is not part of `resilience4cata-all`: [installation](../start/installation.md)). Each subscription is one call through the policies; for a `Flux`, the retry and the fallback act before the first element only, and `@Timeout` is the time without an element ([Project Reactor](reactor.md)).
@@ -550,8 +571,8 @@ public class HttpSearchClient implements SearchClient {
 }
 ```
 
-A Micronaut declarative `@Client` interface can carry the policies itself: annotate its methods and mark the
-interface `@ResilientBean` with its own type.
+A Micronaut declarative `@Client` interface can carry the policies itself
+([Declarative HTTP clients](#declarative-clients)).
 
 ### Timeout :id=feature-timeout
 

@@ -62,6 +62,12 @@ reactorMinimum = "3.6.0"
 # BlockHound (run in its own Test task, blockHoundTest).
 reactiveStreamsTck = "1.0.4"
 blockhound = "1.0.19.RELEASE"
+# Test-only: a Feign client wrapped with Resilient.of in examples (docs/en/guides/http-calls.md), and a Spring Cloud
+# OpenFeign client wrapped by the spring module (its `test` suite only: Spring Cloud OpenFeign 5.1 is built for Spring
+# Boot 4.2, newer than the oldest supported Boot that minimumSpringBootTest runs on). Keep springCloudOpenfeign on the
+# release whose spring-boot-autoconfigure matches springBoot.
+feign = "13.18"
+springCloudOpenfeign = "5.1.0"
 
 # Test-only, in processor: the Eclipse compiler (ECJ), which runs annotation processors in Eclipse and in IntelliJ
 # when it is set to compile with Eclipse. EclipseCompilerTest compiles with it and with javac and compares.
@@ -97,6 +103,8 @@ resilience4j-bulkhead = { module = "io.github.resilience4j:resilience4j-bulkhead
 resilience4j-ratelimiter = { module = "io.github.resilience4j:resilience4j-ratelimiter", version.ref = "resilience4j" }
 resilience4j-hedge = { module = "io.github.resilience4j:resilience4j-hedge", version.ref = "resilience4j" }
 resilience4j-reactor = { module = "io.github.resilience4j:resilience4j-reactor", version.ref = "resilience4j" }
+feign-core = { module = "io.github.openfeign:feign-core", version.ref = "feign" }
+spring-cloud-starter-openfeign = { module = "org.springframework.cloud:spring-cloud-starter-openfeign", version.ref = "springCloudOpenfeign" }
 # benchmark:spring only: Resilience4j's Spring Boot 4 integration (its annotations and aspects).
 resilience4j-spring-boot4 = { module = "io.github.resilience4j:resilience4j-spring-boot4", version.ref = "resilience4j" }
 # benchmark:micronaut only: Resilience4j's Micronaut integration (built for Micronaut 4).

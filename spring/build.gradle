@@ -65,6 +65,9 @@ dependencies {
     // Tests run on the latest Spring Boot, through its BOM; minimumSpringBootTest runs them on the oldest supported one.
     testImplementation platform(libs.spring.boot.dependencies)
     springTestLibraries.each { testImplementation it }
+    // OpenFeignClientTest only, on the latest Boot: Spring Cloud OpenFeign 5.1 is built for Spring Boot 4.2, so
+    // minimumSpringBootTest leaves the openfeign package out.
+    testImplementation libs.spring.cloud.starter.openfeign
     testCompileOnly project(':annotations')
     testAnnotationProcessor project(':processor')
 }
@@ -92,6 +95,7 @@ testing {
             sources {
                 java {
                     srcDirs = ['src/test/java']
+                    exclude 'dev/resilience4cata/spring/openfeign/**'
                 }
                 resources {
                     srcDirs = ['src/test/resources']

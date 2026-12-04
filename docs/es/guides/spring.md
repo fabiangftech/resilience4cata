@@ -226,6 +226,99 @@ public class StockReport {
   [`R4C-SPR-005`](../errors.md#r4c-spr-005). Inyéctalo en ese post-procesador con `ObjectProvider<StockClient>` o
   `@Lazy`. Las clases anotadas no se ven afectadas.
 
+### Clientes de servicio HTTP :id=http-service-clients
+
+Un cliente de servicio HTTP de Spring (`@HttpExchange`, registrado con `@ImportHttpServices`) es una interfaz
+anotada cuya implementación crea Spring como un proxy. Pon las políticas en la interfaz: el proxy es un bean que la
+implementa, así que se envuelve como cualquier otro.
+
+<!-- snippet: spring-http-service -->
+```java
+@HttpExchange("/prices")
+public interface PriceService {
+
+    @GetExchange("/{sku}")
+    @Retry(maxAttempts = 3, delay = "0", retryOn = {HttpServerErrorException.class, ResourceAccessException.class})
+    @CircuitBreaker(windowSize = 4, minimumCalls = 4, failureRateThreshold = 50, waitInOpen = "1h",
+            recordOn = {HttpServerErrorException.class, ResourceAccessException.class})
+    @Timeout("3s") // generous: the first request starts a cold client and server
+    @Fallback(method = "fallback")
+    String price(@PathVariable String sku);
+
+    /** The backend could not be reached, even after the retries. */
+    default String fallback(String sku, ResourceAccessException unreachable) {
+        return "unknown";
+    }
+
+    /** The breaker is open. */
+    default String fallback(String sku, CallNotPermittedException open) {
+        return "breaker open";
+    }
+}
+```
+
+<!-- snippet: spring-http-service-import -->
+```java
+@Configuration(proxyBeanMethods = false)
+@ImportHttpServices(group = "prices", types = PriceService.class)
+static class Clients {
+}
+```
+
+- `RestClient` lanza `HttpServerErrorException` ante una respuesta 5xx y `ResourceAccessException` ante un error de
+  E/S o un timeout de lectura: esas se reintentan y son fallos para el breaker. Una respuesta 4xx
+  (`HttpClientErrorException`) no es ninguna de las dos cosas.
+- Los fallbacks son métodos default de la interfaz; la clase generada los llama a través del proxy de Spring.
+- Solo Spring Boot 4: Spring Boot 3 no tiene grupos de clientes de servicio HTTP ([Spring Boot 3](#spring-boot-3)).
+
+### Spring Cloud OpenFeign :id=openfeign
+
+Una interfaz `@FeignClient` funciona igual: Spring Cloud construye el proxy de Feign mediante un factory bean, y la
+integración envuelve lo que devuelve el factory bean.
+
+<!-- snippet: spring-openfeign-client -->
+```java
+@FeignClient(name = "prices", url = "${prices.url}")
+public interface PriceClient {
+
+    @GetMapping("/prices/{sku}")
+    @Retry(maxAttempts = 3, delay = "0", abortOn = FeignClientException.class)
+    @CircuitBreaker(windowSize = 4, minimumCalls = 4, waitInOpen = "1h", ignoreOn = FeignClientException.class)
+    @Timeout("3s") // above the client's read timeout (spring.cloud.openfeign.client.config.prices.read-timeout)
+    @Fallback(method = "fallback")
+    String price(@PathVariable("sku") String sku);
+
+    /** No answer, even after the retries. */
+    default String fallback(String sku, RetryableException unreachable) {
+        return "unknown";
+    }
+
+    /** The breaker is open. */
+    default String fallback(String sku, CallNotPermittedException open) {
+        return "breaker open";
+    }
+}
+```
+
+<!-- snippet: spring-openfeign-enable -->
+```java
+@Configuration(proxyBeanMethods = false)
+@EnableFeignClients(clients = PriceClient.class)
+static class Clients {
+}
+```
+
+- Feign lanza `FeignClientException` ante una respuesta 4xx, `FeignServerException` ante una 5xx y
+  `RetryableException` ante un error de E/S o un timeout de lectura. `abortOn` e `ignoreOn` dejan las respuestas 4xx
+  fuera del retry y del breaker.
+- El retryer propio de Spring Cloud OpenFeign está desactivado salvo que configures uno (`Retryer.NEVER_RETRY`).
+  Mantenlo así, o cada intento de `@Retry` repetirá la petición por su cuenta.
+- Pon el timeout de lectura del cliente (`spring.cloud.openfeign.client.config.prices.read-timeout`) por debajo de
+  `@Timeout`: así una respuesta lenta termina como `RetryableException`, se reintenta, y el fallback responde tras el
+  último intento.
+- Probado con Spring Cloud OpenFeign 5.1 sobre Spring Boot 4.2.
+- Sin Spring, envuelve un cliente Feign con `Resilient.of` ([Feign](http-calls.md#feign)).
+
 ## Beans reactivos :id=reactive
 
 Los beans cuyos métodos devuelven el `Mono` o el `Flux` de Reactor se protegen igual, tanto clases como interfaces anotadas, con `resilience4cata-reactor` en el classpath (no forma parte de `resilience4cata-all`: [instalación](../start/installation.md)). Cada suscripción es una llamada a través de las políticas; en un `Flux`, el retry y el fallback solo actúan antes del primer elemento, y `@Timeout` es el tiempo sin un elemento ([Project Reactor](reactor.md)).

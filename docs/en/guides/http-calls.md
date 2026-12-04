@@ -105,6 +105,56 @@ Build the `ResilienceRegistry` once per application and share it: it holds the b
 
 Add `@Fallback` if the caller should get a default instead of an exception ([Fallback](../policies/fallback.md)).
 
+## With Feign :id=feign
+
+A Feign client is an interface too, and the proxy Feign builds is an implementation like any other: put the
+policies on the Feign interface and wrap the proxy.
+
+<!-- snippet: http-calls-feign-interface -->
+```java
+import dev.resilience4cata.annotation.CircuitBreaker;
+import dev.resilience4cata.annotation.Fallback;
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.Timeout;
+import feign.FeignException.FeignClientException;
+import feign.Param;
+import feign.RequestLine;
+import feign.RetryableException;
+
+public interface PriceApi {
+
+    @RequestLine("GET /prices/{sku}")
+    @Retry(maxAttempts = 3, delay = "200ms", abortOn = FeignClientException.class)
+    @CircuitBreaker(name = "prices", ignoreOn = FeignClientException.class)
+    @Timeout("2s")
+    @Fallback(method = "unknown")
+    String price(@Param("sku") String sku);
+
+    /** No answer, even after the retries: Feign reports I/O errors and read timeouts as RetryableException. */
+    default String unknown(String sku, RetryableException unreachable) {
+        return "unknown";
+    }
+}
+```
+
+<!-- snippet: http-calls-feign-wiring -->
+```java
+static PriceApi connect(String url, ResilienceRegistry registry) {
+    PriceApi feign = Feign.builder()
+            .retryer(Retryer.NEVER_RETRY) // @Retry retries; Feign's own retryer would repeat inside each attempt
+            .options(new Request.Options(1, TimeUnit.SECONDS, 1, TimeUnit.SECONDS, true)) // below @Timeout
+            .target(PriceApi.class, url);
+    return Resilient.of(PriceApi.class, feign, registry);
+}
+```
+
+- **Feign already turns statuses into exceptions**: `FeignClientException` for a 4xx answer, `FeignServerException` for a 5xx, and `RetryableException` for an I/O error or a read timeout. The interface needs no exception types of its own; `abortOn` and `ignoreOn` keep 4xx answers out of the retry and the breaker, as above.
+- **`Retryer.NEVER_RETRY`**: Feign's default retryer repeats a failed request inside each attempt, so `@Retry`'s numbers would no longer be the real ones.
+- **Feign's read timeout (1 s) is below `@Timeout` (2 s)**: a slow answer ends as a `RetryableException`, is retried, and after the last attempt the fallback answers.
+- **The fallback is a default method** of the Feign interface; the generated class calls it on Feign's proxy, which runs it like any default method.
+
+The framework integrations wrap these clients for you: [Spring's HTTP service clients](spring.md#http-service-clients), [Spring Cloud OpenFeign](spring.md#openfeign), [Micronaut's declarative clients](micronaut.md#declarative-clients) and [Quarkus REST clients](quarkus.md#rest-client).
+
 ## Only retry what is safe to repeat :id=idempotency
 
 A retry sends the same request again. That is safe for `GET`, `PUT` and `DELETE`, which give the same result when repeated, and not for a `POST` that creates an order or charges a card: a timeout does not tell you whether the first attempt went through. For those, either do not add `@Retry`, or send an idempotency key the service uses to drop duplicates. The breaker and the timeout are safe on any request.
