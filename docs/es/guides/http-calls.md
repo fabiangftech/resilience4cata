@@ -251,6 +251,32 @@ static ReactorPriceApi connect(String url, ResilienceRegistry registry) {
 - **El fallback es una clase handler.** El proxy de `ReactorFeign` rechaza un método default que no devuelve un tipo reactivo, así que un fallback hermano fallaría al ejecutarse.
 - **Cada intento vuelve a llamar al método** para obtener un `Mono` nuevo, que envía una petición nueva ([Project Reactor](reactor.md)).
 
+### Imágenes nativas :id=feign-native
+
+Feign implementa la interfaz con un proxy dinámico del JDK, que una imagen nativa solo permite para interfaces
+registradas en tiempo de build, y lee sus métodos por reflexión. Registra cada interfaz cliente en
+`src/main/resources/META-INF/native-image/<group>/<artifact>/reachability-metadata.json`:
+
+```json
+{
+  "reflection": [
+    {
+      "type": {
+        "proxy": ["com.example.PriceApi"]
+      }
+    },
+    {
+      "type": "com.example.PriceApi",
+      "allPublicMethods": true
+    }
+  ]
+}
+```
+
+Con el cliente por defecto de Feign, `HttpURLConnection`, construye además la imagen con `--enable-http` (y
+`--enable-https` para HTTPS). Sin eso cada petición falla con una `IOException`, y el fallback oculta la causa. La
+CI del proyecto ejecuta clientes `Feign` y `AsyncFeign` envueltos con `Resilient.of` en una imagen nativa.
+
 ## Reintenta solo lo que es seguro repetir :id=idempotency
 
 Un retry vuelve a mandar la misma petición. Eso es seguro con `GET`, `PUT` y `DELETE`, que dan el mismo resultado al repetirse, y no con un `POST` que crea un pedido o cobra una tarjeta: un timeout no te dice si el primer intento llegó. Para esos, o no pongas `@Retry`, o manda una clave de idempotencia que el servicio use para descartar duplicados. El breaker y el timeout son seguros en cualquier petición.

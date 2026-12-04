@@ -335,6 +335,10 @@ static class Clients {
   slow answer reaches the caller instead of the fallback.
 - Tested with Spring Cloud OpenFeign 5.1 on Spring Boot 4.2, and with 4.3 on Spring Boot 3.5.16 and 3.5.0. Each
   Spring Cloud release train supports one Spring Boot line and checks it at startup; none supports Spring Boot 4.1.
+- In a native image, leave `spring.cloud.openfeign.lazy-attributes-resolution` off: Spring Cloud OpenFeign's AOT
+  processing does not support it. The client's attributes, `url` among them, are then fixed at build time; a
+  `RequestInterceptor` can still change the target at run time (`RequestTemplate.target`). The project's CI runs an
+  OpenFeign client in a Spring Boot 4.2 native image ([AOT and native images](#aot)).
 - Without Spring, wrap a Feign client with `Resilient.of` ([Feign](http-calls.md#feign)).
 
 ## Reactive beans :id=reactive

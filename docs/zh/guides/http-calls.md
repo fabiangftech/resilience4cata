@@ -250,6 +250,28 @@ static ReactorPriceApi connect(String url, ResilienceRegistry registry) {
 - **回退方法是一个处理器类。** `ReactorFeign` 的代理会拒绝不返回响应式类型的 default 方法，所以同级回退方法在运行时会失败。
 - **每次尝试都会再次调用该方法**以获得新的 `Mono`，从而发送新的请求（[Project Reactor](reactor.md)）。
 
+### 原生镜像 :id=feign-native
+
+Feign 用 JDK 动态代理实现接口，而原生镜像只允许为构建时注册过的接口创建代理；Feign 还通过反射读取接口的方法。请在 `src/main/resources/META-INF/native-image/<group>/<artifact>/reachability-metadata.json` 中注册每个客户端接口：
+
+```json
+{
+  "reflection": [
+    {
+      "type": {
+        "proxy": ["com.example.PriceApi"]
+      }
+    },
+    {
+      "type": "com.example.PriceApi",
+      "allPublicMethods": true
+    }
+  ]
+}
+```
+
+使用 Feign 的默认客户端 `HttpURLConnection` 时，构建镜像还需要 `--enable-http`（HTTPS 需要 `--enable-https`）。否则每个请求都会以 `IOException` 失败，而回退方法会掩盖原因。项目的 CI 在原生镜像中运行用 `Resilient.of` 包装的 `Feign` 和 `AsyncFeign` 客户端。
+
 ## 只重试可以安全重复的操作 :id=idempotency
 
 重试会再次发送同一个请求。对于 `GET`、`PUT` 和 `DELETE` 这是安全的，它们重复执行会得到相同的结果；但对于创建订单或扣款的 `POST` 则不安全：超时并不能告诉你第一次尝试是否已经成功。对于这类请求，要么不添加 `@Retry`，要么发送一个幂等键，供服务丢弃重复请求。熔断器和超时对任何请求都是安全的。
