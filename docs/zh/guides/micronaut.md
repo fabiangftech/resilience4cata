@@ -243,6 +243,24 @@ public class StockReport {
 - 使用 `@Singleton`、`@Prototype` 或 `@Context`。Micronaut 会代理的作用域（`@Refreshable`、`@RequestScope`、`@ThreadLocal`）会使启动以 [`R4C-MN-003`](../errors.md#r4c-mn-003) 失败。
 - 每个 `@ResilientBean` 定义都会在上下文启动时检查，因此即使是稍后才创建的 bean，这些错误也会阻止启动。为什么使用标记而不是自动包装：它是显式的，而且不需要为每个 bean 查找类。
 
+### 声明式 HTTP 客户端 :id=declarative-clients
+
+声明式 `@Client` 接口的实现由 Micronaut 生成，因此策略直接放在接口上，`@ResilientBean` 指定的就是该接口自身的类型：
+
+<!-- snippet: micronaut-declarative-client -->
+```java
+@Client("/")
+@ResilientBean(GreetingClient.class)
+public interface GreetingClient {
+
+    @Get("/usability/greeting")
+    @Retry(maxAttempts = 3)
+    String greeting();
+}
+```
+
+照常注入 `GreetingClient`：该 bean 是 `GreetingClient$Resilient`，包在 Micronaut 生成的客户端外面。在 Micronaut 4 上，与所有 `@ResilientBean` 一样，需要在 `@ResilientBean` 旁边加上 `@Bean(typed = GreetingClient.class)`（[Micronaut 4](#micronaut-4)）。
+
 ## 响应式 bean :id=reactive
 
 返回 Reactor 的 `Mono` 或 `Flux` 的 bean 方法以同样的方式受到保护，只需类路径上有 `resilience4cata-reactor`（它不属于 `resilience4cata-all`：[安装](../start/installation.md)）。每次订阅都是一次经过策略的调用；对于 `Flux`，重试和降级只在第一个元素之前起作用，`@Timeout` 是没有元素的时间（[Project Reactor](reactor.md)）。
@@ -459,7 +477,7 @@ public class HttpSearchClient implements SearchClient {
 }
 ```
 
-Micronaut 的声明式 `@Client` 接口本身也可以带策略：注解它的方法，并用 `@ResilientBean` 加上它自己的类型标记该接口。
+Micronaut 的声明式 `@Client` 接口本身也可以带策略（[声明式 HTTP 客户端](#declarative-clients)）。
 
 ### Timeout :id=feature-timeout
 

@@ -21,6 +21,8 @@ dependencies {
     annotationProcessor project(':processor')
 
     testImplementation testFixtures(project(':native:scenarios'))
+    // FeignNativeTest: Feign clients wrapped with Resilient.of in the image.
+    testImplementation libs.feign.core
     testCompileOnly project(':annotations')
     testAnnotationProcessor project(':processor')
 }
@@ -34,4 +36,9 @@ graalvmNative {
     }
     // No resources.autodetect(), as for a user who does not turn it on: resilience4cata.properties still reaches the
     // image, since Native Image registers the resource that ResilienceConfig.load() looks up by a constant name.
+    binaries.test {
+        // FeignNativeTest: Feign's default client is HttpURLConnection, and Native Image enables the http URL protocol
+        // only when asked; without it every request fails with an IOException.
+        buildArgs.add('--enable-http')
+    }
 }

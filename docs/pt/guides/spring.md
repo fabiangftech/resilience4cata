@@ -97,8 +97,9 @@ dependencies {
 Para uma aplicação Spring Boot 3.5, dependa de `resilience4cata-spring-boot3` (desde a 1.3.0) em vez de
 `resilience4cata-spring`; a BOM gerencia os dois. É a mesma auto-configuração, compilada a partir das mesmas fontes
 para o Spring Boot 3.5 e o Java 21, então tudo neste guia vale igual: os mesmos pacotes, propriedades, beans,
-códigos de erro e endpoint. O indicador de saúde é o do Spring Boot 3 (`spring-boot-actuator`), e os clientes de
-serviços HTTP do Spring ficam para o Spring Boot 4. Coloque só um dos dois módulos no classpath.
+códigos de erro e endpoint. O indicador de saúde é o do Spring Boot 3 (`spring-boot-actuator`), e o Spring Boot 3 não tem
+grupos de serviços HTTP: crie você mesmo os clientes `@HttpExchange` ([Clientes de serviço HTTP](#http-service-clients)).
+Coloque só um dos dois módulos no classpath.
 
 ```groovy
 implementation 'dev.resilience4cata:resilience4cata-spring-boot3'   // in place of resilience4cata-spring
@@ -224,6 +225,121 @@ public class StockReport {
 - Um bean do qual um `BeanPostProcessor` da aplicação depende é criado antes que o post-processor do wrapper
   exista, então ficaria sem envolver: a inicialização falha com [`R4C-SPR-005`](../errors.md#r4c-spr-005). Injete-o
   nesse post-processor através de `ObjectProvider<StockClient>` ou `@Lazy`. Classes anotadas não são afetadas.
+
+### Clientes de serviço HTTP :id=http-service-clients
+
+Um cliente de serviço HTTP do Spring (`@HttpExchange`, registrado com `@ImportHttpServices`) é uma interface
+anotada cuja implementação o Spring cria como um proxy. Coloque as políticas na interface: o proxy é um bean que a
+implementa, então é envolvido como qualquer outro.
+
+<!-- snippet: spring-http-service -->
+```java
+@HttpExchange("/prices")
+public interface PriceService {
+
+    @GetExchange("/{sku}")
+    @Retry(maxAttempts = 3, delay = "0", retryOn = {HttpServerErrorException.class, ResourceAccessException.class})
+    @CircuitBreaker(windowSize = 4, minimumCalls = 4, failureRateThreshold = 50, waitInOpen = "1h",
+            recordOn = {HttpServerErrorException.class, ResourceAccessException.class})
+    @Timeout("3s") // generous: the first request starts a cold client and server
+    @Fallback(method = "fallback")
+    String price(@PathVariable String sku);
+
+    /** The backend could not be reached, even after the retries. */
+    default String fallback(String sku, ResourceAccessException unreachable) {
+        return "unknown";
+    }
+
+    /** The breaker is open. */
+    default String fallback(String sku, CallNotPermittedException open) {
+        return "breaker open";
+    }
+}
+```
+
+<!-- snippet: spring-http-service-import -->
+```java
+@Configuration(proxyBeanMethods = false)
+@ImportHttpServices(group = "prices", types = PriceService.class)
+static class Clients {
+}
+```
+
+- O `RestClient` lança `HttpServerErrorException` para uma resposta 5xx e `ResourceAccessException` para um erro de
+  E/S ou um timeout de leitura: essas são repetidas e são falhas para o breaker. Uma resposta 4xx
+  (`HttpClientErrorException`) não é nenhuma das duas coisas.
+- Os fallbacks são métodos default da interface; a classe gerada os chama pelo proxy do Spring.
+
+No Spring Boot 3, que não tem grupos de serviços HTTP (`@ImportHttpServices`), ou para construir você mesmo o
+cliente, crie-o com `HttpServiceProxyFactory` e declare-o como bean: ele é envolvido do mesmo jeito.
+
+<!-- snippet: spring-http-service-proxy-factory -->
+```java
+@Configuration(proxyBeanMethods = false)
+static class Clients {
+
+    @Bean
+    PriceService priceService(Environment environment) {
+        RestClient rest = RestClient.create(environment.getRequiredProperty("prices.url"));
+        return HttpServiceProxyFactory.builderFor(RestClientAdapter.create(rest)).build()
+                .createClient(PriceService.class);
+    }
+}
+```
+
+### Spring Cloud OpenFeign :id=openfeign
+
+Uma interface `@FeignClient` funciona do mesmo jeito: o Spring Cloud constrói o proxy do Feign por meio de um
+factory bean, e a integração envolve o que o factory bean retorna.
+
+<!-- snippet: spring-openfeign-client -->
+```java
+@FeignClient(name = "prices", url = "${prices.url}")
+public interface PriceClient {
+
+    @GetMapping("/prices/{sku}")
+    @Retry(maxAttempts = 3, delay = "0", abortOn = FeignClientException.class)
+    @CircuitBreaker(windowSize = 4, minimumCalls = 4, waitInOpen = "1h", ignoreOn = FeignClientException.class)
+    @Timeout("3s") // above the client's read timeout (spring.cloud.openfeign.client.config.prices.read-timeout)
+    @Fallback(method = "fallback")
+    String price(@PathVariable("sku") String sku);
+
+    /** No answer, even after the retries. */
+    default String fallback(String sku, RetryableException unreachable) {
+        return "unknown";
+    }
+
+    /** The breaker is open. */
+    default String fallback(String sku, CallNotPermittedException open) {
+        return "breaker open";
+    }
+}
+```
+
+<!-- snippet: spring-openfeign-enable -->
+```java
+@Configuration(proxyBeanMethods = false)
+@EnableFeignClients(clients = PriceClient.class)
+static class Clients {
+}
+```
+
+- O Feign lança `FeignClientException` para uma resposta 4xx, `FeignServerException` para uma 5xx e
+  `RetryableException` para um erro de E/S ou um timeout de leitura. `abortOn` e `ignoreOn` deixam as respostas 4xx
+  fora do retry e do breaker.
+- O retryer próprio do Spring Cloud OpenFeign fica desligado a menos que você configure um (`Retryer.NEVER_RETRY`).
+  Mantenha-o desligado, ou cada tentativa do `@Retry` repetirá a requisição por conta própria.
+- Coloque o timeout de leitura do cliente (`spring.cloud.openfeign.client.config.prices.read-timeout`) abaixo do
+  `@Timeout`: assim uma resposta lenta termina como `RetryableException`, é repetida, e o fallback responde depois da
+  última tentativa.
+- Deixe `spring.cloud.openfeign.circuitbreaker.enabled` desligado, o seu padrão: o breaker do resilience4cata ocupa
+  o seu lugar. Com ele ligado, o Spring Cloud CircuitBreaker envolve cada falha em `NoFallbackAvailableException`,
+  então `abortOn`, `ignoreOn` e o parâmetro de exceção do fallback deixam de ver as exceções do Feign: uma resposta
+  4xx é repetida, e uma resposta lenta chega a quem chamou em vez de ir para o fallback.
+- Testado com o Spring Cloud OpenFeign 5.1 no Spring Boot 4.2, e com a 4.3 no Spring Boot 3.5.16 e 3.5.0. Cada
+  release train do Spring Cloud suporta uma linha do Spring Boot e verifica isso ao iniciar; nenhum suporta o Spring
+  Boot 4.1.
+- Sem Spring, envolva um cliente Feign com `Resilient.of` ([Feign](http-calls.md#feign)).
 
 ## Beans reativos :id=reactive
 

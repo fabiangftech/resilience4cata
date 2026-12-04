@@ -37,6 +37,10 @@ dependencyResolutionManagement {
             library('spring-boot3-configuration-processor-minimum', 'org.springframework.boot', 'spring-boot-configuration-processor').versionRef('springBoot3Minimum')
             library('spring6-tx-minimum', 'org.springframework', 'spring-tx').versionRef('springFramework6Minimum')
             plugin('spring-boot3', 'org.springframework.boot').versionRef('springBoot3')
+            // The Spring Cloud OpenFeign release built for Spring Boot 3.5, for the spring-boot3 module's OpenFeignClientTest
+            // (the spring module's tests use springCloudOpenfeign, libs.versions.toml, for Spring Boot 4).
+            version('springCloudOpenfeignBoot3', '4.3.3')
+            library('spring-cloud-starter-openfeign-boot3', 'org.springframework.cloud', 'spring-cloud-starter-openfeign').versionRef('springCloudOpenfeignBoot3')
 
             // Micronaut 5: the oldest Micronaut platform BOM, for the other Micronaut modules in the micronaut
             // module's minimumMicronautTest suite (no platform ships core 5.2.0: platform 5.2.0 has core 5.2.8, so the

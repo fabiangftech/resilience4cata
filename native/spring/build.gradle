@@ -34,6 +34,9 @@ dependencies {
     testImplementation platform(libs.spring.boot.dependencies)
     testImplementation libs.spring.boot.test
     testImplementation libs.spring.test
+    // NativeFeignTest: a Spring Cloud OpenFeign client with policies (in the test sources, not in the application that
+    // native:spring-plain shares).
+    testImplementation libs.spring.cloud.starter.openfeign
     // The scenarios every native application serves and tests (ScenarioCatalog). In the test sources, so that the main image
     // (native:footprint) and native:spring-plain, which compiles src/main, stay the shop alone.
     testImplementation project(':native:scenarios')

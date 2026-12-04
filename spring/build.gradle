@@ -112,6 +112,40 @@ configurations {
     minimumSpringBootTestAnnotationProcessor.extendsFrom testAnnotationProcessor
 }
 
+// Spring Cloud OpenFeign clients (src/openFeignTest), in their own suite on the latest Spring Boot: each Spring Cloud
+// release train checks for one Spring Boot line when an application starts, and Spring Cloud on the class path of the
+// other tests would fail every @SpringBootTest as soon as springBoot moves to a line its release does not list yet.
+// Not on the oldest supported Boot either: Spring Cloud has no release for Spring Boot 4.1 (2026.0 checks for 4.2).
+// PriceBackend comes from the test classes.
+testing {
+    suites {
+        openFeignTest(JvmTestSuite) {
+            dependencies {
+                implementation project()
+                implementation platform(libs.spring.boot.dependencies)
+                implementation libs.spring.boot.autoconfigure
+                implementation libs.spring.boot.test
+                implementation libs.spring.test
+                implementation libs.spring.boot.http.converter
+                implementation libs.spring.cloud.starter.openfeign
+                // OpenFeignCircuitBreakerTest: Spring Cloud OpenFeign's own circuit breaker next to resilience4cata's.
+                implementation libs.spring.cloud.starter.circuitbreaker.resilience4j
+                implementation libs.assertj
+                implementation files(sourceSets.test.output)
+            }
+        }
+    }
+}
+
+configurations {
+    openFeignTestCompileOnly.extendsFrom testCompileOnly
+    openFeignTestAnnotationProcessor.extendsFrom testAnnotationProcessor
+}
+
+tasks.named('compileOpenFeignTestJava') {
+    options.compilerArgs.add('-parameters')
+}
+
 dependencies {
     springTestLibraries.each { minimumSpringBootTestImplementation it }
 }
@@ -126,7 +160,7 @@ tasks.withType(Test).configureEach {
 }
 
 tasks.named('check') {
-    dependsOn testing.suites.minimumSpringBootTest
+    dependsOn testing.suites.minimumSpringBootTest, testing.suites.openFeignTest
 }
 
 // ContractTest compares the code with the repository's contract directory (docs/en/reference/compatibility.md).

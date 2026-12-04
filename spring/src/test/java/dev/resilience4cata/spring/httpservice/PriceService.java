@@ -16,6 +16,7 @@ import org.springframework.web.service.annotation.HttpExchange;
  * integration wraps that proxy in the generated class. 5xx answers and I/O errors are retried and count for the
  * breaker; 4xx answers are neither; the fallbacks are default methods, called through Spring's proxy.
  */
+// tag::spring-http-service[]
 @HttpExchange("/prices")
 public interface PriceService {
 
@@ -37,3 +38,4 @@ public interface PriceService {
         return "breaker open";
     }
 }
+// end::spring-http-service[]

@@ -62,6 +62,12 @@ reactorMinimum = "3.6.0"
 # BlockHound (run in its own Test task, blockHoundTest).
 reactiveStreamsTck = "1.0.4"
 blockhound = "1.0.19.RELEASE"
+# Test-only: Feign clients wrapped with Resilient.of in examples (docs/en/guides/http-calls.md), and Spring Cloud
+# OpenFeign clients in the spring module's openFeignTest suite, on springBoot only (see spring/build.gradle; Spring Cloud
+# OpenFeign 4 for spring-boot3 is in gradle/pinned-versions.gradle). Keep springCloudOpenfeign on the release whose
+# spring-boot-autoconfigure matches springBoot, and the circuit breaker starter (same version) with it.
+feign = "13.18"
+springCloudOpenfeign = "5.1.0"
 
 # Test-only, in processor: the Eclipse compiler (ECJ), which runs annotation processors in Eclipse and in IntelliJ
 # when it is set to compile with Eclipse. EclipseCompilerTest compiles with it and with javac and compares.
@@ -97,6 +103,10 @@ resilience4j-bulkhead = { module = "io.github.resilience4j:resilience4j-bulkhead
 resilience4j-ratelimiter = { module = "io.github.resilience4j:resilience4j-ratelimiter", version.ref = "resilience4j" }
 resilience4j-hedge = { module = "io.github.resilience4j:resilience4j-hedge", version.ref = "resilience4j" }
 resilience4j-reactor = { module = "io.github.resilience4j:resilience4j-reactor", version.ref = "resilience4j" }
+feign-core = { module = "io.github.openfeign:feign-core", version.ref = "feign" }
+feign-reactive-wrappers = { module = "io.github.openfeign:feign-reactive-wrappers", version.ref = "feign" }
+spring-cloud-starter-openfeign = { module = "org.springframework.cloud:spring-cloud-starter-openfeign", version.ref = "springCloudOpenfeign" }
+spring-cloud-starter-circuitbreaker-resilience4j = { module = "org.springframework.cloud:spring-cloud-starter-circuitbreaker-resilience4j", version.ref = "springCloudOpenfeign" }
 # benchmark:spring only: Resilience4j's Spring Boot 4 integration (its annotations and aspects).
 resilience4j-spring-boot4 = { module = "io.github.resilience4j:resilience4j-spring-boot4", version.ref = "resilience4j" }
 # benchmark:micronaut only: Resilience4j's Micronaut integration (built for Micronaut 4).
@@ -174,6 +184,7 @@ spring-boot-actuator-autoconfigure = { module = "org.springframework.boot:spring
 spring-boot-micrometer-metrics = { module = "org.springframework.boot:spring-boot-micrometer-metrics" }
 spring-boot-webflux = { module = "org.springframework.boot:spring-boot-webflux" }
 spring-boot-restclient = { module = "org.springframework.boot:spring-boot-restclient" }
+spring-boot-http-converter = { module = "org.springframework.boot:spring-boot-http-converter" }
 spring-boot-reactor-netty = { module = "org.springframework.boot:spring-boot-reactor-netty" }
 spring-boot-webmvc = { module = "org.springframework.boot:spring-boot-webmvc" }
 spring-boot-tomcat = { module = "org.springframework.boot:spring-boot-tomcat" }

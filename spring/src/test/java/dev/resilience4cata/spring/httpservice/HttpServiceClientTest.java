@@ -47,10 +47,12 @@ class HttpServiceClientTest {
         backend.close();
     }
 
+    // tag::spring-http-service-import[]
     @Configuration(proxyBeanMethods = false)
     @ImportHttpServices(group = "prices", types = PriceService.class)
     static class Clients {
     }
+    // end::spring-http-service-import[]
 
     private void run(String baseUrl, Consumer<AssertableApplicationContext> test) {
         new ApplicationContextRunner()
