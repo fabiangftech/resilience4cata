@@ -2,6 +2,8 @@ package dev.resilience4cata.spring;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.resilience4cata.ContextPropagator;
+import dev.resilience4cata.Pipeline;
 import dev.resilience4cata.ResilienceRegistry;
 import dev.resilience4cata.RetrySnapshot;
 import dev.resilience4cata.TimeoutSnapshot;
@@ -19,6 +21,7 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.Test;
@@ -179,6 +182,16 @@ class ConfigurationTest {
     }
 
     @Test
+    void contextPropagatorBeansAreRegisteredInOrder() {
+        runner.withUserConfiguration(Propagators.class).run(context -> {
+            Pipeline<String> pipeline = Pipeline.builder(context.getBean(ResilienceRegistry.class), "p", String.class)
+                    .retry(retry -> retry.maxAttempts(2)).build();
+            assertThat(pipeline.executeAsync(() -> CompletableFuture.completedFuture("ok")).get()).isEqualTo("ok");
+            assertThat(context.getBean(Propagators.class).captured).containsExactly("first", "second");
+        });
+    }
+
+    @Test
     void anApplicationRegistryReplacesTheAutoConfiguredOne() {
         ResilienceRegistry own = ResilienceRegistry.builder().build();
         runner.withBean(ResilienceRegistry.class, () -> own).withUserConfiguration(PaymentsGateway.class).run(context -> {
@@ -225,6 +238,31 @@ class ConfigurationTest {
         @Order(1)
         ResilienceRegistryCustomizer earlier() {
             return builder -> builder.retry("external", retry -> retry.maxAttempts(2).delay(Duration.ofSeconds(1)));
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class Propagators {
+
+        final List<String> captured = new CopyOnWriteArrayList<>();
+
+        private ContextPropagator named(String name) {
+            return () -> {
+                captured.add(name);
+                return () -> () -> { };
+            };
+        }
+
+        @Bean
+        @Order(2)
+        ContextPropagator second() {
+            return named("second");
+        }
+
+        @Bean
+        @Order(1)
+        ContextPropagator first() {
+            return named("first");
         }
     }
 

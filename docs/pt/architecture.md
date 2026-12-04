@@ -155,7 +155,7 @@ Diretórios com nomes de uma palavra. Publicados sob o groupId `dev.resilience4c
 | `core` | sim | Todas as policies, o registry, o modelo de configuração, `Pipeline`, o protocolo do código gerado, eventos e snapshots | — (só o JDK, mais JSpecify) |
 | `processor` | sim | Annotation processor: validação e geração de código | `annotations` |
 | `config` | sim | Carrega arquivos properties, recursos do classpath, variáveis de ambiente e propriedades de sistema no builder do registry | `core` |
-| `micrometer` | sim | Métricas Micrometer: contadores a partir de eventos, gauges a partir dos handles de breaker, bulkhead, rate limiter e adaptive limit ([guia](guides/micrometer.md)) | `core`, `micrometer-core` |
+| `micrometer` | sim | Métricas Micrometer: contadores a partir de eventos, gauges a partir dos handles de breaker, bulkhead, rate limiter e adaptive limit ([guia](guides/micrometer.md)); `MicrometerContextPropagator` | `core`, `micrometer-core`; `context-propagation`, opcional |
 | `opentelemetry` | sim | Métricas OpenTelemetry, as mesmas do módulo Micrometer ([guia](guides/opentelemetry.md)) | `core`, `opentelemetry-api` |
 | `testkit` | sim | Utilitários de teste para usuários: `ManualClock` (relógio, sleeps e timers), jitter com semente, `elapseWaitInOpen` | `core` |
 | `junit` | sim | Extensão JUnit Jupiter: um `ManualClock` e um registry novos por teste ([guia de testes](guides/testing.md#junit)) | `testkit`, `junit-jupiter-api` |

@@ -155,7 +155,7 @@ Single-word directories. Published under the groupId `dev.resilience4cata` (the 
 | `core` | yes | Every policy, registry, config model, `Pipeline`, the generated-code protocol, events and snapshots | — (JDK only, plus JSpecify) |
 | `processor` | yes | Annotation processor: validation and code generation | `annotations` |
 | `config` | yes | Loads properties files, classpath resources, environment variables and system properties into the registry builder | `core` |
-| `micrometer` | yes | Micrometer metrics: counters from events, gauges from breaker, bulkhead, rate limiter and adaptive limit handles ([guide](guides/micrometer.md)) | `core`, `micrometer-core` |
+| `micrometer` | yes | Micrometer metrics: counters from events, gauges from breaker, bulkhead, rate limiter and adaptive limit handles ([guide](guides/micrometer.md)); `MicrometerContextPropagator` | `core`, `micrometer-core`; `context-propagation`, optional |
 | `opentelemetry` | yes | OpenTelemetry metrics, the same as the Micrometer module's ([guide](guides/opentelemetry.md)) | `core`, `opentelemetry-api` |
 | `testkit` | yes | Test helpers for users: `ManualClock` (clock, sleeps and timers), seeded jitter, `elapseWaitInOpen` | `core` |
 | `junit` | yes | JUnit Jupiter extension: a fresh `ManualClock` and registry per test ([testing guide](guides/testing.md#junit)) | `testkit`, `junit-jupiter-api` |

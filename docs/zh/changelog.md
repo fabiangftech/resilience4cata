@@ -9,6 +9,8 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 ### 新增 :id=added-unreleased
 
 - **把上下文传播到异步启动的工作中。** `ResilienceRegistry.Builder.contextPropagator(ContextPropagator)` 注册一个传播器：它在异步调用开始时于调用方线程上捕获一个值，并在策略之后于新虚拟线程上启动的工作周围恢复它：重试的下一次尝试、对冲请求、限流器的延迟启动、舱壁隔离中排队的调用、触发的异步超时。这样 MDC、追踪 span 和其他 thread-local 就能到达尝试、降级方法，以及在那里完成的调用方 stage。没有传播器时不会捕获任何东西（[设计](design.md#context)）。
+- **Spring Boot、Micronaut 和 Quarkus 中的 `ContextPropagator` bean** 会按框架的顺序注册到注册表中。
+- **`resilience4cata-micrometer` 中的 `MicrometerContextPropagator`**：一个传播器即可携带 Micrometer 上下文传播库知道的所有值（观测、追踪、通过其访问器的 MDC）。`io.micrometer:context-propagation` 是可选依赖。
 
 ### 修复 :id=fixed-unreleased
 

@@ -80,7 +80,7 @@ resilience4cata 是一个面向 **纯 Java 21+** 的弹性库：熔断器（circ
 | 用户指南 | **已完成**：[入门](start/quickstart.md)，每个代码片段都由 `examples/.../GuideTest.java` 编译并运行；GitHub 上的根目录 `README.md` |
 | CI（GitHub Actions） | **已完成**，在 GitHub 上：每次 push 和 PR 在 JDK 21 和 25 上运行 `build`（`./gradlew build -PtestJdk=N`），每个 PR 运行 `alloc-gate`（`./gradlew :benchmark:allocationCheck`：40 个基准测试对照 `benchmark/allocation-budgets.properties` 中的 B/op 预算），每次 push 到 main 之后以及每晚运行 `stress`（jcstress quick，在 x86 和 ARM 上），每周运行 `stress-default`（jcstress 默认模式，在 x86 和 ARM 上），`stress-mutants`（手动：一次削弱一个保护条件并检查 jcstress 能否捕获，在 x86 和 ARM 上），每晚运行 `fuzz`（使用新种子运行模型测试和注解处理器的模糊测试），每周运行 `soak`（每个策略在负载下运行 2 小时，检查没有任何东西增长：[浸泡测试](benchmarks.md#soak-test)），每周运行 `mutation`（针对 `core` 单元测试的 PIT 变异测试，报告没有被任何测试检测到的变异体），`sonar`（带覆盖率的 SonarCloud），在涉及构建或注解处理器的 PR 上运行 `consumer`（像用户那样，由一个 Gradle 项目和一个 Maven 项目在 class path 和 module path 上安装并使用已发布的构件），对工作流文件运行 `actionlint`；`release`（手动，在 `v<version>` 标签上）先运行完整的 `build`；Dependabot 负责版本目录和 actions，后者固定到提交 SHA |
 
-## 提议：异步启动的上下文（1.4.0） :id=context
+## 异步启动的上下文（1.4.0） :id=context
 
 状态：维护者已于 2026-12-04 **批准**，三项选择均按提议：这套 API、这些失败规则，以及放在 `resilience4cata-micrometer` 中的 Micrometer 桥接。core 从第 2 步起已实现（[步骤](#context-steps)）；下面的 API 是公开的，并会在整个 1.x 系列中保留（[路线图](roadmap.md#context)）。
 
@@ -159,8 +159,8 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
 
 ### 集成 :id=context-integrations
 
-- **Spring Boot、Micronaut、Quarkus：**注册每一个 `ContextPropagator` bean，按框架自身的排序方式排列（`@Order`、`@Order`/`Ordered`、`@Priority`）。
-- **Micrometer 的上下文传播：**`resilience4cata-micrometer` 提供 `MicrometerContextPropagator.create()`，基于 `io.micrometer:context-propagation` 的 `ContextSnapshotFactory`。它用一个传播器携带该库知道的所有值（通过其 SLF4J 访问器的 MDC、Micrometer 的观测和追踪）。该依赖保持可选（`compileOnly`），因为 Spring Boot 和 Micronaut 应用通常已经有它。
+- **Spring Boot、Micronaut、Quarkus：**注册每一个 `ContextPropagator` bean，按框架自身的排序方式排列（Spring Boot 上是 `@Order`/`Ordered`，Micronaut 上是 `@Order`，Quarkus 上是 `@Priority`，优先级最高的在前）。定制器在它们之后运行，因此仍可以再添加一个。
+- **Micrometer 的上下文传播：**`resilience4cata-micrometer` 提供 `MicrometerContextPropagator.create()`，基于 `io.micrometer:context-propagation` 的 `ContextSnapshotFactory`。它用一个传播器携带该库知道的所有值（通过其 SLF4J 访问器的 MDC、Micrometer 的观测和追踪）。`create(ContextSnapshotFactory)` 可接受另一个 `ContextRegistry` 或 `clearMissing(true)`。该依赖保持可选（`compileOnly`、`requires static`），因为 Spring Boot 和 Micronaut 应用通常已经有它。
 - **指南：**在[异步方法](guides/async.md)中增加一节，包含一个手写的 MDC 传播器，以及 Micrometer 的传播器。
 
 ### 测试 :id=context-tests
@@ -174,7 +174,7 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
 
 1. 本设计已获批准（#202）。
 2. `core`：API、捕获和恢复、类加载器修复、测试和 JMH 数据。已完成。
-3. 各集成的 bean，以及 Micrometer 传播器。
+3. 各集成的 bean，以及 Micrometer 传播器。已完成。
 4. 指南，覆盖每种语言。
 
 ## 未决问题 :id=open-questions

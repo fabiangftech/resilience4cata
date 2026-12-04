@@ -80,7 +80,7 @@ Taken when the API was reviewed before the freeze ([plan to 1.0](plan-1.0.md), p
 | User guide | **Done**: [getting started](start/quickstart.md), every snippet compiled and run by `examples/.../GuideTest.java`; root `README.md` for GitHub |
 | CI (GitHub Actions) | **Done**, on GitHub: `build` on JDK 21 and 25 on every push and PR (`./gradlew build -PtestJdk=N`), `alloc-gate` on every PR (`./gradlew :benchmark:allocationCheck`: 40 benchmarks against their B/op budgets in `benchmark/allocation-budgets.properties`), `stress` (jcstress quick, on x86 and ARM) after every push to main and nightly, `stress-default` (jcstress default mode on x86 and ARM) weekly, `stress-mutants` (by hand: weakens one guard at a time and checks that jcstress catches it, on x86 and ARM), `fuzz` (the model tests and the processor's fuzz test with new seeds) nightly, `soak` (every policy under load for 2 hours, checking that nothing grows: [soak test](benchmarks.md#soak-test)) weekly, `mutation` (PIT mutation testing of `core` against its unit tests, a report of the mutants no test detects) weekly, `sonar` (SonarCloud with coverage), `consumer` (the published artifacts installed and used by a Gradle and a Maven project, class path and module path, as a user would) on PRs that touch the build or the processor, `actionlint` on the workflow files; `release` (manual, on a `v<version>` tag) runs the whole `build` first; Dependabot for the version catalog and the actions, which are pinned to commit SHAs |
 
-## Proposed: context for asynchronous starts (1.4.0) :id=context
+## Context for asynchronous starts (1.4.0) :id=context
 
 Status: **approved** by the owner on 2026-12-04, with the three choices as proposed: this API, these failure rules,
 and the Micrometer bridge in `resilience4cata-micrometer`. The core has it since step 2 ([steps](#context-steps)); the
@@ -188,11 +188,13 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
 ### The integrations :id=context-integrations
 
 - **Spring Boot, Micronaut, Quarkus:** every `ContextPropagator` bean is registered, ordered by the framework's own
-  ordering (`@Order`, `@Order`/`Ordered`, `@Priority`).
+  ordering (`@Order`/`Ordered` on Spring Boot, `@Order` on Micronaut, `@Priority` on Quarkus, highest first).
+  Customizers run after them, so they can still add one.
 - **Micrometer's context propagation:** `resilience4cata-micrometer` gets `MicrometerContextPropagator.create()`,
   backed by `io.micrometer:context-propagation`'s `ContextSnapshotFactory`. It carries every value that library knows
-  (MDC through its SLF4J accessor, Micrometer's observations and tracing) with one propagator. The dependency stays
-  optional (`compileOnly`), since Spring Boot and Micronaut applications usually have it already.
+  (MDC through its SLF4J accessor, Micrometer's observations and tracing) with one propagator.
+  `create(ContextSnapshotFactory)` takes another `ContextRegistry` or `clearMissing(true)`. The dependency stays
+  optional (`compileOnly`, `requires static`), since Spring Boot and Micronaut applications usually have it already.
 - **The guide:** a section in [async methods](guides/async.md) with an MDC propagator written by hand, and the
   Micrometer one.
 
@@ -211,7 +213,7 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
 
 1. This design, approved (#202).
 2. `core`: the API, the capture and restore, the class loader fix, tests and JMH numbers. Done.
-3. The integrations' beans, and the Micrometer propagator.
+3. The integrations' beans, and the Micrometer propagator. Done.
 4. The guide, in every language.
 
 ## Open questions

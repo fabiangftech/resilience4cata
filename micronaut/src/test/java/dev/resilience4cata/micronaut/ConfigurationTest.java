@@ -3,6 +3,7 @@ package dev.resilience4cata.micronaut;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.resilience4cata.Pipeline;
 import dev.resilience4cata.ResilienceRegistry;
 import dev.resilience4cata.Resilient;
 import dev.resilience4cata.RetrySnapshot;
@@ -10,6 +11,7 @@ import dev.resilience4cata.TimeoutSnapshot;
 import dev.resilience4cata.config.ConfigException;
 import dev.resilience4cata.config.ResilienceConfig;
 import dev.resilience4cata.micronaut.fixtures.Payments;
+import dev.resilience4cata.micronaut.fixtures.Propagators;
 import dev.resilience4cata.micronaut.fixtures.Shipping;
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.env.Environment;
@@ -17,6 +19,7 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
 
 /** {@code resilience4cata.*} in Micronaut's configuration reaches the registry, in Micronaut's precedence. */
@@ -63,6 +66,17 @@ class ConfigurationTest {
             context.getBean(Payments.class).charge(1);
             RetrySnapshot payments = only(context.getBean(ResilienceRegistry.class).snapshot().retries(), "payments");
             assertThat(payments.config().maxAttempts()).isEqualTo(7);
+        }
+    }
+
+    @Test
+    void contextPropagatorBeansAreRegisteredInOrder() throws Exception {
+        Propagators.CAPTURED.clear();
+        try (ApplicationContext context = ApplicationContext.run("propagators")) {
+            Pipeline<String> pipeline = Pipeline.builder(context.getBean(ResilienceRegistry.class), "p", String.class)
+                    .retry(retry -> retry.maxAttempts(2)).build();
+            assertThat(pipeline.executeAsync(() -> CompletableFuture.completedFuture("ok")).get()).isEqualTo("ok");
+            assertThat(Propagators.CAPTURED).containsExactly("first", "second");
         }
     }
 

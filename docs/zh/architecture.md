@@ -155,7 +155,7 @@ private String r4c$timeout0(String p0) throws IOException {
 | `core` | 是 | 所有策略、注册表、配置模型、`Pipeline`、生成代码协议、事件和快照 | —（仅 JDK，外加 JSpecify） |
 | `processor` | 是 | 注解处理器：校验和代码生成 | `annotations` |
 | `config` | 是 | 把 properties 文件、classpath 资源、环境变量和系统属性加载到注册表构建器中 | `core` |
-| `micrometer` | 是 | Micrometer 指标：来自事件的计数器，来自熔断器、舱壁隔离、限流器和自适应限流 handle 的 gauge（[指南](guides/micrometer.md)） | `core`、`micrometer-core` |
+| `micrometer` | 是 | Micrometer 指标：来自事件的计数器，来自熔断器、舱壁隔离、限流器和自适应限流 handle 的 gauge（[指南](guides/micrometer.md)）；`MicrometerContextPropagator` | `core`、`micrometer-core`；`context-propagation`，可选 |
 | `opentelemetry` | 是 | OpenTelemetry 指标，与 Micrometer 模块的相同（[指南](guides/opentelemetry.md)） | `core`、`opentelemetry-api` |
 | `testkit` | 是 | 面向用户的测试辅助工具：`ManualClock`（时钟、睡眠和定时器）、带种子的抖动、`elapseWaitInOpen` | `core` |
 | `junit` | 是 | JUnit Jupiter 扩展：每个测试一个新的 `ManualClock` 和注册表（[测试指南](guides/testing.md#junit)） | `testkit`、`junit-jupiter-api` |

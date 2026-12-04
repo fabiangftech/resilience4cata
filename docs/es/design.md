@@ -80,7 +80,7 @@ Tomadas al revisar la API antes de congelarla ([plan hacia 1.0](plan-1.0.md), fa
 | Guía de usuario | **Hecha**: [primeros pasos](start/quickstart.md), con cada snippet compilado y ejecutado por `examples/.../GuideTest.java`; `README.md` en la raíz para GitHub |
 | CI (GitHub Actions) | **Hecho**, en GitHub: `build` en JDK 21 y 25 en cada push y PR (`./gradlew build -PtestJdk=N`), `alloc-gate` en cada PR (`./gradlew :benchmark:allocationCheck`: 40 benchmarks contra sus presupuestos de B/op en `benchmark/allocation-budgets.properties`), `stress` (jcstress quick, en x86 y ARM) después de cada push a main y cada noche, `stress-default` (jcstress en modo por defecto en x86 y ARM) cada semana, `stress-mutants` (a mano: debilita una protección a la vez y comprueba que jcstress lo detecta, en x86 y ARM), `fuzz` (los tests de modelo y el fuzz del procesador con semillas nuevas) cada noche, `soak` (todas las políticas bajo carga durante 2 horas, revisando que nada crezca: [prueba de carga larga](benchmarks.md#prueba-de-carga-larga)) cada semana, `mutation` (mutation testing de `core` con PIT contra sus tests unitarios, un informe de los mutantes que ningún test detecta) cada semana, `sonar` (SonarCloud con cobertura), `consumer` (los artefactos publicados, instalados y usados por un proyecto Gradle y otro Maven, en class path y module path, como lo haría un usuario) en los PRs que tocan el build o el procesador, `actionlint` sobre los archivos de workflow; `release` (manual, sobre un tag `v<versión>`) corre primero el `build` completo; Dependabot para el catálogo de versiones y las actions, que están fijadas a SHAs de commit |
 
-## Propuesta: contexto para los arranques asíncronos (1.4.0) :id=context
+## Contexto para los arranques asíncronos (1.4.0) :id=context
 
 Estado: **aprobada** por el dueño el 2026-12-04, con las tres decisiones tal como se propusieron: esta API, estas
 reglas de fallas y el puente de Micrometer en `resilience4cata-micrometer`. El core la tiene desde el paso 2
@@ -194,11 +194,13 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
 ### Las integraciones :id=context-integrations
 
 - **Spring Boot, Micronaut, Quarkus:** se registra cada bean `ContextPropagator`, ordenado según el orden propio del
-  framework (`@Order`, `@Order`/`Ordered`, `@Priority`).
+  framework (`@Order`/`Ordered` en Spring Boot, `@Order` en Micronaut, `@Priority` en Quarkus, la más alta primero).
+  Los customizers corren después, así que todavía pueden agregar uno.
 - **La propagación de contexto de Micrometer:** `resilience4cata-micrometer` recibe
   `MicrometerContextPropagator.create()`, basado en el `ContextSnapshotFactory` de `io.micrometer:context-propagation`.
   Lleva todos los valores que esa librería conoce (el MDC a través de su accessor de SLF4J, las observaciones y el
-  tracing de Micrometer) con un solo propagador. La dependencia sigue siendo opcional (`compileOnly`), porque las
+  tracing de Micrometer) con un solo propagador. `create(ContextSnapshotFactory)` acepta otro `ContextRegistry` o
+  `clearMissing(true)`. La dependencia sigue siendo opcional (`compileOnly`, `requires static`), porque las
   aplicaciones de Spring Boot y Micronaut normalmente ya la tienen.
 - **La guía:** una sección en [métodos async](guides/async.md) con un propagador de MDC escrito a mano, y el de
   Micrometer.
@@ -218,7 +220,7 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
 
 1. Este diseño, aprobado (#202).
 2. `core`: la API, la captura y la restauración, el arreglo del class loader, los tests y los números de JMH. Hecho.
-3. Los beans de las integraciones, y el propagador de Micrometer.
+3. Los beans de las integraciones, y el propagador de Micrometer. Hecho.
 4. La guía, en todos los idiomas.
 
 ## Preguntas abiertas
