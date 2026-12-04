@@ -2,6 +2,12 @@
 
 介绍 resilience4cata 如何构建、测量了什么以及如何用好它的文章。
 
+## resilience4cata 1.3.0：Spring Boot 3 与 Micronaut 4 :id=resilience4cata-130-spring-boot-3-and-micronaut-4
+
+*2026 年 12 月 3 日*
+
+两个新模块把 Spring Boot 和 Micronaut 集成带到了 Spring Boot 3.5 以及 Java 21 上的 Micronaut 4.10：它们如何由同一套源码构建、有哪些不同、如何测试以及会维护多久。[阅读文章](spring-boot-3-and-micronaut-4.md)
+
 ## resilience4cata 1.0.0-RC4：你自己的舱壁隔离不再打开熔断器 :id=resilience4cata-100-rc4-your-own-bulkhead-no-longer-opens-the-breaker
 
 *2026 年 11 月 14 日*
