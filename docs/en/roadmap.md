@@ -29,7 +29,7 @@ marked done here, and in the [plan](plan-1.0.md#after-10), in the pull request t
 | A breaker's `initialState` | `enabled = false`, or the handle's `forceOpen()` / `disable()` at startup | Covered ([handle](policies/circuit-breaker.md#handle)) |
 | Spring Boot 3 | `resilience4cata-spring-boot3` (1.3.0) | Covered ([Spring Boot 3](guides/spring.md#spring-boot-3)) |
 | Success and latency metrics for every call | Not counted | [Phase 1](#phase-1): opt-in |
-| Context propagators (`ContextPropagator`) | Async starts carry no `ThreadLocal`s or MDC | [Phase 1](#phase-1) |
+| Context propagators (`ContextPropagator`) | `ContextPropagator` on the registry (1.4.0) | Covered ([async methods](guides/async.md#context)) |
 | Retrofit and Vert.x decorators | Not tested | [Phase 1](#phase-1): test and document |
 | Automatic open → half-open | Half-open on the next call | [Phase 2](#phase-2): opt-in |
 | `waitIntervalFunctionInOpenState` | A fixed `waitInOpen` | [Phase 2](#phase-2) |
@@ -70,6 +70,8 @@ counts only what goes wrong, because a counter on every call is a write to share
   it off; new lines in `contract/metrics.txt`; the FAQ and the migration page say how to turn it on.
 
 ### Context for asynchronous starts :id=context
+
+**Done** in #204, #205 and #207, for 1.4.0: [async methods](guides/async.md#context).
 
 Delayed async retries, hedges, rate-limiter waits and queued bulkhead calls start on a new virtual thread, without the
 caller's `ThreadLocal`s or MDC ([async methods](guides/async.md)). Resilience4j has `ContextPropagator`s for its

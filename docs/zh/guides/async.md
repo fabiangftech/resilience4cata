@@ -52,7 +52,7 @@ CompletableFuture<String> status = tracking.track("p-1");   // returns at once: 
 - **抛出异常而不是返回 stage 的方法** 被视为失败的 stage：策略会看到该异常，如果没有任何策略恢复，返回的 future 就以它失败。返回 `null` 而不是 stage 的方法同样会以 `NullPointerException` 失败。
 - **失败会被解包。** 以 `CompletionException` 或 `ExecutionException` 失败的 stage 按其 cause 判断，因此 `retryOn`、`recordOn`、分类器和降级方法签名看到的是你的异常（示例中的 `IOException`），而不是包装异常。
 - **拒绝会使 future 失败。** 打开的熔断器、已满的舱壁、已满的自适应限流或耗尽的限流器会分别以 `CallNotPermittedException`、`BulkheadFullException`、`AdaptiveLimitFullException` 或 `RateLimitExceededException` 使返回的 future 失败。
-- **回调不在计时器上运行。** 延迟的重试、对冲请求、限流器等待和超时在库的计时器上触发，计时器把工作交给一个新的虚拟线程；排队的舱壁调用获得槽位时也是如此。该线程拥有调用方的上下文类加载器（发起调用的线程的那个），没有 `ThreadLocal`、MDC 或继承的线程本地值：绝不会是另一个请求的。请显式传递一次尝试所需的内容（对于 `Mono` 和 `Flux` 方法，Reactor 上下文会到达每一次尝试）。
+- **回调不在计时器上运行。** 延迟的重试、对冲请求、限流器等待和超时在库的计时器上触发，计时器把工作交给一个新的虚拟线程；排队的舱壁调用获得槽位时也是如此。该线程拥有调用方的上下文类加载器（发起调用的线程的那个），没有 `ThreadLocal`、MDC 或继承的线程本地值：绝不会是另一个请求的。要把 MDC、追踪或其他 thread-local 带到那里，请注册一个[上下文传播器](#context)（对于 `Mono` 和 `Flux` 方法，Reactor 上下文会到达每一次尝试）。
 
 一个超时的调用，来自同一个测试：
 
@@ -66,6 +66,77 @@ assertThatThrownBy(() -> eta.get(5, TimeUnit.SECONDS))
 ```
 
 当你自己对 future 调用 `join()` 或 `get()` 时，JDK 会包装失败：`join()` 抛出 `CompletionException`，`get()` 抛出 `ExecutionException`，策略的异常作为 cause。
+
+## 上下文：MDC、追踪和其他 thread-local :id=context
+
+策略之后启动的工作运行在一个新的虚拟线程上，它没有调用方的任何 thread-local。如果什么都不做，重试的第二次尝试在记录日志时没有请求的 MDC，在那里开始的 span 也没有父 span。注册一个 `ContextPropagator`，库就会在异步调用开始时捕获调用方的值，并在这些工作周围恢复它们：重试的下一次尝试、对冲请求、限流器的延迟启动、排队的舱壁调用获得槽位时、触发的异步超时。降级方法，以及在该线程上完成的你的依赖 stage，也能看到它们。
+
+一个 MDC 传播器，来自 `examples/src/test`：
+
+<!-- snippet: context-mdc -->
+```java
+public final class MdcPropagator implements ContextPropagator {
+
+    @Override
+    public Snapshot capture() {
+        Map<String, String> captured = MDC.getCopyOfContextMap();     // on the caller's thread
+        return () -> {
+            Map<String, String> previous = MDC.getCopyOfContextMap(); // on the thread that runs the work
+            set(captured);
+            return () -> set(previous);                               // after the work, on the same thread
+        };
+    }
+
+    private static void set(Map<String, String> values) {
+        if (values == null) {
+            MDC.clear();
+        } else {
+            MDC.setContextMap(values);
+        }
+    }
+}
+```
+
+在注册表上注册：
+
+<!-- snippet: context-register -->
+```java
+ResilienceRegistry registry = ResilienceRegistry.builder()
+        .contextPropagator(new MdcPropagator())
+        .build();
+TrackingClient tracking = Resilient.of(TrackingClient.class, http, registry);
+
+MDC.put("requestId", "r-42");
+CompletableFuture<String> status = tracking.track("p-1");
+// every attempt, the retries on new virtual threads included, logs with requestId=r-42
+```
+
+- **`capture()`** 在调用方线程上运行，每次异步调用、每个可能之后启动工作的策略运行一次。同步调用不捕获任何东西：它们的重试和超时都留在调用方线程上。
+- **`restore()`** 在运行工作的线程上运行，它返回的 scope 在工作之后于同一线程上关闭。使用 `ManualClock` 时，该线程就是推进时钟的线程（[测试](testing.md)），因此 `close()` 必须把它原有的值放回去，就像 `MdcPropagator` 那样。
+- **快照可能永远不会被恢复**（第一次尝试成功，或调用被取消），因此它不能持有任何需要释放的东西。
+- **多个传播器**按注册顺序恢复，按相反顺序关闭。
+- **失败。** `capture()` 抛出异常：调用以该异常失败，就像方法自己抛出一样。`restore()` 抛出异常：没有任何尝试会在没有上下文的情况下开始，调用以该异常失败；触发的超时或到期的舱壁等待仍会结束调用，异常交给线程的未捕获异常处理器。`close()` 抛出异常：异常交给该处理器。
+- **`Mono` 和 `Flux` 方法**不需要它：Reactor 上下文会到达每一次尝试，Reactor 的自动上下文传播覆盖 thread-local。
+- **开销。** 没有传播器时没有开销。有传播器时，每次异步调用开始时都会运行 `capture()`，包括那些之后从不启动工作的调用；`MDC.getCopyOfContextMap()` 每次都会复制映射。
+
+### Micrometer 的上下文传播 :id=context-micrometer
+
+当类路径上有 `io.micrometer:context-propagation` 时（Spring Boot 和 Micronaut 应用通常已经有它），`resilience4cata-micrometer` 中的一个传播器即可携带该库知道的所有值：它通过 `ServiceLoader` 找到的访问器的值（例如 Micrometer Observation 的），以及注册其访问器之后的 MDC：
+
+<!-- snippet: context-micrometer -->
+```java
+ContextRegistry.getInstance().registerThreadLocalAccessor(new Slf4jThreadLocalAccessor()); // the MDC
+
+ResilienceRegistry registry = ResilienceRegistry.builder()
+        .contextPropagator(MicrometerContextPropagator.create())
+        .build();
+```
+
+`MicrometerContextPropagator.create(ContextSnapshotFactory)` 接受你自己的 factory：另一个 `ContextRegistry`，或 `clearMissing(true)`，使工作看不到调用方没有的值。
+
+### Spring Boot、Micronaut 和 Quarkus :id=context-frameworks
+
+声明 `ContextPropagator` bean。集成会把每一个注册到它构建的注册表上：在 Spring Boot 和 Micronaut 上按 `@Order` 排序，在 Quarkus 上按 `@Priority` 排序，优先级最高的在前。
 
 ## 取消 :id=cancellation
 
@@ -133,3 +204,4 @@ public interface ParcelClient {
 
 - `Pipeline.executeAsync(...)` 在不使用注解的情况下提供相同的行为（[Pipeline](pipeline.md)）。
 - 在 `ManualClock` 上，异步延迟和超时在推进时钟的线程上运行（[测试](testing.md)）。
+- 为什么在调用开始时捕获上下文，以及失败规则的细节（[设计](../design.md#context)）。

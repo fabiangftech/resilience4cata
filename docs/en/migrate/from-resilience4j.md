@@ -117,7 +117,7 @@ Resilience4j's `resilience4j-hedge` module (2.x) is programmatic and async only,
 | `averagePlusPercentageDuration(…)`, `averagePlusAmountDuration(…)` | no equivalent | Only a fixed delay; set it near the dependency's p95 |
 | one hedge, always | `@Hedge(maxAttempts = 2)` (the default) | Up to 10 attempts |
 | `withMaxConcurrency(n)` (core size of the hedge's thread pool) | no equivalent | Hedges start on new virtual threads; the [hedge budget](../policies/hedge.md#the-hedge-budget) caps their number instead |
-| `withContextPropagators(…)` | no equivalent | Attempts 2+ run without the caller's `ThreadLocal`s |
+| `withContextPropagators(…)` | `ResilienceRegistry.Builder.contextPropagator(…)` (1.4.0) | One registration reaches every async start: hedges, retries, rate limiter waits, queued bulkhead calls ([context](../guides/async.md#context)) |
 | `submit(callable, executor)` for blocking code | no equivalent | Sync methods are a compile error ([R4C-HDG-001](../errors.md#r4c-hdg-001)): return a `CompletableFuture` |
 | `HedgeOnPrimarySuccessEvent`, `…OnSecondarySuccessEvent`, `…Failure…` | `HedgeEvent.Hedged`, `Won`, `Skipped`, `Failed` | A first attempt that wins before the delay publishes nothing |
 
@@ -192,9 +192,9 @@ Resilience4j counts every call (its retry's and breaker's `calls` meters, and it
 
 With Spring's annotations on a class, Resilience4j's aspect and Spring's transaction proxy are ordered by aspect precedence. In resilience4cata an annotated class becomes a generated subclass, and Spring's proxy goes around it, outside the policies: one transaction would span every attempt. A bean that is both retried (or hedged) and transactional therefore stops the startup with [`R4C-SPR-004`](../errors.md#r4c-spr-004) (Micronaut `R4C-MN-005`, Quarkus `R4C-QK-002`). Put the policies on an interface, or move the transaction to another bean ([Spring: annotated classes](../guides/spring.md#classes)).
 
-### Hedges do not carry thread-locals :id=hedge-context
+### Thread-locals in hedges and retries :id=hedge-context
 
-A hedged attempt starts on a new virtual thread without the caller's `ThreadLocal`s or MDC, like an async retry ([Hedge](../policies/hedge.md)). Reactor's context does reach every attempt of a `Mono` method. Context propagators are planned ([roadmap](../roadmap.md#context)).
+A hedged attempt starts on a new virtual thread, which does not inherit the caller's `ThreadLocal`s or MDC, like an async retry ([Hedge](../policies/hedge.md)). Where Resilience4j's hedge takes `withContextPropagators(…)`, register a `ContextPropagator` on the registry, from 1.4.0: it carries them into every asynchronous start, not only hedges ([async methods](../guides/async.md#context)). Reactor's context reaches every attempt of a `Mono` method without one.
 
 ## The same service, both ways :id=example
 

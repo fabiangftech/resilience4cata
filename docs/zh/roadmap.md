@@ -20,7 +20,7 @@ Resilience4j 提供而 resilience4cata 没有的功能、我们对每一项的�
 | 熔断器的 `initialState` | `enabled = false`，或在启动时调用 handle 的 `forceOpen()` / `disable()` | 已覆盖（[handle](policies/circuit-breaker.md#handle)） |
 | Spring Boot 3 | `resilience4cata-spring-boot3`（1.3.0） | 已覆盖（[Spring Boot 3](guides/spring.md#spring-boot-3)） |
 | 每次调用的成功和延迟指标 | 不统计 | [第 1 阶段](#phase-1)：可选开启 |
-| 上下文传播器（`ContextPropagator`） | 异步启动不携带 `ThreadLocal` 或 MDC | [第 1 阶段](#phase-1) |
+| 上下文传播器（`ContextPropagator`） | 注册表上的 `ContextPropagator`（1.4.0） | 已覆盖（[异步方法](guides/async.md#context)） |
 | Retrofit 和 Vert.x 装饰器 | 未测试 | [第 1 阶段](#phase-1)：测试并编写文档 |
 | 自动的 open → half-open | 在下一次调用时进入半开 | [第 2 阶段](#phase-2)：可选开启 |
 | `waitIntervalFunctionInOpenState` | 固定的 `waitInOpen` | [第 2 阶段](#phase-2) |
@@ -56,6 +56,8 @@ Resilience4j 按结果统计每一次调用并为其计时；基于它构建的�
 - **完成标准：** 开启与不开启时、一个和四个线程、改动前后的 JMH 数据；关闭时内存分配门禁不变；`contract/metrics.txt` 中有新行；FAQ 和迁移页面说明如何开启。
 
 ### 异步启动的上下文 :id=context
+
+**已完成**，见 #204、#205 和 #207，用于 1.4.0：[异步方法](guides/async.md#context)。
 
 延迟的异步重试、对冲请求、限流器的等待以及排队的舱壁隔离调用会在新的虚拟线程上启动，不带调用方的 `ThreadLocal` 或 MDC（[异步方法](guides/async.md)）。Resilience4j 为其线程池舱壁隔离和对冲请求提供了 `ContextPropagator`。
 

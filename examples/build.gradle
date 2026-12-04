@@ -23,6 +23,10 @@ dependencies {
     testImplementation project(':micrometer')
     // Only for the sample scrape in docs/en/guides/micrometer.md.
     testImplementation libs.micrometer.registry.prometheus
+    // docs/en/guides/async.md#context: an MDC propagator, and Micrometer's context propagation with its MDC accessor.
+    testImplementation libs.micrometer.context.propagation
+    testImplementation libs.slf4j.api
+    testRuntimeOnly libs.slf4j.jdk14
     // Mono methods (MonoEndToEndTest and the other Mono* tests), on the latest Reactor.
     testImplementation project(':reactor')
     testImplementation platform(libs.reactor.bom)
