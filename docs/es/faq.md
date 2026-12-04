@@ -82,7 +82,7 @@ Con el [módulo de Micrometer](guides/micrometer.md) (`resilience4cata-micromete
 
 ### ¿Cuenta las llamadas exitosas o mide la latencia? :id=success-metrics
 
-No. Las llamadas exitosas no publican ningún evento ni actualizan ningún contador: un contador en cada llamada sería una escritura en memoria compartida en la ruta crítica. Mide la cantidad de llamadas y la latencia en tu propio código o con las métricas de tu framework.
+No. Las llamadas exitosas no publican ningún evento ni actualizan ningún contador: un contador en cada llamada sería una escritura en memoria compartida en la ruta crítica. Mide la cantidad de llamadas y la latencia en tu propio código o con las métricas de tu framework. Hay planeada una opción para activarlas, para los dashboards que las necesitan ([hoja de ruta](roadmap.md#call-metrics)).
 
 ### ¿Cómo pruebo código que espera segundos entre retries? :id=testing
 

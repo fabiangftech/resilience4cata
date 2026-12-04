@@ -199,7 +199,7 @@
 - ~~在 ARM runner（`ubuntu-24.04-arm` 或 Graviton）上定期以 default 模式运行 jcstress。~~ 已在 1.0 之前完成：`stress` 在每次推送到 main 之后和每晚在 x86 和 ARM 上以 quick 模式运行，`stress-default` 每周在 x86 和 ARM 上以 default 模式运行。随后在两种机器上重跑了变异体（`stress-mutants`，手动，quick 和 default 模式）：ARM 没有捕获到任何 x86 漏掉的东西。对照组和两个 store-buffering 变异体在两种机器上都被捕获；只削弱某个排序的五个变异体在两种机器上都存活，在 Apple M1 上也是如此。这五个中有两个（舱壁隔离信号量的重新检查、等待者计数）无论如何都会被紧挨在它们之前的一个原子读-改-写所排序；`TimeoutPolicy` 中的三个超出了这些机器会做的重排序范围，即使加上了为它们编写的测试（`TimeoutStress.TickSeesWholeCall`）也是如此。*（要求在 1.0 之前）*
 - ~~为有竞争的限流器和舱壁隔离做百分位基准测试（`SampleTime`）。~~ 已在 1.0 之前完成（[百分位](benchmarks.md#percentiles)）：四个线程使一个限流器饱和时，0.1 到 1 % 的调用会 park 并等待 110 µs 或更久（p99.9；Resilience4j 为 910 µs）；舱壁隔离没有 park 造成的尾部。剩下的：一次开环运行（按固定速率调用，延迟从计划的开始时间算起）。*（要求在 1.0 之前）*
 - ~~当注解类没有生成的类时，在 Spring、Micronaut 和 Quarkus 中明确失败。~~ 已在 1.0 之前完成：见第 4 阶段。
-- 可选的成功和延迟指标，添加之前先测量（每次调用的共享写入），以便与 Resilience4j 的仪表板对等。*（要求在 1.0 之前）*
+- 可选的成功和延迟指标，添加之前先测量（每次调用的共享写入），以便与 Resilience4j 的仪表板对等：[路线图，第 1 阶段](roadmap.md#call-metrics)。*（要求在 1.0 之前）*
 - ~~支持 Spring Boot 3，或给出有文档的理由和迁移路径。~~ 已在 1.3.0 完成：`resilience4cata-spring-boot3`，即 Spring Boot 3.5 上的同一个自动配置（[Spring Boot 3](guides/spring.md#spring-boot-3)）。*（要求在 1.0 之前）*
 - 项目健康：第二位拥有发布权限的维护者、一份安全策略（`SECURITY.md`）和一份支持策略。*（要求在 1.0 之前）*
 - API 评审者列出的增量性 API 缺口：
@@ -209,6 +209,16 @@
   - 只有熔断器在注册表上有列表方法；重试、对冲请求和超时没有 handle。
   - **结果：** 已在 1.2.0 中以增量方式完成：`Ticker.addAdvanceListener` 返回一个 `Registration`，不再可达的注册表会停止监听其 ticker；`registry.retry(id)`、`hedge(id)` 和 `timeout(id)` 返回 handle；`addInstanceListener` 传入每个新实例的类型和 id；`ConfigException.details()` 将每个问题的错误码与消息分开给出（键和来源仍在消息中；`ConfigProblem` 以后可以把它们作为组件加入）。按照所有者的决定，事件仍然只携带 `nanoTime`：监听器在事件发生的线程上运行，因此在其中读取的 `Instant.now()` 就是事件的时间，可观测性指南中有说明。
 - Resilience4j 拥有的功能，逐项决定（实现，或写明为何不实现）：线程池舱壁隔离、缓存、RxJava、Kotlin 支持、自动的 open → half-open 转换、事件端点、把调用方的上下文带入对冲的尝试。
+  - **结果：** 每一项都已在[路线图](roadmap.md)中决定（作为提议，由所有者逐项确认）。其任务：
+  - [ ] 第 1 阶段（1.4.0）：[调用和延迟指标](roadmap.md#call-metrics)，可选开启。
+  - [ ] 第 1 阶段（1.4.0）：[异步启动的上下文](roadmap.md#context)。
+  - [ ] 第 1 阶段（1.4.0）：[Retrofit 和 Vert.x](roadmap.md#retrofit-vertx)，经过测试并有文档。
+  - [ ] 第 2 阶段（1.5.0）：[自动转换为半开](roadmap.md#auto-half-open)，可选开启。
+  - [ ] 第 2 阶段（1.5.0）：[打开状态下逐渐增长的等待](roadmap.md#open-backoff)。
+  - [ ] 第 2 阶段（1.5.0）：[事件历史端点](roadmap.md#event-endpoints)，可选开启。
+  - [ ] 第 2 阶段（1.5.0）：[受保护方法的清单](roadmap.md#manifest)，在编译时写出。
+  - [ ] 第 2 阶段（1.5.0）：[时间预算](roadmap.md#time-budgets)，在编译时和启动时检查。
+  - [ ] 第 3 阶段（1.6.0）：[跨调用的截止时间](roadmap.md#deadlines)。
 - 大约六个月后，像采用方评审者那样重新评估采用信号：活跃度、维护者、已关闭的 issue。他们首先会推荐在一个高流量的纯 Java 服务上试点。在有这样的试点之前，`pilot/` 会在一台 AWS 机器上，用 Central 上的最新版本运行 Spring Boot、Micronaut 和 Quarkus 服务，在后端宕机和变慢的情况下承受 10 分钟的 k6 负载：2026-11-13 所有检查都通过了（见 `pilot/README.md`）。这不是一次有真实流量的试点。
 - 来自第三次评审：Spring 或 Micronaut 原生镜像中的注解处理器缺失检查（Spring 可以在其 AOT 步骤中、在 JVM 上运行它）；`Ticker.onAdvance` 返回一种取消注册的方式；`onInstanceCreated` 传递新实例；一种停止共享守护线程的方式，或者说明在可重新加载的 Web 应用中 `core` 应放在服务器的 class path 上的文档；在没有短超时剩余时让 watchdog 的 tick 重新变大；把三个集成的开关名称作为有意为之的决定写入[设计](design.md#api-decisions)。
   - **结果：** （#170）在 1.2.0 中，Spring Boot 的注解处理器缺失检查也会在 AOT 处理阶段运行（Micronaut 没有这样的构建步骤：其原生镜像仍然跳过该检查）；`Ticker.addAdvanceListener` 和 `addInstanceListener`（#169）；`Resilient.shutdownThreads(Duration)` 可停止共享的守护线程，并记录了把 jar 放在服务器类路径上的替代做法；当需要短 tick 的策略被回收后，watchdog 和异步定时器的 tick 会重新变长；各开关的名称已在 [design](design.md#api-decisions) 中写明为有意为之。

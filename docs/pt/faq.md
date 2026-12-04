@@ -82,7 +82,7 @@ Com o [módulo Micrometer](guides/micrometer.md) (`resilience4cata-micrometer`):
 
 ### Ele conta chamadas bem-sucedidas ou mede latência? :id=success-metrics
 
-Não. Chamadas bem-sucedidas não publicam evento nem atualizam contador: um contador em cada chamada seria uma escrita em memória compartilhada no hot path. Meça a contagem de chamadas e a latência no seu próprio código ou com as métricas do seu framework.
+Não. Chamadas bem-sucedidas não publicam evento nem atualizam contador: um contador em cada chamada seria uma escrita em memória compartilhada no hot path. Meça a contagem de chamadas e a latência no seu próprio código ou com as métricas do seu framework. Um opt-in, para os dashboards que precisam delas, está planejado ([roadmap](roadmap.md#call-metrics)).
 
 ### Como testo código que espera segundos entre retries? :id=testing
 

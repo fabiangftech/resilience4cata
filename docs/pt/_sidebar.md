@@ -46,6 +46,7 @@
   - [Benchmarks em detalhe](/pt/benchmarks.md)
   - [Publicar uma versão](/pt/releasing.md)
   - [Plano rumo à 1.0](/pt/plan-1.0.md)
+  - [Roadmap: o que o Resilience4j tem](/pt/roadmap.md)
   - [Pesquisa: panorama](/pt/research/01-landscape.md)
   - [Pesquisa: mecanismos de anotações](/pt/research/02-annotation-mechanisms.md)
   - [Pesquisa: desempenho interno](/pt/research/03-performance-internals.md)
