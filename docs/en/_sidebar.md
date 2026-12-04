@@ -40,6 +40,7 @@
 - [Migrate from Resilience4j](/en/migrate/from-resilience4j.md)
 - [FAQ](/en/faq.md)
 - [Blog](/en/blog/README.md)
+- [About](/en/about.md)
 - **Project (for contributors)**
   - [Design decisions](/en/design.md)
   - [Architecture](/en/architecture.md)
