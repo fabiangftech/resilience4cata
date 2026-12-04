@@ -339,6 +339,10 @@ static class Clients {
 - Testado com o Spring Cloud OpenFeign 5.1 no Spring Boot 4.2, e com a 4.3 no Spring Boot 3.5.16 e 3.5.0. Cada
   release train do Spring Cloud suporta uma linha do Spring Boot e verifica isso ao iniciar; nenhum suporta o Spring
   Boot 4.1.
+- Numa imagem nativa, deixe `spring.cloud.openfeign.lazy-attributes-resolution` desligado: o processamento AOT do
+  Spring Cloud OpenFeign não o suporta. Os atributos do cliente, `url` entre eles, ficam então fixados em tempo de
+  build; um `RequestInterceptor` ainda pode mudar o destino em execução (`RequestTemplate.target`). A CI do projeto
+  executa um cliente OpenFeign numa imagem nativa do Spring Boot 4.2 ([AOT e native images](#aot)).
 - Sem Spring, envolva um cliente Feign com `Resilient.of` ([Feign](http-calls.md#feign)).
 
 ## Beans reativos :id=reactive

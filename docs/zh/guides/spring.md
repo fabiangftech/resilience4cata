@@ -275,6 +275,7 @@ static class Clients {
 - 把客户端的读取超时（`spring.cloud.openfeign.client.config.prices.read-timeout`）设得低于 `@Timeout`：这样慢响应会以 `RetryableException` 结束并被重试，最后一次尝试之后由回退方法给出结果。
 - 保持 `spring.cloud.openfeign.circuitbreaker.enabled` 关闭（默认值）：resilience4cata 的熔断器取代它。开启后，Spring Cloud CircuitBreaker 会把每个失败包装成 `NoFallbackAvailableException`，于是 `abortOn`、`ignoreOn` 和回退方法的异常参数都看不到 Feign 的异常：4xx 响应会被重试，慢响应会直接到达调用方，而不是进入回退方法。
 - 已测试：Spring Cloud OpenFeign 5.1 在 Spring Boot 4.2 上，4.3 在 Spring Boot 3.5.16 和 3.5.0 上。每个 Spring Cloud 发布系列只支持一条 Spring Boot 版本线，并在启动时检查；没有任何一个支持 Spring Boot 4.1。
+- 在原生镜像中，保持 `spring.cloud.openfeign.lazy-attributes-resolution` 关闭：Spring Cloud OpenFeign 的 AOT 处理不支持它。这样客户端的属性（包括 `url`）会在构建时固定；`RequestInterceptor` 仍可在运行时改变目标（`RequestTemplate.target`）。项目的 CI 在 Spring Boot 4.2 原生镜像中运行一个 OpenFeign 客户端（[AOT 和原生镜像](#aot)）。
 - 不使用 Spring 时，用 `Resilient.of` 包装 Feign 客户端（[Feign](http-calls.md#feign)）。
 
 ## 响应式 bean :id=reactive
