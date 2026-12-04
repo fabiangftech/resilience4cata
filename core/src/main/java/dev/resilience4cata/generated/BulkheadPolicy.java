@@ -182,7 +182,7 @@ public final class BulkheadPolicy implements BulkheadHandle {
      */
     private boolean awaitOnTicker(BulkheadSemaphore waiting) {
         TickerWait wait = new TickerWait(Thread.currentThread(), waiting);
-        Future<?> deadline = environment.later(maxWaitNanos, wait);
+        Future<?> deadline = environment.later(maxWaitNanos, null, wait); // a synchronous wait: nothing to carry
         boolean acquired;
         try {
             waiting.acquire();
@@ -374,8 +374,30 @@ public final class BulkheadPolicy implements BulkheadHandle {
     /** Runs a waiter's call, which now holds a slot, on a new virtual thread: never on the releasing thread. */
     private <T> void grant(BulkheadWaiters.Waiter<T> waiter) {
         waiter.cancelTimer();
-        // With the queued call's own context class loader, not the releasing call's (Threads).
-        Threads.startVirtual("resilience4cata-bulkhead", waiter.contextLoader, () -> runGranted(waiter));
+        // With the queued call's own context, not the releasing call's (CallContext).
+        Threads.startVirtual("resilience4cata-bulkhead", waiter.context, new Granted<>(this, waiter));
+    }
+
+    /** A queued call that got its slot, started on a new virtual thread. */
+    private record Granted<T>(BulkheadPolicy policy, BulkheadWaiters.Waiter<T> waiter)
+            implements Runnable, CallContext.Bound {
+
+        @Override
+        public void run() {
+            policy.runGranted(waiter);
+        }
+
+        /** The call cannot have its context: it never starts, and the slot it was given goes back. */
+        @Override
+        public void contextFailed(Throwable failure) {
+            policy.exit();
+            waiter.result.fail(failure);
+        }
+    }
+
+    /** Captures the queuing caller's context, for a {@link BulkheadWaiters.Waiter}. */
+    @Nullable Object captureContext() {
+        return environment.capture();
     }
 
     /** Number of asynchronous callers waiting for a slot; for tests. */
@@ -479,7 +501,7 @@ public final class BulkheadPolicy implements BulkheadHandle {
         }
         BulkheadWaiters.Waiter<T> waiter = new BulkheadWaiters.Waiter<>(call, queued, this);
         queued.add(waiter);
-        waiter.setTimer(environment.later(maxWaitNanos, waiter));
+        waiter.setTimer(environment.later(maxWaitNanos, waiter.context, waiter));
         drain(waiting, queued);
         return waiter.result;
     }

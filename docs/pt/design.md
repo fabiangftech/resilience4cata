@@ -82,8 +82,9 @@ Tomadas quando a API foi revisada antes do congelamento ([plano até a 1.0](plan
 
 ## Proposta: contexto para inícios assíncronos (1.4.0) :id=context
 
-Status: **proposta**, para o mantenedor aprovar antes de qualquer código ([roadmap](roadmap.md#context)). A API abaixo
-é pública e permanece por toda a linha 1.x, então é definida aqui primeiro.
+Status: **aprovada** pelo mantenedor em 2026-12-04, com as três escolhas como propostas: esta API, estas regras de
+falha e a ponte do Micrometer em `resilience4cata-micrometer`. O core a tem desde o passo 2 ([passos](#context-steps));
+a API abaixo é pública e permanece por toda a linha 1.x ([roadmap](roadmap.md#context)).
 
 ### O problema :id=context-problem
 
@@ -168,12 +169,15 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
 
 ### Falhas num propagator :id=context-failures
 
-- `capture()` lança: na thread de quem chama, antes de qualquer policy agir, então a exceção chega a quem chama como
-  de qualquer código que ele chamou. A chamada não começa.
-- `restore()` lança: o trabalho não roda sem seu contexto. O resultado da chamada falha com essa exceção, então
-  nenhuma chamada espera para sempre.
+- `capture()` lança: na thread de quem chama, quando a policy começa a chamada e antes de começar uma tentativa. Na
+  policy mais externa a exceção chega a quem chama como de qualquer código que ele chamou; numa interna, as policies de
+  fora veem uma tentativa que falhou, como com qualquer exceção que a chamada lance.
+- `restore()` lança: nenhuma tentativa começa sem seu contexto. A chamada falha com essa exceção (as tentativas que
+  ainda não começaram nunca começam), então nenhuma chamada espera para sempre. O trabalho que só termina uma chamada
+  (um timeout assíncrono que dispara, uma espera do bulkhead que expira) a termina mesmo assim, e a exceção vai para o
+  uncaught exception handler da thread.
 - `close()` lança: o trabalho terminou e seu resultado está definido, então a exceção vai para o uncaught exception
-  handler da virtual thread.
+  handler da thread.
 
 ### Custo :id=context-cost
 
@@ -211,15 +215,14 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
 
 ### Passos :id=context-steps
 
-1. Este design, aprovado (este pull request).
-2. `core`: a API, a captura e a restauração, a correção do class loader, testes e números de JMH.
+1. Este design, aprovado (#202).
+2. `core`: a API, a captura e a restauração, a correção do class loader, testes e números de JMH. Feito.
 3. Os beans das integrações, e o propagator do Micrometer.
 4. O guia, em todos os idiomas.
 
 ## Questões em aberto :id=open-questions
 
-- **Propagação de contexto** ([proposta](#context)): os nomes e a forma da API, as três regras de falha, e se o
-  propagator do Micrometer sai em `resilience4cata-micrometer` ou num módulo próprio.
+Nenhuma em aberto. Novas questões são adicionadas aqui.
 
 ## Documentos de pesquisa :id=research-documents
 

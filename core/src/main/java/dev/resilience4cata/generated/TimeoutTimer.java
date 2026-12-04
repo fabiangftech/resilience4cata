@@ -82,9 +82,9 @@ final class TimeoutTimer {
     }
 
     private static final class Shared {
-        // An entry fires with the context class loader of the call that scheduled it (Threads).
+        // An entry fires with the context of the call that scheduled it (CallContext).
         static final TimeoutTimer INSTANCE = new TimeoutTimer(task -> Threads.startVirtual("resilience4cata-async",
-                task instanceof TimerEntry entry ? entry.contextLoader : null, task), true);
+                task instanceof TimerEntry entry ? entry.context : null, task), true);
     }
 
     /** Creates a timer that only moves when {@link #tick(long)} is called; fired tasks go to {@code launcher}. */
@@ -145,7 +145,9 @@ final class TimeoutTimer {
             register(lane); // once per lane (a race only repeats it, harmlessly)
         }
         entry.lane = lane;
-        entry.contextLoader = Threads.callers(); // published with the entry by the inbox push
+        if (entry.context == null) {
+            entry.context = Threads.callers(); // published with the entry by the inbox push
+        }
         stripe().push(Heads.INBOX, entry);
     }
 

@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.resilience4cata.BulkheadConfig;
 import dev.resilience4cata.CallTimeoutException;
+import dev.resilience4cata.HedgeConfig;
+import dev.resilience4cata.RetryConfig;
 import dev.resilience4cata.TimeoutConfig;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -11,6 +13,7 @@ import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -59,6 +62,70 @@ class ThreadContextTest {
             assertThat(seen.get(5, TimeUnit.SECONDS).loader()).as("the caller's context class loader").isSameAs(caller);
             assertThat(seen.get().request()).as("no inherited value").isNull();
         }
+    }
+
+    /**
+     * Completes {@code stage} with a failure from a platform thread of another request: its own class loader and
+     * inheritable value, as an HTTP client's thread would have.
+     */
+    private static void failFromAnotherThread(CompletableFuture<String> stage) throws InterruptedException {
+        Thread client = Thread.ofPlatform().unstarted(() -> {
+            REQUEST.set("the client's request");
+            stage.completeExceptionally(new IllegalStateException("boom"));
+        });
+        client.setContextClassLoader(loader("client"));
+        client.start();
+        client.join();
+    }
+
+    @Test
+    void aRetrysNextAttemptRunsWithTheCallersClassLoaderWhenTheFailedAttemptEndedOnAnotherThread() throws Exception {
+        RetryPolicy retry = new RetryPolicy("r", RetryConfig.builder().maxAttempts(2).delay(Duration.ofMillis(1)).build(),
+                PolicyEnvironment.DEFAULT);
+        ClassLoader caller = loader("caller");
+        Thread.currentThread().setContextClassLoader(caller);
+        CompletableFuture<String> first = new CompletableFuture<>();
+        CompletableFuture<Seen> second = new CompletableFuture<>();
+        AtomicInteger attempts = new AtomicInteger();
+        CompletableFuture<String> result = retry.executeAsync(() -> {
+            if (attempts.incrementAndGet() == 1) {
+                return first;
+            }
+            second.complete(Seen.now());
+            return CompletableFuture.completedFuture("ok");
+        });
+        Thread.currentThread().setContextClassLoader(original); // the caller's thread moves on to other work
+
+        failFromAnotherThread(first);
+
+        assertThat(result.get(5, TimeUnit.SECONDS)).isEqualTo("ok");
+        assertThat(second.get().loader()).as("the caller's context class loader, not the client's").isSameAs(caller);
+        assertThat(second.get().request()).isNull();
+    }
+
+    @Test
+    void aHedgeStartedAfterAFailureRunsWithTheCallersClassLoaderWhenTheFailureEndedOnAnotherThread() throws Exception {
+        HedgePolicy hedge = new HedgePolicy("h", HedgeConfig.builder().delay(Duration.ofSeconds(30)).budgetPercent(0)
+                .build(), PolicyEnvironment.DEFAULT);
+        ClassLoader caller = loader("caller");
+        Thread.currentThread().setContextClassLoader(caller);
+        CompletableFuture<String> first = new CompletableFuture<>();
+        CompletableFuture<Seen> second = new CompletableFuture<>();
+        AtomicInteger attempts = new AtomicInteger();
+        CompletableFuture<String> result = hedge.executeAsync(() -> {
+            if (attempts.incrementAndGet() == 1) {
+                return first;
+            }
+            second.complete(Seen.now());
+            return CompletableFuture.completedFuture("ok");
+        });
+        Thread.currentThread().setContextClassLoader(original);
+
+        failFromAnotherThread(first); // a failure in hedgeOn starts the next attempt at once
+
+        assertThat(result.get(5, TimeUnit.SECONDS)).isEqualTo("ok");
+        assertThat(second.get().loader()).as("the caller's context class loader, not the client's").isSameAs(caller);
+        assertThat(second.get().request()).isNull();
     }
 
     @Test

@@ -291,7 +291,7 @@ public final class RateLimiterPolicy implements RateLimiterHandle {
      * Exactly one of starting and cancelling wins, decided by the link of the result: {@link #run} claims
      * the start by linking {@link LinkedFuture#STARTING} in place of this hook.
      */
-    private static final class DelayedStart<T> implements Runnable, LinkedFuture.OnCancel {
+    private static final class DelayedStart<T> implements Runnable, LinkedFuture.OnCancel, CallContext.Bound {
         private final RateLimiterPolicy policy;
         private final AsyncCall<T> call;
         final LinkedFuture<T> result;
@@ -311,6 +311,14 @@ public final class RateLimiterPolicy implements RateLimiterHandle {
             CompletionStage<T> stage = AsyncSupport.call(call);
             result.link(stage);
             AsyncSupport.relay(stage, result);
+        }
+
+        /** The call cannot have its context: it fails with the failure and never starts; the permit is used. */
+        @Override
+        public void contextFailed(Throwable failure) {
+            if (result.link(LinkedFuture.STARTING)) {
+                result.fail(failure);
+            }
         }
 
         /** Cancelled before {@link #run} claimed the start: the reserved permit goes back. */

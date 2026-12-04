@@ -82,7 +82,7 @@ resilience4cata 是一个面向 **纯 Java 21+** 的弹性库：熔断器（circ
 
 ## 提议：异步启动的上下文（1.4.0） :id=context
 
-状态：**提议中**，在编写任何代码之前需由维护者批准（[路线图](roadmap.md#context)）。下面的 API 是公开的，并会在整个 1.x 系列中保留，因此先在这里确定下来。
+状态：维护者已于 2026-12-04 **批准**，三项选择均按提议：这套 API、这些失败规则，以及放在 `resilience4cata-micrometer` 中的 Micrometer 桥接。core 从第 2 步起已实现（[步骤](#context-steps)）；下面的 API 是公开的，并会在整个 1.x 系列中保留（[路线图](roadmap.md#context)）。
 
 ### 问题 :id=context-problem
 
@@ -147,9 +147,9 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
 
 ### 传播器中的失败 :id=context-failures
 
-- `capture()` 抛出异常：发生在调用方线程上，在任何策略起作用之前，因此异常会像它调用的任何代码抛出的那样到达调用方。调用不会开始。
-- `restore()` 抛出异常：工作不会在没有上下文的情况下运行。调用的结果以该异常失败，因此不会有调用永远等待。
-- `close()` 抛出异常：工作已经结束，其结果已设置，因此异常交给虚拟线程的未捕获异常处理器。
+- `capture()` 抛出异常：发生在调用方线程上，在策略开始调用时、开始任何尝试之前。在最外层策略中，异常会像它调用的任何代码抛出的那样到达调用方；在内层策略中，外层策略看到的是一次失败的尝试，与调用抛出的任何异常一样。
+- `restore()` 抛出异常：没有任何尝试会在没有上下文的情况下开始。调用以该异常失败（尚未开始的尝试永远不会开始），因此不会有调用永远等待。只负责结束调用的工作（触发的异步超时、到期的舱壁隔离等待）仍会结束它，异常交给线程的未捕获异常处理器。
+- `close()` 抛出异常：工作已经结束，其结果已设置，因此异常交给线程的未捕获异常处理器。
 
 ### 开销 :id=context-cost
 
@@ -172,14 +172,14 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
 
 ### 步骤 :id=context-steps
 
-1. 本设计获得批准（本 pull request）。
-2. `core`：API、捕获和恢复、类加载器修复、测试和 JMH 数据。
+1. 本设计已获批准（#202）。
+2. `core`：API、捕获和恢复、类加载器修复、测试和 JMH 数据。已完成。
 3. 各集成的 bean，以及 Micrometer 传播器。
 4. 指南，覆盖每种语言。
 
 ## 未决问题 :id=open-questions
 
-- **上下文传播**（[提议](#context)）：API 的名称和结构、三条失败规则，以及 Micrometer 传播器是放在 `resilience4cata-micrometer` 中发布，还是放在单独的模块中。
+目前没有未决问题。新的问题会添加在这里。
 
 ## 研究文档 :id=research-documents
 

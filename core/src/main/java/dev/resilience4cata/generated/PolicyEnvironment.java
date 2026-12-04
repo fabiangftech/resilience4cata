@@ -1,8 +1,10 @@
 package dev.resilience4cata.generated;
 
+import dev.resilience4cata.ContextPropagator;
 import dev.resilience4cata.ResilienceRegistry;
 import dev.resilience4cata.Ticker;
 import java.lang.ref.WeakReference;
+import java.util.List;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongConsumer;
@@ -43,6 +45,8 @@ public final class PolicyEnvironment {
     private final @Nullable Watchdog watchdog;
     /** The registry's event listeners; policies resolve their {@link EventSink}s from it once, in their constructor. */
     final EventDispatcher events;
+    /** The registry's context propagators, as one; {@code null} for none ({@link CallContext}). */
+    final @Nullable ContextPropagator propagator;
 
     private PolicyEnvironment(LongSupplier ticker, RetryPolicy.Sleeper sleeper, @Nullable RandomGenerator random,
             @Nullable Ticker manual, @Nullable Watchdog watchdog) {
@@ -52,15 +56,17 @@ public final class PolicyEnvironment {
         this.manual = manual;
         this.watchdog = watchdog;
         this.events = EventDispatcher.NONE;
+        this.propagator = null;
     }
 
-    private PolicyEnvironment(PolicyEnvironment base, EventDispatcher events) {
+    private PolicyEnvironment(PolicyEnvironment base, EventDispatcher events, @Nullable ContextPropagator propagator) {
         this.ticker = base.ticker;
         this.sleeper = base.sleeper;
         this.random = base.random;
         this.manual = base.manual;
         this.watchdog = base.watchdog;
         this.events = events;
+        this.propagator = propagator;
     }
 
     /**
@@ -70,7 +76,26 @@ public final class PolicyEnvironment {
      * @return the environment; this one if nothing changes
      */
     public PolicyEnvironment withEvents(EventDispatcher events) {
-        return events == this.events ? this : new PolicyEnvironment(this, events);
+        return events == this.events ? this : new PolicyEnvironment(this, events, propagator);
+    }
+
+    /**
+     * Returns a copy of this environment with these context propagators.
+     *
+     * @param propagators the registry's propagators, in registration order
+     * @return the environment; this one if there are none and it has none
+     */
+    public PolicyEnvironment withPropagators(List<ContextPropagator> propagators) {
+        ContextPropagator composed = CallContext.compose(List.copyOf(propagators));
+        return composed == null && propagator == null ? this : new PolicyEnvironment(this, events, composed);
+    }
+
+    /**
+     * Captures the current thread's context for work a call may start later ({@link CallContext}). Called on the
+     * caller's thread when an asynchronous call starts.
+     */
+    @Nullable Object capture() {
+        return CallContext.capture(propagator);
     }
 
     /** Package-private, for core tests: a fixed clock and sleeper, the shared timers, and these listeners. */
@@ -152,10 +177,20 @@ public final class PolicyEnvironment {
      */
     @SuppressWarnings("java:S1452") // the JDK's own type for a scheduled Runnable; callers only cancel it
     @Nullable Future<?> later(long delayNanos, Runnable task) {
+        return later(delayNanos, capture(), task);
+    }
+
+    /**
+     * As {@link #later(long, Runnable)}, with a context captured when the call started: for work scheduled from
+     * another thread than the caller's, such as the callback of a failed attempt. On a manual ticker the task runs
+     * inside the context's snapshot, on the thread that advances the ticker, which keeps its own class loader.
+     */
+    @SuppressWarnings("java:S1452") // see later(long, Runnable)
+    @Nullable Future<?> later(long delayNanos, @Nullable Object context, Runnable task) {
         Ticker time = manual;
         if (time == null) {
-            return AsyncSupport.later(delayNanos, task);
+            return AsyncSupport.later(delayNanos, context, task);
         }
-        return time.schedule(Math.max(delayNanos, 0), task);
+        return time.schedule(Math.max(delayNanos, 0), CallContext.around(context, task));
     }
 }

@@ -14,8 +14,9 @@ import org.jspecify.annotations.Nullable;
  * (after a reload in dev mode, Spring DevTools' or Quarkus's, they would keep the old application alive and hand it
  * to the work they start). Work the library runs later on a caller's behalf (a delay's task, an async timeout that
  * fires, a queued bulkhead call that gets its slot) runs on a new virtual thread with the context class loader of
- * the thread that started the call, captured when the work was scheduled, and inherits no thread-local values: the
- * thread that starts it belongs to some other call (a timer, the call that freed a slot).
+ * the thread that started the call, captured when the call started ({@link CallContext}), and inherits no
+ * thread-local values: the thread that starts it belongs to some other call (a timer, the call that freed a slot).
+ * The registry's {@link dev.resilience4cata.ContextPropagator}s carry the values a call needs.
  */
 final class Threads {
 
@@ -81,10 +82,14 @@ final class Threads {
         return Thread.currentThread().getContextClassLoader();
     }
 
-    /** Starts {@code task} on a new virtual thread with {@code loader} as its context class loader. */
-    static void startVirtual(String name, @Nullable ClassLoader loader, Runnable task) {
-        Thread thread = Thread.ofVirtual().name(name).inheritInheritableThreadLocals(false).unstarted(task);
-        thread.setContextClassLoader(loader);
+    /**
+     * Starts {@code task} on a new virtual thread with a call's captured context ({@link CallContext}): its context
+     * class loader, and the propagators' snapshot around the task when there is one.
+     */
+    static void startVirtual(String name, @Nullable Object context, Runnable task) {
+        Thread thread = Thread.ofVirtual().name(name).inheritInheritableThreadLocals(false)
+                .unstarted(CallContext.around(context, task));
+        thread.setContextClassLoader(CallContext.loader(context));
         thread.start();
     }
 }

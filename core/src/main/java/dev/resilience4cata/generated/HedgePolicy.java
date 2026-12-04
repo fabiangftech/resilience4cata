@@ -303,7 +303,8 @@ public final class HedgePolicy implements dev.resilience4cata.HedgeHandle {
      * The state of one hedged call: the timer entry of its first delay, the callback of its first attempt, and
      * the link of its future.
      */
-    static final class HedgeCall<T> extends TimerEntry implements BiConsumer<T, Throwable>, LinkedFuture.OnCancel {
+    static final class HedgeCall<T> extends TimerEntry
+            implements BiConsumer<T, Throwable>, LinkedFuture.OnCancel, CallContext.Bound {
         private final HedgePolicy policy;
         private final AsyncCall<T> call;
         private final @Nullable FallbackPolicy fallback;
@@ -328,6 +329,9 @@ public final class HedgePolicy implements dev.resilience4cata.HedgeHandle {
             this.recovery = recovery;
             this.first = first;
             this.result = new LinkedFuture<>(this);
+            // Captured on the caller's thread, for every attempt this call starts later: a failed attempt's
+            // callback may run on another request's thread (CallContext).
+            this.context = policy.environment.capture();
         }
 
         /** Arms the first delay (or starts every attempt, for {@code delay = 0}), then watches attempt 1. */
@@ -358,6 +362,25 @@ public final class HedgePolicy implements dev.resilience4cata.HedgeHandle {
         @Override
         public void run() {
             launch(HedgeEvent.Reason.DELAY, 1);
+        }
+
+        /**
+         * A later attempt cannot have the call's context: settle with the failure, and cancel the delay and every
+         * attempt, as a cancel would.
+         */
+        @Override
+        public void contextFailed(Throwable failure) {
+            int seen = (int) PROGRESS.getAcquire(this);
+            while ((seen & SETTLED) == 0) {
+                int witness = (int) PROGRESS.compareAndExchange(this, seen, seen | SETTLED);
+                if (witness == seen) {
+                    cancelTimer();
+                    cancelOthers(-1);
+                    result.fail(failure);
+                    return;
+                }
+                seen = witness;
+            }
         }
 
         /** The caller cancelled the call's future: settle, and cancel the delay and every attempt. */
@@ -451,12 +474,14 @@ public final class HedgePolicy implements dev.resilience4cata.HedgeHandle {
          * attempt has failed.
          */
         private void launchSoon(Throwable cause) {
-            Runnable next = () -> {
-                if (!launch(HedgeEvent.Reason.FAILURE, -1)) {
-                    settleIfAllFailed(cause);
-                }
-            };
-            policy.environment.later(0, next);
+            policy.environment.later(0, context, new LaunchAfterFailure(this, cause));
+        }
+
+        /** Starts the next attempt; if none can start, ends the call with {@code cause} if every attempt failed. */
+        void launchAfterFailure(Throwable cause) {
+            if (!launch(HedgeEvent.Reason.FAILURE, -1)) {
+                settleIfAllFailed(cause);
+            }
         }
 
         /** Ends the call with {@code cause} if every attempt launched has failed and no other can start. */
@@ -582,13 +607,14 @@ public final class HedgePolicy implements dev.resilience4cata.HedgeHandle {
             TimeoutTimer.Lane delays = hedge.lane;
             if (delays != null) {
                 if (replaceTimer(next, launched)) {
+                    next.context = context; // the call's, not this thread's: arm runs where an attempt started
                     delays.timer.schedule(next, delays, hedge.ticker.getAsLong());
                 }
                 return;
             }
             // Manual ticker: the entry never enters a lane, so it stays NEW until it fires or is cancelled.
             if (replaceTimer(next, launched)) {
-                next.task = hedge.environment.later(hedge.delayNanos, next::fireOnTicker);
+                next.task = hedge.environment.later(hedge.delayNanos, context, new FireOnTicker(next));
                 if (next.state() == CANCELLED) {
                     next.cancelTask(); // cancelled before the task was set: take it off the ticker
                 }
@@ -679,8 +705,36 @@ public final class HedgePolicy implements dev.resilience4cata.HedgeHandle {
         }
     }
 
+    /** The next attempt after a failure in {@code hedgeOn}, on a new virtual thread. */
+    private record LaunchAfterFailure(HedgeCall<?> call, Throwable cause) implements Runnable, CallContext.Bound {
+
+        @Override
+        public void run() {
+            call.launchAfterFailure(cause);
+        }
+
+        @Override
+        public void contextFailed(Throwable failure) {
+            call.contextFailed(failure);
+        }
+    }
+
+    /** A later delay on a manual ticker: fires it on the thread that advanced the ticker. */
+    private record FireOnTicker(Next next) implements Runnable, CallContext.Bound {
+
+        @Override
+        public void run() {
+            next.fireOnTicker();
+        }
+
+        @Override
+        public void contextFailed(Throwable failure) {
+            next.contextFailed(failure);
+        }
+    }
+
     /** A later delay: armed after attempt {@code armedFor} started. */
-    private static final class Next extends TimerEntry {
+    private static final class Next extends TimerEntry implements CallContext.Bound {
         private final HedgeCall<?> call;
         final int armedFor;
         /** The ticker's task, on a manual ticker. */
@@ -696,6 +750,12 @@ public final class HedgePolicy implements dev.resilience4cata.HedgeHandle {
         @Override
         public void run() {
             call.launch(HedgeEvent.Reason.DELAY, armedFor);
+        }
+
+        /** The next attempt cannot have the call's context: the call ends with the failure. */
+        @Override
+        public void contextFailed(Throwable failure) {
+            call.contextFailed(failure);
         }
 
         /** The delay passed on a manual ticker; runs on the thread that advanced it. */

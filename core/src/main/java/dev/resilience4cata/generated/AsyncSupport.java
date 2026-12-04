@@ -110,17 +110,22 @@ final class AsyncSupport {
      */
     @SuppressWarnings("java:S1452") // the JDK's own type for a scheduled Runnable; callers only cancel it
     static @Nullable ScheduledFuture<?> later(long delayNanos, Runnable task) {
+        return later(delayNanos, Threads.callers(), task);
+    }
+
+    /** As {@link #later(long, Runnable)}, with a context captured when the call started ({@link CallContext}). */
+    @SuppressWarnings("java:S1452") // see later(long, Runnable)
+    static @Nullable ScheduledFuture<?> later(long delayNanos, @Nullable Object context, Runnable task) {
         Objects.requireNonNull(task, "task");
-        ClassLoader loader = Threads.callers();
         if (delayNanos <= 0) {
-            Threads.startVirtual("resilience4cata-async", loader, task);
+            Threads.startVirtual("resilience4cata-async", context, task);
             return null;
         }
         try {
-            return Timer.INSTANCE.schedule(() -> Threads.startVirtual("resilience4cata-async", loader, task),
+            return Timer.INSTANCE.schedule(() -> Threads.startVirtual("resilience4cata-async", context, task),
                     delayNanos, TimeUnit.NANOSECONDS);
         } catch (RejectedExecutionException stopped) {
-            return runNow(loader, task);
+            return runNow(context, task);
         }
     }
 
@@ -129,8 +134,8 @@ final class AsyncSupport {
      * than never, so that no call waits forever on a delay (a retry's backoff, a rate limiter's wait, a bulkhead's
      * queue).
      */
-    private static @Nullable ScheduledFuture<?> runNow(ClassLoader loader, Runnable task) {
-        Threads.startVirtual("resilience4cata-async", loader, task);
+    private static @Nullable ScheduledFuture<?> runNow(@Nullable Object context, Runnable task) {
+        Threads.startVirtual("resilience4cata-async", context, task);
         return null;
     }
 

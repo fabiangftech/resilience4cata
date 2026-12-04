@@ -447,7 +447,7 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
     }
 
     /** The state of one asynchronous call across its attempts. Each attempt completes before the next starts. */
-    private static final class AsyncAttempts<T> implements Runnable, BiConsumer<T, Throwable> {
+    private static final class AsyncAttempts<T> implements Runnable, BiConsumer<T, Throwable>, CallContext.Bound {
         private final RetryPolicy policy;
         private final AsyncCall<T> call;
         private final @Nullable Classifier<? super T> classifier;
@@ -456,6 +456,11 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
         private final @Nullable Recovery<T> recovery;
         private final LinkedFuture<T> result;
         private final long start;
+        /**
+         * Captured on the caller's thread: a failed attempt's callback may run on another request's thread, whose
+         * context the next attempt must not get ({@link CallContext}).
+         */
+        private final @Nullable Object context;
         private int attempts; // written by one attempt's callback before the next attempt is started
 
         // java:S107: one constructor call per async retried call; a parameter object would be one more allocation.
@@ -471,6 +476,7 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
             this.recovery = recovery;
             this.result = result;
             this.start = start;
+            this.context = policy.environment.capture();
         }
 
         /** Starts the first attempt, before the result is returned: nobody can have cancelled it yet. */
@@ -501,7 +507,13 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
          */
         private void retryAfter(long delay) {
             Object failedAttempt = result.linked();
-            result.replace(failedAttempt, policy.environment.later(delay, this));
+            result.replace(failedAttempt, policy.environment.later(delay, context, this));
+        }
+
+        /** The next attempt cannot have its context: the call ends with the failure, and no attempt starts. */
+        @Override
+        public void contextFailed(Throwable failure) {
+            result.fail(failure);
         }
 
         // java:S3776: the per-attempt callback, kept in one piece like the other per-call methods.
