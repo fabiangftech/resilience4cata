@@ -812,6 +812,7 @@ public final class ResilienceRegistry {
         private final Map<String, Consumer<AdaptiveLimitConfig.Builder>> adaptiveLimitOverlays = new LinkedHashMap<>();
         private final Map<String, Consumer<AdaptiveLimitConfig.Builder>> adaptiveLimitInstances = new LinkedHashMap<>();
         private final List<EventDispatcher.Subscription> listeners = new ArrayList<>();
+        private final List<ContextPropagator> propagators = new ArrayList<>();
         private @Nullable Ticker ticker;
         private @Nullable RandomGenerator random;
 
@@ -855,6 +856,22 @@ public final class ResilienceRegistry {
                 EventListener<? super E> listener) {
             Objects.requireNonNull(id, "id");
             listeners.add(new EventDispatcher.Subscription(type, id, listener));
+            return this;
+        }
+
+        /**
+         * Registers a propagator that carries the caller's thread context (MDC, a tracing span, a thread-local) into
+         * the work the policies start later on another thread for an asynchronous call: a retry's next attempt, a
+         * hedge, a rate limiter's delayed start, a queued bulkhead call, an asynchronous timeout that fires.
+         * Propagators capture and restore in the order they are registered, and are closed in reverse order; like
+         * listeners, they are fixed when the registry is built. See {@link ContextPropagator}.
+         *
+         * @param propagator the propagator
+         * @return this builder
+         * @since 1.4.0
+         */
+        public Builder contextPropagator(ContextPropagator propagator) {
+            propagators.add(Objects.requireNonNull(propagator, "propagator"));
             return this;
         }
 
@@ -1399,7 +1416,8 @@ public final class ResilienceRegistry {
                     new Configs<>(circuitBreaker, circuitBreakers),
                     new Configs<>(rateLimiter, rateLimiters), new Configs<>(timeout, timeouts),
                     new Configs<>(bulkhead, bulkheads), new Configs<>(adaptiveLimit, adaptiveLimits),
-                    PolicyEnvironment.of(ticker, random).withEvents(EventDispatcher.of(listeners)),
+                    PolicyEnvironment.of(ticker, random).withEvents(EventDispatcher.of(listeners))
+                            .withPropagators(propagators),
                     new Instances(retryInstances, hedgeInstances, circuitBreakerInstances, rateLimiterInstances, timeoutInstances,
                             bulkheadInstances, adaptiveLimitInstances));
         }

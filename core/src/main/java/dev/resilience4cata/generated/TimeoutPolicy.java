@@ -359,15 +359,16 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
             }
         }
         Expiry<T> expiry = new Expiry<>(this, stage);
+        expiry.context = environment.capture(); // the fallback and the caller's stages may run where it fires
         if (deadlines != null) {
             deadlines.timer.schedule(expiry, deadlines);
         } else if (time != null) {
             // Manual ticker: the expiry never enters a lane, so it stays NEW until it fires or is cancelled.
-            Future<?> task = time.schedule(timeoutNanos, () -> {
+            Future<?> task = time.schedule(timeoutNanos, CallContext.around(expiry.context, () -> {
                 if (expiry.tryMove(TimerEntry.NEW, TimerEntry.FIRED)) {
                     expiry.run();
                 }
-            });
+            }));
             // Take a call that finished in time off the ticker, so that ManualClock.pendingTasks() stays exact.
             stage.whenComplete((value, failure) -> task.cancel(false));
         }
@@ -413,14 +414,15 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
             }
         }
         idle.stage = stage;
+        idle.context = environment.capture();
         if (deadlines != null) {
             deadlines.timer.schedule(idle, deadlines);
         } else if (time != null) {
-            idle.pending(time.schedule(timeoutNanos, () -> {
+            idle.pending(time.schedule(timeoutNanos, CallContext.around(idle.context, () -> {
                 if (idle.tryMove(TimerEntry.NEW, TimerEntry.FIRED)) {
                     idle.run();
                 }
-            }));
+            })));
         }
         stage.whenComplete(idle);
         return idle.result;
@@ -495,7 +497,7 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
             if (current == DONE) {
                 return;
             }
-            Future<?> next = policy.environment.later(nanos, this::check);
+            Future<?> next = policy.environment.later(nanos, context, this::check);
             if (next != null && !PENDING.compareAndSet(this, current, next)) {
                 next.cancel(false); // the stage completed meanwhile
             }

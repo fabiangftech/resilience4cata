@@ -82,8 +82,9 @@ Taken when the API was reviewed before the freeze ([plan to 1.0](plan-1.0.md), p
 
 ## Proposed: context for asynchronous starts (1.4.0) :id=context
 
-Status: **proposed**, for the owner to approve before any code ([roadmap](roadmap.md#context)). The API below is public
-and stays for the whole 1.x line, so it is settled here first.
+Status: **approved** by the owner on 2026-12-04, with the three choices as proposed: this API, these failure rules,
+and the Micrometer bridge in `resilience4cata-micrometer`. The core has it since step 2 ([steps](#context-steps)); the
+API below is public and stays for the whole 1.x line ([roadmap](roadmap.md#context)).
 
 ### The problem :id=context-problem
 
@@ -165,12 +166,14 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
 
 ### Failures in a propagator :id=context-failures
 
-- `capture()` throws: on the caller's thread, before any policy acts, so the exception reaches the caller as from any
-  code it called. The call does not start.
-- `restore()` throws: the work does not run without its context. The call's result fails with that exception, so
-  no call waits forever.
-- `close()` throws: the work has finished and its result is set, so the exception goes to the virtual thread's
-  uncaught exception handler.
+- `capture()` throws: on the caller's thread, when the policy starts the call and before it starts an attempt. In
+  the outermost policy the exception reaches the caller as from any code it called; in an inner one, the policies
+  outside it see a failed attempt, as for any exception the call throws.
+- `restore()` throws: no attempt starts without its context. The call fails with that exception (the attempts not
+  started yet never start), so no call waits forever. Work that only ends a call (an async timeout that fires, a
+  bulkhead wait that expires) still ends it, and the exception goes to the thread's uncaught exception handler.
+- `close()` throws: the work has finished and its result is set, so the exception goes to the thread's uncaught
+  exception handler.
 
 ### Cost :id=context-cost
 
@@ -206,15 +209,14 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
 
 ### Steps :id=context-steps
 
-1. This design, approved (this pull request).
-2. `core`: the API, the capture and restore, the class loader fix, tests and JMH numbers.
+1. This design, approved (#202).
+2. `core`: the API, the capture and restore, the class loader fix, tests and JMH numbers. Done.
 3. The integrations' beans, and the Micrometer propagator.
 4. The guide, in every language.
 
 ## Open questions
 
-- **Context propagation** ([proposal](#context)): the API's names and shape, the three failure rules, and whether the
-  Micrometer propagator ships in `resilience4cata-micrometer` or in a module of its own.
+None open. New questions are added here.
 
 ## Research documents
 

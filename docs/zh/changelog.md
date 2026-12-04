@@ -4,6 +4,16 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)，项目使用[语义化版本](https://semver.org/spec/v2.0.0.html)。在 1.0.0 之前，次版本可能会改变 API。
 
+## [Unreleased] :id=unreleased
+
+### 新增 :id=added-unreleased
+
+- **把上下文传播到异步启动的工作中。** `ResilienceRegistry.Builder.contextPropagator(ContextPropagator)` 注册一个传播器：它在异步调用开始时于调用方线程上捕获一个值，并在策略之后于新虚拟线程上启动的工作周围恢复它：重试的下一次尝试、对冲请求、限流器的延迟启动、舱壁隔离中排队的调用、触发的异步超时。这样 MDC、追踪 span 和其他 thread-local 就能到达尝试、降级方法，以及在那里完成的调用方 stage。没有传播器时不会捕获任何东西（[设计](design.md#context)）。
+
+### 修复 :id=fixed-unreleased
+
+- **重试或对冲请求下一次尝试的类加载器。** 当某次尝试的 stage 在另一个线程（例如 HTTP 客户端的线程）上失败时，异步重试的下一次尝试，或由该失败启动的对冲请求，使用的是那个线程的上下文类加载器，而不是调用方的，而后者正是[异步方法](guides/async.md)所承诺的。现在上下文在调用开始时捕获。
+
 ## [1.3.0] - 2026-12-03 :id=1.3.0
 
 为上一代框架 Spring Boot 3.5 和 Micronaut 4.10 新增两个模块，并支持 Quarkus 4。现有 API 没有任何变化：1.x 注解处理器生成的代码可以继续在 1.3.0 上运行，配置也没有变化。

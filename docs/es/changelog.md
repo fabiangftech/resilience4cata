@@ -4,6 +4,16 @@ Cambios notables en cada versión de resilience4cata, de la más reciente a la m
 
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/spec/v2.0.0.html). Hasta 1.0.0, una versión menor puede cambiar la API.
 
+## [Unreleased] :id=unreleased
+
+### Añadido :id=added-unreleased
+
+- **Propagación de contexto a los arranques asíncronos.** `ResilienceRegistry.Builder.contextPropagator(ContextPropagator)` registra un propagador que captura un valor en el thread del llamador cuando empieza una llamada asíncrona, y lo restaura alrededor del trabajo que las políticas arrancan después en un thread virtual nuevo: el siguiente intento de un retry, un hedge, el arranque diferido de un rate limiter, una llamada encolada en un bulkhead, un timeout asíncrono que se dispara. El MDC, los spans de tracing y otros thread-locals llegan así al intento, al fallback y a los stages del llamador que se completan ahí. Sin propagador no se captura nada ([diseño](design.md#context)).
+
+### Corregido :id=fixed-unreleased
+
+- **El class loader del siguiente intento de un retry o de un hedge.** Cuando el stage de un intento fallaba en otro thread (el de un cliente HTTP, por ejemplo), el siguiente intento de un retry asíncrono, o el hedge que ese fallo arrancaba, corría con el context class loader de ese thread en vez del del llamador, que es lo que promete [métodos asíncronos](guides/async.md). Ahora el contexto se captura cuando empieza la llamada.
+
 ## [1.3.0] - 2026-12-03 :id=1.3.0
 
 Dos módulos nuevos para la generación anterior de los frameworks, Spring Boot 3.5 y Micronaut 4.10, y soporte de Quarkus 4. La API existente no cambia: el código generado por un procesador 1.x sigue funcionando sobre 1.3.0, y la configuración no cambia.
