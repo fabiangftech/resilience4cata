@@ -94,6 +94,14 @@ class FeignNativeTest {
     }
 
     @Test
+    void theRawFeignClientReachesTheServer() {
+        // Unwrapped, with no fallback to hide what the image lacks (a URL protocol, a proxy, reflection metadata).
+        FeignPrices raw = Feign.builder().retryer(Retryer.NEVER_RETRY).options(OPTIONS).target(FeignPrices.class, url);
+
+        assertThat(raw.price("abc")).isEqualTo("42");
+    }
+
+    @Test
     void serverErrorsAreRetried() {
         statuses.addAll(List.of(503, 503, 200));
 
