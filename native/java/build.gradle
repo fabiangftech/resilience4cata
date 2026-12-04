@@ -21,6 +21,8 @@ dependencies {
     annotationProcessor project(':processor')
 
     testImplementation testFixtures(project(':native:scenarios'))
+    // FeignNativeTest: Feign clients wrapped with Resilient.of in the image.
+    testImplementation libs.feign.core
     testCompileOnly project(':annotations')
     testAnnotationProcessor project(':processor')
 }

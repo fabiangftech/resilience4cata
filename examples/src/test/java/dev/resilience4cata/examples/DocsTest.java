@@ -22,7 +22,8 @@ import org.junit.jupiter.api.Test;
  *
  * <p>A code block on a page is preceded by {@code <!-- snippet: id -->} and must be identical to the region
  * {@code tag::id[]} … {@code end::id[]} of a file under {@code examples/src/test}, or under {@code spring/src/test},
- * {@code micronaut/src/test} or {@code quarkus/it/src} for the Spring Boot, Micronaut and Quarkus guides, whose code
+ * {@code spring/src/openFeignTest}, {@code micronaut/src/test} or {@code quarkus/it/src} for the Spring Boot,
+ * Micronaut and Quarkus guides, whose code
  * needs the framework and runs in that module's own tests (a marker is a line
  * starting with {@code //}, {@code #} or {@code <!--}; marker lines are dropped and the region is dedented), so every snippet on the site compiles and runs. In the
  * user pages ({@link #CHECKED_DIRECTORIES}) every {@code java} block needs such a marker, or
@@ -36,7 +37,8 @@ class DocsTest {
     private static final Path DOCS = Path.of("..", "docs");
     /** Where the regions are: these examples, and the Spring, Micronaut and Quarkus modules' tests (their guides' code). */
     private static final List<Path> SOURCES = List.of(Path.of("src", "test"), Path.of("..", "spring", "src", "test"),
-            Path.of("..", "micronaut", "src", "test"), Path.of("..", "quarkus", "it", "src"));
+            Path.of("..", "spring", "src", "openFeignTest"), Path.of("..", "micronaut", "src", "test"),
+            Path.of("..", "quarkus", "it", "src"));
     private static final List<String> LANGUAGES = List.of("en", "es", "pt", "zh");
     /** Translated with the English heading ids (Spanish pages have their own, older anchors). */
     private static final List<String> ENGLISH_IDS = List.of("pt", "zh");
@@ -83,7 +85,8 @@ class DocsTest {
                     String expected = regions.get(block.id());
                     if (expected == null) {
                         problems.add(block.where() + ": no region tag::" + block.id()
-                                + "[] under examples/src/test, spring/src/test, micronaut/src/test or quarkus/it/src");
+                                + "[] under examples/src/test, spring/src/test, spring/src/openFeignTest, micronaut/src/test or"
+                                + " quarkus/it/src");
                     } else if (!expected.equals(block.code())) {
                         problems.add(block.where() + ": snippet '" + block.id() + "' differs from its region:\n--- page\n"
                                 + block.code() + "\n--- examples\n" + expected);

@@ -97,8 +97,9 @@ dependencies {
 For a Spring Boot 3.5 application, depend on `resilience4cata-spring-boot3` (from 1.3.0) in place of
 `resilience4cata-spring`; the BOM manages both. It is the same auto-configuration, built from the same sources for
 Spring Boot 3.5 and Java 21, so everything in this guide applies: the same packages, properties, beans, error codes
-and endpoint. The health indicator is Spring Boot 3's (`spring-boot-actuator`), and Spring's HTTP service clients
-are left to Spring Boot 4. Put only one of the two modules on the class path.
+and endpoint. The health indicator is Spring Boot 3's (`spring-boot-actuator`), and Spring Boot 3 has no HTTP service
+groups: create `@HttpExchange` clients yourself ([HTTP service clients](#http-service-clients)). Put only one of the
+two modules on the class path.
 
 ```groovy
 implementation 'dev.resilience4cata:resilience4cata-spring-boot3'   // in place of resilience4cata-spring
@@ -267,7 +268,23 @@ static class Clients {
   a read timeout: those are retried and are failures for the breaker. A 4xx answer (`HttpClientErrorException`) is
   neither.
 - The fallbacks are default methods of the interface; the generated class calls them through Spring's proxy.
-- Spring Boot 4 only: Spring Boot 3 has no HTTP service client groups ([Spring Boot 3](#spring-boot-3)).
+
+On Spring Boot 3, which has no HTTP service groups (`@ImportHttpServices`), or to build the client yourself, create
+it with `HttpServiceProxyFactory` and declare it as a bean: it is wrapped the same way.
+
+<!-- snippet: spring-http-service-proxy-factory -->
+```java
+@Configuration(proxyBeanMethods = false)
+static class Clients {
+
+    @Bean
+    PriceService priceService(Environment environment) {
+        RestClient rest = RestClient.create(environment.getRequiredProperty("prices.url"));
+        return HttpServiceProxyFactory.builderFor(RestClientAdapter.create(rest)).build()
+                .createClient(PriceService.class);
+    }
+}
+```
 
 ### Spring Cloud OpenFeign :id=openfeign
 
@@ -312,7 +329,12 @@ static class Clients {
   each attempt of `@Retry` repeats the request itself.
 - Set the client's read timeout (`spring.cloud.openfeign.client.config.prices.read-timeout`) below `@Timeout`: a
   slow answer then ends as a `RetryableException`, is retried, and the fallback answers after the last attempt.
-- Tested with Spring Cloud OpenFeign 5.1 on Spring Boot 4.2.
+- Leave `spring.cloud.openfeign.circuitbreaker.enabled` off, its default: resilience4cata's breaker takes its place.
+  With it on, Spring Cloud CircuitBreaker wraps every failure in `NoFallbackAvailableException`, so `abortOn`,
+  `ignoreOn` and the fallback's exception parameter no longer see Feign's exceptions: a 4xx answer is retried, and a
+  slow answer reaches the caller instead of the fallback.
+- Tested with Spring Cloud OpenFeign 5.1 on Spring Boot 4.2, and with 4.3 on Spring Boot 3.5.16 and 3.5.0. Each
+  Spring Cloud release train supports one Spring Boot line and checks it at startup; none supports Spring Boot 4.1.
 - Without Spring, wrap a Feign client with `Resilient.of` ([Feign](http-calls.md#feign)).
 
 ## Reactive beans :id=reactive

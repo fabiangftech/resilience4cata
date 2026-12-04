@@ -1,0 +1,11 @@
+# NativeFeignTest (test sources only, so that native:spring-plain, which compiles the main sources, stays the same
+# baseline): the OpenFeign client calls this application's own FeignBackend. Read on top of application.yml.
+spring:
+  cloud:
+    refresh:
+      enabled: false # Spring Cloud's refresh scope is not supported in AOT and native images
+    openfeign:
+      client:
+        config:
+          feign-prices:
+            read-timeout: 1000

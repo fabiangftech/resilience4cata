@@ -155,6 +155,102 @@ static PriceApi connect(String url, ResilienceRegistry registry) {
 
 The framework integrations wrap these clients for you: [Spring's HTTP service clients](spring.md#http-service-clients), [Spring Cloud OpenFeign](spring.md#openfeign), [Micronaut's declarative clients](micronaut.md#declarative-clients) and [Quarkus REST clients](quarkus.md#rest-client).
 
+### AsyncFeign :id=feign-async
+
+A method that returns a `CompletableFuture` runs the policies asynchronously. Build the client with `AsyncFeign`:
+
+<!-- snippet: http-calls-feign-async-interface -->
+```java
+import dev.resilience4cata.annotation.CircuitBreaker;
+import dev.resilience4cata.annotation.Fallback;
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.Timeout;
+import feign.FeignException.FeignClientException;
+import feign.Param;
+import feign.RequestLine;
+import feign.RetryableException;
+import java.util.concurrent.CompletableFuture;
+
+public interface AsyncPriceApi {
+
+    @RequestLine("GET /prices/{sku}")
+    @Retry(maxAttempts = 3, delay = "200ms", abortOn = FeignClientException.class)
+    @CircuitBreaker(name = "async-prices", ignoreOn = FeignClientException.class)
+    @Timeout("2s")
+    @Fallback(method = "unknown")
+    CompletableFuture<String> price(@Param("sku") String sku);
+
+    default String unknown(String sku, RetryableException unreachable) {
+        return "unknown";
+    }
+}
+```
+
+<!-- snippet: http-calls-feign-async-wiring -->
+```java
+static AsyncPriceApi connect(String url, ResilienceRegistry registry) {
+    AsyncPriceApi feign = AsyncFeign.<Object>builder()
+            .retryer(Retryer.NEVER_RETRY)
+            .options(new Request.Options(1, TimeUnit.SECONDS, 1, TimeUnit.SECONDS, true))
+            .target(AsyncPriceApi.class, url);
+    return Resilient.of(AsyncPriceApi.class, feign, registry);
+}
+```
+
+A failed future is judged by its cause, so `abortOn`, `ignoreOn` and the fallback see Feign's exceptions as above ([Async methods](async.md)).
+
+### Feign's Reactor wrapper :id=feign-reactor
+
+With `feign-reactive-wrappers`, the methods return a `Mono`:
+
+<!-- snippet: http-calls-feign-reactor-interface -->
+```java
+import dev.resilience4cata.FallbackContext;
+import dev.resilience4cata.FallbackHandler;
+import dev.resilience4cata.annotation.CircuitBreaker;
+import dev.resilience4cata.annotation.Fallback;
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.Timeout;
+import feign.FeignException.FeignClientException;
+import feign.Param;
+import feign.RequestLine;
+import feign.RetryableException;
+import reactor.core.publisher.Mono;
+
+public interface ReactorPriceApi {
+
+    @RequestLine("GET /prices/{sku}")
+    @Retry(maxAttempts = 3, delay = "200ms", abortOn = FeignClientException.class)
+    @CircuitBreaker(name = "reactor-prices", ignoreOn = FeignClientException.class)
+    @Timeout("2s")
+    @Fallback(value = Unknown.class, applyOn = RetryableException.class) // ReactorFeign rejects a String default method
+    Mono<String> price(@Param("sku") String sku);
+
+    final class Unknown implements FallbackHandler<String> {
+        @Override
+        public String apply(FallbackContext context) {
+            return "unknown";
+        }
+    }
+}
+```
+
+<!-- snippet: http-calls-feign-reactor-wiring -->
+```java
+static ReactorPriceApi connect(String url, ResilienceRegistry registry) {
+    ReactorPriceApi feign = ReactorFeign.builder()
+            .decoder(new ReactorDecoder(new StringDecoder())) // reads the Mono's value type
+            .retryer(Retryer.NEVER_RETRY)
+            .options(new Request.Options(1, TimeUnit.SECONDS, 1, TimeUnit.SECONDS, true))
+            .target(ReactorPriceApi.class, url);
+    return Resilient.of(ReactorPriceApi.class, feign, registry);
+}
+```
+
+- **`ReactorDecoder`** reads the `Mono`'s value type; Feign's default decoder does not.
+- **The fallback is a handler class.** `ReactorFeign`'s proxy rejects a default method that does not return a reactive type, so a sibling fallback would fail when it runs.
+- **Each attempt calls the method again** for a new `Mono`, which sends a new request ([Project Reactor](reactor.md)).
+
 ## Only retry what is safe to repeat :id=idempotency
 
 A retry sends the same request again. That is safe for `GET`, `PUT` and `DELETE`, which give the same result when repeated, and not for a `POST` that creates an order or charges a card: a timeout does not tell you whether the first attempt went through. For those, either do not add `@Retry`, or send an idempotency key the service uses to drop duplicates. The breaker and the timeout are safe on any request.

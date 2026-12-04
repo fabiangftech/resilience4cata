@@ -31,6 +31,8 @@ dependencies {
     testImplementation libs.blockhound
     // docs/en/guides/http-calls.md: a Feign client wrapped with Resilient.of (FeignClientTest).
     testImplementation libs.feign.core
+    // ReactorFeignClientTest: Feign's Reactor wrapper, Mono methods.
+    testImplementation libs.feign.reactive.wrappers
     testCompileOnly project(':annotations')
     testAnnotationProcessor project(':processor')
 }
@@ -64,6 +66,7 @@ if (generatedBy.isPresent()) {
 tasks.named('test') {
     inputs.dir('../docs').withPropertyName('docs').withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir('../spring/src/test').withPropertyName('springSnippets').withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir('../spring/src/openFeignTest').withPropertyName('springOpenFeignSnippets').withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir('../micronaut/src/test').withPropertyName('micronautSnippets').withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir('../quarkus/it/src').withPropertyName('quarkusSnippets').withPathSensitivity(PathSensitivity.RELATIVE)
 }

@@ -15,6 +15,7 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.http.converter.autoconfigure.HttpMessageConvertersAutoConfiguration;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.cloud.openfeign.EnableFeignClients;
@@ -50,7 +51,8 @@ class OpenFeignClientTest {
 
     private void run(String baseUrl, Consumer<AssertableApplicationContext> test) {
         new ApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(ResilienceAutoConfiguration.class, FeignAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(ResilienceAutoConfiguration.class, FeignAutoConfiguration.class,
+                        HttpMessageConvertersAutoConfiguration.class)) // Spring Cloud OpenFeign 4 (Boot 3) needs its bean
                 .withUserConfiguration(Clients.class)
                 .withPropertyValues("prices.url=" + baseUrl,
                         "spring.cloud.openfeign.client.config.prices.connect-timeout=1000",

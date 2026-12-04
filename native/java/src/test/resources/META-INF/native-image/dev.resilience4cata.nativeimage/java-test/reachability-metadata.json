@@ -1,0 +1,26 @@
+{
+  "reflection": [
+    {
+      "type": {
+        "proxy": [
+          "dev.resilience4cata.nativeimage.plainjava.feign.FeignPrices"
+        ]
+      }
+    },
+    {
+      "type": {
+        "proxy": [
+          "dev.resilience4cata.nativeimage.plainjava.feign.FeignPrices$Async"
+        ]
+      }
+    },
+    {
+      "type": "dev.resilience4cata.nativeimage.plainjava.feign.FeignPrices",
+      "allPublicMethods": true
+    },
+    {
+      "type": "dev.resilience4cata.nativeimage.plainjava.feign.FeignPrices$Async",
+      "allPublicMethods": true
+    }
+  ]
+}

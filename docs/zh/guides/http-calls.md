@@ -154,6 +154,102 @@ static PriceApi connect(String url, ResilienceRegistry registry) {
 
 各框架集成会替你包装这些客户端：[Spring 的 HTTP 服务客户端](spring.md#http-service-clients)、[Spring Cloud OpenFeign](spring.md#openfeign)、[Micronaut 的声明式客户端](micronaut.md#declarative-clients) 和 [Quarkus 的 REST 客户端](quarkus.md#rest-client)。
 
+### AsyncFeign :id=feign-async
+
+返回 `CompletableFuture` 的方法会异步运行策略。用 `AsyncFeign` 构建客户端：
+
+<!-- snippet: http-calls-feign-async-interface -->
+```java
+import dev.resilience4cata.annotation.CircuitBreaker;
+import dev.resilience4cata.annotation.Fallback;
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.Timeout;
+import feign.FeignException.FeignClientException;
+import feign.Param;
+import feign.RequestLine;
+import feign.RetryableException;
+import java.util.concurrent.CompletableFuture;
+
+public interface AsyncPriceApi {
+
+    @RequestLine("GET /prices/{sku}")
+    @Retry(maxAttempts = 3, delay = "200ms", abortOn = FeignClientException.class)
+    @CircuitBreaker(name = "async-prices", ignoreOn = FeignClientException.class)
+    @Timeout("2s")
+    @Fallback(method = "unknown")
+    CompletableFuture<String> price(@Param("sku") String sku);
+
+    default String unknown(String sku, RetryableException unreachable) {
+        return "unknown";
+    }
+}
+```
+
+<!-- snippet: http-calls-feign-async-wiring -->
+```java
+static AsyncPriceApi connect(String url, ResilienceRegistry registry) {
+    AsyncPriceApi feign = AsyncFeign.<Object>builder()
+            .retryer(Retryer.NEVER_RETRY)
+            .options(new Request.Options(1, TimeUnit.SECONDS, 1, TimeUnit.SECONDS, true))
+            .target(AsyncPriceApi.class, url);
+    return Resilient.of(AsyncPriceApi.class, feign, registry);
+}
+```
+
+失败的 future 按其原因判断，因此 `abortOn`、`ignoreOn` 和回退方法看到的仍是上文所述的 Feign 异常（[异步方法](async.md)）。
+
+### Feign 的 Reactor 包装器 :id=feign-reactor
+
+使用 `feign-reactive-wrappers` 时，方法返回 `Mono`：
+
+<!-- snippet: http-calls-feign-reactor-interface -->
+```java
+import dev.resilience4cata.FallbackContext;
+import dev.resilience4cata.FallbackHandler;
+import dev.resilience4cata.annotation.CircuitBreaker;
+import dev.resilience4cata.annotation.Fallback;
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.Timeout;
+import feign.FeignException.FeignClientException;
+import feign.Param;
+import feign.RequestLine;
+import feign.RetryableException;
+import reactor.core.publisher.Mono;
+
+public interface ReactorPriceApi {
+
+    @RequestLine("GET /prices/{sku}")
+    @Retry(maxAttempts = 3, delay = "200ms", abortOn = FeignClientException.class)
+    @CircuitBreaker(name = "reactor-prices", ignoreOn = FeignClientException.class)
+    @Timeout("2s")
+    @Fallback(value = Unknown.class, applyOn = RetryableException.class) // ReactorFeign rejects a String default method
+    Mono<String> price(@Param("sku") String sku);
+
+    final class Unknown implements FallbackHandler<String> {
+        @Override
+        public String apply(FallbackContext context) {
+            return "unknown";
+        }
+    }
+}
+```
+
+<!-- snippet: http-calls-feign-reactor-wiring -->
+```java
+static ReactorPriceApi connect(String url, ResilienceRegistry registry) {
+    ReactorPriceApi feign = ReactorFeign.builder()
+            .decoder(new ReactorDecoder(new StringDecoder())) // reads the Mono's value type
+            .retryer(Retryer.NEVER_RETRY)
+            .options(new Request.Options(1, TimeUnit.SECONDS, 1, TimeUnit.SECONDS, true))
+            .target(ReactorPriceApi.class, url);
+    return Resilient.of(ReactorPriceApi.class, feign, registry);
+}
+```
+
+- **`ReactorDecoder`** 读取 `Mono` 的值类型；Feign 的默认解码器做不到。
+- **回退方法是一个处理器类。** `ReactorFeign` 的代理会拒绝不返回响应式类型的 default 方法，所以同级回退方法在运行时会失败。
+- **每次尝试都会再次调用该方法**以获得新的 `Mono`，从而发送新的请求（[Project Reactor](reactor.md)）。
+
 ## 只重试可以安全重复的操作 :id=idempotency
 
 重试会再次发送同一个请求。对于 `GET`、`PUT` 和 `DELETE` 这是安全的，它们重复执行会得到相同的结果；但对于创建订单或扣款的 `POST` 则不安全：超时并不能告诉你第一次尝试是否已经成功。对于这类请求，要么不添加 `@Retry`，要么发送一个幂等键，供服务丢弃重复请求。熔断器和超时对任何请求都是安全的。
