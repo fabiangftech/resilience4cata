@@ -272,6 +272,149 @@ Feign 用 JDK 动态代理实现接口，而原生镜像只允许为构建时注
 
 使用 Feign 的默认客户端 `HttpURLConnection` 时，构建镜像还需要 `--enable-http`（HTTPS 需要 `--enable-https`）。否则每个请求都会以 `IOException` 失败，而回退方法会掩盖原因。项目的 CI 在原生镜像中运行用 `Resilient.of` 包装的 `Feign` 和 `AsyncFeign` 客户端。
 
+## 使用 Retrofit :id=retrofit
+
+Retrofit 服务是一个接口，`retrofit.create(...)` 返回它的一个实现：把策略放在 Retrofit 接口上并包装这个对象，就像使用 Feign 时一样。返回 `CompletableFuture<T>`，Retrofit 无需 adapter 即可支持它：请求在调用内部运行，因此策略能看到它的结果。
+
+<!-- snippet: http-calls-retrofit-interface -->
+```java
+import dev.resilience4cata.annotation.CircuitBreaker;
+import dev.resilience4cata.annotation.Fallback;
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.Timeout;
+import java.io.IOException;
+import java.util.concurrent.CompletableFuture;
+import retrofit2.http.GET;
+import retrofit2.http.Path;
+
+public interface QuoteApi {
+
+    @GET("quotes/{sku}")
+    @Retry(maxAttempts = 3, delay = "200ms", classifier = HttpStatus.class)
+    @CircuitBreaker(name = "quotes", classifier = HttpStatus.class)
+    @Timeout("2s")
+    @Fallback(method = "unknown")
+    CompletableFuture<String> quote(@Path("sku") String sku);
+
+    /** No answer, even after the retries: OkHttp reports I/O errors and read timeouts as IOException. */
+    default String unknown(String sku, IOException unreachable) {
+        return "unknown";
+    }
+}
+```
+
+Retrofit 对所有状态码都以同一个 `HttpException` 失败，因此用一个[分类器](classifiers.md)区分值得重试的 5xx 或 429 与 4xx：
+
+<!-- snippet: http-calls-retrofit-classifier -->
+```java
+import dev.resilience4cata.Classifier;
+import org.jspecify.annotations.Nullable;
+import retrofit2.HttpException;
+
+/** Retrofit fails with one HttpException for every status: a 5xx or 429 is worth a retry, a 4xx is not. */
+public final class HttpStatus implements Classifier<Object> {
+
+    @Override
+    public Outcome classify(@Nullable Object result, @Nullable Throwable failure) {
+        if (failure instanceof HttpException http) {
+            return http.code() >= 500 || http.code() == 429 ? Outcome.FAILURE : Outcome.IGNORE;
+        }
+        return failure == null ? Outcome.SUCCESS : Outcome.FAILURE;   // an IOException, or a timeout
+    }
+}
+```
+
+<!-- snippet: http-calls-retrofit-wiring -->
+```java
+static QuoteApi connect(String url, ResilienceRegistry registry) {
+    Retrofit retrofit = new Retrofit.Builder()
+            .baseUrl(url)
+            .client(new OkHttpClient.Builder().readTimeout(1, TimeUnit.SECONDS).build()) // below @Timeout
+            .addConverterFactory(ScalarsConverterFactory.create())
+            .build();
+    return Resilient.of(QuoteApi.class, retrofit.create(QuoteApi.class), registry);
+}
+```
+
+- **4xx 返回 `IGNORE`**：重试停止，调用方收到 `HttpException`；熔断器不计入它。
+- **OkHttp 的读取超时（1 s）低于 `@Timeout`（2 s）**：慢响应以 `IOException` 结束并被重试，最后一次尝试之后由降级方法应答。
+- **不要用 `Call<T>`**：返回 Retrofit `Call` 的方法只构建请求；请求在之后你调用 `execute()` 或 `enqueue(...)` 时才运行，位于策略之外。方法运行时没有任何失败，因此不会重试。返回惰性类型（例如 RxJava 的类型）的 call adapter 也是如此。
+
+## 使用 Vert.x :id=vertx
+
+Vert.x 的 `Future` 不是 `CompletionStage`：返回它的方法交给策略的是一个值，而不是一个可以等待的结果，因此不会重试。请把方法声明为 `CompletionStage<T>`，并用 `toCompletionStage()` 转换：
+
+<!-- snippet: http-calls-vertx-interface -->
+```java
+import dev.resilience4cata.annotation.CircuitBreaker;
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.Timeout;
+import dev.resilience4cata.examples.docs.httpcalls.InventoryClient.ClientError;
+import java.util.concurrent.CompletionStage;
+
+public interface StockApi {
+
+    @Retry(maxAttempts = 3, delay = "200ms", abortOn = ClientError.class)
+    @CircuitBreaker(name = "stock", ignoreOn = ClientError.class)
+    @Timeout("2s")
+    CompletionStage<Integer> stock(String sku);
+}
+```
+
+<!-- snippet: http-calls-vertx-implementation -->
+```java
+import dev.resilience4cata.examples.docs.httpcalls.InventoryClient.ClientError;
+import dev.resilience4cata.examples.docs.httpcalls.InventoryClient.ServerError;
+import io.vertx.core.Future;
+import io.vertx.ext.web.client.WebClient;
+import java.util.concurrent.CompletionStage;
+
+public final class VertxStockApi implements StockApi {
+    private final WebClient web;
+
+    public VertxStockApi(WebClient web) {
+        this.web = web;
+    }
+
+    @Override
+    public CompletionStage<Integer> stock(String sku) {
+        return web.get("/stock/" + sku)
+                .timeout(1_000)   // below @Timeout: cancelling the stage does not stop a Vert.x request
+                .send()
+                .compose(response -> {
+                    int status = response.statusCode();
+                    if (status >= 500 || status == 429) {
+                        return Future.<Integer>failedFuture(new ServerError(status));
+                    }
+                    if (status >= 400) {
+                        return Future.<Integer>failedFuture(new ClientError(status));
+                    }
+                    return Future.succeededFuture(Integer.parseInt(response.bodyAsString().trim()));
+                })
+                .toCompletionStage();
+    }
+}
+```
+
+<!-- snippet: http-calls-vertx-wiring -->
+```java
+StockApi stock = Resilient.of(StockApi.class, new VertxStockApi(web), registry);
+```
+
+- **请求自身的超时**：取消 stage（`@Timeout` 触发时就会这样做）不会停止 Vert.x 请求。请给请求设置一个低于 `@Timeout` 的超时，这样慢响应会让尝试失败并被重试。
+- **线程**：第一次尝试在调用方线程上运行，如果调用来自 handler，就是 event loop；它只发送请求并返回。之后的尝试在虚拟线程上开始，stage 可能在任何线程上完成。要在 event loop 上继续，请带上 context 转换回来：
+
+<!-- snippet: http-calls-vertx-event-loop -->
+```java
+Context context = vertx.getOrCreateContext();
+Future<Integer> answer = Future.fromCompletionStage(stock.stock("abc"), context);
+answer.onSuccess(units -> {
+    // back on the event loop, whichever thread completed the stage
+});
+```
+
+要把 MDC 或其他 thread-local 带到这些尝试中，请注册一个[上下文传播器](async.md#context)。
+
 ## 只重试可以安全重复的操作 :id=idempotency
 
 重试会再次发送同一个请求。对于 `GET`、`PUT` 和 `DELETE` 这是安全的，它们重复执行会得到相同的结果；但对于创建订单或扣款的 `POST` 则不安全：超时并不能告诉你第一次尝试是否已经成功。对于这类请求，要么不添加 `@Retry`，要么发送一个幂等键，供服务丢弃重复请求。熔断器和超时对任何请求都是安全的。

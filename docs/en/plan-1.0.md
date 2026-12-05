@@ -212,7 +212,7 @@ Additive, so not blocking the freeze. Roughly in order of value. Items marked *(
   - **Outcome:** each decided in the [roadmap](roadmap.md) (proposed, for the owner to confirm item by item). Its tasks:
   - [ ] Phase 1 (1.4.0): [call and latency metrics](roadmap.md#call-metrics), opt-in.
   - [x] Phase 1 (1.4.0): [context for asynchronous starts](roadmap.md#context) (#204, #205, #207).
-  - [ ] Phase 1 (1.4.0): [Retrofit and Vert.x](roadmap.md#retrofit-vertx), tested and documented.
+  - [x] Phase 1 (1.4.0): [Retrofit and Vert.x](roadmap.md#retrofit-vertx), tested and documented (#208).
   - [ ] Phase 2 (1.5.0): [automatic transition to half-open](roadmap.md#auto-half-open), opt-in.
   - [ ] Phase 2 (1.5.0): [growing wait in the open state](roadmap.md#open-backoff).
   - [ ] Phase 2 (1.5.0): [event history endpoints](roadmap.md#event-endpoints), opt-in.
