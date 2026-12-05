@@ -10,15 +10,17 @@ public final class TimeoutConfig implements PolicyConfig {
 
     private final boolean enabled;
     private final Duration timeout;
+    private final boolean recordCalls;
+    private final boolean recordLatency;
 
     /** Built-in defaults: 1 second, as in Resilience4j and MicroProfile Fault Tolerance. */
-    public static final TimeoutConfig DEFAULTS = new TimeoutConfig(true, Duration.ofSeconds(1));
+    public static final TimeoutConfig DEFAULTS = new TimeoutConfig(true, Duration.ofSeconds(1), false, false);
 
     /** The policy name in validation messages. */
     private static final String POLICY = "timeout";
 
     /** Validates every value. */
-    private TimeoutConfig(boolean enabled, Duration timeout) {
+    private TimeoutConfig(boolean enabled, Duration timeout, boolean recordCalls, boolean recordLatency) {
         Objects.requireNonNull(timeout, POLICY); // the component has the policy's name
         ErrorCode.requireNanos(POLICY, "timeout", timeout);
         if (timeout.isNegative() || timeout.isZero()) {
@@ -26,6 +28,8 @@ public final class TimeoutConfig implements PolicyConfig {
         }
         this.enabled = enabled;
         this.timeout = timeout;
+        this.recordCalls = recordCalls;
+        this.recordLatency = recordLatency;
     }
 
     /** Returns a builder that starts from {@link #DEFAULTS}. */
@@ -42,10 +46,14 @@ public final class TimeoutConfig implements PolicyConfig {
     public static final class Builder {
         private boolean enabled;
         private Duration timeout;
+        private boolean recordCalls;
+        private boolean recordLatency;
 
         private Builder(TimeoutConfig from) {
             enabled = from.enabled;
             timeout = from.timeout;
+            recordCalls = from.recordCalls;
+            recordLatency = from.recordLatency;
         }
 
         /**
@@ -71,13 +79,40 @@ public final class TimeoutConfig implements PolicyConfig {
         }
 
         /**
+         * Sets {@code recordCalls}: whether calls are counted by outcome, for {@link CallStats} and the metrics
+         * modules. Counting reads no clock; {@link #recordLatency(boolean)} adds the durations.
+         *
+         * @param recordCalls whether calls are counted
+         * @return this builder
+         * @since 1.4.0
+         */
+        public Builder recordCalls(boolean recordCalls) {
+            this.recordCalls = recordCalls;
+            return this;
+        }
+
+        /**
+         * Sets {@code recordLatency}: whether calls are counted and their durations summed, by outcome, for
+         * {@link CallStats} and the metrics modules. It counts the calls whatever {@code recordCalls} says, and
+         * reads the clock twice per call.
+         *
+         * @param recordLatency whether calls are counted and timed
+         * @return this builder
+         * @since 1.4.0
+         */
+        public Builder recordLatency(boolean recordLatency) {
+            this.recordLatency = recordLatency;
+            return this;
+        }
+
+        /**
          * Validates the values and builds the configuration.
          *
          * @return the configuration
          * @throws IllegalArgumentException if a value is invalid
          */
         public TimeoutConfig build() {
-            return new TimeoutConfig(enabled, timeout);
+            return new TimeoutConfig(enabled, timeout, recordCalls, recordLatency);
         }
     }
 
@@ -100,23 +135,46 @@ public final class TimeoutConfig implements PolicyConfig {
         return timeout;
     }
 
+    /**
+     * Whether calls are counted by outcome ({@link CallStats}); off by default. Reads no clock.
+     *
+     * @return the value
+     * @since 1.4.0
+     */
+    public boolean recordCalls() {
+        return recordCalls;
+    }
+
+    /**
+     * Whether calls are counted and their durations summed, by outcome ({@link CallStats}); off by default. It
+     * counts the calls whatever {@link #recordCalls()} says, and reads the clock twice per call.
+     *
+     * @return the value
+     * @since 1.4.0
+     */
+    public boolean recordLatency() {
+        return recordLatency;
+    }
+
     /** Equal when every value is equal. */
     @Override
     public boolean equals(Object o) {
         return o instanceof TimeoutConfig other
                 && enabled == other.enabled
-                && timeout.equals(other.timeout);
+                && timeout.equals(other.timeout)
+                && recordCalls == other.recordCalls
+                && recordLatency == other.recordLatency;
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(enabled, timeout);
+        return Objects.hash(enabled, timeout, recordCalls, recordLatency);
     }
 
     /** The values, as {@code TimeoutConfig[name=value, ...]}. */
     @Override
     public String toString() {
-        return "TimeoutConfig[enabled=" + enabled + ", timeout=" + timeout + "]";
+        return "TimeoutConfig[enabled=" + enabled + ", timeout=" + timeout + ", recordCalls=" + recordCalls + ", recordLatency=" + recordLatency + "]";
     }
 
     /** The values in declaration order, for {@link ResilienceSnapshot#toMap()}. */
@@ -124,6 +182,8 @@ public final class TimeoutConfig implements PolicyConfig {
         java.util.Map<String, Object> values = new java.util.LinkedHashMap<>();
         values.put("enabled", enabled);
         values.put("timeout", timeout);
+        values.put("recordCalls", recordCalls);
+        values.put("recordLatency", recordLatency);
         return values;
     }
 }

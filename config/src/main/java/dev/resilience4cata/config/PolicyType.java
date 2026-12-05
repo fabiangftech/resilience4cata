@@ -54,7 +54,9 @@ final class PolicyType<B, C> {
                     Attribute.classes("abortOn", RetryConfig.Builder::abortOn),
                     Attribute.real("budgetPercent", RetryConfig.Builder::budgetPercent),
                     Attribute.integer("budgetMinRetriesPerSecond", RetryConfig.Builder::budgetMinRetriesPerSecond),
-                    Attribute.duration("budgetWindow", RetryConfig.Builder::budgetWindow)));
+                    Attribute.duration("budgetWindow", RetryConfig.Builder::budgetWindow),
+                    Attribute.bool("recordCalls", RetryConfig.Builder::recordCalls),
+                    Attribute.bool("recordLatency", RetryConfig.Builder::recordLatency)));
 
     static final PolicyType<HedgeConfig.Builder, HedgeConfig> HEDGE = new PolicyType<>("hedge",
             HedgeConfig.DEFAULTS, HedgeConfig::toBuilder, HedgeConfig.Builder::build,
@@ -87,14 +89,18 @@ final class PolicyType<B, C> {
                     Attribute.integer("halfOpenCalls", CircuitBreakerConfig.Builder::halfOpenCalls),
                     Attribute.duration("maxWaitInHalfOpen", CircuitBreakerConfig.Builder::maxWaitInHalfOpen),
                     Attribute.classes("recordOn", CircuitBreakerConfig.Builder::recordOn),
-                    Attribute.classes("ignoreOn", CircuitBreakerConfig.Builder::ignoreOn)));
+                    Attribute.classes("ignoreOn", CircuitBreakerConfig.Builder::ignoreOn),
+                    Attribute.bool("recordCalls", CircuitBreakerConfig.Builder::recordCalls),
+                    Attribute.bool("recordLatency", CircuitBreakerConfig.Builder::recordLatency)));
 
     static final PolicyType<TimeoutConfig.Builder, TimeoutConfig> TIMEOUT = new PolicyType<>("timeout",
             TimeoutConfig.DEFAULTS, TimeoutConfig::toBuilder, TimeoutConfig.Builder::build,
             ResilienceRegistry.Builder::timeoutDefaults, ResilienceRegistry.Builder::timeoutOverlay,
             ResilienceRegistry.Builder::timeoutInstance, List.of(
                     Attribute.bool(ENABLED, TimeoutConfig.Builder::enabled),
-                    Attribute.duration("value", "timeout", TimeoutConfig.Builder::timeout)));
+                    Attribute.duration("value", "timeout", TimeoutConfig.Builder::timeout),
+                    Attribute.bool("recordCalls", TimeoutConfig.Builder::recordCalls),
+                    Attribute.bool("recordLatency", TimeoutConfig.Builder::recordLatency)));
 
     static final PolicyType<BulkheadConfig.Builder, BulkheadConfig> BULKHEAD = new PolicyType<>("bulkhead",
             BulkheadConfig.DEFAULTS, BulkheadConfig::toBuilder, BulkheadConfig.Builder::build,

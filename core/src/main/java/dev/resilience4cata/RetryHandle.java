@@ -1,5 +1,7 @@
 package dev.resilience4cata;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * Inspects one retry, for operations and tests. Obtained from {@link ResilienceRegistry#retry(String)} once the
  * annotated interface has been wrapped.
@@ -19,4 +21,15 @@ public interface RetryHandle {
 
     /** Reads the current state into a record: the configuration and, with a retry budget, its window. */
     RetrySnapshot snapshot();
+
+    /**
+     * The calls this instance has counted, by outcome, when its configuration's {@code recordCalls} or
+     * {@code recordLatency} is on.
+     *
+     * @return the counts (and durations), or {@code null} when both are off
+     * @since 1.4.0
+     */
+    default @Nullable CallStats callStats() {
+        return null;
+    }
 }

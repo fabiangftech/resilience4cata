@@ -61,6 +61,13 @@ public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
     public static final long REJECTED = -1L;
 
     private static final long NOT_QUIET = -1L;
+    /**
+     * Set in the quiet value of a breaker that counts its calls ({@code recordCalls}): the value is then negative,
+     * so {@link #acquire()} takes its normal path and {@link #onSuccess}'s quiet test fails, and the success reaches
+     * {@link #recordSuccess}, which counts it and then returns as quiet. Tokens are generations, never negative, so a
+     * marked value is neither a token nor {@link #NOT_QUIET}.
+     */
+    private static final long COUNTED_QUIET = Long.MIN_VALUE;
     private static final VarHandle PHASE;
     private static final VarHandle QUIET;
 
@@ -83,6 +90,17 @@ public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
     private final float failureRateThreshold;
     private final float slowCallRateThreshold;
     private final boolean timed;
+    /**
+     * What the per-call paths read the clock for: {@link #NO_CLOCK}, {@link #LATENCY_ONLY} or {@link #SLOW_CALLS}.
+     * One field for {@link #startTimer()} and {@link #slowBit}, so that a successful call reads one field, as before
+     * {@code recordLatency}.
+     */
+    private final int clock;
+    private static final int NO_CLOCK = 0;
+    private static final int LATENCY_ONLY = 1;
+    private static final int SLOW_CALLS = 2;
+    /** {@code null} unless {@code recordCalls} or {@code recordLatency} is on. */
+    private final @Nullable CallCounters calls;
     private final long slowCallNanos;
     private final long waitInOpenNanos;
     private final long maxWaitInHalfOpenNanos;
@@ -135,6 +153,12 @@ public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
         this.slowCallRateThreshold = (float) config.slowCallRateThreshold();
         this.slowCallNanos = config.slowCallDuration().toNanos();
         this.timed = slowCallNanos > 0;
+        this.calls = CallCounters.of(config.recordCalls(), config.recordLatency(), CallCounters.CIRCUIT_BREAKER);
+        if (timed) {
+            this.clock = SLOW_CALLS;
+        } else {
+            this.clock = config.recordLatency() ? LATENCY_ONLY : NO_CLOCK;
+        }
         this.waitInOpenNanos = config.waitInOpen().toNanos();
         this.maxWaitInHalfOpenNanos = config.maxWaitInHalfOpen().toNanos();
         this.halfOpenCalls = config.halfOpenCalls();
@@ -282,13 +306,26 @@ public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
     }
 
     /**
-     * Starts timing a call, for slow-call detection.
+     * Starts timing a call, for slow-call detection and {@code recordLatency}.
      *
      * @return a timestamp to pass to {@link #onSuccess} or {@link #onFailure}; reads the clock only
-     *     if slow-call detection is on
+     *     if slow-call detection or {@code recordLatency} is on
      */
     public long startTimer() {
-        return timed ? ticker.getAsLong() : 0L;
+        return clock != NO_CLOCK ? ticker.getAsLong() : 0L;
+    }
+
+    @Override
+    public dev.resilience4cata.@Nullable CallStats callStats() {
+        return calls;
+    }
+
+    /** Counts a call for {@code recordCalls}; nothing when it is off. Per-call paths check {@link #calls} first. */
+    private void count(int outcome, long start) {
+        CallCounters counters = calls;
+        if (counters != null) {
+            counters.record(outcome, start, ticker);
+        }
     }
 
     /**
@@ -300,7 +337,22 @@ public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
     public void onSuccess(long token, long start) {
         int slow = slowBit(start);
         if (slow == 0 && token == (long) QUIET.getOpaque(this)) {
-            return; // quiet: one more fast success changes nothing
+            return; // quiet: one more fast success changes nothing (a breaker that counts never matches here)
+        }
+        recordSuccess(token, slow, start);
+    }
+
+    /**
+     * A success that is not quiet, or a quiet one of a breaker that counts: counted for {@code recordCalls}, then
+     * recorded unless quiet. Counting adds nothing to the quiet path above: a breaker that counts publishes its quiet
+     * value marked with {@link #COUNTED_QUIET}, which that path never matches.
+     */
+    private void recordSuccess(long token, int slow, long start) {
+        if (calls != null) {
+            count(CallCounters.CB_SUCCESS, start);
+            if (slow == 0 && (token | COUNTED_QUIET) == (long) QUIET.getOpaque(this)) {
+                return; // quiet, and counted
+            }
         }
         record(token, slow);
     }
@@ -313,11 +365,24 @@ public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
      * @param failure the exception thrown by the call
      */
     public void onFailure(long token, long start, Throwable failure) {
-        switch (classification.get(failure.getClass())) {
+        Outcome classified = classification.get(failure.getClass());
+        if (calls != null) {
+            count(counted(classified), start);
+        }
+        switch (classified) {
             case FAILURE -> record(token, SlidingWindow.FAILURE | slowBit(start));
             case SUCCESS -> record(token, slowBit(start));
             case IGNORED -> release(token);
         }
+    }
+
+    /** The {@link CallCounters#CIRCUIT_BREAKER} outcome of an exception the lists classified. */
+    private static int counted(Outcome classified) {
+        return switch (classified) {
+            case FAILURE -> CallCounters.CB_FAILURE;
+            case SUCCESS -> CallCounters.CB_SUCCESS;
+            case IGNORED -> CallCounters.CB_IGNORED;
+        };
     }
 
     /**
@@ -346,8 +411,18 @@ public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
     public void onResult(long token, long start, Classifier.Outcome outcome) {
         switch (outcome) {
             case SUCCESS -> onSuccess(token, start);
-            case FAILURE -> record(token, SlidingWindow.FAILURE | slowBit(start));
-            case IGNORE -> release(token);
+            case FAILURE -> {
+                if (calls != null) {
+                    count(CallCounters.CB_FAILURE, start);
+                }
+                record(token, SlidingWindow.FAILURE | slowBit(start));
+            }
+            case IGNORE -> {
+                if (calls != null) {
+                    count(CallCounters.CB_IGNORED, start);
+                }
+                release(token);
+            }
         }
     }
 
@@ -377,6 +452,7 @@ public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
         elements.listen(first, false);
         CompletionStage<T> stage = AsyncSupport.call(call);
         if (AsyncSupport.succeeded(stage)) { // ended during its subscription
+            count(CallCounters.CB_SUCCESS, started);
             int slow = first.time() - started >= slowCallNanos ? SlidingWindow.SLOW : 0;
             if (slow != 0 || token != (long) QUIET.getOpaque(this)) {
                 record(token, slow);
@@ -387,6 +463,7 @@ public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
         stage.whenComplete((value, failure) -> {
             int slow = first.time() - started >= slowCallNanos ? SlidingWindow.SLOW : 0;
             if (failure == null) {
+                count(CallCounters.CB_SUCCESS, started);
                 if (slow != 0 || token != (long) QUIET.getOpaque(this)) {
                     record(token, slow);
                 }
@@ -394,11 +471,15 @@ public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
             } else if (result.cancelling()) {
                 if (!elements.emitted()) {
                     release(token);
-                } else if (slow != 0 || token != (long) QUIET.getOpaque(this)) {
-                    record(token, slow); // it answered, and the subscriber stopped reading
+                } else {
+                    count(CallCounters.CB_SUCCESS, started);
+                    if (slow != 0 || token != (long) QUIET.getOpaque(this)) {
+                        record(token, slow); // it answered, and the subscriber stopped reading
+                    }
                 }
             } else {
                 Throwable cause = AsyncSupport.unwrap(failure);
+                count(counted(classification.get(cause.getClass())), started);
                 switch (classification.get(cause.getClass())) {
                     case FAILURE -> record(token, SlidingWindow.FAILURE | slow);
                     case SUCCESS -> record(token, slow);
@@ -411,7 +492,7 @@ public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
     }
 
     private int slowBit(long start) {
-        return timed && ticker.getAsLong() - start >= slowCallNanos ? SlidingWindow.SLOW : 0;
+        return clock == SLOW_CALLS && ticker.getAsLong() - start >= slowCallNanos ? SlidingWindow.SLOW : 0;
     }
 
     /**
@@ -424,25 +505,26 @@ public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
         if (token < 0) {
             return CompletableFuture.failedFuture(rejection());
         }
+        long started = startTimer(); // reads the clock only for recordLatency: this path has no slow-call detection
         CompletionStage<T> stage = AsyncSupport.call(call);
         if (AsyncSupport.succeeded(stage)) { // ended during its subscription
-            onSuccess(token, 0L);
+            onSuccess(token, started);
             return AsyncSupport.copy(stage);
         }
         LinkedFuture<T> result = new LinkedFuture<>(stage);
         stage.whenComplete((value, failure) -> {
             if (failure == null) {
-                onSuccess(token, 0L);
+                onSuccess(token, started);
                 result.complete(value);
             } else if (result.cancelling()) {
                 if (elements.emitted()) {
-                    onSuccess(token, 0L); // it answered, and the subscriber stopped reading
+                    onSuccess(token, started); // it answered, and the subscriber stopped reading
                 } else {
                     release(token);
                 }
             } else {
                 Throwable cause = AsyncSupport.unwrap(failure);
-                onFailure(token, 0L, cause);
+                onFailure(token, started, cause);
                 result.fail(cause);
             }
         });
@@ -483,10 +565,16 @@ public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
      * phase changed meanwhile, the other side may already have cleared {@code quiet}, so undo.
      */
     private void publishQuiet(Closed closed, long token) {
-        QUIET.setVolatile(this, token);
+        long quiet = calls == null ? token : token | COUNTED_QUIET;
+        QUIET.setVolatile(this, quiet);
         if (!closed.window.onlyFastSuccesses() || PHASE.getVolatile(this) != closed) {
-            QUIET.compareAndSet(this, token, NOT_QUIET);
+            QUIET.compareAndSet(this, quiet, NOT_QUIET);
         }
+    }
+
+    /** Test seam: the quiet value, {@link #NOT_QUIET} when not quiet. */
+    long quietForTest() {
+        return (long) QUIET.getVolatile(this);
     }
 
     /** Test seam: the current phase object, to replay a late {@link #publishQuiet} after a transition. */

@@ -177,6 +177,53 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
 3. 各集成的 bean，以及 Micrometer 传播器。已完成。
 4. 指南，覆盖每种语言。已完成。
 
+## 调用与延迟指标（1.4.0） :id=call-metrics
+
+状态：维护者于 2026-12-04 **批准**：三种策略及其结果、每个实例的配置键、每种结果一个计数和一个总耗时，以及同步重试的成功只由 1.4.0 处理器生成的代码计数（[路线图](roadmap.md#call-metrics)）。首次测量后，维护者选择用两个键代替一个，使计数永远不必为读取时钟付出代价（[开销](#call-metrics-cost)）。
+
+### 计数内容 :id=call-metrics-outcomes
+
+| 策略 | 指标（Micrometer、OpenTelemetry） | 结果 |
+|---|---|---|
+| Circuit breaker | `r4c.circuitbreaker.calls` | `success`、`failure`、`ignored`：breaker 对调用的分类 |
+| Retry | `r4c.retry.calls` | `success_without_retry`、`success_with_retry`、`failure_without_retry`、`failure_with_retry` |
+| Timeout | `r4c.timeout.calls` | `success`、`failure`、`timeout` |
+
+- **拒绝**仍记录在 `r4c.calls.rejected` 中：被拒绝的调用从未执行，没有耗时。
+- **重试的耗时**涵盖所有尝试及其间的等待，即调用方等待的时间。被 classifier 拒绝且没有剩余重试的结果算作失败，classifier 抛出异常也一样。
+- **被取消的调用**不计数，与 breaker 对其窗口的处理一致。
+- **禁用的超时**不计任何内容：它没有要计时的层。
+
+### 如何开启 :id=call-metrics-switch
+
+- **每个实例两个键**，默认 `false`，与其他键一样通过默认值和命名配置继承，也可在 builder 中设置（`CircuitBreakerConfig.Builder.recordCalls(true)`）：
+  - `recordCalls`（`defaults.circuitBreaker.recordCalls`、`instances.<name>.retry.recordCalls` 等）按结果统计调用次数。不读取时钟。
+  - `recordLatency` 同样计数，并按结果累计耗时。每次调用读取两次时钟。
+- **导出器跟随它：**Micrometer 和 OpenTelemetry 导出开启了该键的实例，没有单独的开关。关闭该键的实例不会导出任何新内容。
+- **在代码中：**`CircuitBreakerHandle.callStats()`、`RetryHandle.callStats()` 和 `TimeoutHandle.callStats()` 返回一个 `CallStats`（`outcomes()`、`count(outcome)`、`timed()`、`totalNanos(outcome)`），两个键都关闭时返回 `null`。
+
+### 如何保存 :id=call-metrics-storage
+
+- **每种结果一个用于计数的 `LongAdder`**，开启 `recordLatency` 时再加一个用于纳秒总和，放在仅当某个键开启时才存在的 `CallCounters` 对象中。分段计数器避免同时计数的线程写入同一缓存行。
+- **没有直方图：**Micrometer 在抓取时读取这些 adder：计数用 `FunctionCounter`，开启 `recordLatency` 时用 `FunctionTimer`（速率和平均耗时）。百分位数需要分桶，之后可以添加而无需改动这里的任何内容。
+- **时钟：**仅在 `recordLatency` 开启时，每次调用在开始和结束时各读取一次 registry 的时钟（测试中为 `ManualClock`）。breaker 仅在慢调用检测或 `recordLatency` 需要时才在开始时读取时钟。timeout 的异步截止对象仅在此时于子类中保存开始时间，因此关闭时对象不会变大。
+
+### 生成的代码 :id=call-metrics-generated
+
+breaker 和 timeout 通过生成的代码已经调用的方法看到每次调用，因此旧版处理器生成的代码也能得到计数。成功的同步重试不会调用 core：循环直接返回。1.4.0 处理器在返回前添加 `RetryPolicy.onSuccess(attempts, start)`，并将开始时间传给 `pause` 和 `onClassifierFailure`，以便计入被中断的等待和 classifier 失败。这将生成代码的级别提升到 3（`Abi`、`ReactorAbi`）。对于旧版处理器生成的代码，同步重试只计失败、不计成功：文档会说明需用 1.4.0 处理器重新构建。异步重试位于 core 中，无论生成代码的版本如何都会完整计数。
+
+### 开销 :id=call-metrics-cost
+
+- **关闭时：**三种策略中每次调用对一个 `final` 字段做一次 `null` 检查。无分配，不读时钟。
+- **`recordCalls`：**每次调用、每个策略做一次分段累加；每个 adder 创建好其单元后不再分配。
+- **`recordLatency`：**多读取两次时钟，并多做一次分段累加。在笔记本上的首次测量显示，读取时钟的开销远高于累加，四线程时更甚：因此分为两个键。数据见[基准测试](benchmarks.md#call-metrics)。
+- **合并前测量：**JMH 单线程和四线程，修改前后，键关闭和开启（`CallStatsBenchmark`），且键关闭时分配门禁不变。
+
+### 步骤 :id=call-metrics-steps
+
+1. 本设计；两个配置键、core 中的计数、处理器的 `onSuccess`、测试和 JMH 数据。
+2. Micrometer 和 OpenTelemetry 导出器、`contract/metrics.txt` 以及文档：FAQ、迁移页面和指标指南。
+
 ## 未决问题 :id=open-questions
 
 目前没有未决问题。新的问题会添加在这里。

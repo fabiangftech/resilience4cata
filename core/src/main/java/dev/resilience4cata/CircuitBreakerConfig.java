@@ -22,6 +22,8 @@ public final class CircuitBreakerConfig implements PolicyConfig {
     private final Duration maxWaitInHalfOpen;
     private final List<Class<? extends Throwable>> recordOn;
     private final List<Class<? extends Throwable>> ignoreOn;
+    private final boolean recordCalls;
+    private final boolean recordLatency;
 
     /**
      * Built-in defaults, the same as Resilience4j's except that slow-call detection is off: a window
@@ -30,7 +32,7 @@ public final class CircuitBreakerConfig implements PolicyConfig {
      */
     public static final CircuitBreakerConfig DEFAULTS = new CircuitBreakerConfig(
             true, WindowType.COUNT, 100, Duration.ofSeconds(60), 100, 50, 100, Duration.ZERO, Duration.ofSeconds(60), 10,
-            Duration.ZERO, List.of(Throwable.class), List.of());
+            Duration.ZERO, List.of(Throwable.class), List.of(), false, false);
 
     /**
      * How the sliding window is measured. Constants may be added in minor versions: keep a {@code default} branch
@@ -62,7 +64,9 @@ public final class CircuitBreakerConfig implements PolicyConfig {
             int halfOpenCalls,
             Duration maxWaitInHalfOpen,
             List<Class<? extends Throwable>> recordOn,
-            List<Class<? extends Throwable>> ignoreOn) {
+            List<Class<? extends Throwable>> ignoreOn,
+            boolean recordCalls,
+            boolean recordLatency) {
         Objects.requireNonNull(windowType, "windowType");
         Objects.requireNonNull(windowDuration, "windowDuration");
         Objects.requireNonNull(slowCallDuration, "slowCallDuration");
@@ -111,6 +115,8 @@ public final class CircuitBreakerConfig implements PolicyConfig {
         this.maxWaitInHalfOpen = maxWaitInHalfOpen;
         this.recordOn = recordOn;
         this.ignoreOn = ignoreOn;
+        this.recordCalls = recordCalls;
+        this.recordLatency = recordLatency;
     }
 
     private static void checkRate(String name, double rate) {
@@ -144,6 +150,8 @@ public final class CircuitBreakerConfig implements PolicyConfig {
         private Duration maxWaitInHalfOpen;
         private List<Class<? extends Throwable>> recordOn;
         private List<Class<? extends Throwable>> ignoreOn;
+        private boolean recordCalls;
+        private boolean recordLatency;
 
         private Builder(CircuitBreakerConfig from) {
             enabled = from.enabled;
@@ -159,6 +167,8 @@ public final class CircuitBreakerConfig implements PolicyConfig {
             maxWaitInHalfOpen = from.maxWaitInHalfOpen;
             recordOn = from.recordOn;
             ignoreOn = from.ignoreOn;
+            recordCalls = from.recordCalls;
+            recordLatency = from.recordLatency;
         }
 
         /**
@@ -301,6 +311,33 @@ public final class CircuitBreakerConfig implements PolicyConfig {
         }
 
         /**
+         * Sets {@code recordCalls}: whether calls are counted by outcome, for {@link CallStats} and the metrics
+         * modules. Counting reads no clock; {@link #recordLatency(boolean)} adds the durations.
+         *
+         * @param recordCalls whether calls are counted
+         * @return this builder
+         * @since 1.4.0
+         */
+        public Builder recordCalls(boolean recordCalls) {
+            this.recordCalls = recordCalls;
+            return this;
+        }
+
+        /**
+         * Sets {@code recordLatency}: whether calls are counted and their durations summed, by outcome, for
+         * {@link CallStats} and the metrics modules. It counts the calls whatever {@code recordCalls} says, and
+         * reads the clock twice per call.
+         *
+         * @param recordLatency whether calls are counted and timed
+         * @return this builder
+         * @since 1.4.0
+         */
+        public Builder recordLatency(boolean recordLatency) {
+            this.recordLatency = recordLatency;
+            return this;
+        }
+
+        /**
          * Validates the values and builds the configuration.
          *
          * @return the configuration
@@ -308,7 +345,7 @@ public final class CircuitBreakerConfig implements PolicyConfig {
          */
         public CircuitBreakerConfig build() {
             return new CircuitBreakerConfig(enabled, windowType, windowSize, windowDuration, minimumCalls, failureRateThreshold,
-                    slowCallRateThreshold, slowCallDuration, waitInOpen, halfOpenCalls, maxWaitInHalfOpen, recordOn, ignoreOn);
+                    slowCallRateThreshold, slowCallDuration, waitInOpen, halfOpenCalls, maxWaitInHalfOpen, recordOn, ignoreOn, recordCalls, recordLatency);
         }
     }
 
@@ -435,6 +472,27 @@ public final class CircuitBreakerConfig implements PolicyConfig {
         return ignoreOn;
     }
 
+    /**
+     * Whether calls are counted by outcome ({@link CallStats}); off by default. Reads no clock.
+     *
+     * @return the value
+     * @since 1.4.0
+     */
+    public boolean recordCalls() {
+        return recordCalls;
+    }
+
+    /**
+     * Whether calls are counted and their durations summed, by outcome ({@link CallStats}); off by default. It
+     * counts the calls whatever {@link #recordCalls()} says, and reads the clock twice per call.
+     *
+     * @return the value
+     * @since 1.4.0
+     */
+    public boolean recordLatency() {
+        return recordLatency;
+    }
+
     /** Equal when every value is equal. */
     @Override
     public boolean equals(Object o) {
@@ -451,14 +509,16 @@ public final class CircuitBreakerConfig implements PolicyConfig {
                 && halfOpenCalls == other.halfOpenCalls
                 && maxWaitInHalfOpen.equals(other.maxWaitInHalfOpen)
                 && recordOn.equals(other.recordOn)
-                && ignoreOn.equals(other.ignoreOn);
+                && ignoreOn.equals(other.ignoreOn)
+                && recordCalls == other.recordCalls
+                && recordLatency == other.recordLatency;
     }
 
     @Override
     public int hashCode() {
         return Objects.hash(enabled, windowType, windowSize, windowDuration, minimumCalls, failureRateThreshold,
                 slowCallRateThreshold, slowCallDuration, waitInOpen, halfOpenCalls, maxWaitInHalfOpen, recordOn,
-                ignoreOn);
+                ignoreOn, recordCalls, recordLatency);
     }
 
     /** The values, as {@code CircuitBreakerConfig[name=value, ...]}. */
@@ -469,7 +529,7 @@ public final class CircuitBreakerConfig implements PolicyConfig {
                 + ", slowCallRateThreshold=" + slowCallRateThreshold + ", slowCallDuration=" + slowCallDuration
                 + ", waitInOpen=" + waitInOpen + ", halfOpenCalls=" + halfOpenCalls
                 + ", maxWaitInHalfOpen=" + maxWaitInHalfOpen + ", recordOn=" + recordOn
-                + ", ignoreOn=" + ignoreOn + "]";
+                + ", ignoreOn=" + ignoreOn + ", recordCalls=" + recordCalls + ", recordLatency=" + recordLatency + "]";
     }
 
     /** The values in declaration order, for {@link ResilienceSnapshot#toMap()}. */
@@ -488,6 +548,8 @@ public final class CircuitBreakerConfig implements PolicyConfig {
         values.put("maxWaitInHalfOpen", maxWaitInHalfOpen);
         values.put("recordOn", recordOn);
         values.put("ignoreOn", ignoreOn);
+        values.put("recordCalls", recordCalls);
+        values.put("recordLatency", recordLatency);
         return values;
     }
 }

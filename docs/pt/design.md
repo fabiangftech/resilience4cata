@@ -221,6 +221,81 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
 3. Os beans das integrações, e o propagator do Micrometer. Feito.
 4. O guia, em todos os idiomas. Feito.
 
+## Métricas de chamadas e latência (1.4.0) :id=call-metrics
+
+Status: **aprovado** pelo responsável em 2026-12-04: as três políticas e seus resultados, chaves por instância, uma
+contagem e uma duração total por resultado, e os sucessos de um retry síncrono contados só por código gerado pelo
+processador 1.4.0 ([roadmap](roadmap.md#call-metrics)). Depois das primeiras medições, o responsável escolheu duas
+chaves em vez de uma, para que contar nunca pague o relógio ([custo](#call-metrics-cost)).
+
+### O que é contado :id=call-metrics-outcomes
+
+| Política | Métrica (Micrometer, OpenTelemetry) | Resultados |
+|---|---|---|
+| Circuit breaker | `r4c.circuitbreaker.calls` | `success`, `failure`, `ignored`: como o breaker classificou a chamada |
+| Retry | `r4c.retry.calls` | `success_without_retry`, `success_with_retry`, `failure_without_retry`, `failure_with_retry` |
+| Timeout | `r4c.timeout.calls` | `success`, `failure`, `timeout` |
+
+- **As rejeições** continuam em `r4c.calls.rejected`: uma chamada rejeitada nunca rodou e não tem duração.
+- **A duração do retry** cobre todas as tentativas e as esperas entre elas: o que quem chamou esperou. Um resultado que
+  o classifier rejeitou, sem retries restantes, é uma falha, assim como um classifier que lança.
+- **Chamadas canceladas** não são contadas, como o breaker já faz com sua janela.
+- **Um timeout desativado** não conta nada: não tem camada para medir.
+
+### Como ativar :id=call-metrics-switch
+
+- **Duas chaves por instância,** `false` por padrão, herdadas pelos defaults e pelas configurações nomeadas como
+  qualquer outra chave, e nos builders (`CircuitBreakerConfig.Builder.recordCalls(true)`):
+  - `recordCalls` (`defaults.circuitBreaker.recordCalls`, `instances.<name>.retry.recordCalls`, …) conta as chamadas
+    por resultado. Não lê o relógio.
+  - `recordLatency` também as conta, e soma sua duração por resultado. Lê o relógio duas vezes por chamada.
+- **Os exportadores a seguem:** Micrometer e OpenTelemetry exportam as instâncias que a têm ativada, sem um interruptor
+  próprio. Uma instância com ela desativada não exporta nada novo.
+- **No código:** `CircuitBreakerHandle.callStats()`, `RetryHandle.callStats()` e `TimeoutHandle.callStats()` retornam
+  um `CallStats` (`outcomes()`, `count(outcome)`, `timed()`, `totalNanos(outcome)`), ou `null` quando as duas chaves
+  estão desativadas.
+
+### Como é guardado :id=call-metrics-storage
+
+- **Um `LongAdder` por resultado** para a contagem, e com `recordLatency` um segundo para o total de nanossegundos,
+  num objeto `CallCounters` que só existe quando alguma chave está ativada. Contadores distribuídos evitam que threads
+  que contam ao mesmo tempo escrevam na mesma linha de cache.
+- **Sem histograma:** o Micrometer lê os adders no scrape: um `FunctionCounter` para as contagens, e um
+  `FunctionTimer` (uma taxa e uma duração média) com `recordLatency`. Percentis precisariam de buckets, que podem ser
+  adicionados depois sem mudar nada disto.
+- **O relógio:** só com `recordLatency`, lido uma vez no início e uma vez no fim de cada chamada, no relógio do
+  registry (um `ManualClock` nos testes). O breaker o lê no início só quando a detecção de chamadas lentas ou
+  `recordLatency` precisam. Os objetos de deadline assíncronos do timeout guardam o início só então, numa subclasse,
+  para não crescer quando está desativada.
+
+### Código gerado :id=call-metrics-generated
+
+O breaker e o timeout veem cada chamada por métodos que o código gerado já chama, então código gerado por um processador
+anterior também recebe as contagens. Um retry síncrono que tem sucesso não chama o core: o loop retorna. O processador
+1.4.0 adiciona `RetryPolicy.onSuccess(attempts, start)` antes do retorno, e passa o início para `pause` e
+`onClassifierFailure`, para que uma espera interrompida e uma falha do classifier sejam contadas. Isso sobe o nível do
+código gerado para 3 (`Abi`, `ReactorAbi`). Com código de um processador anterior, um retry síncrono conta suas falhas e
+nenhum sucesso: a documentação diz para recompilar com o processador 1.4.0. Retries assíncronos vivem no core e contam
+tudo com qualquer código gerado.
+
+### Custo :id=call-metrics-cost
+
+- **Desativado:** uma verificação de `null` num campo `final` por chamada, em cada uma das três políticas. Sem
+  alocação, sem leitura do relógio.
+- **`recordCalls`:** uma soma distribuída por chamada e política; sem alocação depois que cada adder criou suas
+  células.
+- **`recordLatency`:** duas leituras do relógio a mais e uma segunda soma distribuída. A primeira medição num notebook
+  mostrou que as leituras do relógio custam muito mais que as somas, e mais ainda com quatro threads: daí as duas
+  chaves. Os números estão em [benchmarks](benchmarks.md#call-metrics).
+- **Medido antes do merge:** JMH com uma e quatro threads, antes e depois, com as chaves desativadas e ativadas
+  (`CallStatsBenchmark`), e o allocation gate inalterado com elas desativadas.
+
+### Passos :id=call-metrics-steps
+
+1. Este design; as chaves, a contagem no core, o `onSuccess` do processador, testes e números de JMH.
+2. Os exportadores de Micrometer e OpenTelemetry, `contract/metrics.txt` e a documentação: a FAQ, a página de migração
+   e os guias de métricas.
+
 ## Questões em aberto :id=open-questions
 
 Nenhuma em aberto. Novas questões são adicionadas aqui.

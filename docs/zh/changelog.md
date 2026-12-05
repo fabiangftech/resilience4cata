@@ -11,6 +11,7 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 - **把上下文传播到异步启动的工作中。** `ResilienceRegistry.Builder.contextPropagator(ContextPropagator)` 注册一个传播器：它在异步调用开始时于调用方线程上捕获一个值，并在策略之后于新虚拟线程上启动的工作周围恢复它：重试的下一次尝试、对冲请求、限流器的延迟启动、舱壁隔离中排队的调用、触发的异步超时。这样 MDC、追踪 span 和其他 thread-local 就能到达尝试、降级方法，以及在那里完成的调用方 stage。没有传播器时不会捕获任何东西（[异步方法](guides/async.md#context)、[设计](design.md#context)）。
 - **Spring Boot、Micronaut 和 Quarkus 中的 `ContextPropagator` bean** 会按框架的顺序注册到注册表中。
 - **`resilience4cata-micrometer` 中的 `MicrometerContextPropagator`**：一个传播器即可携带 Micrometer 上下文传播库知道的所有值（观测、追踪、通过其访问器的 MDC）。`io.micrometer:context-propagation` 是可选依赖。
+- **调用计数与延迟，按实例可选。**`recordCalls` 按结果统计 circuit breaker、retry 和 timeout 的调用次数，不读取时钟；`recordLatency` 还累计其耗时，每次调用读取两次时钟。两者默认均为 `false`，此时没有任何开销。可通过 `CircuitBreakerHandle.callStats()`、`RetryHandle.callStats()` 和 `TimeoutHandle.callStats()` 读取。同步重试只有在 1.4.0 处理器生成的代码中才会统计成功（[设计](design.md#call-metrics)、[开销](benchmarks.md#call-metrics)）。
 
 ### 修复 :id=fixed-unreleased
 

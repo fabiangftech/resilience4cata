@@ -293,7 +293,7 @@ class ResilienceProcessorTest {
                                         try {
                                             throw r4c$w.failure();
                                         } catch (java.lang.Throwable r4c$c) {
-                                            r4c$retry.onClassifierFailure(r4c$attempts + 1, r4c$c);
+                                            r4c$retry.onClassifierFailure(r4c$attempts + 1, r4c$c, r4c$start);
                                             if (!this.fallback8.handles(r4c$c)) {
                         """)
                 .contains("""
@@ -665,7 +665,7 @@ class ResilienceProcessorTest {
         assertThat(result.errors()).isEmpty();
         String generated = result.generatedSource("demo.Client$Resilient");
         assertThat(generated)
-                .contains("return this.r4c$circuitBreaker0(p0);")
+                .contains("final java.lang.String r4c$value = this.r4c$circuitBreaker0(p0);")
                 .contains("private java.lang.String r4c$circuitBreaker0(int p0) throws java.io.IOException {")
                 .contains("final java.lang.String r4c$result = this.r4c$timeout0(p0);")
                 .contains("private java.lang.String r4c$timeout0(int p0) throws java.io.IOException {")

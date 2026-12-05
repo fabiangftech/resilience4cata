@@ -124,11 +124,11 @@ class ExhaustedResultProcessorTest {
         assertThat(generated)
                 .contains("""
                         } catch (java.lang.Throwable r4c$c) {
-                                            r4c$retry.onClassifierFailure(r4c$attempts + 1, r4c$c);
+                                            r4c$retry.onClassifierFailure(r4c$attempts + 1, r4c$c, r4c$start);
                                             throw r4c$c;""")
                 .contains("""
                         } catch (java.lang.Throwable r4c$c) {
-                                        r4c$retry.onClassifierFailure(r4c$attempts + 1, r4c$c);
+                                        r4c$retry.onClassifierFailure(r4c$attempts + 1, r4c$c, r4c$start);
                                         if (!this.fallback1.handles(r4c$c)) {""");
         assertThat(generated.split("onClassifierFailure", -1)).as("two classify calls per method").hasSize(5);
     }
