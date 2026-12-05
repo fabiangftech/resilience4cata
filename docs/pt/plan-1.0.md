@@ -213,12 +213,12 @@ Aditivo, então não bloqueia o congelamento. Aproximadamente em ordem de valor.
   - [x] Fase 1 (1.4.0): [métricas de chamadas e de latência](roadmap.md#call-metrics), opt-in (#209, #210).
   - [x] Fase 1 (1.4.0): [contexto para inícios assíncronos](roadmap.md#context) (#204, #205, #207).
   - [x] Fase 1 (1.4.0): [Retrofit e Vert.x](roadmap.md#retrofit-vertx), testados e documentados (#208).
-  - [ ] Fase 2 (1.5.0): [transição automática para half-open](roadmap.md#auto-half-open), opt-in.
-  - [ ] Fase 2 (1.5.0): [espera crescente no estado open](roadmap.md#open-backoff).
-  - [ ] Fase 2 (1.5.0): [endpoints de histórico de eventos](roadmap.md#event-endpoints), opt-in.
-  - [ ] Fase 2 (1.5.0): [um manifesto dos métodos protegidos](roadmap.md#manifest), escrito em tempo de compilação.
-  - [ ] Fase 2 (1.5.0): [orçamentos de tempo](roadmap.md#time-budgets), verificados em tempo de compilação e na inicialização.
-  - [ ] Fase 3 (1.6.0): [deadlines entre chamadas](roadmap.md#deadlines).
+  - [ ] Fase 2 (1.4.0): [transição automática para half-open](roadmap.md#auto-half-open), opt-in.
+  - [ ] Fase 2 (1.4.0): [espera crescente no estado open](roadmap.md#open-backoff).
+  - [ ] Fase 2 (1.4.0): [endpoints de histórico de eventos](roadmap.md#event-endpoints), opt-in.
+  - [ ] Fase 2 (1.4.0): [um manifesto dos métodos protegidos](roadmap.md#manifest), escrito em tempo de compilação.
+  - [ ] Fase 2 (1.4.0): [orçamentos de tempo](roadmap.md#time-budgets), verificados em tempo de compilação e na inicialização.
+  - [ ] Fase 3 (1.5.0): [deadlines entre chamadas](roadmap.md#deadlines).
 - Reavaliar os sinais de adoção em cerca de seis meses, como faria o revisor adotante: atividade, mantenedores, issues fechadas. Um piloto em um serviço Java puro de alto tráfego é o que ele recomendaria primeiro. Até existir um, `pilot/` roda serviços Spring Boot, Micronaut e Quarkus na última versão do Central sob 10 minutos de carga k6 com o backend fora do ar e lento, em uma máquina da AWS: todas as verificações passaram em 2026-11-13 (veja `pilot/README.md`). Não é um piloto com tráfego real.
 - Da terceira revisão: a verificação de processador ausente em uma native image do Spring ou do Micronaut (o Spring poderia rodá-la no seu passo AOT, na JVM); `Ticker.onAdvance` retornando uma forma de cancelar o registro; `onInstanceCreated` passando a nova instância; uma forma de parar as threads daemon compartilhadas, ou documentação de que o `core` pertence ao class path do servidor em uma aplicação web recarregável; o tick do watchdog voltando a crescer quando não resta nenhum timeout curto; os nomes dos interruptores das três integrações escritos como deliberados em [design](design.md#api-decisions).
   - **Resultado:** (#170) para a 1.2.0, a verificação de processador ausente do Spring Boot também roda durante o processamento AOT (o Micronaut não tem esse passo: suas native images continuam a ignorá-la); `Ticker.addAdvanceListener` e `addInstanceListener` (#169); `Resilient.shutdownThreads(Duration)` para as threads daemon compartilhadas, com o class path do servidor documentado como alternativa; os ticks do watchdog e do timer assíncrono voltam a crescer quando as policies que precisavam de um tick curto são coletadas; os nomes dos switches estão escritos como deliberados em [design](design.md#api-decisions).
