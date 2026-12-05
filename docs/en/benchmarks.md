@@ -706,6 +706,22 @@ What resilience4cata adds to a native image: `./gradlew :native:footprint:footpr
 
 The difference, with minus without: **+1.9 MB of image** in both; **+11 ms (Spring Boot) and +5 ms (Micronaut) of startup**; **+9.1 and +4.4 MB of RSS after start, +10.6 and +3.1 MB after the load**. The difference covers everything the applications with the library have: core, config, the framework integration, the Micrometer binding, the reactor module, the generated classes and the policies' state, and the work of the first call (the registry's instances, the configuration read from YAML). Where the extra RSS goes was not analyzed. The numbers are for these small applications; a larger application adds its own classes to both sides, so the library's share of it is smaller. The RSS barely varies between runs, the startup by a few milliseconds.
 
+## Call counts and latency, 1.4.0 (2026-12-05, AWS Graviton3) :id=call-metrics
+
+`recordCalls` and `recordLatency` ([design](design.md#call-metrics)), measured with `infra/bench.sh` on 8 `c7g.xlarge` machines (JDK 21; the calibration benchmark spread 0.3 % between them), `main` (`cda7ee0`) against the change (`f4ec1da`). `CallStatsBenchmark` runs the same successful call through a circuit breaker, a retry (first attempt succeeds) and a timeout with both keys off, with `recordCalls`, and with `recordLatency`. ns/op:
+
+| | Off | `recordCalls` | `recordLatency` |
+|---|---:|---:|---:|
+| Circuit breaker, 1 / 4 threads | 1.9 / 1.9 | 12.3 / 12.9 | 89.1 / 95.0 |
+| Retry, 1 / 4 threads | 1.3 / 1.3 | 12.2 / 13.0 | 89.0 / 98.1 |
+| Timeout, 1 / 4 threads | 22.6 / 22.7 | 30.9 / 34.7 | 106.0 / 111.9 |
+
+- **Off, nothing changes**: against `main`, breaker success 1.8 → 1.8 ns, retry success 1.4 → 1.3 ns, a retried call 6.8 → 6.6 ns, four retried services 3.9 → 3.9 ns, timeout 21.9 → 22.4 ns, and the async breaker, retry and timeout within 4 %, with 1 and 4 threads; the same B/op (0 synchronous, 24 and 48 async).
+- **Counting costs about 11 ns per call**, with 1 or 4 threads: one striped add, no clock read, nothing allocated. A breaker that counts still skips its window on successes while it has no failures (its quiet state).
+- **Latency costs about 87 ns more**: two clock reads per call. For scale, the breaker with a time window, which reads the clock once per call, costs 60 ns on these machines. Hence the two keys: counting never pays for the clock.
+- For comparison, on the same machines: Resilience4j's circuit breaker, which times every call, 135 ns (1 thread) and 1613 ns (4 threads); its retry, which counts every call, 22.9 ns.
+- Locally on an Apple M1 the clock is dearer under contention: `recordLatency` cost about 340 ns per call with 4 threads (retry and timeout).
+
 ## Allocation gate
 
 Timing on shared CI runners is noise, but bytes allocated per operation are not, so CI gates on them. `./gradlew :benchmark:allocationCheck` runs every benchmark listed in `benchmark/allocation-budgets.properties` with short settings in three forks (`-f 3 -wi 3 -w 200ms -i 3 -r 200ms -t 1 -prof gc`) and fails if the fork that allocates least reaches its budget + 1 B/op, or if a benchmark is missing from the results. Three forks because C2 decides once per JVM whether it scalar-replaces an object: a fork keeps the same bytes in every iteration, and the next one can allocate an object or two more. On the CI runner (x86), 21 runs of the one-fork gate measured `FluxBenchmark.resilience4cataPipelineStack` at 696, 728, 752 and 776 B and `resilience4cataTimeout` at 384 to 440 B, so the gate failed now and then on changes that allocate nothing; a longer warm-up put every fork on the higher value instead (Apple M1). An allocation the code starts making shows in every fork, so the lowest fork still catches it. The table shows every fork's bytes. It prints a table and writes `benchmark/build/jmh/allocation-report.md`; the `alloc-gate` workflow runs it on every PR. Adding a benchmark is one line: `<BenchmarkClass>.<method> = <bytes per op>`.

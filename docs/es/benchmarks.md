@@ -706,6 +706,22 @@ Lo que resilience4cata añade a una imagen nativa: `./gradlew :native:footprint:
 
 La diferencia, con menos sin: **+1,9 MB de imagen** en las dos; **+11 ms (Spring Boot) y +5 ms (Micronaut) de arranque**; **+9,1 y +4,4 MB de RSS tras arrancar, +10,6 y +3,1 MB tras la carga**. La diferencia cubre todo lo que tienen las aplicaciones con la librería: core, config, la integración con el framework, el binding de Micrometer, el módulo reactor, las clases generadas y el estado de las políticas, y el trabajo de la primera llamada (las instancias del registry, la configuración leída del YAML). No se analizó en qué se va el RSS extra. Las cifras son de estas aplicaciones pequeñas; una aplicación más grande suma sus propias clases a los dos lados, así que la parte de la librería es menor. El RSS apenas varía entre ejecuciones, y el arranque unos pocos milisegundos.
 
+## Cuentas y latencia de llamadas, 1.4.0 (2026-12-05, AWS Graviton3) :id=call-metrics
+
+`recordCalls` y `recordLatency` ([diseño](design.md#call-metrics)), medidos con `infra/bench.sh` en 8 máquinas `c7g.xlarge` (JDK 21; el benchmark de calibración varió un 0.3 % entre ellas), `main` (`cda7ee0`) contra el cambio (`f4ec1da`). `CallStatsBenchmark` hace la misma llamada con éxito a través de un circuit breaker, un retry (el primer intento tiene éxito) y un timeout, con las dos claves desactivadas, con `recordCalls` y con `recordLatency`. ns/op:
+
+| | Desactivado | `recordCalls` | `recordLatency` |
+|---|---:|---:|---:|
+| Circuit breaker, 1 / 4 hilos | 1.9 / 1.9 | 12.3 / 12.9 | 89.1 / 95.0 |
+| Retry, 1 / 4 hilos | 1.3 / 1.3 | 12.2 / 13.0 | 89.0 / 98.1 |
+| Timeout, 1 / 4 hilos | 22.6 / 22.7 | 30.9 / 34.7 | 106.0 / 111.9 |
+
+- **Desactivado, nada cambia**: frente a `main`, éxito del breaker 1.8 → 1.8 ns, éxito del retry 1.4 → 1.3 ns, una llamada reintentada 6.8 → 6.6 ns, cuatro servicios con retry 3.9 → 3.9 ns, timeout 21.9 → 22.4 ns, y el breaker, el retry y el timeout asíncronos dentro de un 4 %, con 1 y 4 hilos; los mismos B/op (0 en síncrono, 24 y 48 en asíncrono).
+- **Contar cuesta unos 11 ns por llamada**, con 1 o 4 hilos: una suma repartida, sin leer el reloj ni asignar nada. Un breaker que cuenta sigue saltándose su ventana en los éxitos mientras no tiene fallos (su estado quiet).
+- **La latencia cuesta unos 87 ns más**: dos lecturas del reloj por llamada. Como escala, el breaker con ventana de tiempo, que lee el reloj una vez por llamada, cuesta 60 ns en estas máquinas. De ahí las dos claves: contar nunca paga el reloj.
+- Como comparación, en las mismas máquinas: el circuit breaker de Resilience4j, que mide cada llamada, 135 ns (1 hilo) y 1613 ns (4 hilos); su retry, que cuenta cada llamada, 22.9 ns.
+- En local, en un Apple M1, el reloj es más caro con contención: `recordLatency` costó unos 340 ns por llamada con 4 hilos (retry y timeout).
+
 ## Gate de allocations
 
 En los runners compartidos de CI los tiempos son ruido, pero los bytes asignados por operación no, así que CI decide con ellos. `./gradlew :benchmark:allocationCheck` corre cada benchmark listado en `benchmark/allocation-budgets.properties` con ajustes cortos en tres forks (`-f 3 -wi 3 -w 200ms -i 3 -r 200ms -t 1 -prof gc`) y falla si el fork que menos asigna llega a su presupuesto + 1 B/op, o si un benchmark falta en los resultados. Tres forks porque C2 decide una vez por JVM si elimina un objeto (scalar replacement): un fork mantiene los mismos bytes en todas sus iteraciones, y el siguiente puede asignar uno o dos objetos más. En el runner de CI (x86), 21 ejecuciones del gate con un fork midieron `FluxBenchmark.resilience4cataPipelineStack` en 696, 728, 752 y 776 B y `resilience4cataTimeout` entre 384 y 440 B, así que el gate fallaba de vez en cuando en cambios que no asignan nada; un calentamiento más largo llevó todos los forks al valor más alto (Apple M1). Una allocation nueva en el código aparece en todos los forks, así que el fork más bajo la sigue detectando. La tabla muestra los bytes de cada fork. Imprime una tabla y escribe `benchmark/build/jmh/allocation-report.md`; el workflow `alloc-gate` lo corre en cada PR. Agregar un benchmark es una línea: `<ClaseBenchmark>.<método> = <bytes por op>`.
