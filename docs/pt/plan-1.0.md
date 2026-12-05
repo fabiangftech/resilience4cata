@@ -210,7 +210,7 @@ Aditivo, então não bloqueia o congelamento. Aproximadamente em ordem de valor.
   - **Resultado:** feito para a 1.2.0, de forma aditiva: `Ticker.addAdvanceListener` retorna um `Registration`, e um registry que não é mais alcançável deixa de ouvir seu ticker; `registry.retry(id)`, `hedge(id)` e `timeout(id)` retornam handles; `addInstanceListener` passa o tipo e o id de cada nova instância; `ConfigException.details()` dá o código de cada problema separado da mensagem (a chave e a origem continuam na mensagem; `ConfigProblem` pode ganhá-las como componentes). Os eventos continuam só com `nanoTime`, por decisão do dono: um listener roda na thread do evento, então `Instant.now()` nele é a hora do evento, como diz o guia de observabilidade.
 - Funcionalidades que o Resilience4j tem, cada uma a decidir (construir, ou documentar por que não): bulkhead com pool de threads, cache, RxJava, suporte a Kotlin, uma transição automática open → half-open, endpoints de eventos, levar o contexto de quem chama às tentativas com hedge.
   - **Resultado:** cada uma decidida no [roadmap](roadmap.md) (proposto, para o dono confirmar item por item). Suas tarefas:
-  - [ ] Fase 1 (1.4.0): [métricas de chamadas e de latência](roadmap.md#call-metrics), opt-in.
+  - [x] Fase 1 (1.4.0): [métricas de chamadas e de latência](roadmap.md#call-metrics), opt-in (#209, #210).
   - [x] Fase 1 (1.4.0): [contexto para inícios assíncronos](roadmap.md#context) (#204, #205, #207).
   - [x] Fase 1 (1.4.0): [Retrofit e Vert.x](roadmap.md#retrofit-vertx), testados e documentados (#208).
   - [ ] Fase 2 (1.5.0): [transição automática para half-open](roadmap.md#auto-half-open), opt-in.

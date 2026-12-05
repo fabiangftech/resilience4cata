@@ -92,12 +92,19 @@ Toda métrica tem um atributo `name`: o id da instância da policy (o `name` da 
 | `r4c.ratelimiter.available.permits` | `ObservableLongGauge` | `{permit}` | `name` | `availablePermits` do snapshot |
 | `r4c.adaptivelimit.limit` | `ObservableLongGauge` | `{call}` | `name` | `limit` do snapshot |
 | `r4c.adaptivelimit.concurrent.calls` | `ObservableLongGauge` | `{call}` | `name` | `concurrentCalls` do snapshot |
+| `r4c.circuitbreaker.calls` | `ObservableLongCounter` | `{call}` | `name`, `outcome` (`success`, `failure`, `ignored`) | `callStats()`, com `recordCalls` ou `recordLatency` |
+| `r4c.circuitbreaker.calls.duration` | `ObservableDoubleCounter` | `s` | `name`, `outcome` | `callStats()`, com `recordLatency` |
+| `r4c.retry.calls` | `ObservableLongCounter` | `{call}` | `name`, `outcome` (`success_without_retry`, `success_with_retry`, `failure_without_retry`, `failure_with_retry`) | `callStats()`, com `recordCalls` ou `recordLatency` |
+| `r4c.retry.calls.duration` | `ObservableDoubleCounter` | `s` | `name`, `outcome` | `callStats()`, com `recordLatency` |
+| `r4c.timeout.calls` | `ObservableLongCounter` | `{call}` | `name`, `outcome` (`success`, `failure`, `timeout`) | `callStats()`, com `recordCalls` ou `recordLatency` |
+| `r4c.timeout.calls.duration` | `ObservableDoubleCounter` | `s` | `name`, `outcome` | `callStats()`, com `recordLatency` |
 
 - **As taxas são percentuais** (0 a 100) com unidade `%`, como no snapshot e no módulo Micrometer, não proporções (0 a 1) com unidade `1`.
 - **Uma taxa não tem ponto até fazer sentido.** O snapshot reporta `-1` até a janela do breaker conter `minimumCalls` chamadas (`halfOpenCalls` enquanto half-open), enquanto o breaker está aberto, forçado aberto ou desabilitado (não há janela) e, para `slow.call.rate`, quando a detecção de chamadas lentas está desligada. Pontos do OpenTelemetry não podem ser NaN, então o módulo não registra ponto para essa instância nessa coleta: a série tem uma lacuna.
 - **Os gauges do bulkhead são gauges**, não `ObservableUpDownCounter`s, para que todo backend veja o mesmo tipo que com o módulo Micrometer.
 - `reason` segue `RetryEvent.Reason`: um motivo adicionado em uma versão posterior aparece como um novo valor de atributo, sem mudança no módulo.
 - O escopo de instrumentação é `dev.resilience4cata`, com a versão do módulo como versão do escopo.
+- **Contagens de chamadas** existem só para instâncias com `recordCalls` ou `recordLatency` ligado ([Micrometer](micrometer.md#call-metrics) explica os dois). A duração é um segundo contador em segundos, não um histograma: a média é a taxa de `.duration` sobre a taxa das chamadas.
 
 Não adicione a classe ou a mensagem da exceção como atributo: na prática elas não têm limite. Instâncias de retry e timeout não têm gauges: o estado delas é a sua configuração.
 
@@ -107,6 +114,7 @@ Não adicione a classe ou a mensagem da exceção como atributo: na prática ela
 - **Cada evento custa um `add` em um contador.** O listener encontra os `Attributes` do evento em um cache (construído uma vez por instância e valores de atributos, já que os atributos do OpenTelemetry são imutáveis), então não aloca nada além do próprio registro do evento; o `add` do SDK então faz seu trabalho de agregação e, uma vez que a série existe, também não aloca nada (verificado por um teste com o SDK 1.62.0 e 1.67.0). Eventos só são publicados em rejeições, retries, desistências, transições, timeouts e fallbacks.
 - **Os gauges não custam nada entre coletas.** Um callback em lote constrói um `registry.snapshot()` por coleta, que percorre as janelas dos breakers, no intervalo do reader.
 - **O listener nunca lança exceção**: uma falha dentro do OpenTelemetry é registrada em `DEBUG` através do `System.Logger` e a chamada segue.
+- **Com `recordCalls` ou `recordLatency`,** cada chamada soma em contadores distribuídos na política, e `recordLatency` lê o relógio duas vezes ([medido](../benchmarks.md#call-metrics)); o callback em lote lê os contadores a cada coleta.
 
 Ainda não medido: o tempo que um evento leva com a agregação do SDK.
 

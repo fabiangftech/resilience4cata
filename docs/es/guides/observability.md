@@ -150,6 +150,8 @@ Los nombres van en minúsculas y separados por puntos, como recomienda Micromete
 | `r4c.bulkhead.concurrent.calls`, `r4c.bulkhead.waiting.calls`, `r4c.bulkhead.max.concurrent` | gauge | `name` | `BulkheadHandle` |
 | `r4c.ratelimiter.available.permits` | gauge | `name` | `RateLimiterHandle` |
 | `r4c.adaptivelimit.limit`, `r4c.adaptivelimit.concurrent.calls` | gauge | `name` | `AdaptiveLimitHandle` |
+| `r4c.circuitbreaker.calls`, `r4c.retry.calls`, `r4c.timeout.calls` | counter | `name`, `outcome` | `callStats()`, solo con `recordCalls` o `recordLatency` ([Micrometer](micrometer.md#call-metrics)) |
+| `r4c.circuitbreaker.calls.duration`, `r4c.retry.calls.duration`, `r4c.timeout.calls.duration` | counter (segundos) | `name`, `outcome` | `callStats()`, solo con `recordLatency` |
 
 ### Otra librería de métricas :id=diy
 

@@ -53,7 +53,7 @@ class MetricsParityTest {
             fromOpenTelemetry.put(metric.getName(), metric.getDescription());
         }
 
-        assertThat(fromMicrometer).as("every metric of the specification").hasSize(20);
+        assertThat(fromMicrometer).as("every metric of the specification").hasSize(26);
         assertThat(fromOpenTelemetry).isEqualTo(fromMicrometer);
         provider.close();
     }
@@ -127,5 +127,12 @@ class MetricsParityTest {
         Pipeline.builder(registry, "reports", String.class).bulkhead(b -> b.maxConcurrent(1)).build().execute(() -> "r");
         Pipeline.builder(registry, "quotes", String.class)
                 .rateLimiter(r -> r.permits(2).period(Duration.ofSeconds(1))).build().execute(() -> "q");
+
+        // Call counts and their durations: recordLatency on a retry, a breaker and a timeout.
+        Pipeline<String> counted = Pipeline.builder(registry, "accounts", String.class)
+                .retry(r -> r.maxAttempts(2).delay(Duration.ZERO).recordLatency(true))
+                .circuitBreaker(cb -> cb.recordLatency(true))
+                .timeout(t -> t.timeout(Duration.ofSeconds(1)).recordLatency(true)).build();
+        counted.execute(() -> "a");
     }
 }

@@ -12,6 +12,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), e o 
 - **Os beans `ContextPropagator` no Spring Boot, Micronaut e Quarkus** são registrados no registry, na ordem do framework.
 - **`MicrometerContextPropagator`** em `resilience4cata-micrometer`: um único propagator para todo valor que a biblioteca de propagação de contexto do Micrometer conhece (observations, tracing, o MDC através do seu acessor). `io.micrometer:context-propagation` é uma dependência opcional.
 - **Contagens e latência de chamadas, opcionais por instância.** `recordCalls` conta as chamadas de um circuit breaker, um retry e um timeout por resultado, sem ler o relógio; `recordLatency` também soma sua duração, com duas leituras do relógio por chamada. As duas são `false` por padrão e então não custam nada. `CircuitBreakerHandle.callStats()`, `RetryHandle.callStats()` e `TimeoutHandle.callStats()` as leem. Um retry síncrono conta seus sucessos só em código gerado pelo processador 1.4.0 ([design](design.md#call-metrics), [custo](benchmarks.md#call-metrics)).
+- **`r4c.circuitbreaker.calls`, `r4c.retry.calls` e `r4c.timeout.calls`** nos módulos Micrometer e OpenTelemetry, com a tag `outcome`, para as instâncias com `recordCalls` ou `recordLatency`; com `recordLatency`, sua duração total em segundos como `r4c.<policy>.calls.duration`. São lidas quando as métricas são coletadas ([Micrometer](guides/micrometer.md#call-metrics)).
 
 ### Corrigido :id=fixed-unreleased
 

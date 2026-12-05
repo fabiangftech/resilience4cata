@@ -2,11 +2,14 @@ package dev.resilience4cata.opentelemetry;
 
 import dev.resilience4cata.AdaptiveLimitSnapshot;
 import dev.resilience4cata.BulkheadSnapshot;
+import dev.resilience4cata.CallStats;
 import dev.resilience4cata.CircuitBreakerSnapshot;
 import dev.resilience4cata.CircuitBreakerState;
 import dev.resilience4cata.RateLimiterSnapshot;
 import dev.resilience4cata.ResilienceRegistry;
 import dev.resilience4cata.ResilienceSnapshot;
+import dev.resilience4cata.RetrySnapshot;
+import dev.resilience4cata.TimeoutSnapshot;
 import dev.resilience4cata.event.AdaptiveLimitEvent;
 import dev.resilience4cata.event.BulkheadEvent;
 import dev.resilience4cata.event.CircuitBreakerEvent;
@@ -58,13 +61,16 @@ import org.jspecify.annotations.Nullable;
  * {@value #HEDGE_FAILED}, {@value #LIMIT_CHANGES}, {@value #TIMED_OUT}, {@value #FALLBACK_APPLIED}. Gauges:
  * {@value #STATE}, {@value #FAILURE_RATE}, {@value #SLOW_CALL_RATE}, {@value #CONCURRENT_CALLS},
  * {@value #WAITING_CALLS}, {@value #MAX_CONCURRENT}, {@value #AVAILABLE_PERMITS}, {@value #LIMIT},
- * {@value #LIMIT_CONCURRENT_CALLS}. Every metric has an
- * {@code instance} attribute (the policy instance id); attribute values are lowercase.
+ * {@value #LIMIT_CONCURRENT_CALLS}. Call counts, attribute {@code outcome}, for the instances whose {@code recordCalls}
+ * or {@code recordLatency} is on: {@value #CIRCUIT_BREAKER_CALLS}, {@value #RETRY_CALLS}, {@value #TIMEOUT_CALLS};
+ * with {@code recordLatency}, their total duration in seconds, under the same name with {@code .duration}. Every
+ * metric has a {@code name} attribute (the policy instance id); attribute values are lowercase.
  *
  * <p>Counters cost nothing on success paths: the listener runs only when a policy publishes an event,
  * and finds its {@link Attributes} in a cache, so it allocates nothing beyond the event once an
- * attribute set has been seen. Gauges read the registry only when a reader collects, so instances
- * created after {@link #bindTo(ResilienceRegistry)} appear at the next collection.
+ * attribute set has been seen. Gauges and call counts read the registry only when a reader collects, so instances
+ * created after {@link #bindTo(ResilienceRegistry)} appear at the next collection. The calls themselves only add to
+ * striped counters, which the collection reads.
  *
  * <p>The instrumentation scope is {@value #SCOPE}, with this module's version.
  */
@@ -116,6 +122,31 @@ public final class OpenTelemetryMetrics implements AutoCloseable {
     public static final String LIMIT = "r4c.adaptivelimit.limit";
     /** Gauge: calls inside the adaptive limit. */
     public static final String LIMIT_CONCURRENT_CALLS = "r4c.adaptivelimit.concurrent.calls";
+    /**
+     * Counter: calls through a circuit breaker with {@code recordCalls} or {@code recordLatency}; attribute
+     * {@code outcome} ({@code success}, {@code failure}, {@code ignored}). With {@code recordLatency}, their total
+     * duration is {@code r4c.circuitbreaker.calls.duration}, in seconds.
+     *
+     * @since 1.4.0
+     */
+    public static final String CIRCUIT_BREAKER_CALLS = "r4c.circuitbreaker.calls";
+    /**
+     * Counter: calls through a retry with {@code recordCalls} or {@code recordLatency}; attribute {@code outcome}
+     * ({@code success_without_retry}, {@code success_with_retry}, {@code failure_without_retry},
+     * {@code failure_with_retry}). With {@code recordLatency}, their total duration is
+     * {@code r4c.retry.calls.duration}, in seconds.
+     *
+     * @since 1.4.0
+     */
+    public static final String RETRY_CALLS = "r4c.retry.calls";
+    /**
+     * Counter: calls through a timeout with {@code recordCalls} or {@code recordLatency}; attribute {@code outcome}
+     * ({@code success}, {@code failure}, {@code timeout}). With {@code recordLatency}, their total duration is
+     * {@code r4c.timeout.calls.duration}, in seconds.
+     *
+     * @since 1.4.0
+     */
+    public static final String TIMEOUT_CALLS = "r4c.timeout.calls";
 
     static final AttributeKey<String> NAME = AttributeKey.stringKey("name");
     static final AttributeKey<String> KIND = AttributeKey.stringKey("kind");
@@ -123,6 +154,8 @@ public final class OpenTelemetryMetrics implements AutoCloseable {
     static final AttributeKey<String> TO = AttributeKey.stringKey("to");
     static final AttributeKey<String> REASON = AttributeKey.stringKey("reason");
     static final AttributeKey<String> STATE_KEY = AttributeKey.stringKey("state");
+    static final AttributeKey<String> OUTCOME = AttributeKey.stringKey("outcome");
+    private static final String DURATION = ".duration";
 
     private static final String CALL_UNIT = "{call}";
     private static final System.Logger LOGGER = System.getLogger(OpenTelemetryMetrics.class.getName());
@@ -162,6 +195,8 @@ public final class OpenTelemetryMetrics implements AutoCloseable {
     private final ConcurrentHashMap<String, Attributes[]> skipReasonAttributes = new ConcurrentHashMap<>();
     /** Per instance, indexed by state ordinal. */
     private final ConcurrentHashMap<String, Attributes[]> stateAttributes = new ConcurrentHashMap<>();
+    /** Per {@code <kind> <instance id>}, indexed as the instance's {@link CallStats#outcomes()}. */
+    private final ConcurrentHashMap<String, Attributes[]> outcomeAttributes = new ConcurrentHashMap<>();
 
     /** One gauge callback per bound registry, which it reaches only weakly. */
     private record BoundCallback(WeakReference<ResilienceRegistry> registry, BatchCallback callback) {
@@ -263,6 +298,13 @@ public final class OpenTelemetryMetrics implements AutoCloseable {
         ObservableLongMeasurement limit = longGauge(LIMIT, CALL_UNIT, "The adaptive limit's current limit");
         ObservableLongMeasurement limitConcurrent = longGauge(LIMIT_CONCURRENT_CALLS, CALL_UNIT,
                 "Calls running in the adaptive limit");
+        CallCounts calls = new CallCounts(
+                callCounter(CIRCUIT_BREAKER_CALLS, "Calls through the circuit breaker, by outcome"),
+                callDuration(CIRCUIT_BREAKER_CALLS, "circuit breaker"),
+                callCounter(RETRY_CALLS, "Calls through the retry, by outcome"),
+                callDuration(RETRY_CALLS, "retry"),
+                callCounter(TIMEOUT_CALLS, "Calls through the timeout, by outcome"),
+                callDuration(TIMEOUT_CALLS, "timeout"));
         Gauges gauges = new Gauges(state, failureRate, slowCallRate, concurrent, waiting, maxConcurrent, permits, limit,
                 limitConcurrent);
         // The SDK keeps the callback for as long as it is registered, so it must not hold the registry: a registry that
@@ -271,7 +313,9 @@ public final class OpenTelemetryMetrics implements AutoCloseable {
         Runnable observe = () -> {
             ResilienceRegistry live = reference.get();
             if (live != null) {
-                gauges.observe(live.snapshot());
+                ResilienceSnapshot snapshot = live.snapshot();
+                gauges.observe(snapshot);
+                calls.observe(live, snapshot);
             }
         };
         synchronized (callbacks) { // cold: once per bind, never on a call path
@@ -286,7 +330,8 @@ public final class OpenTelemetryMetrics implements AutoCloseable {
                 return true;
             });
             callbacks.add(new BoundCallback(reference, meter.batchCallback(observe, state, failureRate, slowCallRate,
-                    concurrent, waiting, maxConcurrent, permits, limit, limitConcurrent)));
+                    concurrent, waiting, maxConcurrent, permits, limit, limitConcurrent, calls.breaker,
+                    calls.breakerDuration, calls.retry, calls.retryDuration, calls.timeout, calls.timeoutDuration)));
         }
     }
 
@@ -375,6 +420,77 @@ public final class OpenTelemetryMetrics implements AutoCloseable {
                 return all;
             });
         }
+    }
+
+    /**
+     * The call counts of the instances whose {@code recordCalls} or {@code recordLatency} is on, read from their
+     * {@link CallStats} at each collection.
+     */
+    private final class CallCounts {
+        final ObservableLongMeasurement breaker;
+        final ObservableDoubleMeasurement breakerDuration;
+        final ObservableLongMeasurement retry;
+        final ObservableDoubleMeasurement retryDuration;
+        final ObservableLongMeasurement timeout;
+        final ObservableDoubleMeasurement timeoutDuration;
+
+        CallCounts(ObservableLongMeasurement breaker, ObservableDoubleMeasurement breakerDuration,
+                ObservableLongMeasurement retry, ObservableDoubleMeasurement retryDuration,
+                ObservableLongMeasurement timeout, ObservableDoubleMeasurement timeoutDuration) {
+            this.breaker = breaker;
+            this.breakerDuration = breakerDuration;
+            this.retry = retry;
+            this.retryDuration = retryDuration;
+            this.timeout = timeout;
+            this.timeoutDuration = timeoutDuration;
+        }
+
+        void observe(ResilienceRegistry registry, ResilienceSnapshot snapshot) {
+            for (CircuitBreakerSnapshot cb : snapshot.circuitBreakers()) {
+                observe("circuitbreaker", cb.id(), registry.circuitBreaker(cb.id()).callStats(), breaker,
+                        breakerDuration);
+            }
+            for (RetrySnapshot r : snapshot.retries()) {
+                observe("retry", r.id(), registry.retry(r.id()).callStats(), retry, retryDuration);
+            }
+            for (TimeoutSnapshot t : snapshot.timeouts()) {
+                observe("timeout", t.id(), registry.timeout(t.id()).callStats(), timeout, timeoutDuration);
+            }
+        }
+
+        private void observe(String kind, String id, @Nullable CallStats stats, ObservableLongMeasurement count,
+                ObservableDoubleMeasurement duration) {
+            if (stats == null) {
+                return; // neither recordCalls nor recordLatency
+            }
+            List<String> outcomes = stats.outcomes();
+            Attributes[] attributes = cached(outcomeAttributes, kind + " " + id, key -> {
+                Attributes[] all = new Attributes[outcomes.size()];
+                for (int i = 0; i < all.length; i++) {
+                    all[i] = Attributes.of(NAME, id, OUTCOME, outcomes.get(i));
+                }
+                return all;
+            });
+            for (int i = 0; i < attributes.length; i++) {
+                String outcome = outcomes.get(i);
+                count.record(stats.count(outcome), attributes[i]);
+                if (stats.timed()) {
+                    duration.record(stats.totalNanos(outcome) / 1e9, attributes[i]);
+                }
+            }
+        }
+    }
+
+    private ObservableLongMeasurement callCounter(String name, String description) {
+        return meter.counterBuilder(name).setUnit(CALL_UNIT)
+                .setDescription(description + "; with recordCalls or recordLatency").buildObserver();
+    }
+
+    private ObservableDoubleMeasurement callDuration(String calls, String policy) {
+        return meter.counterBuilder(calls + DURATION).ofDoubles().setUnit("s")
+                .setDescription("Total duration of the calls through the " + policy + ", by outcome, in seconds;"
+                        + " with recordLatency")
+                .buildObserver();
     }
 
     private LongCounter counter(String name, String unit, String description) {

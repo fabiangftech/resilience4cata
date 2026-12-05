@@ -125,7 +125,7 @@ class OtlpExportTest {
             assertThat(metric.getUnit()).as("%s unit", row.name()).isEqualTo(row.unit());
             assertThat(metric.getDescription()).as("%s description", row.name()).isNotBlank();
             List<NumberDataPoint> points = switch (row.instrument()) {
-                case "LongCounter" -> {
+                case "LongCounter", "ObservableLongCounter", "ObservableDoubleCounter" -> {
                     assertThat(metric.hasSum()).as("%s is a sum", row.name()).isTrue();
                     assertThat(metric.getSum().getIsMonotonic()).as("%s is monotonic", row.name()).isTrue();
                     assertThat(metric.getSum().getAggregationTemporality())
@@ -138,7 +138,7 @@ class OtlpExportTest {
                 }
                 default -> throw new AssertionError("unknown instrument in the guide: " + row.instrument());
             };
-            NumberDataPoint.ValueCase type = row.instrument().equals("ObservableDoubleGauge")
+            NumberDataPoint.ValueCase type = row.instrument().startsWith("ObservableDouble")
                     ? NumberDataPoint.ValueCase.AS_DOUBLE : NumberDataPoint.ValueCase.AS_INT;
             assertThat(points).as("%s points", row.name()).isNotEmpty().allSatisfy(p -> {
                 assertThat(p.getValueCase()).as("%s value type", row.name()).isEqualTo(type);
@@ -153,6 +153,10 @@ class OtlpExportTest {
 
     /** Events for every counter of the table and instances for every gauge, rates included. */
     private static void everyPolicyMakesItsMetrics(ResilienceRegistry registry, ManualClock clock) throws Exception {
+        Pipeline.builder(registry, "accounts", String.class)
+                .retry(r -> r.recordLatency(true)).circuitBreaker(cb -> cb.recordLatency(true))
+                .timeout(t -> t.timeout(Duration.ofSeconds(1)).recordLatency(true)).build()
+                .execute(() -> "a"); // the call counts and their durations
         Pipeline<String> search = Pipeline.builder(registry, "search", String.class)
                 .circuitBreaker(cb -> cb.windowSize(2).minimumCalls(2).slowCallDuration(Duration.ofSeconds(1))).build();
         search.execute(() -> "a");

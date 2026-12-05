@@ -26,7 +26,8 @@ public interface TimeoutHandle {
 
     /**
      * The calls this instance has counted, by outcome, when its configuration's {@code recordCalls} or
-     * {@code recordLatency} is on.
+     * {@code recordLatency} is on. Call sites that share a timeout's {@code name} each have their own timeout, but
+     * count their calls together: the first call site's keys decide whether they are counted and timed.
      *
      * @return the counts (and durations), or {@code null} when both are off
      * @since 1.4.0

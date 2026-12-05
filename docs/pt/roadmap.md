@@ -29,7 +29,7 @@ marcado como feito aqui, e no [plano](plan-1.0.md#after-10), no pull request que
 | `TimeLimiter` para qualquer future | `Pipeline` com `timeout(...)` e `executeAsync` | Coberto ([Pipeline](guides/pipeline.md)) |
 | O `initialState` de um breaker | `enabled = false`, ou `forceOpen()` / `disable()` do handle na inicialização | Coberto ([handle](policies/circuit-breaker.md#handle)) |
 | Spring Boot 3 | `resilience4cata-spring-boot3` (1.3.0) | Coberto ([Spring Boot 3](guides/spring.md#spring-boot-3)) |
-| Métricas de sucesso e de latência para cada chamada | Não contadas | [Fase 1](#phase-1): opt-in |
+| Métricas de sucesso e de latência para cada chamada | `recordCalls` e `recordLatency` por instância (1.4.0) | Coberto ([métricas](guides/micrometer.md#call-metrics)) |
 | Propagadores de contexto (`ContextPropagator`) | `ContextPropagator` no registry (1.4.0) | Coberto ([métodos assíncronos](guides/async.md#context)) |
 | Decorators de Retrofit e Vert.x | `Resilient.of` envolve o cliente | Coberto ([Retrofit](guides/http-calls.md#retrofit), [Vert.x](guides/http-calls.md#vertx)) |
 | Open → half-open automático | Half-open na próxima chamada | [Fase 2](#phase-2): opt-in |
@@ -59,17 +59,7 @@ Fora do Resilience4j:
 
 ### Métricas de chamadas e de latência, opt-in :id=call-metrics
 
-O Resilience4j conta cada chamada por resultado e mede seu tempo; os dashboards construídos sobre ele precisam dessas
-séries. O resilience4cata conta só o que dá errado, porque um contador em cada chamada é uma escrita em memória
-compartilhada no hot path ([por quê](faq.md#success-metrics)).
-
-- **O quê:** um opt-in por instância (uma chave de configuração, e um switch no Micrometer e no OpenTelemetry) que
-  conta as chamadas por resultado (sucesso, falha, rejeitada) e registra sua duração.
-- **Como:** desligado por padrão, custa um branch em um campo `final`. Ligado, os sucessos vão para um contador
-  distribuído em faixas por instância, e o relógio é lido uma vez no início e uma vez no fim, só para as instâncias
-  que medem o tempo das chamadas.
-- **Pronto quando:** JMH com e sem ele, uma e quatro threads, antes e depois; o gate de alocação inalterado com ele
-  desligado; novas linhas em `contract/metrics.txt`; o FAQ e a página de migração dizem como ligá-lo.
+**Feito** em #209 e #210, para a 1.4.0: `recordCalls` e `recordLatency` por instância, exportados como `r4c.<policy>.calls` e `r4c.<policy>.calls.duration` ([Micrometer](guides/micrometer.md#call-metrics), [design](design.md#call-metrics), [custo](benchmarks.md#call-metrics)).
 
 ### Contexto para inícios assíncronos :id=context
 

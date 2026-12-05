@@ -82,7 +82,7 @@ With the [Micrometer module](guides/micrometer.md) (`resilience4cata-micrometer`
 
 ### Does it count successful calls or measure latency? :id=success-metrics
 
-No. Successful calls publish no event and update no counter: a counter on every call would be a write to shared memory on the hot path. Measure call counts and latency in your own code or with your framework's metrics. An opt-in, for dashboards that need them, is planned ([roadmap](roadmap.md#call-metrics)).
+Only for the instances you choose. Off by default, successful calls publish no event and update no counter, since a counter on every call would be a write to shared memory on the hot path. Set `recordCalls = true` on a circuit breaker, retry or timeout to count its calls by outcome, or `recordLatency = true` to also sum their duration, which reads the clock twice per call ([cost](benchmarks.md#call-metrics)). The Micrometer and OpenTelemetry modules export them as `r4c.<policy>.calls` and `r4c.<policy>.calls.duration` ([Micrometer](guides/micrometer.md#call-metrics)).
 
 ### How do I test code that waits seconds between retries? :id=testing
 

@@ -19,7 +19,7 @@ Resilience4j 提供而 resilience4cata 没有的功能、我们对每一项的�
 | 用于任意 future 的 `TimeLimiter` | 带 `timeout(...)` 和 `executeAsync` 的 `Pipeline` | 已覆盖（[Pipeline](guides/pipeline.md)） |
 | 熔断器的 `initialState` | `enabled = false`，或在启动时调用 handle 的 `forceOpen()` / `disable()` | 已覆盖（[handle](policies/circuit-breaker.md#handle)） |
 | Spring Boot 3 | `resilience4cata-spring-boot3`（1.3.0） | 已覆盖（[Spring Boot 3](guides/spring.md#spring-boot-3)） |
-| 每次调用的成功和延迟指标 | 不统计 | [第 1 阶段](#phase-1)：可选开启 |
+| 每次调用的成功和延迟指标 | 按实例的 `recordCalls` 和 `recordLatency`（1.4.0） | 已覆盖（[指标](guides/micrometer.md#call-metrics)） |
 | 上下文传播器（`ContextPropagator`） | 注册表上的 `ContextPropagator`（1.4.0） | 已覆盖（[异步方法](guides/async.md#context)） |
 | Retrofit 和 Vert.x 装饰器 | `Resilient.of` 包装客户端 | 已覆盖（[Retrofit](guides/http-calls.md#retrofit)、[Vert.x](guides/http-calls.md#vertx)） |
 | 自动的 open → half-open | 在下一次调用时进入半开 | [第 2 阶段](#phase-2)：可选开启 |
@@ -49,11 +49,7 @@ Resilience4j 没有的：
 
 ### 调用和延迟指标，可选开启 :id=call-metrics
 
-Resilience4j 按结果统计每一次调用并为其计时；基于它构建的仪表板需要这些序列。resilience4cata 只统计出错的情况，因为在每次调用时更新计数器意味着在热路径上写共享内存（[原因](faq.md#success-metrics)）。
-
-- **内容：** 按实例的可选开关（一个配置键，以及 Micrometer 和 OpenTelemetry 的开关），按结果（成功、失败、被拒绝）统计调用并记录其耗时。
-- **做法：** 默认关闭，其开销是对一个 `final` 字段的一次分支判断。开启后，成功计入每个实例的分条带计数器，并且只对需要计时的实例在开始和结束时各读取一次时钟。
-- **完成标准：** 开启与不开启时、一个和四个线程、改动前后的 JMH 数据；关闭时内存分配门禁不变；`contract/metrics.txt` 中有新行；FAQ 和迁移页面说明如何开启。
+**已完成**，见 #209 和 #210，用于 1.4.0：按实例的 `recordCalls` 和 `recordLatency`，导出为 `r4c.<policy>.calls` 和 `r4c.<policy>.calls.duration`（[Micrometer](guides/micrometer.md#call-metrics)、[设计](design.md#call-metrics)、[开销](benchmarks.md#call-metrics)）。
 
 ### 异步启动的上下文 :id=context
 

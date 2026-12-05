@@ -667,16 +667,23 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
                 retryAfter(delay);
             } else if (outcome == Classifier.Outcome.FAILURE && throwOnExhaustedResult) {
                 giveUp(policy.rejected(value, attempts), attempts);
-            } else if (result.complete(value) && outcome != Classifier.Outcome.FAILURE) {
-                policy.onSuccess(attempts, start); // accepted; a rejected last result was counted by decide
+            } else if (outcome == Classifier.Outcome.FAILURE) {
+                result.complete(value); // a rejected last result, counted by decide
+            } else {
+                completeCounted(value);
             }
         }
 
-        /** Completes with an accepted value and counts the call, for {@code recordCalls}; out of the per-attempt path. */
+        /**
+         * Counts the call, for {@code recordCalls}, and completes with an accepted value; out of the per-attempt path.
+         * Counted first, as the failures are, so that whoever sees the result sees it counted. A result already
+         * cancelled is not counted.
+         */
         private void completeCounted(@Nullable T value) {
-            if (result.complete(value)) {
+            if (!result.isDone()) {
                 policy.onSuccess(attempts, start);
             }
+            result.complete(value);
         }
 
         /** The classifier (this retry's, or the breaker's inside it) threw: the retries end with its exception. */

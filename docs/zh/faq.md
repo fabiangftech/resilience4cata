@@ -82,7 +82,7 @@ Reactor 的 `Mono` 和 `Flux` 支持，需要 `resilience4cata-reactor`：每个
 
 ### 它会统计成功调用或测量延迟吗？ :id=success-metrics
 
-不会。成功的调用不发布事件，也不更新计数器：在每次调用时更新计数器意味着在热路径上写共享内存。请在你自己的代码中或用框架的指标来测量调用次数和延迟。面向需要这些数据的仪表板，计划提供一个可选开启的功能（[路线图](roadmap.md#call-metrics)）。
+仅对你选择的实例统计。默认关闭时，成功的调用不发布事件，也不更新计数器，因为在每次调用时更新计数器意味着在热路径上写共享内存。在 circuit breaker、retry 或 timeout 上设置 `recordCalls = true` 可按结果统计其调用次数，设置 `recordLatency = true` 还会累计其耗时，每次调用读取两次时钟（[开销](benchmarks.md#call-metrics)）。Micrometer 和 OpenTelemetry 模块将它们导出为 `r4c.<policy>.calls` 和 `r4c.<policy>.calls.duration`（[Micrometer](guides/micrometer.md#call-metrics)）。
 
 ### 如何测试在重试之间等待数秒的代码？ :id=testing
 

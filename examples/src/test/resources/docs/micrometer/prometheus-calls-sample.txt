@@ -1,0 +1,11 @@
+# The data lines of a real scrape (PrometheusMeterRegistry), compared by MicrometerGuideTest.
+# tag::micrometer-prometheus-calls[]
+r4c_retry_calls_total{name="accounts",outcome="failure_with_retry"} 0.0
+r4c_retry_calls_total{name="accounts",outcome="failure_without_retry"} 0.0
+r4c_retry_calls_total{name="accounts",outcome="success_with_retry"} 1.0
+r4c_retry_calls_total{name="accounts",outcome="success_without_retry"} 1.0
+r4c_retry_calls_duration_seconds_total{name="accounts",outcome="failure_with_retry"} 0.0
+r4c_retry_calls_duration_seconds_total{name="accounts",outcome="failure_without_retry"} 0.0
+r4c_retry_calls_duration_seconds_total{name="accounts",outcome="success_with_retry"} 0.2
+r4c_retry_calls_duration_seconds_total{name="accounts",outcome="success_without_retry"} 0.12
+# end::micrometer-prometheus-calls[]

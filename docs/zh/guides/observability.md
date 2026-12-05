@@ -144,6 +144,8 @@ for (RateLimiterSnapshot r : snapshot.rateLimiters()) {
 | `r4c.bulkhead.concurrent.calls`、`r4c.bulkhead.waiting.calls`、`r4c.bulkhead.max.concurrent` | 仪表 | `name` | `BulkheadHandle` |
 | `r4c.ratelimiter.available.permits` | 仪表 | `name` | `RateLimiterHandle` |
 | `r4c.adaptivelimit.limit`、`r4c.adaptivelimit.concurrent.calls` | 仪表 | `name` | `AdaptiveLimitHandle` |
+| `r4c.circuitbreaker.calls`、`r4c.retry.calls`、`r4c.timeout.calls` | 计数器 | `name`、`outcome` | `callStats()`，仅在开启 `recordCalls` 或 `recordLatency` 时（[Micrometer](micrometer.md#call-metrics)） |
+| `r4c.circuitbreaker.calls.duration`、`r4c.retry.calls.duration`、`r4c.timeout.calls.duration` | 计数器（秒） | `name`、`outcome` | `callStats()`，仅在开启 `recordLatency` 时 |
 
 ### 其他指标库 :id=diy
 
