@@ -84,6 +84,8 @@ Atributos de `@Retry`. Ver [Retry](../policies/retry.md).
 | `defaults.retry.budgetPercent` | `R4C_DEFAULTS_RETRY_BUDGETPERCENT` | decimal | `0` | finito, ≥ 0 | Presupuesto de reintentos: reintentos permitidos, en porcentaje de las llamadas de la instancia en la última `budgetWindow`, además de `budgetMinRetriesPerSecond`. Por encima de `0` activa el presupuesto; `0` significa sin presupuesto. |
 | `defaults.retry.budgetMinRetriesPerSecond` | `R4C_DEFAULTS_RETRY_BUDGETMINRETRIESPERSECOND` | int | `10` | ≥ 0 | Presupuesto de reintentos: reintentos permitidos por segundo de `budgetWindow`, sea cual sea el tráfico, una vez que `budgetPercent` activa el presupuesto. `0` deja solo el porcentaje. |
 | `defaults.retry.budgetWindow` | `R4C_DEFAULTS_RETRY_BUDGETWINDOW` | duración | `10s` | de 1s a 1h | Presupuesto de reintentos: hasta dónde hacia atrás se cuentan llamadas y reintentos. |
+| `defaults.retry.recordCalls` | `R4C_DEFAULTS_RETRY_RECORDCALLS` | boolean | `false` | `true`, `false` | Cuenta las llamadas de la instancia por resultado (`success_without_retry`, `success_with_retry`, `failure_without_retry`, `failure_with_retry`): `RetryHandle.callStats()`, que exportan los módulos de métricas. No lee el reloj. |
+| `defaults.retry.recordLatency` | `R4C_DEFAULTS_RETRY_RECORDLATENCY` | boolean | `false` | `true`, `false` | Cuenta las llamadas como `recordCalls`, y además suma su duración por resultado. Lee el reloj dos veces por llamada: el coste está en [benchmarks](../benchmarks.md#call-metrics). |
 
 ## Hedge :id=hedge
 
@@ -119,6 +121,8 @@ Atributos de `@CircuitBreaker`. Ver [Circuit breaker](../policies/circuit-breake
 | `defaults.circuitBreaker.maxWaitInHalfOpen` | `R4C_DEFAULTS_CIRCUITBREAKER_MAXWAITINHALFOPEN` | duración | `0` | ≥ 0; `0` = sin límite | Cuánto puede seguir semiabierto antes de volver a abrirse si sus sondas no terminaron. |
 | `defaults.circuitBreaker.recordOn` | `R4C_DEFAULTS_CIRCUITBREAKER_RECORDON` | lista de clases | `java.lang.Throwable` | clases de excepción | Fallos que se registran como fallos. Todo lo demás cuenta como éxito. |
 | `defaults.circuitBreaker.ignoreOn` | `R4C_DEFAULTS_CIRCUITBREAKER_IGNOREON` | lista de clases | — | clases de excepción | Fallos que no cuentan ni como éxito ni como fallo; ganan sobre `recordOn` y sobre un clasificador. |
+| `defaults.circuitBreaker.recordCalls` | `R4C_DEFAULTS_CIRCUITBREAKER_RECORDCALLS` | boolean | `false` | `true`, `false` | Cuenta las llamadas de la instancia por resultado (`success`, `failure`, `ignored`): `CircuitBreakerHandle.callStats()`, que exportan los módulos de métricas. No lee el reloj. |
+| `defaults.circuitBreaker.recordLatency` | `R4C_DEFAULTS_CIRCUITBREAKER_RECORDLATENCY` | boolean | `false` | `true`, `false` | Cuenta las llamadas como `recordCalls`, y además suma su duración por resultado. Lee el reloj dos veces por llamada: el coste está en [benchmarks](../benchmarks.md#call-metrics). |
 
 ## Rate limiter :id=rate-limiter
 
@@ -160,6 +164,8 @@ Atributos de `@Timeout`. El `value` de la anotación es la clave `timeout.value`
 |---|---|---|---|---|---|
 | `defaults.timeout.enabled` | `R4C_DEFAULTS_TIMEOUT_ENABLED` | boolean | `true` | `true`, `false` | `false` nunca corta una llamada por tiempo. |
 | `defaults.timeout.value` | `R4C_DEFAULTS_TIMEOUT_VALUE` | duración | `1s` | > 0 | Cuánto puede tardar un intento (`@Timeout("2s")`; `TimeoutConfig.timeout()` en código). |
+| `defaults.timeout.recordCalls` | `R4C_DEFAULTS_TIMEOUT_RECORDCALLS` | boolean | `false` | `true`, `false` | Cuenta las llamadas de la instancia por resultado (`success`, `failure`, `timeout`): `TimeoutHandle.callStats()`, que exportan los módulos de métricas. No lee el reloj. |
+| `defaults.timeout.recordLatency` | `R4C_DEFAULTS_TIMEOUT_RECORDLATENCY` | boolean | `false` | `true`, `false` | Cuenta las llamadas como `recordCalls`, y además suma su duración por resultado. Lee el reloj dos veces por llamada: el coste está en [benchmarks](../benchmarks.md#call-metrics). |
 
 ## Bulkhead :id=bulkhead
 

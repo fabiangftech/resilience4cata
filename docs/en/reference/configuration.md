@@ -84,6 +84,8 @@ Everything is resolved once, when an instance is created. Nothing is reloaded af
 | `defaults.retry.budgetPercent` | `R4C_DEFAULTS_RETRY_BUDGETPERCENT` | decimal | `0` | finite, ≥ 0 | Retry budget: retries allowed, in percent of the instance's calls in the last `budgetWindow`, on top of `budgetMinRetriesPerSecond`. Above `0` it turns the budget on; `0` means no budget. |
 | `defaults.retry.budgetMinRetriesPerSecond` | `R4C_DEFAULTS_RETRY_BUDGETMINRETRIESPERSECOND` | int | `10` | ≥ 0 | Retry budget: retries allowed per second of `budgetWindow`, whatever the traffic, once `budgetPercent` turns the budget on. `0` leaves the percentage alone. |
 | `defaults.retry.budgetWindow` | `R4C_DEFAULTS_RETRY_BUDGETWINDOW` | duration | `10s` | 1s to 1h | Retry budget: how far back calls and retries are counted. |
+| `defaults.retry.recordCalls` | `R4C_DEFAULTS_RETRY_RECORDCALLS` | boolean | `false` | `true`, `false` | Counts the instance's calls by outcome (`success_without_retry`, `success_with_retry`, `failure_without_retry`, `failure_with_retry`): `RetryHandle.callStats()`, exported by the metrics modules. Reads no clock. |
+| `defaults.retry.recordLatency` | `R4C_DEFAULTS_RETRY_RECORDLATENCY` | boolean | `false` | `true`, `false` | Counts the calls as `recordCalls` does, and also sums their duration by outcome. Reads the clock twice per call: see the cost in [benchmarks](../benchmarks.md#call-metrics). |
 
 ## Hedge :id=hedge
 
@@ -119,6 +121,8 @@ Everything is resolved once, when an instance is created. Nothing is reloaded af
 | `defaults.circuitBreaker.maxWaitInHalfOpen` | `R4C_DEFAULTS_CIRCUITBREAKER_MAXWAITINHALFOPEN` | duration | `0` | ≥ 0; `0` = no limit | How long the breaker may stay half-open before opening again if its probes have not finished. |
 | `defaults.circuitBreaker.recordOn` | `R4C_DEFAULTS_CIRCUITBREAKER_RECORDON` | class list | `java.lang.Throwable` | exception classes | Failures recorded as failures. Anything else counts as a success. |
 | `defaults.circuitBreaker.ignoreOn` | `R4C_DEFAULTS_CIRCUITBREAKER_IGNOREON` | class list | — | exception classes | Failures recorded neither as success nor as failure; they win over `recordOn` and a classifier. |
+| `defaults.circuitBreaker.recordCalls` | `R4C_DEFAULTS_CIRCUITBREAKER_RECORDCALLS` | boolean | `false` | `true`, `false` | Counts the instance's calls by outcome (`success`, `failure`, `ignored`): `CircuitBreakerHandle.callStats()`, exported by the metrics modules. Reads no clock. |
+| `defaults.circuitBreaker.recordLatency` | `R4C_DEFAULTS_CIRCUITBREAKER_RECORDLATENCY` | boolean | `false` | `true`, `false` | Counts the calls as `recordCalls` does, and also sums their duration by outcome. Reads the clock twice per call: see the cost in [benchmarks](../benchmarks.md#call-metrics). |
 
 ## Rate limiter :id=rate-limiter
 
@@ -160,6 +164,8 @@ Everything is resolved once, when an instance is created. Nothing is reloaded af
 |---|---|---|---|---|---|
 | `defaults.timeout.enabled` | `R4C_DEFAULTS_TIMEOUT_ENABLED` | boolean | `true` | `true`, `false` | `false` never times a call out. |
 | `defaults.timeout.value` | `R4C_DEFAULTS_TIMEOUT_VALUE` | duration | `1s` | > 0 | How long one attempt may take (`@Timeout("2s")`; `TimeoutConfig.timeout()` in code). |
+| `defaults.timeout.recordCalls` | `R4C_DEFAULTS_TIMEOUT_RECORDCALLS` | boolean | `false` | `true`, `false` | Counts the instance's calls by outcome (`success`, `failure`, `timeout`): `TimeoutHandle.callStats()`, exported by the metrics modules. Reads no clock. |
+| `defaults.timeout.recordLatency` | `R4C_DEFAULTS_TIMEOUT_RECORDLATENCY` | boolean | `false` | `true`, `false` | Counts the calls as `recordCalls` does, and also sums their duration by outcome. Reads the clock twice per call: see the cost in [benchmarks](../benchmarks.md#call-metrics). |
 
 ## Bulkhead :id=bulkhead
 

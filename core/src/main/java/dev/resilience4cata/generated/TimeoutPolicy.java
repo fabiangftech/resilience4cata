@@ -67,6 +67,10 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
     private final java.util.function.LongSupplier ticker;
     private final @Nullable EventSink<TimeoutEvent.TimedOut> timedOut;
     private final PolicyEnvironment environment;
+    /** {@code null} unless {@code recordCalls} or {@code recordLatency} is on and the timeout is enabled. */
+    private final @Nullable CallCounters calls;
+    /** {@code recordLatency} on an enabled timeout: calls read the clock when they start and end. */
+    private final boolean latency;
 
     /**
      * Creates a timeout policy that uses the shared watchdog.
@@ -116,6 +120,8 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
         this.config = config;
         this.enabled = config.enabled();
         this.timeoutNanos = config.timeout().toNanos();
+        this.calls = config.enabled() ? CallCounters.of(config.recordCalls(), config.recordLatency(), CallCounters.TIMEOUT) : null;
+        this.latency = config.enabled() && config.recordLatency();
         this.watchdog = watchdog;
         if (watchdog != null) {
             watchdog.requireTimeout(this, timeoutNanos);
@@ -138,6 +144,24 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
         return new dev.resilience4cata.TimeoutSnapshot(id, config);
     }
 
+    @Override
+    public dev.resilience4cata.@Nullable CallStats callStats() {
+        return calls;
+    }
+
+    /** When a call starts, for {@code recordLatency}: reads the clock only when it is on. */
+    private long begin() {
+        return latency ? ticker.getAsLong() : 0L;
+    }
+
+    /** Counts a call that ended with {@code outcome}, for {@code recordCalls} and {@code recordLatency}. */
+    private void count(int outcome, long start) {
+        CallCounters counters = calls;
+        if (counters != null) {
+            counters.record(outcome, start, ticker);
+        }
+    }
+
     /**
      * Starts timing a call on the current thread.
      *
@@ -152,6 +176,9 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
         scope.start = dog.now();
         // The start can be up to one step of the coarse clock old: the watchdog adds that slack itself.
         scope.limit = timeoutNanos;
+        if (latency) {
+            scope.begin = ticker.getAsLong();
+        }
         long running = (++scope.calls << 2) | RUNNING;
         scope.running = running;
         STATE.setRelease(scope, running); // publishes start and limit to the watchdog
@@ -208,6 +235,9 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
         //   Thread.interrupted() clears it.
         long witness = (long) STATE.compareAndExchangeAcquire(scope, running, call | IDLE);
         if (witness == running) {
+            if (calls != null) {
+                count(failure == null ? CallCounters.TIMEOUT_SUCCESS : CallCounters.TIMEOUT_FAILURE, scope.begin);
+            }
             scope.owner.pop();
             return;
         }
@@ -229,8 +259,24 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
         }
         STATE.setRelease(scope, call | IDLE);
         scope.owner.pop();
+        count(CallCounters.TIMEOUT_TIMED_OUT, scope.begin);
         publishTimedOut();
         throw new CallTimeoutException(id, Duration.ofNanos(timeoutNanos), failure);
+    }
+
+    /**
+     * Completes an async call's future with its stage's outcome, and counts the call if that completion won
+     * (not a timeout or a cancel first).
+     */
+    private <T extends @Nullable Object> void completed(LinkedFuture<T> result, @Nullable T value,
+            @Nullable Throwable failure, long started) {
+        if (failure == null) {
+            if (result.complete(value)) {
+                count(CallCounters.TIMEOUT_SUCCESS, started);
+            }
+        } else if (result.fail(AsyncSupport.unwrap(failure))) {
+            count(CallCounters.TIMEOUT_FAILURE, started);
+        }
     }
 
     /** Publishes {@link TimeoutEvent.TimedOut} if someone listens; reads the clock only then. */
@@ -254,6 +300,8 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
         long start;
         /** The timeout; the watchdog adds the slack for the coarse start ({@link Watchdog#slack(long)}). */
         long limit;
+        /** When the call started on the registry's clock, for {@code recordLatency}; only the owner thread uses it. */
+        long begin;
         // Only touched by the owner thread.
         private long calls;
         private long running;
@@ -337,6 +385,7 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
     // java:S2589: time != null always holds there (checked above); kept so the nullable local is visibly non-null.
     @SuppressWarnings("java:S2589")
     public <T extends @Nullable Object> CompletableFuture<T> executeAsync(AsyncCall<T> call) {
+        long started = begin();
         CompletionStage<T> stage = AsyncSupport.call(call);
         TimeoutTimer.Lane deadlines = lane;
         Ticker time = manual;
@@ -352,13 +401,15 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
             CompletableFuture<T> future = (CompletableFuture<T>) stage;
             Future.State state = future.state();
             if (state == Future.State.SUCCESS) {
+                count(CallCounters.TIMEOUT_SUCCESS, started);
                 return AsyncSupport.copy(future);
             }
             if (state == Future.State.FAILED) {
+                count(CallCounters.TIMEOUT_FAILURE, started);
                 return CompletableFuture.failedFuture(AsyncSupport.unwrap(future.exceptionNow()));
             }
         }
-        Expiry<T> expiry = new Expiry<>(this, stage);
+        Expiry<T> expiry = latency ? new CountedExpiry<>(this, stage, started) : new Expiry<>(this, stage);
         expiry.context = environment.capture(); // the fallback and the caller's stages may run where it fires
         if (deadlines != null) {
             deadlines.timer.schedule(expiry, deadlines);
@@ -399,7 +450,8 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
         if (deadlines == null && time == null) {
             return executeAsync(call);
         }
-        Idle<T> idle = new Idle<>(this, ticker.getAsLong());
+        long started = ticker.getAsLong();
+        Idle<T> idle = latency ? new CountedIdle<>(this, started) : new Idle<>(this, started);
         elements.listen(idle, true);
         CompletionStage<T> stage = AsyncSupport.call(call);
         Class<?> type = stage.getClass();
@@ -407,9 +459,11 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
             CompletableFuture<T> future = (CompletableFuture<T>) stage;
             Future.State state = future.state();
             if (state == Future.State.SUCCESS) {
+                count(CallCounters.TIMEOUT_SUCCESS, started);
                 return AsyncSupport.copy(future);
             }
             if (state == Future.State.FAILED) {
+                count(CallCounters.TIMEOUT_FAILURE, started);
                 return CompletableFuture.failedFuture(AsyncSupport.unwrap(future.exceptionNow()));
             }
         }
@@ -433,7 +487,7 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
      * when they arrived; the deadline itself moves only when it passes: then, if an element arrived since,
      * the rest of the time is waited again (a re-check), else the call times out.
      */
-    private static final class Idle<T> extends TimerEntry
+    private static class Idle<T> extends TimerEntry
             implements BiConsumer<T, Throwable>, LinkedFuture.OnCancel, ElementListener {
 
         private static final VarHandle LAST;
@@ -484,6 +538,7 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
             if (remaining > 0) {
                 recheckIn(remaining);
             } else if (result.fail(new CallTimeoutException(policy.id, policy.config.timeout(), null))) {
+                policy.count(CallCounters.TIMEOUT_TIMED_OUT, started());
                 policy.publishTimedOut(); // only when the timeout won against the stage's completion
                 CompletionStage<T> attempt = stage;
                 if (attempt != null) {
@@ -521,11 +576,12 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
         @Override
         public void accept(@Nullable T value, @Nullable Throwable failure) {
             stop();
-            if (failure == null) {
-                result.complete(value);
-            } else {
-                result.fail(AsyncSupport.unwrap(failure));
-            }
+            policy.completed(result, value, failure, started());
+        }
+
+        /** When the call started, for {@code recordLatency}; only {@link CountedIdle} keeps it. */
+        long started() {
+            return 0L;
         }
 
         /** The caller cancelled the call's future: no deadline is needed any more, nor is the stage. */
@@ -539,11 +595,26 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
         }
     }
 
+    /** An {@link Idle} that keeps when its call started, for {@code recordLatency}: the field costs nothing when it is off. */
+    private static final class CountedIdle<T> extends Idle<T> {
+        private final long started;
+
+        CountedIdle(TimeoutPolicy policy, long start) {
+            super(policy, start);
+            this.started = start;
+        }
+
+        @Override
+        long started() {
+            return started;
+        }
+    }
+
     /**
      * The deadline of one async call; also the callback that cancels it when the stage completes, and the
      * link of the call's future, so that cancelling the future cancels the deadline and then the stage.
      */
-    private static final class Expiry<T> extends TimerEntry
+    private static class Expiry<T> extends TimerEntry
             implements BiConsumer<T, Throwable>, LinkedFuture.OnCancel {
         private final TimeoutPolicy policy;
         private final CompletionStage<T> stage;
@@ -555,10 +626,16 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
             this.result = new LinkedFuture<>(this);
         }
 
+        /** When the call started, for {@code recordLatency}; only {@link CountedExpiry} keeps it. */
+        long started() {
+            return 0L;
+        }
+
         /** The deadline passed; runs on a new virtual thread. */
         @Override
         public void run() {
             if (result.fail(new CallTimeoutException(policy.id, policy.config.timeout(), null))) {
+                policy.count(CallCounters.TIMEOUT_TIMED_OUT, started());
                 policy.publishTimedOut(); // only when the timeout won against the stage's completion
                 LinkedFuture.cancelInner(stage);
             }
@@ -568,11 +645,7 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
         @Override
         public void accept(@Nullable T value, @Nullable Throwable failure) {
             cancel();
-            if (failure == null) {
-                result.complete(value);
-            } else {
-                result.fail(AsyncSupport.unwrap(failure));
-            }
+            policy.completed(result, value, failure, started());
         }
 
         /** The caller cancelled the call's future: the deadline is no longer needed, nor is the stage. */
@@ -580,6 +653,21 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
         public void cancelled() {
             cancel();
             LinkedFuture.cancelInner(stage);
+        }
+    }
+
+    /** An {@link Expiry} that keeps when its call started, for {@code recordLatency}: the field costs nothing when it is off. */
+    private static final class CountedExpiry<T> extends Expiry<T> {
+        private final long started;
+
+        CountedExpiry(TimeoutPolicy policy, CompletionStage<T> stage, long started) {
+            super(policy, stage);
+            this.started = started;
+        }
+
+        @Override
+        long started() {
+            return started;
         }
     }
 }

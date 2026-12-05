@@ -67,6 +67,8 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
     private final PolicyEnvironment environment;
     private final @Nullable EventSink<RetryEvent.Retrying> retrying;
     private final @Nullable EventSink<RetryEvent.GaveUp> gaveUp;
+    /** {@code null} unless {@code recordCalls} or {@code recordLatency} is on. */
+    private final @Nullable CallCounters calls;
 
     /**
      * Creates a policy from a resolved configuration, with the production environment.
@@ -101,7 +103,8 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
         this.jitter = config.jitter();
         this.maxDurationNanos = config.maxDuration().toNanos();
         this.budget = config.enabled() && config.hasBudget() ? new RetryBudget(config, environment.ticker.getAsLong()) : null;
-        this.startsSlow = maxDurationNanos > 0 || budget != null;
+        this.calls = CallCounters.of(config.recordCalls(), config.recordLatency(), CallCounters.RETRY);
+        this.startsSlow = maxDurationNanos > 0 || budget != null || calls != null;
         this.verdicts = new Classification(config.retryOn(), config.abortOn());
         this.ticker = environment.ticker;
         this.sleeper = environment.sleeper;
@@ -126,10 +129,18 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
         return new RetrySnapshot(id, config, budgetSnapshot());
     }
 
+    @Override
+    public dev.resilience4cata.@Nullable CallStats callStats() {
+        return calls;
+    }
+
     /**
      * Called once before the first attempt. Counts the call in the retry budget, if there is one.
      *
-     * @return a start timestamp to pass to {@link #onFailure}; reads the clock only if {@code maxDuration} is set
+     * @return a start timestamp to pass to {@link #onFailure} and {@link #onSuccess}; reads the clock only if
+     *     {@code maxDuration} or {@code recordLatency} is set. Never {@code 0} while calls are counted (a clock that
+     *     reads exactly {@code 0} gives {@code 1}), so that generated code calls {@link #onSuccess} only when the
+     *     value is not {@code 0}: a register test, with no field read, when nothing is counted
      */
     public long start() {
         return startsSlow ? startSlow() : 0L;
@@ -140,7 +151,37 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
         if (retryBudget != null) {
             retryBudget.onCall();
         }
-        return maxDurationNanos > 0 ? ticker.getAsLong() : 0L;
+        long start = maxDurationNanos > 0 || config.recordLatency() ? ticker.getAsLong() : 0L;
+        return start == 0L && calls != null ? 1L : start; // never 0 while calls are counted
+    }
+
+    /**
+     * Called when an attempt succeeded (or its result was accepted) and the call returns it. Counts the call for
+     * {@code recordCalls}; does nothing when that is off. Generated code of level 3 and later calls it when
+     * {@code start} is not {@code 0}; older generated code does not, so its successes are not counted.
+     *
+     * @param attempts attempts that failed before this one: {@code 0} when the first attempt succeeded
+     * @param start the value returned by {@link #start()}
+     * @since 1.4.0
+     */
+    public void onSuccess(int attempts, long start) {
+        if (calls != null) {
+            count(attempts == 0 ? CallCounters.RETRY_SUCCESS : CallCounters.RETRY_SUCCESS + 1, start);
+        }
+    }
+
+    /** Counts a call that ended with a failure after {@code attempts} attempts, for {@code recordCalls}. */
+    private void failed(int attempts, long start) {
+        if (calls != null) {
+            count(attempts <= 1 ? CallCounters.RETRY_FAILURE : CallCounters.RETRY_FAILURE + 1, start);
+        }
+    }
+
+    private void count(int outcome, long start) {
+        CallCounters counters = calls;
+        if (counters != null) {
+            counters.record(outcome, start, ticker);
+        }
     }
 
     /** The budget's current window, for snapshots; {@code null} without a budget. Off the call path. */
@@ -202,6 +243,25 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
      * @param failure what the classifier threw
      */
     public void onClassifierFailure(int attempts, Throwable failure) {
+        onClassifierFailure(attempts, failure, 0L, false);
+    }
+
+    /**
+     * Same as {@link #onClassifierFailure(int, Throwable)}, and counts the call as failed for {@code recordCalls}.
+     *
+     * @param attempts attempts made so far, including the one being classified
+     * @param failure what the classifier threw
+     * @param start the value returned by {@link #start()}
+     * @since 1.4.0
+     */
+    public void onClassifierFailure(int attempts, Throwable failure, long start) {
+        onClassifierFailure(attempts, failure, start, true);
+    }
+
+    private void onClassifierFailure(int attempts, Throwable failure, long start, boolean counted) {
+        if (counted) {
+            failed(attempts, start);
+        }
         EventSink<RetryEvent.GaveUp> sink = gaveUp;
         if (sink != null && enabled) {
             sink.publish(new RetryEvent.GaveUp(id, ticker.getAsLong(), attempts, RetryEvent.Reason.CLASSIFIER_FAILED,
@@ -231,6 +291,7 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
      */
     private long decide(int attempts, @Nullable Throwable failure, long start, boolean retryable) {
         if (!enabled) {
+            failed(attempts, start);
             return NO_RETRY;
         }
         // Same order of checks as without events; the reason is only worked out when someone listens.
@@ -240,6 +301,7 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
             if (gaveUp != null) {
                 publishGaveUp(attempts, failure);
             }
+            failed(attempts, start);
             return NO_RETRY;
         }
         long delay = withJitter(baseDelay(attempts));
@@ -249,10 +311,12 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
             if (sink != null) {
                 sink.publish(new RetryEvent.GaveUp(id, ticker.getAsLong(), attempts, RetryEvent.Reason.MAX_DURATION, failure));
             }
+            failed(attempts, start);
             return NO_RETRY;
         }
         RetryBudget retryBudget = this.budget;
         if (retryBudget != null && !retryBudget.tryAcquire(ticker.getAsLong())) {
+            failed(attempts, start);
             return budgetExhausted(attempts, failure);
         }
         EventSink<RetryEvent.Retrying> sink = retrying;
@@ -290,6 +354,25 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
      *     caller must stop retrying
      */
     public boolean pause(long delayNanos) {
+        return pause(delayNanos, 0, 0L, false);
+    }
+
+    /**
+     * Same as {@link #pause(long)}; when the wait is interrupted, which ends the call, counts the call as failed
+     * for {@code recordCalls}.
+     *
+     * @param delayNanos the value returned by {@link #onFailure}
+     * @param attempts attempts made so far
+     * @param start the value returned by {@link #start()}
+     * @return {@code false} if the thread was interrupted; the interrupt flag is then set again and the
+     *     caller must stop retrying
+     * @since 1.4.0
+     */
+    public boolean pause(long delayNanos, int attempts, long start) {
+        return pause(delayNanos, attempts, start, true);
+    }
+
+    private boolean pause(long delayNanos, int attempts, long start, boolean counted) {
         if (delayNanos <= 0) {
             return true;
         }
@@ -298,6 +381,9 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
             return true;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+            if (counted) {
+                failed(attempts, start);
+            }
             return false;
         }
     }
@@ -513,6 +599,7 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
         /** The next attempt cannot have its context: the call ends with the failure, and no attempt starts. */
         @Override
         public void contextFailed(Throwable failure) {
+            policy.failed(attempts, start);
             result.fail(failure);
         }
 
@@ -523,6 +610,10 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
         public void accept(@Nullable T value, @Nullable Throwable failure) {
             Classifier<? super T> resultClassifier = this.classifier;
             if (failure == null && resultClassifier == null) {
+                if (policy.calls != null) {
+                    completeCounted(value);
+                    return;
+                }
                 result.complete(value);
                 return;
             }
@@ -530,21 +621,7 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
                 return; // cancelled by the caller: nothing is retried, recorded, published or recovered
             }
             if (failure == null) {
-                Classifier.Outcome outcome;
-                try {
-                    outcome = resultClassifier.classify(value, null);
-                } catch (Throwable classifierFailure) {
-                    classifierFailed(classifierFailure);
-                    return;
-                }
-                long delay = outcome == Classifier.Outcome.FAILURE ? policy.onFailedResult(++attempts, start) : NO_RETRY;
-                if (delay >= 0) {
-                    retryAfter(delay);
-                } else if (outcome == Classifier.Outcome.FAILURE && throwOnExhaustedResult) {
-                    giveUp(policy.rejected(value, attempts), attempts);
-                } else {
-                    result.complete(value); // accepted, or rejected with no retries left: the last result
-                }
+                classifiedResult(value, resultClassifier);
                 return;
             }
             Throwable cause = AsyncSupport.unwrap(failure);
@@ -572,9 +649,39 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
             }
         }
 
+        /**
+         * An attempt returned a value, and the method has a classifier: accept it, retry, or give up. Kept out of
+         * {@link #accept} so that the per-attempt callback stays small enough to inline.
+         */
+        @SuppressWarnings("java:S1181") // a classifier failure of any kind must end the retries through the future
+        private void classifiedResult(@Nullable T value, Classifier<? super T> resultClassifier) {
+            Classifier.Outcome outcome;
+            try {
+                outcome = resultClassifier.classify(value, null);
+            } catch (Throwable classifierFailure) {
+                classifierFailed(classifierFailure);
+                return;
+            }
+            long delay = outcome == Classifier.Outcome.FAILURE ? policy.onFailedResult(++attempts, start) : NO_RETRY;
+            if (delay >= 0) {
+                retryAfter(delay);
+            } else if (outcome == Classifier.Outcome.FAILURE && throwOnExhaustedResult) {
+                giveUp(policy.rejected(value, attempts), attempts);
+            } else if (result.complete(value) && outcome != Classifier.Outcome.FAILURE) {
+                policy.onSuccess(attempts, start); // accepted; a rejected last result was counted by decide
+            }
+        }
+
+        /** Completes with an accepted value and counts the call, for {@code recordCalls}; out of the per-attempt path. */
+        private void completeCounted(@Nullable T value) {
+            if (result.complete(value)) {
+                policy.onSuccess(attempts, start);
+            }
+        }
+
         /** The classifier (this retry's, or the breaker's inside it) threw: the retries end with its exception. */
         private void classifierFailed(Throwable classifierFailure) {
-            policy.onClassifierFailure(++attempts, classifierFailure);
+            policy.onClassifierFailure(++attempts, classifierFailure, start);
             giveUp(classifierFailure, attempts);
         }
 

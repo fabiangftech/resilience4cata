@@ -52,7 +52,7 @@ class PolicyOrderProcessorTest {
         assertThat(publicMethod(source)).contains("this.timeout0").contains("this.r4c$retry0(p0)")
                 .doesNotContain("r4c$retry.start()");
         assertThat(source).contains("private java.lang.String r4c$retry0(java.lang.String p0)")
-                .contains("return this.r4c$circuitBreaker0(p0);")
+                .contains("r4c$value = this.r4c$circuitBreaker0(p0);")
                 .doesNotContain("r4c$timeout0(");
     }
 
@@ -63,7 +63,7 @@ class PolicyOrderProcessorTest {
 
         // Bulkhead -> Retry -> RateLimiter -> Timeout
         assertThat(publicMethod(source)).contains("this.bulkhead0").contains("this.r4c$retry0(p0)");
-        assertThat(source).contains("return this.r4c$rateLimiter0(p0);").contains("return this.r4c$timeout0(p0);")
+        assertThat(source).contains("r4c$value = this.r4c$rateLimiter0(p0);").contains("return this.r4c$timeout0(p0);")
                 .doesNotContain("r4c$bulkhead0(");
     }
 
@@ -76,7 +76,7 @@ class PolicyOrderProcessorTest {
                 .as("already adjacent in that order").isEqualTo(plain);
         assertThat(generated("adjacent", "@Retry @CircuitBreaker @Timeout(\"1s\") @PolicyOrder({RETRY, TIMEOUT})"))
                 .as("the listed layers end up together: Retry -> Timeout -> CircuitBreaker").isNotEqualTo(plain)
-                .contains("return this.r4c$timeout0(p0);").contains("r4c$result = this.r4c$circuitBreaker0(p0);");
+                .contains("r4c$value = this.r4c$timeout0(p0);").contains("r4c$result = this.r4c$circuitBreaker0(p0);");
         assertThat(generated("one-present", "@Retry @CircuitBreaker @Timeout(\"1s\") @PolicyOrder({BULKHEAD, RETRY})"))
                 .as("fewer than two of the listed layers are present").isEqualTo(plain);
     }

@@ -89,6 +89,16 @@
     "defaultValue" : "10s",
     "description" : "Default budgetWindow of every retry (a duration such as 250ms, 2s or PT2S)."
   }, {
+    "name" : "resilience4cata.defaults.retry.record-calls",
+    "type" : "java.lang.Boolean",
+    "defaultValue" : false,
+    "description" : "Default recordCalls of every retry (true or false)."
+  }, {
+    "name" : "resilience4cata.defaults.retry.record-latency",
+    "type" : "java.lang.Boolean",
+    "defaultValue" : false,
+    "description" : "Default recordLatency of every retry (true or false)."
+  }, {
     "name" : "resilience4cata.defaults.hedge.enabled",
     "type" : "java.lang.Boolean",
     "defaultValue" : true,
@@ -192,6 +202,16 @@
     "type" : "java.util.List<java.lang.Class<? extends java.lang.Throwable>>",
     "description" : "Default ignoreOn of every circuit breaker (exception class names)."
   }, {
+    "name" : "resilience4cata.defaults.circuit-breaker.record-calls",
+    "type" : "java.lang.Boolean",
+    "defaultValue" : false,
+    "description" : "Default recordCalls of every circuit breaker (true or false)."
+  }, {
+    "name" : "resilience4cata.defaults.circuit-breaker.record-latency",
+    "type" : "java.lang.Boolean",
+    "defaultValue" : false,
+    "description" : "Default recordLatency of every circuit breaker (true or false)."
+  }, {
     "name" : "resilience4cata.defaults.rate-limiter.enabled",
     "type" : "java.lang.Boolean",
     "defaultValue" : true,
@@ -290,6 +310,16 @@
     "type" : "java.time.Duration",
     "defaultValue" : "1s",
     "description" : "Default value of every timeout (a duration such as 250ms, 2s or PT2S)."
+  }, {
+    "name" : "resilience4cata.defaults.timeout.record-calls",
+    "type" : "java.lang.Boolean",
+    "defaultValue" : false,
+    "description" : "Default recordCalls of every timeout (true or false)."
+  }, {
+    "name" : "resilience4cata.defaults.timeout.record-latency",
+    "type" : "java.lang.Boolean",
+    "defaultValue" : false,
+    "description" : "Default recordLatency of every timeout (true or false)."
   }, {
     "name" : "resilience4cata.defaults.bulkhead.enabled",
     "type" : "java.lang.Boolean",

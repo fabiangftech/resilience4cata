@@ -24,6 +24,8 @@ public final class RetryConfig implements PolicyConfig {
     private final double budgetPercent;
     private final int budgetMinRetriesPerSecond;
     private final Duration budgetWindow;
+    private final boolean recordCalls;
+    private final boolean recordLatency;
 
     /** The longest {@code budgetWindow}. */
     private static final Duration MAX_BUDGET_WINDOW = Duration.ofHours(1);
@@ -38,7 +40,7 @@ public final class RetryConfig implements PolicyConfig {
      */
     public static final RetryConfig DEFAULTS = new RetryConfig(
             true, 3, Duration.ofMillis(200), Backoff.EXPONENTIAL, 2.0, Duration.ofSeconds(10),
-            Jitter.FULL, Duration.ZERO, List.of(Exception.class), List.of(), 0.0, 10, Duration.ofSeconds(10));
+            Jitter.FULL, Duration.ZERO, List.of(Exception.class), List.of(), 0.0, 10, Duration.ofSeconds(10), false, false);
 
 
     /**
@@ -81,7 +83,9 @@ public final class RetryConfig implements PolicyConfig {
             List<Class<? extends Throwable>> abortOn,
             double budgetPercent,
             int budgetMinRetriesPerSecond,
-            Duration budgetWindow) {
+            Duration budgetWindow,
+            boolean recordCalls,
+            boolean recordLatency) {
         Objects.requireNonNull(delay, "delay");
         Objects.requireNonNull(backoff, "backoff");
         Objects.requireNonNull(maxDelay, "maxDelay");
@@ -131,6 +135,8 @@ public final class RetryConfig implements PolicyConfig {
         this.budgetPercent = budgetPercent;
         this.budgetMinRetriesPerSecond = budgetMinRetriesPerSecond;
         this.budgetWindow = budgetWindow;
+        this.recordCalls = recordCalls;
+        this.recordLatency = recordLatency;
     }
 
     /**
@@ -169,6 +175,8 @@ public final class RetryConfig implements PolicyConfig {
         private double budgetPercent;
         private int budgetMinRetriesPerSecond;
         private Duration budgetWindow;
+        private boolean recordCalls;
+        private boolean recordLatency;
 
         private Builder(RetryConfig from) {
             enabled = from.enabled;
@@ -184,6 +192,8 @@ public final class RetryConfig implements PolicyConfig {
             budgetPercent = from.budgetPercent;
             budgetMinRetriesPerSecond = from.budgetMinRetriesPerSecond;
             budgetWindow = from.budgetWindow;
+            recordCalls = from.recordCalls;
+            recordLatency = from.recordLatency;
         }
 
         /**
@@ -328,6 +338,33 @@ public final class RetryConfig implements PolicyConfig {
         }
 
         /**
+         * Sets {@code recordCalls}: whether calls are counted by outcome, for {@link CallStats} and the metrics
+         * modules. Counting reads no clock; {@link #recordLatency(boolean)} adds the durations.
+         *
+         * @param recordCalls whether calls are counted
+         * @return this builder
+         * @since 1.4.0
+         */
+        public Builder recordCalls(boolean recordCalls) {
+            this.recordCalls = recordCalls;
+            return this;
+        }
+
+        /**
+         * Sets {@code recordLatency}: whether calls are counted and their durations summed, by outcome, for
+         * {@link CallStats} and the metrics modules. It counts the calls whatever {@code recordCalls} says, and
+         * reads the clock twice per call.
+         *
+         * @param recordLatency whether calls are counted and timed
+         * @return this builder
+         * @since 1.4.0
+         */
+        public Builder recordLatency(boolean recordLatency) {
+            this.recordLatency = recordLatency;
+            return this;
+        }
+
+        /**
          * Validates the values and builds the configuration.
          *
          * @return the configuration
@@ -335,7 +372,7 @@ public final class RetryConfig implements PolicyConfig {
          */
         public RetryConfig build() {
             return new RetryConfig(enabled, maxAttempts, delay, backoff, multiplier, maxDelay, jitter,
-                    maxDuration, retryOn, abortOn, budgetPercent, budgetMinRetriesPerSecond, budgetWindow);
+                    maxDuration, retryOn, abortOn, budgetPercent, budgetMinRetriesPerSecond, budgetWindow, recordCalls, recordLatency);
         }
     }
 
@@ -460,6 +497,27 @@ public final class RetryConfig implements PolicyConfig {
         return budgetWindow;
     }
 
+    /**
+     * Whether calls are counted by outcome ({@link CallStats}); off by default. Reads no clock.
+     *
+     * @return the value
+     * @since 1.4.0
+     */
+    public boolean recordCalls() {
+        return recordCalls;
+    }
+
+    /**
+     * Whether calls are counted and their durations summed, by outcome ({@link CallStats}); off by default. It
+     * counts the calls whatever {@link #recordCalls()} says, and reads the clock twice per call.
+     *
+     * @return the value
+     * @since 1.4.0
+     */
+    public boolean recordLatency() {
+        return recordLatency;
+    }
+
     /** Equal when every value is equal. */
     @Override
     public boolean equals(Object o) {
@@ -476,13 +534,15 @@ public final class RetryConfig implements PolicyConfig {
                 && abortOn.equals(other.abortOn)
                 && Double.compare(budgetPercent, other.budgetPercent) == 0
                 && budgetMinRetriesPerSecond == other.budgetMinRetriesPerSecond
-                && budgetWindow.equals(other.budgetWindow);
+                && budgetWindow.equals(other.budgetWindow)
+                && recordCalls == other.recordCalls
+                && recordLatency == other.recordLatency;
     }
 
     @Override
     public int hashCode() {
         return Objects.hash(enabled, maxAttempts, delay, backoff, multiplier, maxDelay, jitter, maxDuration, retryOn,
-                abortOn, budgetPercent, budgetMinRetriesPerSecond, budgetWindow);
+                abortOn, budgetPercent, budgetMinRetriesPerSecond, budgetWindow, recordCalls, recordLatency);
     }
 
     /** The values, as {@code RetryConfig[name=value, ...]}. */
@@ -492,7 +552,7 @@ public final class RetryConfig implements PolicyConfig {
                 + ", backoff=" + backoff + ", multiplier=" + multiplier + ", maxDelay=" + maxDelay
                 + ", jitter=" + jitter + ", maxDuration=" + maxDuration + ", retryOn=" + retryOn
                 + ", abortOn=" + abortOn + ", budgetPercent=" + budgetPercent
-                + ", budgetMinRetriesPerSecond=" + budgetMinRetriesPerSecond + ", budgetWindow=" + budgetWindow + "]";
+                + ", budgetMinRetriesPerSecond=" + budgetMinRetriesPerSecond + ", budgetWindow=" + budgetWindow + ", recordCalls=" + recordCalls + ", recordLatency=" + recordLatency + "]";
     }
 
     /** The values in declaration order, for {@link ResilienceSnapshot#toMap()}. */
@@ -511,6 +571,8 @@ public final class RetryConfig implements PolicyConfig {
         values.put("budgetPercent", budgetPercent);
         values.put("budgetMinRetriesPerSecond", budgetMinRetriesPerSecond);
         values.put("budgetWindow", budgetWindow);
+        values.put("recordCalls", recordCalls);
+        values.put("recordLatency", recordLatency);
         return values;
     }
 }

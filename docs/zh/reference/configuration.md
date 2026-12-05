@@ -84,6 +84,8 @@
 | `defaults.retry.budgetPercent` | `R4C_DEFAULTS_RETRY_BUDGETPERCENT` | decimal | `0` | 有限值，≥ 0 | 重试预算：允许的重试次数，以该实例在最近 `budgetWindow` 内调用次数的百分比表示，叠加在 `budgetMinRetriesPerSecond` 之上。大于 `0` 时启用预算；`0` 表示没有预算。 |
 | `defaults.retry.budgetMinRetriesPerSecond` | `R4C_DEFAULTS_RETRY_BUDGETMINRETRIESPERSECOND` | int | `10` | ≥ 0 | 重试预算：一旦 `budgetPercent` 启用了预算，无论流量多少，`budgetWindow` 的每秒允许的重试次数。`0` 表示只使用百分比。 |
 | `defaults.retry.budgetWindow` | `R4C_DEFAULTS_RETRY_BUDGETWINDOW` | 时长 | `10s` | 1s 到 1h | 重试预算：统计调用和重试的回溯时长。 |
+| `defaults.retry.recordCalls` | `R4C_DEFAULTS_RETRY_RECORDCALLS` | boolean | `false` | `true`、`false` | 按结果（`success_without_retry`、`success_with_retry`、`failure_without_retry`、`failure_with_retry`）统计实例的调用次数：`RetryHandle.callStats()`，由指标模块导出。不读取时钟。 |
+| `defaults.retry.recordLatency` | `R4C_DEFAULTS_RETRY_RECORDLATENCY` | boolean | `false` | `true`、`false` | 像 `recordCalls` 一样统计调用次数，并按结果累计其耗时。每次调用读取两次时钟：开销见[基准测试](../benchmarks.md#call-metrics)。 |
 
 ## 对冲请求 :id=hedge
 
@@ -119,6 +121,8 @@
 | `defaults.circuitBreaker.maxWaitInHalfOpen` | `R4C_DEFAULTS_CIRCUITBREAKER_MAXWAITINHALFOPEN` | 时长 | `0` | ≥ 0；`0` = 不限 | 如果探测调用尚未完成，熔断器最多可以保持半开多久，之后再次打开。 |
 | `defaults.circuitBreaker.recordOn` | `R4C_DEFAULTS_CIRCUITBREAKER_RECORDON` | 类列表 | `java.lang.Throwable` | 异常类 | 记录为失败的失败。其他一切都算作成功。 |
 | `defaults.circuitBreaker.ignoreOn` | `R4C_DEFAULTS_CIRCUITBREAKER_IGNOREON` | 类列表 | — | 异常类 | 既不记录为成功也不记录为失败的失败；优先于 `recordOn` 和 classifier。 |
+| `defaults.circuitBreaker.recordCalls` | `R4C_DEFAULTS_CIRCUITBREAKER_RECORDCALLS` | boolean | `false` | `true`、`false` | 按结果（`success`、`failure`、`ignored`）统计实例的调用次数：`CircuitBreakerHandle.callStats()`，由指标模块导出。不读取时钟。 |
+| `defaults.circuitBreaker.recordLatency` | `R4C_DEFAULTS_CIRCUITBREAKER_RECORDLATENCY` | boolean | `false` | `true`、`false` | 像 `recordCalls` 一样统计调用次数，并按结果累计其耗时。每次调用读取两次时钟：开销见[基准测试](../benchmarks.md#call-metrics)。 |
 
 ## 限流器 :id=rate-limiter
 
@@ -160,6 +164,8 @@
 |---|---|---|---|---|---|
 | `defaults.timeout.enabled` | `R4C_DEFAULTS_TIMEOUT_ENABLED` | boolean | `true` | `true`、`false` | `false` 从不让调用超时。 |
 | `defaults.timeout.value` | `R4C_DEFAULTS_TIMEOUT_VALUE` | 时长 | `1s` | > 0 | 一次尝试最多可以花费多久（`@Timeout("2s")`；代码中为 `TimeoutConfig.timeout()`）。 |
+| `defaults.timeout.recordCalls` | `R4C_DEFAULTS_TIMEOUT_RECORDCALLS` | boolean | `false` | `true`、`false` | 按结果（`success`、`failure`、`timeout`）统计实例的调用次数：`TimeoutHandle.callStats()`，由指标模块导出。不读取时钟。 |
+| `defaults.timeout.recordLatency` | `R4C_DEFAULTS_TIMEOUT_RECORDLATENCY` | boolean | `false` | `true`、`false` | 像 `recordCalls` 一样统计调用次数，并按结果累计其耗时。每次调用读取两次时钟：开销见[基准测试](../benchmarks.md#call-metrics)。 |
 
 ## 舱壁隔离 :id=bulkhead
 

@@ -71,6 +71,8 @@ retries[].config.maxAttempts number
 retries[].config.maxDelay string
 retries[].config.maxDuration string
 retries[].config.multiplier number
+retries[].config.recordCalls boolean
+retries[].config.recordLatency boolean
 retries[].config.retryOn array
 retries[].config.retryOn[] string
 retries[].id string
@@ -78,5 +80,7 @@ timeouts array
 timeouts[] object
 timeouts[].config object
 timeouts[].config.enabled boolean
+timeouts[].config.recordCalls boolean
+timeouts[].config.recordLatency boolean
 timeouts[].config.timeout string
 timeouts[].id string

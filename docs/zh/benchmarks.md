@@ -706,6 +706,22 @@ resilience4cata 给原生镜像增加了什么：`./gradlew :native:footprint:fo
 
 差异（带减去不带）：两者都是 **镜像 +1.9 MB**；**启动 +11 ms（Spring Boot）和 +5 ms（Micronaut）**；**启动后 RSS +9.1 和 +4.4 MB，负载后 +10.6 和 +3.1 MB**。该差异涵盖了带该库的应用所拥有的一切：core、config、框架集成、Micrometer 绑定、reactor 模块、生成的类和策略的状态，以及第一次调用的工作（注册表的实例、从 YAML 读取的配置）。额外的 RSS 用在了哪里没有分析。这些数字针对的是这些小型应用；更大的应用会在两边都加入自己的类，因此该库所占的比例更小。RSS 在不同运行之间几乎不变，启动时间相差几毫秒。
 
+## 调用计数与延迟，1.4.0（2026-12-05，AWS Graviton3） :id=call-metrics
+
+`recordCalls` 和 `recordLatency`（[设计](design.md#call-metrics)），用 `infra/bench.sh` 在 8 台 `c7g.xlarge` 机器上测量（JDK 21；校准基准在机器间的差异为 0.3%），对比 `main`（`cda7ee0`）与本次修改（`f4ec1da`）。`CallStatsBenchmark` 让同一个成功调用分别经过 circuit breaker、retry（第一次尝试即成功）和 timeout，两个键都关闭、开启 `recordCalls`、开启 `recordLatency` 三种情况。ns/op：
+
+| | 关闭 | `recordCalls` | `recordLatency` |
+|---|---:|---:|---:|
+| Circuit breaker，1 / 4 线程 | 1.9 / 1.9 | 12.3 / 12.9 | 89.1 / 95.0 |
+| Retry，1 / 4 线程 | 1.3 / 1.3 | 12.2 / 13.0 | 89.0 / 98.1 |
+| Timeout，1 / 4 线程 | 22.6 / 22.7 | 30.9 / 34.7 | 106.0 / 111.9 |
+
+- **关闭时没有任何变化**：与 `main` 相比，breaker 成功 1.8 → 1.8 ns，retry 成功 1.4 → 1.3 ns，重试一次的调用 6.8 → 6.6 ns，四个带重试的服务 3.9 → 3.9 ns，timeout 21.9 → 22.4 ns，异步 breaker、retry 和 timeout 的差异在 4% 以内，1 线程和 4 线程皆然；B/op 相同（同步为 0，异步为 24 和 48）。
+- **计数每次调用约 11 ns**，1 线程或 4 线程都一样：一次分段累加，不读时钟，不分配内存。计数的 breaker 在没有失败时仍会在成功时跳过其窗口（quiet 状态）。
+- **延迟再多约 87 ns**：每次调用读取两次时钟。作为参照，使用时间窗口的 breaker 每次调用读取一次时钟，在这些机器上为 60 ns。因此分为两个键：计数永远不必为时钟付出代价。
+- 作为对比，在同样的机器上：Resilience4j 的 circuit breaker（对每次调用计时）为 135 ns（1 线程）和 1613 ns（4 线程）；其 retry（对每次调用计数）为 22.9 ns。
+- 在本地 Apple M1 上，竞争时时钟更昂贵：4 线程时 `recordLatency` 每次调用约 340 ns（retry 和 timeout）。
+
 ## 内存分配门禁 :id=allocation-gate
 
 共享 CI runner 上的计时是噪声，但每次操作分配的字节数不是，因此 CI 以它为门禁。`./gradlew :benchmark:allocationCheck` 以简短的设置、三个 fork 运行 `benchmark/allocation-budgets.properties` 中列出的每个基准测试（`-f 3 -wi 3 -w 200ms -i 3 -r 200ms -t 1 -prof gc`），如果分配最少的那个 fork 达到其预算 + 1 B/op，或者某个基准测试从结果中缺失，就会失败。用三个 fork 是因为 C2 在每个 JVM 中只决定一次是否对某个对象做标量替换：一个 fork 在每次迭代中保持相同的字节数，而下一个 fork 可能多分配一两个对象。在 CI runner（x86）上，单 fork 门禁的 21 次运行测得 `FluxBenchmark.resilience4cataPipelineStack` 为 696、728、752 和 776 B，`resilience4cataTimeout` 为 384 到 440 B，因此门禁时不时会因为根本没有分配的改动而失败；更长的预热反而让每个 fork 都落在较高的值上（Apple M1）。代码开始进行的内存分配会在每个 fork 中显现，因此最低的 fork 仍然能捕获它。表格显示每个 fork 的字节数。它会打印一张表格并写入 `benchmark/build/jmh/allocation-report.md`；`alloc-gate` workflow 在每个 PR 上运行它。添加一个基准测试只需一行：`<BenchmarkClass>.<method> = <bytes per op>`。

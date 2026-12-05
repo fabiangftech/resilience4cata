@@ -1,5 +1,7 @@
 package dev.resilience4cata;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * Inspects and controls one circuit breaker, for operations and tests. Obtained from
  * {@link ResilienceRegistry#circuitBreaker(String)} once the annotated interface has been wrapped.
@@ -25,6 +27,17 @@ public interface CircuitBreakerHandle {
      * nothing to the calls themselves.
      */
     CircuitBreakerSnapshot snapshot();
+
+    /**
+     * The calls this instance has counted, by outcome, when its configuration's {@code recordCalls} or
+     * {@code recordLatency} is on.
+     *
+     * @return the counts (and durations), or {@code null} when both are off
+     * @since 1.4.0
+     */
+    default @Nullable CallStats callStats() {
+        return null;
+    }
 
     /** Rejects every call until {@link #reset()}, whatever the outcomes. */
     void forceOpen();
