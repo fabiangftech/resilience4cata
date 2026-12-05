@@ -89,7 +89,7 @@ Both are interface clients or future types that the existing integration may alr
 - **Done when:** tests in `examples` against a real HTTP server, and a section in the
   [HTTP calls guide](guides/http-calls.md) for each, or a written reason why one does not work.
 
-## Phase 2: the breaker and the endpoints (1.5.0) :id=phase-2
+## Phase 2: the breaker and the endpoints (1.4.0) :id=phase-2
 
 ### Automatic transition to half-open :id=auto-half-open
 
@@ -126,7 +126,7 @@ Resilience4j's Actuator endpoints list recent events (`/actuator/circuitbreakere
 The annotation processor sees every policy of a method, its order and its values before the code runs. Resilience4j
 configures each policy apart, at run time, so it cannot add them up. These items use that.
 
-### A manifest of the protected methods (phase 2, 1.5.0) :id=manifest
+### A manifest of the protected methods (phase 2, 1.4.0) :id=manifest
 
 - **What:** the processor writes a JSON resource for each protected type: every method, its policies in their order,
   and the attribute values from the annotations.
@@ -137,7 +137,7 @@ configures each policy apart, at run time, so it cannot add them up. These items
 - **Done when:** the processor's tests compare the manifest of each annotation combination, and a guide section shows
   it.
 
-### Time budgets (phase 2, 1.5.0) :id=time-budgets
+### Time budgets (phase 2, 1.4.0) :id=time-budgets
 
 A retry of 4 attempts with a 2-second timeout and exponential backoff can take far longer than the caller waits, and
 nothing says so until production. The policies' values are enough to compute the longest a call can take.
@@ -155,7 +155,7 @@ nothing says so until production. The policies' values are enough to compute the
   test over attribute combinations, a section in [errors](errors.md) for each new code, and the attribute in the
   configuration reference.
 
-### Deadlines across calls (phase 3, 1.6.0) :id=deadlines
+### Deadlines across calls (phase 3, 1.5.0) :id=deadlines
 
 A protected method that calls another one gives it the whole of its own budget today.
 
