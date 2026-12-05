@@ -20,7 +20,11 @@ import java.util.List;
  * </ul>
  *
  * <p>Counts and totals only grow. They are read without locking while calls go on, so two reads may belong to
- * slightly different moments. Implemented by the library.
+ * slightly different moments. A call is counted before it returns, or before its future completes, except an
+ * asynchronous timeout's: it counts the call just after the future completes, since completing it is how it tells
+ * whether the call or the deadline came first, so a thread that has just seen that result may read the count a
+ * moment before it grows. Call sites that share a
+ * timeout's {@code name} count together. Implemented by the library.
  *
  * @since 1.4.0
  */

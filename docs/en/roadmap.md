@@ -28,7 +28,7 @@ marked done here, and in the [plan](plan-1.0.md#after-10), in the pull request t
 | `TimeLimiter` for any future | `Pipeline` with `timeout(...)` and `executeAsync` | Covered ([Pipeline](guides/pipeline.md)) |
 | A breaker's `initialState` | `enabled = false`, or the handle's `forceOpen()` / `disable()` at startup | Covered ([handle](policies/circuit-breaker.md#handle)) |
 | Spring Boot 3 | `resilience4cata-spring-boot3` (1.3.0) | Covered ([Spring Boot 3](guides/spring.md#spring-boot-3)) |
-| Success and latency metrics for every call | Not counted | [Phase 1](#phase-1): opt-in |
+| Success and latency metrics for every call | `recordCalls` and `recordLatency` per instance (1.4.0) | Covered ([metrics](guides/micrometer.md#call-metrics)) |
 | Context propagators (`ContextPropagator`) | `ContextPropagator` on the registry (1.4.0) | Covered ([async methods](guides/async.md#context)) |
 | Retrofit and Vert.x decorators | `Resilient.of` wraps the client | Covered ([Retrofit](guides/http-calls.md#retrofit), [Vert.x](guides/http-calls.md#vertx)) |
 | Automatic open → half-open | Half-open on the next call | [Phase 2](#phase-2): opt-in |
@@ -58,16 +58,7 @@ Not in Resilience4j:
 
 ### Call and latency metrics, opt-in :id=call-metrics
 
-Resilience4j counts every call by outcome and times it; dashboards built on it need those series. resilience4cata
-counts only what goes wrong, because a counter on every call is a write to shared memory on the hot path
-([why](faq.md#success-metrics)).
-
-- **What:** an opt-in per instance (a config key, and a Micrometer and OpenTelemetry switch) that counts calls by
-  outcome (success, failure, rejected) and records their duration.
-- **How:** off by default, it costs one branch on a `final` field. On, successes go to a striped counter per instance,
-  and the clock is read once at the start and once at the end, only for instances that time calls.
-- **Done when:** JMH with and without it, one and four threads, before and after; the allocation gate unchanged with
-  it off; new lines in `contract/metrics.txt`; the FAQ and the migration page say how to turn it on.
+**Done** in #209 and #210, for 1.4.0: `recordCalls` and `recordLatency` per instance, exported as `r4c.<policy>.calls` and `r4c.<policy>.calls.duration` ([Micrometer](guides/micrometer.md#call-metrics), [design](design.md#call-metrics), [cost](benchmarks.md#call-metrics)).
 
 ### Context for asynchronous starts :id=context
 

@@ -4,13 +4,19 @@ import dev.resilience4cata.AdaptiveLimitHandle;
 import dev.resilience4cata.AdaptiveLimitSnapshot;
 import dev.resilience4cata.BulkheadHandle;
 import dev.resilience4cata.BulkheadSnapshot;
+import dev.resilience4cata.CallStats;
 import dev.resilience4cata.CircuitBreakerHandle;
 import dev.resilience4cata.CircuitBreakerState;
 import dev.resilience4cata.RateLimiterHandle;
 import dev.resilience4cata.RateLimiterSnapshot;
 import dev.resilience4cata.ResilienceRegistry;
 import dev.resilience4cata.ResilienceSnapshot;
+import dev.resilience4cata.RetryHandle;
+import dev.resilience4cata.RetrySnapshot;
+import dev.resilience4cata.TimeoutHandle;
+import dev.resilience4cata.TimeoutSnapshot;
 import dev.resilience4cata.event.ResilienceEvent;
+import io.micrometer.core.instrument.FunctionCounter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -53,6 +59,13 @@ import org.jspecify.annotations.Nullable;
  * that exists then and, through {@link ResilienceRegistry#onInstanceCreated}, for every instance the
  * registry creates later. They read the policy only when Micrometer collects them.
  *
+ * <p><b>Call counts and latency</b> ({@code r4c.circuitbreaker.calls}, {@code r4c.retry.calls},
+ * {@code r4c.timeout.calls}, tagged with the {@code outcome}; and their {@code .duration}, in seconds) are function
+ * counters registered by {@link #bindTo} like the gauges, for the instances whose {@code recordCalls} or
+ * {@code recordLatency} is on: the durations only with {@code recordLatency}. They read the instance's
+ * {@link CallStats} when Micrometer collects them; the calls themselves only add to striped counters. The average
+ * duration of an outcome is the rate of its {@code .duration} over the rate of its calls.
+ *
  * <p><b>Lifecycle.</b> Gauges hold the policies weakly (Micrometer's default), so meters never keep a
  * {@link ResilienceRegistry} alive: once the registry is garbage collected its gauges report NaN, until a registry
  * bound later creates an instance with the same id, whose gauges then replace them.
@@ -77,7 +90,7 @@ public final class MicrometerMetrics implements AutoCloseable {
      * held weakly as the gauges hold it.
      */
     private final Map<String, Binding> bound = new HashMap<>();
-    /** Guarded by {@link #lock}: every gauge registered, removed by {@link #close()}. */
+    /** Guarded by {@link #lock}: every gauge and call counter registered, removed by {@link #close()}. */
     private final List<Meter> gauges = new ArrayList<>();
     /** Guarded by {@link #lock}: registries bound, held weakly. */
     private final Set<ResilienceRegistry> registries = Collections.newSetFromMap(new WeakHashMap<>());
@@ -174,6 +187,21 @@ public final class MicrometerMetrics implements AutoCloseable {
                 }
             }
             ResilienceSnapshot snapshot = registry.snapshot(); // the only list of bulkheads, rate limiters and adaptive limits
+            for (RetrySnapshot retry : snapshot.retries()) {
+                RetryHandle handle = registry.retry(retry.id());
+                CallStats stats = handle.callStats();
+                if (stats != null && claim("retry " + retry.id())) {
+                    bind("retry " + retry.id(), handle, () -> bindCalls("r4c.retry.calls", "retry", retry.id(), stats));
+                }
+            }
+            for (TimeoutSnapshot timeout : snapshot.timeouts()) {
+                TimeoutHandle handle = registry.timeout(timeout.id());
+                CallStats stats = handle.callStats();
+                if (stats != null && claim("timeout " + timeout.id())) {
+                    bind("timeout " + timeout.id(), handle,
+                            () -> bindCalls("r4c.timeout.calls", "timeout", timeout.id(), stats));
+                }
+            }
             for (BulkheadSnapshot bulkhead : snapshot.bulkheads()) {
                 BulkheadHandle handle = registry.bulkhead(bulkhead.id());
                 if (claim("bulkhead " + bulkhead.id())) {
@@ -243,6 +271,28 @@ public final class MicrometerMetrics implements AutoCloseable {
                 "Slow call rate of the circuit breaker's window, in percent; no value until it holds minimumCalls"
                         + " calls, or without slow-call detection",
                 breaker.id(), breaker, b -> percent(b.snapshot().slowCallRate()), "percent");
+        CallStats stats = breaker.callStats();
+        if (stats != null) {
+            bindCalls("r4c.circuitbreaker.calls", "circuit breaker", breaker.id(), stats);
+        }
+    }
+
+    /**
+     * The call counts of one instance, one counter per outcome, and with {@code recordLatency} their durations. The
+     * counters hold {@code stats} weakly, as the gauges hold the policies: the policy keeps it alive.
+     */
+    private void bindCalls(String name, String policy, String instance, CallStats stats) {
+        for (String outcome : stats.outcomes()) {
+            gauges.add(FunctionCounter.builder(name, stats, s -> s.count(outcome))
+                    .description("Calls through the " + policy + ", by outcome; with recordCalls or recordLatency")
+                    .tag("name", instance).tag("outcome", outcome).register(meters));
+            if (stats.timed()) {
+                gauges.add(FunctionCounter.builder(name + ".duration", stats, s -> s.totalNanos(outcome) / 1e9)
+                        .description("Total duration of the calls through the " + policy
+                                + ", by outcome, in seconds; with recordLatency")
+                        .baseUnit("seconds").tag("name", instance).tag("outcome", outcome).register(meters));
+            }
+        }
     }
 
     private void bindBulkhead(BulkheadHandle bulkhead) {

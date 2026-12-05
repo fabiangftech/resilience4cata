@@ -7,6 +7,7 @@ import dev.resilience4cata.CallNotPermittedException;
 import dev.resilience4cata.Pipeline;
 import dev.resilience4cata.ResilienceRegistry;
 import dev.resilience4cata.Resilient;
+import dev.resilience4cata.examples.MetricsParityTest;
 import dev.resilience4cata.micrometer.MicrometerMetrics;
 import dev.resilience4cata.testkit.ManualClock;
 import dev.resilience4cata.testkit.ResilienceTesting;
@@ -18,6 +19,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -109,9 +111,44 @@ class MicrometerGuideTest {
         assertThat(scraped).isEqualTo(sample());
     }
 
-    /** The sample shown on the page: the data lines of the scrape, without # HELP and # TYPE. */
+    @Test
+    void thePrometheusSampleOfCallCountsIsARealScrape() throws Exception {
+        ManualClock clock = new ManualClock();
+        PrometheusMeterRegistry prometheus = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
+        MicrometerMetrics metrics = MicrometerMetrics.create(prometheus);
+        // recordLatency on the retry, through a configuration key (MetricsParityTest.withCallMetrics)
+        ResilienceRegistry registry = MetricsParityTest.withCallMetrics(ResilienceTesting.registry(clock)).build();
+        metrics.bindTo(registry);
+        Pipeline<String> accounts = Pipeline.builder(registry, MetricsParityTest.CALL_METRICS, String.class)
+                .retry(r -> r.maxAttempts(2).delay(Duration.ZERO))
+                .build();
+        clock.advance(Duration.ofSeconds(1)); // a retry that counts reads a clock at 0 as 1 ns: start elsewhere
+        accounts.execute(() -> {
+            clock.sleep(Duration.ofMillis(120));
+            return "found";
+        });
+        boolean[] failed = {false};
+        accounts.execute(() -> {
+            clock.sleep(Duration.ofMillis(100));
+            if (!failed[0]) {
+                failed[0] = true;
+                throw new IOException("down");
+            }
+            return "found";
+        });
+
+        List<String> scraped = prometheus.scrape().lines().filter(line -> line.startsWith("r4c_retry_calls")).toList();
+
+        assertThat(scraped).isEqualTo(sample("prometheus-calls-sample.txt"));
+    }
+
     private static List<String> sample() throws IOException {
-        try (InputStream in = MicrometerGuideTest.class.getResourceAsStream("/docs/micrometer/prometheus-sample.txt")) {
+        return sample("prometheus-sample.txt");
+    }
+
+    /** A sample shown on the page: the data lines of the scrape, without # HELP and # TYPE. */
+    private static List<String> sample(String file) throws IOException {
+        try (InputStream in = MicrometerGuideTest.class.getResourceAsStream("/docs/micrometer/" + file)) {
             String text = new String(in.readAllBytes(), StandardCharsets.UTF_8);
             return Arrays.stream(text.split("\n")).filter(line -> line.startsWith("r4c_")).toList();
         }

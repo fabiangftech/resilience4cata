@@ -475,9 +475,16 @@ public final class ResilienceRegistry {
             @Nullable Consumer<TimeoutConfig.Builder> overrides, boolean locked) {
         String key = name.isEmpty() ? instanceId : name;
         TimeoutConfig resolved = resolve(timeoutConfig(config), overrides, instances.timeout().get(key), locked, TIMEOUT_KIND, key, config);
-        TimeoutPolicy policy = new TimeoutPolicy(key, resolved, environment);
-        if (timeouts.putIfAbsent(key, policy) == null) { // only for snapshot(): the first call site with this id is shown
-            instanceCreated(new PolicyInstance(PolicyKind.TIMEOUT, key));
+        // Each call site has its own timeout, but they count their calls in the first one's counters (callStats()).
+        TimeoutPolicy first = timeouts.get(key);
+        TimeoutPolicy policy = new TimeoutPolicy(key, resolved, environment, first);
+        if (first == null) { // for snapshot() and timeout(id): the first call site with this id
+            TimeoutPolicy raced = timeouts.putIfAbsent(key, policy);
+            if (raced == null) {
+                instanceCreated(new PolicyInstance(PolicyKind.TIMEOUT, key));
+            } else { // another thread created the first one in between: count in its counters
+                policy = new TimeoutPolicy(key, resolved, environment, raced);
+            }
         }
         return policy;
     }
@@ -629,7 +636,8 @@ public final class ResilienceRegistry {
 
     /**
      * Returns a timeout, to inspect it. Timeouts are created when an annotated interface is wrapped; when several
-     * call sites share a {@code name}, this is the first one's, as in {@link #snapshot()}.
+     * call sites share a {@code name}, this is the first one's, as in {@link #snapshot()}. Its
+     * {@link TimeoutHandle#callStats()} counts the calls of every call site with that name.
      *
      * @param id the timeout's {@code name}, or its derived id {@code <type>#<method>(<parameter types>)}
      * @return the timeout

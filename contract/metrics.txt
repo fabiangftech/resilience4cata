@@ -20,6 +20,18 @@ micrometer r4c.calls.rejected tag kind=bulkhead
 micrometer r4c.calls.rejected tag kind=circuitbreaker
 micrometer r4c.calls.rejected tag kind=ratelimiter
 micrometer r4c.calls.rejected tag name
+micrometer r4c.circuitbreaker.calls counter
+micrometer r4c.circuitbreaker.calls tag name
+micrometer r4c.circuitbreaker.calls tag outcome
+micrometer r4c.circuitbreaker.calls tag outcome=failure
+micrometer r4c.circuitbreaker.calls tag outcome=ignored
+micrometer r4c.circuitbreaker.calls tag outcome=success
+micrometer r4c.circuitbreaker.calls.duration counter unit=seconds
+micrometer r4c.circuitbreaker.calls.duration tag name
+micrometer r4c.circuitbreaker.calls.duration tag outcome
+micrometer r4c.circuitbreaker.calls.duration tag outcome=failure
+micrometer r4c.circuitbreaker.calls.duration tag outcome=ignored
+micrometer r4c.circuitbreaker.calls.duration tag outcome=success
 micrometer r4c.circuitbreaker.failure.rate gauge unit=percent
 micrometer r4c.circuitbreaker.failure.rate tag name
 micrometer r4c.circuitbreaker.slow.call.rate gauge unit=percent
@@ -55,12 +67,38 @@ micrometer r4c.hedge.won counter
 micrometer r4c.hedge.won tag name
 micrometer r4c.ratelimiter.available.permits gauge
 micrometer r4c.ratelimiter.available.permits tag name
+micrometer r4c.retry.calls counter
+micrometer r4c.retry.calls tag name
+micrometer r4c.retry.calls tag outcome
+micrometer r4c.retry.calls tag outcome=failure_with_retry
+micrometer r4c.retry.calls tag outcome=failure_without_retry
+micrometer r4c.retry.calls tag outcome=success_with_retry
+micrometer r4c.retry.calls tag outcome=success_without_retry
+micrometer r4c.retry.calls.duration counter unit=seconds
+micrometer r4c.retry.calls.duration tag name
+micrometer r4c.retry.calls.duration tag outcome
+micrometer r4c.retry.calls.duration tag outcome=failure_with_retry
+micrometer r4c.retry.calls.duration tag outcome=failure_without_retry
+micrometer r4c.retry.calls.duration tag outcome=success_with_retry
+micrometer r4c.retry.calls.duration tag outcome=success_without_retry
 micrometer r4c.retry.gave.up counter
 micrometer r4c.retry.gave.up tag name
 micrometer r4c.retry.gave.up tag reason
 micrometer r4c.retry.gave.up tag reason=max_attempts
 micrometer r4c.retry.retries counter
 micrometer r4c.retry.retries tag name
+micrometer r4c.timeout.calls counter
+micrometer r4c.timeout.calls tag name
+micrometer r4c.timeout.calls tag outcome
+micrometer r4c.timeout.calls tag outcome=failure
+micrometer r4c.timeout.calls tag outcome=success
+micrometer r4c.timeout.calls tag outcome=timeout
+micrometer r4c.timeout.calls.duration counter unit=seconds
+micrometer r4c.timeout.calls.duration tag name
+micrometer r4c.timeout.calls.duration tag outcome
+micrometer r4c.timeout.calls.duration tag outcome=failure
+micrometer r4c.timeout.calls.duration tag outcome=success
+micrometer r4c.timeout.calls.duration tag outcome=timeout
 micrometer r4c.timeout.timed.out counter
 micrometer r4c.timeout.timed.out tag name
 opentelemetry r4c.adaptivelimit.concurrent.calls long_gauge unit={call}
@@ -82,6 +120,18 @@ opentelemetry r4c.calls.rejected tag kind=bulkhead
 opentelemetry r4c.calls.rejected tag kind=circuitbreaker
 opentelemetry r4c.calls.rejected tag kind=ratelimiter
 opentelemetry r4c.calls.rejected tag name
+opentelemetry r4c.circuitbreaker.calls long_sum unit={call}
+opentelemetry r4c.circuitbreaker.calls tag name
+opentelemetry r4c.circuitbreaker.calls tag outcome
+opentelemetry r4c.circuitbreaker.calls tag outcome=failure
+opentelemetry r4c.circuitbreaker.calls tag outcome=ignored
+opentelemetry r4c.circuitbreaker.calls tag outcome=success
+opentelemetry r4c.circuitbreaker.calls.duration double_sum unit=s
+opentelemetry r4c.circuitbreaker.calls.duration tag name
+opentelemetry r4c.circuitbreaker.calls.duration tag outcome
+opentelemetry r4c.circuitbreaker.calls.duration tag outcome=failure
+opentelemetry r4c.circuitbreaker.calls.duration tag outcome=ignored
+opentelemetry r4c.circuitbreaker.calls.duration tag outcome=success
 opentelemetry r4c.circuitbreaker.failure.rate double_gauge unit=%
 opentelemetry r4c.circuitbreaker.failure.rate tag name
 opentelemetry r4c.circuitbreaker.slow.call.rate double_gauge unit=%
@@ -117,11 +167,37 @@ opentelemetry r4c.hedge.won long_sum unit={call}
 opentelemetry r4c.hedge.won tag name
 opentelemetry r4c.ratelimiter.available.permits long_gauge unit={permit}
 opentelemetry r4c.ratelimiter.available.permits tag name
+opentelemetry r4c.retry.calls long_sum unit={call}
+opentelemetry r4c.retry.calls tag name
+opentelemetry r4c.retry.calls tag outcome
+opentelemetry r4c.retry.calls tag outcome=failure_with_retry
+opentelemetry r4c.retry.calls tag outcome=failure_without_retry
+opentelemetry r4c.retry.calls tag outcome=success_with_retry
+opentelemetry r4c.retry.calls tag outcome=success_without_retry
+opentelemetry r4c.retry.calls.duration double_sum unit=s
+opentelemetry r4c.retry.calls.duration tag name
+opentelemetry r4c.retry.calls.duration tag outcome
+opentelemetry r4c.retry.calls.duration tag outcome=failure_with_retry
+opentelemetry r4c.retry.calls.duration tag outcome=failure_without_retry
+opentelemetry r4c.retry.calls.duration tag outcome=success_with_retry
+opentelemetry r4c.retry.calls.duration tag outcome=success_without_retry
 opentelemetry r4c.retry.gave.up long_sum unit={call}
 opentelemetry r4c.retry.gave.up tag name
 opentelemetry r4c.retry.gave.up tag reason
 opentelemetry r4c.retry.gave.up tag reason=max_attempts
 opentelemetry r4c.retry.retries long_sum unit={retry}
 opentelemetry r4c.retry.retries tag name
+opentelemetry r4c.timeout.calls long_sum unit={call}
+opentelemetry r4c.timeout.calls tag name
+opentelemetry r4c.timeout.calls tag outcome
+opentelemetry r4c.timeout.calls tag outcome=failure
+opentelemetry r4c.timeout.calls tag outcome=success
+opentelemetry r4c.timeout.calls tag outcome=timeout
+opentelemetry r4c.timeout.calls.duration double_sum unit=s
+opentelemetry r4c.timeout.calls.duration tag name
+opentelemetry r4c.timeout.calls.duration tag outcome
+opentelemetry r4c.timeout.calls.duration tag outcome=failure
+opentelemetry r4c.timeout.calls.duration tag outcome=success
+opentelemetry r4c.timeout.calls.duration tag outcome=timeout
 opentelemetry r4c.timeout.timed.out long_sum unit={call}
 opentelemetry r4c.timeout.timed.out tag name

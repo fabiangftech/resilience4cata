@@ -86,6 +86,12 @@ The names and tags are the ones in [Observability](observability.md#metric-names
 | `r4c.ratelimiter.available.permits` | gauge | `name` | `r4c_ratelimiter_available_permits` |
 | `r4c.adaptivelimit.limit` | gauge | `name` | `r4c_adaptivelimit_limit` |
 | `r4c.adaptivelimit.concurrent.calls` | gauge | `name` | `r4c_adaptivelimit_concurrent_calls` |
+| `r4c.circuitbreaker.calls` | function counter | `name`, `outcome` = `success` \| `failure` \| `ignored` | `r4c_circuitbreaker_calls_total` |
+| `r4c.circuitbreaker.calls.duration` | function counter, seconds | `name`, `outcome` | `r4c_circuitbreaker_calls_duration_seconds_total` |
+| `r4c.retry.calls` | function counter | `name`, `outcome` = `success_without_retry` \| `success_with_retry` \| `failure_without_retry` \| `failure_with_retry` | `r4c_retry_calls_total` |
+| `r4c.retry.calls.duration` | function counter, seconds | `name`, `outcome` | `r4c_retry_calls_duration_seconds_total` |
+| `r4c.timeout.calls` | function counter | `name`, `outcome` = `success` \| `failure` \| `timeout` | `r4c_timeout_calls_total` |
+| `r4c.timeout.calls.duration` | function counter, seconds | `name`, `outcome` | `r4c_timeout_calls_duration_seconds_total` |
 
 Tag values are lowercase: states `closed`, `open`, `half_open`, `forced_open`, `disabled`; retry reasons `max_attempts`, `max_duration`, `not_retryable`, `interrupted`, `classifier_failed`, `budget_exhausted`; hedge reasons `delay`, `failure` (`hedged`) and `budget_exhausted`, `rejected`, `aborted` (`skipped`) (a reason added in a later version appears on its own).
 
@@ -94,6 +100,7 @@ When each meter appears:
 - **Counters** are registered at their first event: a service that never retried has no `r4c_retry_retries_total` series yet. In PromQL, `… or vector(0)` fills the gap when you need a zero.
 - **Gauges** are registered when the instance is bound: the circuit breaker's five `state` series (one is 1, the others 0), its two rates, the bulkhead's three gauges, the rate limiter's one and the adaptive limit's two. Retries, hedges, timeouts and fallbacks have no gauges.
 - **The rates are NaN** until the breaker's window holds `minimumCalls` calls, while the breaker is open, forced open or disabled (there is no window then), and, for the slow-call rate, when slow-call detection is off (no `slowCallDuration`). Prometheus stores NaN as a value; graphs show a gap.
+- **Call counts** are registered when the instance is bound, only for instances whose `recordCalls` or `recordLatency` is on, with one series per outcome from the start; the `.duration` series only with `recordLatency`. Other instances have none ([below](#call-metrics)).
 
 ## What Prometheus shows :id=prometheus
 
@@ -121,6 +128,38 @@ r4c_retry_retries_total{name="payments"} 3.0
 
 The failure rate is NaN because the breaker is open. The rate limiter shows 98 of 100 permits: four attempts took one each, and the retry delays gave some back (the test runs on the [manual clock](testing.md), so the numbers are exact).
 
+## Call counts and latency :id=call-metrics
+
+Resilience4j counts and times every call. resilience4cata does it only for the instances you choose, because it costs every call something ([cost](../benchmarks.md#call-metrics)). Turn it on in the configuration, for one instance, a named configuration or the defaults, of a circuit breaker, a retry or a timeout (or on their builders):
+
+- `recordCalls = true` counts the calls by outcome, and reads no clock;
+- `recordLatency = true` counts them too, and sums their duration by outcome.
+
+```properties
+instances.payments.retry.recordLatency=true
+```
+
+In Spring Boot it goes under `resilience4cata` ([Spring Boot](spring.md#configuration)), and every form is in the [configuration reference](../reference/configuration.md#key-forms).
+
+Each outcome is a counter, so a dashboard reads rates from it. The duration is a second counter, in seconds: the average duration of an outcome is the rate of the one over the rate of the other. There is no histogram, so no percentiles. With `recordLatency` on a retry named `accounts`, after one call that succeeded at once in 120 ms and one that succeeded on its second attempt after 200 ms, a scrape contains (a real scrape in the project's tests):
+
+<!-- snippet: micrometer-prometheus-calls -->
+```text
+r4c_retry_calls_total{name="accounts",outcome="failure_with_retry"} 0.0
+r4c_retry_calls_total{name="accounts",outcome="failure_without_retry"} 0.0
+r4c_retry_calls_total{name="accounts",outcome="success_with_retry"} 1.0
+r4c_retry_calls_total{name="accounts",outcome="success_without_retry"} 1.0
+r4c_retry_calls_duration_seconds_total{name="accounts",outcome="failure_with_retry"} 0.0
+r4c_retry_calls_duration_seconds_total{name="accounts",outcome="failure_without_retry"} 0.0
+r4c_retry_calls_duration_seconds_total{name="accounts",outcome="success_with_retry"} 0.2
+r4c_retry_calls_duration_seconds_total{name="accounts",outcome="success_without_retry"} 0.12
+```
+
+- **The retry's duration** covers every attempt and the waits between them: what the caller waited.
+- **A circuit breaker** counts how it classified the call; the calls it rejected are in `r4c.calls.rejected`.
+- **Call sites that share a timeout's id** (pipelines built with one id) are counted together, as the first one's keys decide.
+- **A synchronous retry counts its successes** only in code generated by the 1.4.0 processor or later: rebuild with it ([design](../design.md#call-metrics-generated)).
+
 ## Grafana panels :id=grafana
 
 PromQL for the panels most services need:
@@ -137,6 +176,8 @@ PromQL for the panels most services need:
 | Rate limiter headroom | `min by (instance) (r4c_ratelimiter_available_permits)` | near 0 means callers are being throttled |
 | Timeouts per second | `sum by (instance) (rate(r4c_timeout_timed_out_total[5m]))` | |
 | Fallbacks per second | `sum by (instance) (rate(r4c_fallback_applied_total[5m]))` | the share of answers that are degraded |
+| Calls per second, by outcome | `sum by (name, outcome) (rate(r4c_retry_calls_total[5m]))` | with `recordCalls` or `recordLatency`; `r4c_circuitbreaker_calls_total` and `r4c_timeout_calls_total` alike |
+| Average duration | `rate(r4c_retry_calls_duration_seconds_total[5m]) / rate(r4c_retry_calls_total[5m])` | with `recordLatency`; by outcome |
 
 ## Cardinality :id=cardinality
 
@@ -146,6 +187,7 @@ Every series carries `name`, and its other tags have a fixed set of values, so t
 - a retry: one `retries` series and one `gave.up` series per reason that occurred;
 - a hedge: up to two `hedged` series, one `won`, one `failed`, and one `skipped` series per reason that occurred;
 - a bulkhead: 3 gauges and one `rejected`; a rate limiter: 1 gauge and one `rejected`; a timeout or a fallback: one counter.
+- with `recordCalls`: 3 more series for a circuit breaker or a timeout, 4 for a retry; with `recordLatency`, twice as many.
 
 Keep instance ids bounded: they come from your code (an annotation `name`, a method, a pipeline id), so they are, unless you build pipeline ids from request data. Never do that, for metrics and for the policies themselves, which would then never share state. Prefer a `name` shared by the methods that call the same dependency: one series per dependency is easier to read than one per method. Don't add the exception class or message as a tag yourself: they are unbounded in practice.
 
@@ -167,5 +209,6 @@ metrics.close(); // removes every meter it registered; the services keep working
 - An **event** (a retry, a rejection, a transition, a timeout, a fallback) costs a lookup of the cached counter by instance id, an array read and Micrometer's increment. The first event of each counter registers it with Micrometer. Apart from the event record itself, a cached event allocates nothing (a test checks it). If Micrometer throws (a registry that rejects a meter, for example), `core` passes the exception to the thread's uncaught exception handler and the call goes on.
 - A **scrape** reads the handles; the two rates take a breaker snapshot each, which walks the breaker's window.
 - **Creating an instance** (when wrapping a service or building a pipeline) lists the registry's instances once to register the new gauges.
+- With **`recordCalls` or `recordLatency`**, each call adds to striped counters in the policy, and `recordLatency` reads the clock twice ([measured](../benchmarks.md#call-metrics)); a scrape reads the counters. Off, nothing changes.
 
 The overhead of the module has not been measured yet.

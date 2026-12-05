@@ -11,6 +11,7 @@ import dev.resilience4cata.CallNotPermittedException;
 import dev.resilience4cata.Pipeline;
 import dev.resilience4cata.RateLimitExceededException;
 import dev.resilience4cata.ResilienceRegistry;
+import dev.resilience4cata.examples.MetricsParityTest;
 import dev.resilience4cata.opentelemetry.OpenTelemetryMetrics;
 import dev.resilience4cata.testkit.ManualClock;
 import dev.resilience4cata.testkit.ResilienceTesting;
@@ -100,7 +101,8 @@ class OtlpExportTest {
         try (openTelemetry) {
             OpenTelemetryMetrics metrics = OpenTelemetryMetrics.create(openTelemetry);
             ManualClock clock = new ManualClock();
-            ResilienceRegistry registry = metrics.register(ResilienceTesting.registry(clock)).build();
+            ResilienceRegistry registry = metrics.register(
+                    MetricsParityTest.withCallMetrics(ResilienceTesting.registry(clock))).build();
             metrics.bindTo(registry);
             everyPolicyMakesItsMetrics(registry, clock);
 
@@ -125,7 +127,7 @@ class OtlpExportTest {
             assertThat(metric.getUnit()).as("%s unit", row.name()).isEqualTo(row.unit());
             assertThat(metric.getDescription()).as("%s description", row.name()).isNotBlank();
             List<NumberDataPoint> points = switch (row.instrument()) {
-                case "LongCounter" -> {
+                case "LongCounter", "ObservableLongCounter", "ObservableDoubleCounter" -> {
                     assertThat(metric.hasSum()).as("%s is a sum", row.name()).isTrue();
                     assertThat(metric.getSum().getIsMonotonic()).as("%s is monotonic", row.name()).isTrue();
                     assertThat(metric.getSum().getAggregationTemporality())
@@ -138,7 +140,7 @@ class OtlpExportTest {
                 }
                 default -> throw new AssertionError("unknown instrument in the guide: " + row.instrument());
             };
-            NumberDataPoint.ValueCase type = row.instrument().equals("ObservableDoubleGauge")
+            NumberDataPoint.ValueCase type = row.instrument().startsWith("ObservableDouble")
                     ? NumberDataPoint.ValueCase.AS_DOUBLE : NumberDataPoint.ValueCase.AS_INT;
             assertThat(points).as("%s points", row.name()).isNotEmpty().allSatisfy(p -> {
                 assertThat(p.getValueCase()).as("%s value type", row.name()).isEqualTo(type);
@@ -153,6 +155,9 @@ class OtlpExportTest {
 
     /** Events for every counter of the table and instances for every gauge, rates included. */
     private static void everyPolicyMakesItsMetrics(ResilienceRegistry registry, ManualClock clock) throws Exception {
+        Pipeline.builder(registry, MetricsParityTest.CALL_METRICS, String.class).retry().circuitBreaker()
+                .timeout(t -> t.timeout(Duration.ofSeconds(1))).build()
+                .execute(() -> "a"); // the call counts and their durations (withCallMetrics)
         Pipeline<String> search = Pipeline.builder(registry, "search", String.class)
                 .circuitBreaker(cb -> cb.windowSize(2).minimumCalls(2).slowCallDuration(Duration.ofSeconds(1))).build();
         search.execute(() -> "a");

@@ -30,7 +30,7 @@ número.
 | `TimeLimiter` para cualquier future | `Pipeline` con `timeout(...)` y `executeAsync` | Cubierto ([Pipeline](guides/pipeline.md)) |
 | El `initialState` de un breaker | `enabled = false`, o `forceOpen()` / `disable()` del handle al arrancar | Cubierto ([handle](policies/circuit-breaker.md#handle)) |
 | Spring Boot 3 | `resilience4cata-spring-boot3` (1.3.0) | Cubierto ([Spring Boot 3](guides/spring.md#spring-boot-3)) |
-| Métricas de éxito y latencia de cada llamada | No se cuentan | [Fase 1](#phase-1): opcional |
+| Métricas de éxito y latencia de cada llamada | `recordCalls` y `recordLatency` por instancia (1.4.0) | Cubierto ([métricas](guides/micrometer.md#call-metrics)) |
 | Propagadores de contexto (`ContextPropagator`) | `ContextPropagator` en el registro (1.4.0) | Cubierto ([métodos async](guides/async.md#context)) |
 | Decoradores de Retrofit y Vert.x | `Resilient.of` envuelve el cliente | Cubierto ([Retrofit](guides/http-calls.md#retrofit), [Vert.x](guides/http-calls.md#vertx)) |
 | Paso automático de open a half-open | Half-open en la siguiente llamada | [Fase 2](#phase-2): opcional |
@@ -60,18 +60,7 @@ Fuera de Resilience4j:
 
 ### Métricas de llamadas y de latencia, opcionales :id=call-metrics
 
-Resilience4j cuenta cada llamada según su resultado y la cronometra; los dashboards construidos sobre él necesitan esas
-series. resilience4cata cuenta solo lo que sale mal, porque un contador en cada llamada es una escritura en memoria
-compartida en la ruta crítica ([por qué](faq.md#success-metrics)).
-
-- **Qué:** una opción por instancia (una clave de configuración, y un switch de Micrometer y de OpenTelemetry) que
-  cuenta las llamadas según su resultado (éxito, fallo, rechazo) y registra su duración.
-- **Cómo:** apagada por defecto, cuesta una rama sobre un campo `final`. Encendida, los éxitos van a un contador por
-  franjas por instancia, y el reloj se lee una vez al inicio y otra al final, solo en las instancias que cronometran
-  llamadas.
-- **Hecho cuando:** JMH con y sin ella, uno y cuatro threads, antes y después; el control de asignación sin cambios con
-  ella apagada; líneas nuevas en `contract/metrics.txt`; las preguntas frecuentes y la página de migración dicen cómo
-  encenderla.
+**Hecho** en #209 y #210, para la 1.4.0: `recordCalls` y `recordLatency` por instancia, exportados como `r4c.<policy>.calls` y `r4c.<policy>.calls.duration` ([Micrometer](guides/micrometer.md#call-metrics), [diseño](design.md#call-metrics), [costo](benchmarks.md#call-metrics)).
 
 ### Contexto para los inicios asíncronos :id=context
 

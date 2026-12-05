@@ -210,7 +210,7 @@
   - **结果：** 已在 1.2.0 中以增量方式完成：`Ticker.addAdvanceListener` 返回一个 `Registration`，不再可达的注册表会停止监听其 ticker；`registry.retry(id)`、`hedge(id)` 和 `timeout(id)` 返回 handle；`addInstanceListener` 传入每个新实例的类型和 id；`ConfigException.details()` 将每个问题的错误码与消息分开给出（键和来源仍在消息中；`ConfigProblem` 以后可以把它们作为组件加入）。按照所有者的决定，事件仍然只携带 `nanoTime`：监听器在事件发生的线程上运行，因此在其中读取的 `Instant.now()` 就是事件的时间，可观测性指南中有说明。
 - Resilience4j 拥有的功能，逐项决定（实现，或写明为何不实现）：线程池舱壁隔离、缓存、RxJava、Kotlin 支持、自动的 open → half-open 转换、事件端点、把调用方的上下文带入对冲的尝试。
   - **结果：** 每一项都已在[路线图](roadmap.md)中决定（作为提议，由所有者逐项确认）。其任务：
-  - [ ] 第 1 阶段（1.4.0）：[调用和延迟指标](roadmap.md#call-metrics)，可选开启。
+  - [x] 第 1 阶段（1.4.0）：[调用和延迟指标](roadmap.md#call-metrics)，可选开启（#209、#210）。
   - [x] 第 1 阶段（1.4.0）：[异步启动的上下文](roadmap.md#context)（#204、#205、#207）。
   - [x] 第 1 阶段（1.4.0）：[Retrofit 和 Vert.x](roadmap.md#retrofit-vertx)，经过测试并有文档（#208）。
   - [ ] 第 2 阶段（1.5.0）：[自动转换为半开](roadmap.md#auto-half-open)，可选开启。

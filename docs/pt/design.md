@@ -226,11 +226,12 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
 Status: **aprovado** pelo responsável em 2026-12-04: as três políticas e seus resultados, chaves por instância, uma
 contagem e uma duração total por resultado, e os sucessos de um retry síncrono contados só por código gerado pelo
 processador 1.4.0 ([roadmap](roadmap.md#call-metrics)). Depois das primeiras medições, o responsável escolheu duas
-chaves em vez de uma, para que contar nunca pague o relógio ([custo](#call-metrics-cost)).
+chaves em vez de uma, para que contar nunca pague o relógio ([custo](#call-metrics-cost)), e, antes dos exportadores, um
+contador da duração em vez de um timer ([como é guardado](#call-metrics-storage)). Feito em #209 e #210.
 
 ### O que é contado :id=call-metrics-outcomes
 
-| Política | Métrica (Micrometer, OpenTelemetry) | Resultados |
+| Política | Métrica (Micrometer, OpenTelemetry), tag `outcome` | Resultados |
 |---|---|---|
 | Circuit breaker | `r4c.circuitbreaker.calls` | `success`, `failure`, `ignored`: como o breaker classificou a chamada |
 | Retry | `r4c.retry.calls` | `success_without_retry`, `success_with_retry`, `failure_without_retry`, `failure_with_retry` |
@@ -241,6 +242,9 @@ chaves em vez de uma, para que contar nunca pague o relógio ([custo](#call-metr
   o classifier rejeitou, sem retries restantes, é uma falha, assim como um classifier que lança.
 - **Chamadas canceladas** não são contadas, como o breaker já faz com sua janela.
 - **Um timeout desativado** não conta nada: não tem camada para medir.
+- **Pontos de chamada que compartilham o id de um timeout** têm cada um seu próprio timeout (ao contrário das outras
+  políticas, cujas instâncias eles compartilham), mas contam nos contadores do primeiro, para que o handle e os
+  exportadores vejam todas as chamadas; as chaves do primeiro ponto de chamada decidem.
 
 ### Como ativar :id=call-metrics-switch
 
@@ -260,9 +264,13 @@ chaves em vez de uma, para que contar nunca pague o relógio ([custo](#call-metr
 - **Um `LongAdder` por resultado** para a contagem, e com `recordLatency` um segundo para o total de nanossegundos,
   num objeto `CallCounters` que só existe quando alguma chave está ativada. Contadores distribuídos evitam que threads
   que contam ao mesmo tempo escrevam na mesma linha de cache.
-- **Sem histograma:** o Micrometer lê os adders no scrape: um `FunctionCounter` para as contagens, e um
-  `FunctionTimer` (uma taxa e uma duração média) com `recordLatency`. Percentis precisariam de buckets, que podem ser
-  adicionados depois sem mudar nada disto.
+- **Exportado como dois contadores, sem histograma:** os módulos de métricas leem os adders na coleta.
+  `r4c.<policy>.calls` conta as chamadas (um `FunctionCounter`, um observable counter do OpenTelemetry) de toda
+  instância com qualquer uma das chaves, e com `recordLatency` `r4c.<policy>.calls.duration` soma sua duração em
+  segundos; a média é a taxa de um sobre a taxa do outro. Um `FunctionTimer` com `recordLatency` foi o primeiro plano,
+  mas teria posto as contagens das instâncias com e sem ela em duas séries do Prometheus (`r4c_retry_calls_total` e
+  `r4c_retry_calls_seconds_count`), e o OpenTelemetry não pode dar a um nome dois tipos de instrumento. Percentis
+  precisariam de buckets, que podem ser adicionados depois sem mudar nada disto.
 - **O relógio:** só com `recordLatency`, lido uma vez no início e uma vez no fim de cada chamada, no relógio do
   registry (um `ManualClock` nos testes). O breaker o lê no início só quando a detecção de chamadas lentas ou
   `recordLatency` precisam. Os objetos de deadline assíncronos do timeout guardam o início só então, numa subclasse,

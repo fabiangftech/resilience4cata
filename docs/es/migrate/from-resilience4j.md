@@ -9,7 +9,7 @@ resilience4cata cubre ocho políticas (retry, hedge, circuit breaker, rate limit
 - CDI fuera de Quarkus, o AspectJ (resilience4cata se integra con Spring Boot 4 y 3.5, Micronaut 5 y 4, y Quarkus: [más abajo](#spring-boot));
 - operadores de RxJava o de corrutinas de Kotlin (resilience4cata admite `CompletionStage`, `CompletableFuture` y, con `resilience4cata-reactor`, el `Mono` y el `Flux` de Reactor: [más abajo](#reactor));
 - un bulkhead con pool de threads o una caché;
-- un conteo y la latencia de cada llamada, o endpoints que listen los eventos recientes ([más abajo](#no-success-metrics));
+- endpoints que listen los eventos recientes;
 - cambiar la configuración de una política en tiempo de ejecución (resilience4cata resuelve la configuración una sola vez, por diseño);
 - una versión de Java anterior a la 21.
 
@@ -132,10 +132,10 @@ Los dashboards y las alertas hechos sobre `resilience4j-micrometer` necesitan co
 | `resilience4j.circuitbreaker.state` | `r4c.circuitbreaker.state` | 1 para el estado actual, 0 para los demás, en los dos |
 | `resilience4j.circuitbreaker.failure.rate`, `.slow.call.rate` | `r4c.circuitbreaker.failure.rate`, `.slow.call.rate` | porcentajes en los dos |
 | `resilience4j.circuitbreaker.not.permitted.calls`, `.calls{kind=not_permitted}` | `r4c.calls.rejected{kind=circuitbreaker}` | |
-| `resilience4j.circuitbreaker.calls{kind=successful\|failed\|ignored}` | ninguno | no hay contadores por llamada ([abajo](#no-success-metrics)) |
+| `resilience4j.circuitbreaker.calls{kind=successful\|failed\|ignored}` | `r4c.circuitbreaker.calls{outcome=success\|failure\|ignored}`, `r4c.circuitbreaker.calls.duration` | solo con `recordCalls` o `recordLatency` ([abajo](#no-success-metrics)) |
 | `resilience4j.circuitbreaker.buffered.calls`, `.slow.calls` | ninguno | `bufferedCalls` y `slowCalls` en el snapshot |
-| `resilience4j.retry.calls{kind=…}` | `r4c.retry.retries`, `r4c.retry.gave.up{reason}` | solo reintentos y abandonos, sin contar éxitos |
-| `resilience4j.timelimiter.calls{kind=timeout}` | `r4c.timeout.timed.out` | |
+| `resilience4j.retry.calls{kind=…}` | `r4c.retry.calls{outcome=…}`; también `r4c.retry.retries`, `r4c.retry.gave.up{reason}` | los resultados son `success_without_retry`, `success_with_retry`, `failure_without_retry`, `failure_with_retry`; solo con `recordCalls` o `recordLatency` |
+| `resilience4j.timelimiter.calls{kind=successful\|failed\|timeout}` | `r4c.timeout.calls{outcome=success\|failure\|timeout}`; también `r4c.timeout.timed.out` | `outcome` solo con `recordCalls` o `recordLatency` |
 | `resilience4j.bulkhead.available.concurrent.calls` | `r4c.bulkhead.concurrent.calls` | el nuestro cuenta los slots ocupados, no los libres |
 | `resilience4j.bulkhead.max.allowed.concurrent.calls` | `r4c.bulkhead.max.concurrent` | |
 | `resilience4j.ratelimiter.available.permissions` | `r4c.ratelimiter.available.permits` | |
@@ -184,9 +184,9 @@ Una instancia de Resilience4j la comparte todo lo que usa su nombre. En resilien
 
 Sin el procesador de anotaciones no se genera nada y `Resilient.of` falla con [R4C-RT-003](../errors.md#r4c-rt-003). En Spring Boot, Micronaut y Quarkus, un bean cuya clase o interfaz tiene anotaciones pero no tiene clase generada hace fallar el arranque (o el build de Quarkus) con [R4C-SPR-006](../errors.md#r4c-spr-006), [R4C-MN-007](../errors.md#r4c-mn-007) o [R4C-QK-008](../errors.md#r4c-qk-008), en vez de ejecutarse sin protección. No hay alternativa por reflexión ni por proxy.
 
-### No hay métricas de éxito ni de latencia :id=no-success-metrics
+### Las métricas de éxito y de latencia son opcionales :id=no-success-metrics
 
-Resilience4j cuenta cada llamada (los meters `calls` de su retry y de su breaker, y los de su time limiter). resilience4cata no mantiene contadores por llamada, porque cada uno sería una escritura compartida en cada llamada; cuenta lo que sale mal (rechazos, reintentos, abandonos, timeouts, fallbacks) y expone el estado como gauges. Cuenta los éxitos y la latencia donde ya mides las peticiones, por ejemplo con `@Timed` de Micrometer o las métricas de tu servidor HTTP ([por qué](../faq.md#success-metrics)). Hay planeadas métricas de llamadas opcionales ([hoja de ruta](../roadmap.md#call-metrics)).
+Resilience4j cuenta y cronometra cada llamada (los meters `calls` de su breaker, su retry y su time limiter). resilience4cata lo hace solo para las instancias en las que pones `recordCalls = true` (cuentas por resultado, sin leer el reloj) o `recordLatency = true` (también su duración), en un circuit breaker, un retry o un timeout, porque le cuesta algo a cada llamada ([coste](../benchmarks.md#call-metrics)). Los meters son `r4c.<policy>.calls` y `r4c.<policy>.calls.duration`, con un tag `outcome` ([Micrometer](../guides/micrometer.md#call-metrics)); la duración es un contador en segundos, no un timer, así que los dashboards dividen las dos tasas para obtener una media. Un retry síncrono cuenta sus éxitos solo en código generado por el procesador 1.4.0.
 
 ### Clases anotadas y `@Transactional` :id=transactions
 

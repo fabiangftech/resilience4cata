@@ -179,11 +179,11 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
 
 ## 调用与延迟指标（1.4.0） :id=call-metrics
 
-状态：维护者于 2026-12-04 **批准**：三种策略及其结果、每个实例的配置键、每种结果一个计数和一个总耗时，以及同步重试的成功只由 1.4.0 处理器生成的代码计数（[路线图](roadmap.md#call-metrics)）。首次测量后，维护者选择用两个键代替一个，使计数永远不必为读取时钟付出代价（[开销](#call-metrics-cost)）。
+状态：维护者于 2026-12-04 **批准**：三种策略及其结果、每个实例的配置键、每种结果一个计数和一个总耗时，以及同步重试的成功只由 1.4.0 处理器生成的代码计数（[路线图](roadmap.md#call-metrics)）。首次测量后，维护者选择用两个键代替一个，使计数永远不必为读取时钟付出代价（[开销](#call-metrics-cost)）；在实现导出器之前，又选择用耗时计数器代替计时器（[如何保存](#call-metrics-storage)）。已在 #209 和 #210 中完成。
 
 ### 计数内容 :id=call-metrics-outcomes
 
-| 策略 | 指标（Micrometer、OpenTelemetry） | 结果 |
+| 策略 | 指标（Micrometer、OpenTelemetry），标签 `outcome` | 结果 |
 |---|---|---|
 | Circuit breaker | `r4c.circuitbreaker.calls` | `success`、`failure`、`ignored`：breaker 对调用的分类 |
 | Retry | `r4c.retry.calls` | `success_without_retry`、`success_with_retry`、`failure_without_retry`、`failure_with_retry` |
@@ -193,6 +193,7 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
 - **重试的耗时**涵盖所有尝试及其间的等待，即调用方等待的时间。被 classifier 拒绝且没有剩余重试的结果算作失败，classifier 抛出异常也一样。
 - **被取消的调用**不计数，与 breaker 对其窗口的处理一致。
 - **禁用的超时**不计任何内容：它没有要计时的层。
+- **共享同一 timeout id 的调用点**各自拥有自己的 timeout（不同于其他策略，那些策略的实例由调用点共享），但计入第一个调用点的计数器，以便句柄和导出器能看到每一次调用；由第一个调用点的键决定。
 
 ### 如何开启 :id=call-metrics-switch
 
@@ -205,7 +206,7 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
 ### 如何保存 :id=call-metrics-storage
 
 - **每种结果一个用于计数的 `LongAdder`**，开启 `recordLatency` 时再加一个用于纳秒总和，放在仅当某个键开启时才存在的 `CallCounters` 对象中。分段计数器避免同时计数的线程写入同一缓存行。
-- **没有直方图：**Micrometer 在抓取时读取这些 adder：计数用 `FunctionCounter`，开启 `recordLatency` 时用 `FunctionTimer`（速率和平均耗时）。百分位数需要分桶，之后可以添加而无需改动这里的任何内容。
+- **导出为两个计数器，没有直方图：**指标模块在采集时读取这些 adder。对开启了任一键的每个实例，`r4c.<policy>.calls` 统计调用次数（`FunctionCounter`，在 OpenTelemetry 中为 observable counter）；开启 `recordLatency` 时，`r4c.<policy>.calls.duration` 以秒为单位累计其耗时；平均耗时由两者的速率相除得到。最初的计划是在开启 `recordLatency` 时使用 `FunctionTimer`，但那样会把开启和未开启它的实例的计数放进两个 Prometheus 序列（`r4c_retry_calls_total` 和 `r4c_retry_calls_seconds_count`），而且 OpenTelemetry 无法让同一个名称对应两种仪器类型。百分位数需要分桶，之后可以添加而无需改动这里的任何内容。
 - **时钟：**仅在 `recordLatency` 开启时，每次调用在开始和结束时各读取一次 registry 的时钟（测试中为 `ManualClock`）。breaker 仅在慢调用检测或 `recordLatency` 需要时才在开始时读取时钟。timeout 的异步截止对象仅在此时于子类中保存开始时间，因此关闭时对象不会变大。
 
 ### 生成的代码 :id=call-metrics-generated

@@ -52,7 +52,8 @@ class ContractTest {
     void produceEverything() throws Exception {
         MicrometerMetrics micrometer = MicrometerMetrics.create(meters);
         OpenTelemetryMetrics openTelemetry = OpenTelemetryMetrics.create(provider);
-        registry = micrometer.register(openTelemetry.register(ResilienceTesting.registry(clock))).build();
+        registry = micrometer.register(openTelemetry.register(
+                MetricsParityTest.withCallMetrics(ResilienceTesting.registry(clock)))).build();
         micrometer.bindTo(registry);
         openTelemetry.bindTo(registry);
         MetricsParityTest.produceEveryMetric(registry, clock);

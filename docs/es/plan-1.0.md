@@ -210,7 +210,7 @@ Aditivo, así que no bloquea congelar la API. Más o menos en orden de valor. Lo
   - **Resultado:** hecho para 1.2.0, de forma aditiva: `Ticker.addAdvanceListener` devuelve un `Registration`, y un registry que ya no es alcanzable deja de escuchar a su ticker; `registry.retry(id)`, `hedge(id)` y `timeout(id)` devuelven handles; `addInstanceListener` pasa el tipo y el id de cada instancia nueva; `ConfigException.details()` da el código de cada problema separado de su mensaje (la clave y el origen siguen en el mensaje; `ConfigProblem` puede ganarlos como componentes). Los eventos siguen llevando solo `nanoTime`, por decisión del dueño: un listener se ejecuta en el thread del evento, así que `Instant.now()` en él es la hora del evento, como dice la guía de observabilidad.
 - Funciones que Resilience4j tiene, cada una por decidir (construirla, o documentar por qué no): bulkhead con thread pool, cache, RxJava, soporte de Kotlin, una transición automática de open a half-open, endpoints de eventos, llevar el contexto de quien llama a los intentos de un hedge.
   - **Resultado:** cada una decidida en la [hoja de ruta](roadmap.md) (propuesto, para que el dueño lo confirme punto por punto). Sus tareas:
-  - [ ] Fase 1 (1.4.0): [métricas de llamadas y de latencia](roadmap.md#call-metrics), opcionales.
+  - [x] Fase 1 (1.4.0): [métricas de llamadas y de latencia](roadmap.md#call-metrics), opcionales (#209, #210).
   - [x] Fase 1 (1.4.0): [contexto para los inicios asíncronos](roadmap.md#context) (#204, #205, #207).
   - [x] Fase 1 (1.4.0): [Retrofit y Vert.x](roadmap.md#retrofit-vertx), probados y documentados (#208).
   - [ ] Fase 2 (1.5.0): [paso automático a half-open](roadmap.md#auto-half-open), opcional.

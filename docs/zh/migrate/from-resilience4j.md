@@ -9,7 +9,7 @@ resilience4cata 为纯 Java 21+ 提供八种策略（重试、对冲请求、熔
 - Quarkus 之外的 CDI，或 AspectJ（resilience4cata 与 Spring Boot 4 和 3.5、Micronaut 5 和 4 以及 Quarkus 集成：见[下文](#spring-boot)）；
 - RxJava 或 Kotlin 协程操作符（resilience4cata 支持 `CompletionStage`、`CompletableFuture`，以及借助 `resilience4cata-reactor` 支持 Reactor 的 `Mono` 和 `Flux`：见[下文](#reactor)）；
 - 线程池舱壁隔离或缓存；
-- 每次调用的计数和延迟，或列出最近事件的端点（[下文](#no-success-metrics)）；
+- 列出最近事件的端点；
 - 在运行时修改策略的配置（resilience4cata 在设计上只解析一次配置）；
 - 21 之前的 Java 版本。
 
@@ -132,10 +132,10 @@ Resilience4j 的 `resilience4j-hedge` 模块（2.x）与我们一样是纯编程
 | `resilience4j.circuitbreaker.state` | `r4c.circuitbreaker.state` | 两者都是当前状态为 1，其他为 0 |
 | `resilience4j.circuitbreaker.failure.rate`, `.slow.call.rate` | `r4c.circuitbreaker.failure.rate`, `.slow.call.rate` | 两者都是百分比 |
 | `resilience4j.circuitbreaker.not.permitted.calls`, `.calls{kind=not_permitted}` | `r4c.calls.rejected{kind=circuitbreaker}` | |
-| `resilience4j.circuitbreaker.calls{kind=successful\|failed\|ignored}` | 无 | 没有按调用的计数器（[下文](#no-success-metrics)） |
+| `resilience4j.circuitbreaker.calls{kind=successful\|failed\|ignored}` | `r4c.circuitbreaker.calls{outcome=success\|failure\|ignored}`, `r4c.circuitbreaker.calls.duration` | 仅在开启 `recordCalls` 或 `recordLatency` 时（[下文](#no-success-metrics)） |
 | `resilience4j.circuitbreaker.buffered.calls`, `.slow.calls` | 无 | 快照中的 `bufferedCalls` 和 `slowCalls` |
-| `resilience4j.retry.calls{kind=…}` | `r4c.retry.retries`, `r4c.retry.gave.up{reason}` | 只有重试和放弃，没有成功计数 |
-| `resilience4j.timelimiter.calls{kind=timeout}` | `r4c.timeout.timed.out` | |
+| `resilience4j.retry.calls{kind=…}` | `r4c.retry.calls{outcome=…}`；另有 `r4c.retry.retries`, `r4c.retry.gave.up{reason}` | 结果为 `success_without_retry`、`success_with_retry`、`failure_without_retry`、`failure_with_retry`；仅在开启 `recordCalls` 或 `recordLatency` 时 |
+| `resilience4j.timelimiter.calls{kind=successful\|failed\|timeout}` | `r4c.timeout.calls{outcome=success\|failure\|timeout}`；另有 `r4c.timeout.timed.out` | `outcome` 仅在开启 `recordCalls` 或 `recordLatency` 时 |
 | `resilience4j.bulkhead.available.concurrent.calls` | `r4c.bulkhead.concurrent.calls` | 我们的统计正在使用的槽位，而不是空闲的 |
 | `resilience4j.bulkhead.max.allowed.concurrent.calls` | `r4c.bulkhead.max.concurrent` | |
 | `resilience4j.ratelimiter.available.permissions` | `r4c.ratelimiter.available.permits` | |
@@ -184,9 +184,9 @@ Resilience4j 的实例由使用其名称的所有地方共享。在 resilience4c
 
 没有注解处理器就不会生成任何东西，`Resilient.of` 会以 [R4C-RT-003](../errors.md#r4c-rt-003) 失败。在 Spring Boot、Micronaut 和 Quarkus 中，类或接口带有注解但没有生成类的 bean 会使启动（或 Quarkus 构建）以 [R4C-SPR-006](../errors.md#r4c-spr-006)、[R4C-MN-007](../errors.md#r4c-mn-007) 或 [R4C-QK-008](../errors.md#r4c-qk-008) 失败，而不是在没有保护的情况下运行。没有反射或代理的回退方案。
 
-### 没有成功或延迟指标 :id=no-success-metrics
+### 成功和延迟指标为可选开启 :id=no-success-metrics
 
-Resilience4j 统计每一次调用（它的重试和熔断器的 `calls` meter，以及它的 time limiter 的）。resilience4cata 不保留按调用的计数器，因为那会在每次调用时产生一次共享写入；它统计出错的情况（拒绝、重试、放弃、超时、降级），并以 gauge 暴露状态。请在你已经测量请求的地方统计成功次数和延迟，例如使用 Micrometer 的 `@Timed` 或你的 HTTP 服务器的指标（[原因](../faq.md#success-metrics)）。计划提供可选开启的调用指标（[路线图](../roadmap.md#call-metrics)）。
+Resilience4j 统计每一次调用并为其计时（它的熔断器、重试和 time limiter 的 `calls` meter）。resilience4cata 只对你设置了 `recordCalls = true`（按结果计数，不读取时钟）或 `recordLatency = true`（还记录耗时）的熔断器、重试或超时实例这样做，因为它会给每次调用带来开销（[开销](../benchmarks.md#call-metrics)）。meter 为 `r4c.<policy>.calls` 和 `r4c.<policy>.calls.duration`，带 `outcome` 标签（[Micrometer](../guides/micrometer.md#call-metrics)）；耗时是以秒为单位的计数器，而不是计时器，因此仪表板用两个速率相除得到平均值。同步重试只有在 1.4.0 处理器生成的代码中才会统计成功。
 
 ### 带注解的类与 `@Transactional` :id=transactions
 

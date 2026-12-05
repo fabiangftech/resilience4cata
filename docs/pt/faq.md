@@ -82,7 +82,7 @@ Com o [módulo Micrometer](guides/micrometer.md) (`resilience4cata-micrometer`):
 
 ### Ele conta chamadas bem-sucedidas ou mede latência? :id=success-metrics
 
-Não. Chamadas bem-sucedidas não publicam evento nem atualizam contador: um contador em cada chamada seria uma escrita em memória compartilhada no hot path. Meça a contagem de chamadas e a latência no seu próprio código ou com as métricas do seu framework. Um opt-in, para os dashboards que precisam delas, está planejado ([roadmap](roadmap.md#call-metrics)).
+Só para as instâncias que você escolher. Desligado por padrão, chamadas bem-sucedidas não publicam evento nem atualizam contador, já que um contador em cada chamada seria uma escrita em memória compartilhada no hot path. Defina `recordCalls = true` em um circuit breaker, retry ou timeout para contar suas chamadas por resultado, ou `recordLatency = true` para também somar sua duração, o que lê o relógio duas vezes por chamada ([custo](benchmarks.md#call-metrics)). Os módulos Micrometer e OpenTelemetry as exportam como `r4c.<policy>.calls` e `r4c.<policy>.calls.duration` ([Micrometer](guides/micrometer.md#call-metrics)).
 
 ### Como testo código que espera segundos entre retries? :id=testing
 

@@ -92,12 +92,19 @@ PaymentGateway payments = Resilient.of(PaymentGateway.class, delegate, registry)
 | `r4c.ratelimiter.available.permits` | `ObservableLongGauge` | `{permit}` | `name` | 快照 `availablePermits` |
 | `r4c.adaptivelimit.limit` | `ObservableLongGauge` | `{call}` | `name` | 快照 `limit` |
 | `r4c.adaptivelimit.concurrent.calls` | `ObservableLongGauge` | `{call}` | `name` | 快照 `concurrentCalls` |
+| `r4c.circuitbreaker.calls` | `ObservableLongCounter` | `{call}` | `name`, `outcome` (`success`, `failure`, `ignored`) | `callStats()`，需开启 `recordCalls` 或 `recordLatency` |
+| `r4c.circuitbreaker.calls.duration` | `ObservableDoubleCounter` | `s` | `name`, `outcome` | `callStats()`，需开启 `recordLatency` |
+| `r4c.retry.calls` | `ObservableLongCounter` | `{call}` | `name`, `outcome` (`success_without_retry`, `success_with_retry`, `failure_without_retry`, `failure_with_retry`) | `callStats()`，需开启 `recordCalls` 或 `recordLatency` |
+| `r4c.retry.calls.duration` | `ObservableDoubleCounter` | `s` | `name`, `outcome` | `callStats()`，需开启 `recordLatency` |
+| `r4c.timeout.calls` | `ObservableLongCounter` | `{call}` | `name`, `outcome` (`success`, `failure`, `timeout`) | `callStats()`，需开启 `recordCalls` 或 `recordLatency` |
+| `r4c.timeout.calls.duration` | `ObservableDoubleCounter` | `s` | `name`, `outcome` | `callStats()`，需开启 `recordLatency` |
 
 - **比率是百分比**（0 到 100），单位为 `%`，与快照和 Micrometer 模块一致，而不是单位为 `1` 的比值（0 到 1）。
 - **比率在有意义之前没有数据点。** 在熔断器的窗口积累到 `minimumCalls` 次调用之前（半开时为 `halfOpenCalls`），在熔断器打开、强制打开或禁用时（此时没有窗口），以及对于 `slow.call.rate` 在慢调用检测关闭时，快照报告 `-1`。OpenTelemetry 的数据点不能是 NaN，因此模块在那次采集中不为该实例记录数据点：该序列会出现空缺。
 - **舱壁隔离的 gauge 就是 gauge**，而不是 `ObservableUpDownCounter`，这样每个后端看到的类型都与 Micrometer 模块相同。
 - `reason` 跟随 `RetryEvent.Reason`：后续版本新增的原因会作为新的属性值出现，模块无需改动。
 - instrumentation scope 为 `dev.resilience4cata`，scope 版本为模块的版本。
+- **调用计数** 只对开启了 `recordCalls` 或 `recordLatency` 的实例存在（两者的说明见 [Micrometer](micrometer.md#call-metrics)）。耗时是以秒为单位的第二个计数器，而不是直方图：平均耗时等于 `.duration` 的速率除以调用次数的速率。
 
 不要把异常类或消息作为属性：在实践中它们是无界的。重试和超时实例没有 gauge：它们的状态就是它们的配置。
 
@@ -107,6 +114,7 @@ PaymentGateway payments = Resilient.of(PaymentGateway.class, delegate, registry)
 - **每个事件的开销是一次计数器 `add`。** 监听器从缓存中找到事件的 `Attributes`（每个实例和属性值构建一次，因为 OpenTelemetry 属性是不可变的），因此除了事件记录本身之外不做任何内存分配；随后 SDK 自己的 `add` 执行聚合工作，并且一旦序列存在，也不再做任何内存分配（已用 SDK 1.62.0 和 1.67.0 的测试检查）。事件只在拒绝、重试、放弃、状态转换、超时和降级时发布。
 - **两次采集之间 gauge 没有开销。** 一个批量回调在每次采集时构建一个 `registry.snapshot()`，它会遍历熔断器的窗口，频率为 reader 的间隔。
 - **监听器从不抛出异常**：OpenTelemetry 内部的失败通过 `System.Logger` 以 `DEBUG` 级别记录，调用继续进行。
+- **开启 `recordCalls` 或 `recordLatency` 时，** 每次调用都会累加到策略中的分段计数器，`recordLatency` 还会读取两次时钟（[已测量](../benchmarks.md#call-metrics)）；批量回调在每次采集时读取这些计数器。
 
 尚未测量：一个事件在 SDK 聚合下所花的时间。
 

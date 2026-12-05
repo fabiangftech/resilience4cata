@@ -86,6 +86,12 @@ Os nomes e tags são os de [Observabilidade](observability.md#metric-names); a c
 | `r4c.ratelimiter.available.permits` | gauge | `name` | `r4c_ratelimiter_available_permits` |
 | `r4c.adaptivelimit.limit` | gauge | `name` | `r4c_adaptivelimit_limit` |
 | `r4c.adaptivelimit.concurrent.calls` | gauge | `name` | `r4c_adaptivelimit_concurrent_calls` |
+| `r4c.circuitbreaker.calls` | function counter | `name`, `outcome` = `success` \| `failure` \| `ignored` | `r4c_circuitbreaker_calls_total` |
+| `r4c.circuitbreaker.calls.duration` | function counter, seconds | `name`, `outcome` | `r4c_circuitbreaker_calls_duration_seconds_total` |
+| `r4c.retry.calls` | function counter | `name`, `outcome` = `success_without_retry` \| `success_with_retry` \| `failure_without_retry` \| `failure_with_retry` | `r4c_retry_calls_total` |
+| `r4c.retry.calls.duration` | function counter, seconds | `name`, `outcome` | `r4c_retry_calls_duration_seconds_total` |
+| `r4c.timeout.calls` | function counter | `name`, `outcome` = `success` \| `failure` \| `timeout` | `r4c_timeout_calls_total` |
+| `r4c.timeout.calls.duration` | function counter, seconds | `name`, `outcome` | `r4c_timeout_calls_duration_seconds_total` |
 
 Os valores das tags são em minúsculas: estados `closed`, `open`, `half_open`, `forced_open`, `disabled`; motivos do retry `max_attempts`, `max_duration`, `not_retryable`, `interrupted`, `classifier_failed`, `budget_exhausted`; motivos do hedge `delay`, `failure` (`hedged`) e `budget_exhausted`, `rejected`, `aborted` (`skipped`) (um motivo adicionado em uma versão posterior aparece sozinho).
 
@@ -94,6 +100,7 @@ Quando cada medidor aparece:
 - **Os contadores** são registrados no seu primeiro evento: um serviço que nunca fez retry ainda não tem a série `r4c_retry_retries_total`. Em PromQL, `… or vector(0)` preenche a lacuna quando você precisa de um zero.
 - **Os gauges** são registrados quando a instância recebe o bind: as cinco séries `state` do circuit breaker (uma vale 1, as outras 0), suas duas taxas, os três gauges do bulkhead, o do rate limiter e os dois do adaptive limit. Retries, hedges, timeouts e fallbacks não têm gauges.
 - **As taxas são NaN** até a janela do breaker conter `minimumCalls` chamadas, enquanto o breaker está aberto, forçado a abrir ou desativado (não há janela então), e, para a taxa de chamadas lentas, quando a detecção de chamadas lentas está desligada (sem `slowCallDuration`). O Prometheus armazena NaN como valor; os gráficos mostram uma lacuna.
+- **As contagens de chamadas** são registradas quando a instância recebe o bind, só para instâncias com `recordCalls` ou `recordLatency` ligado, com uma série por resultado desde o início; as séries `.duration`, só com `recordLatency`. As outras instâncias não têm nenhuma ([abaixo](#call-metrics)).
 
 ## O que o Prometheus mostra :id=prometheus
 
@@ -121,6 +128,38 @@ r4c_retry_retries_total{name="payments"} 3.0
 
 A taxa de falhas é NaN porque o breaker está aberto. O rate limiter mostra 98 de 100 permissões: quatro tentativas pegaram uma cada, e os atrasos do retry devolveram algumas (o teste roda no [relógio manual](testing.md), então os números são exatos).
 
+## Contagens e latência de chamadas :id=call-metrics
+
+O Resilience4j conta e mede o tempo de cada chamada. O resilience4cata faz isso só para as instâncias que você escolher, porque custa algo a cada chamada ([custo](../benchmarks.md#call-metrics)). Ligue na configuração, para uma instância, uma configuração nomeada ou os defaults, de um circuit breaker, um retry ou um timeout (ou nos seus builders):
+
+- `recordCalls = true` conta as chamadas por resultado, e não lê nenhum relógio;
+- `recordLatency = true` também as conta, e soma sua duração por resultado.
+
+```properties
+instances.payments.retry.recordLatency=true
+```
+
+No Spring Boot fica sob `resilience4cata` ([Spring Boot](spring.md#configuration)), e todas as formas estão na [referência de configuração](../reference/configuration.md#key-forms).
+
+Cada resultado é um contador, então um dashboard lê taxas dele. A duração é um segundo contador, em segundos: a duração média de um resultado é a taxa de um sobre a taxa do outro. Não há histograma, então não há percentis. Com `recordLatency` em um retry chamado `accounts`, depois de uma chamada que teve sucesso de primeira em 120 ms e outra que teve sucesso na segunda tentativa depois de 200 ms, um scrape contém (um scrape real nos testes do projeto):
+
+<!-- snippet: micrometer-prometheus-calls -->
+```text
+r4c_retry_calls_total{name="accounts",outcome="failure_with_retry"} 0.0
+r4c_retry_calls_total{name="accounts",outcome="failure_without_retry"} 0.0
+r4c_retry_calls_total{name="accounts",outcome="success_with_retry"} 1.0
+r4c_retry_calls_total{name="accounts",outcome="success_without_retry"} 1.0
+r4c_retry_calls_duration_seconds_total{name="accounts",outcome="failure_with_retry"} 0.0
+r4c_retry_calls_duration_seconds_total{name="accounts",outcome="failure_without_retry"} 0.0
+r4c_retry_calls_duration_seconds_total{name="accounts",outcome="success_with_retry"} 0.2
+r4c_retry_calls_duration_seconds_total{name="accounts",outcome="success_without_retry"} 0.12
+```
+
+- **A duração do retry** cobre todas as tentativas e as esperas entre elas: o que quem chamou esperou.
+- **Um circuit breaker** conta como classificou a chamada; as chamadas que ele rejeitou estão em `r4c.calls.rejected`.
+- **Pontos de chamada que compartilham o id de um timeout** (pipelines construídos com um mesmo id) são contados juntos, e as chaves do primeiro decidem.
+- **Um retry síncrono conta seus sucessos** só em código gerado pelo processador 1.4.0 ou posterior: recompile com ele ([design](../design.md#call-metrics-generated)).
+
 ## Painéis do Grafana :id=grafana
 
 PromQL para os painéis de que a maioria dos serviços precisa:
@@ -137,6 +176,8 @@ PromQL para os painéis de que a maioria dos serviços precisa:
 | Folga do rate limiter | `min by (instance) (r4c_ratelimiter_available_permits)` | perto de 0 significa que quem chama está sendo limitado |
 | Timeouts por segundo | `sum by (instance) (rate(r4c_timeout_timed_out_total[5m]))` | |
 | Fallbacks por segundo | `sum by (instance) (rate(r4c_fallback_applied_total[5m]))` | a fração de respostas degradadas |
+| Chamadas por segundo, por resultado | `sum by (name, outcome) (rate(r4c_retry_calls_total[5m]))` | com `recordCalls` ou `recordLatency`; o mesmo para `r4c_circuitbreaker_calls_total` e `r4c_timeout_calls_total` |
+| Duração média | `rate(r4c_retry_calls_duration_seconds_total[5m]) / rate(r4c_retry_calls_total[5m])` | com `recordLatency`; por resultado |
 
 ## Cardinalidade :id=cardinality
 
@@ -146,6 +187,7 @@ Toda série carrega `name`, e suas outras tags têm um conjunto fixo de valores,
 - um retry: uma série `retries` e uma série `gave.up` por motivo que ocorreu;
 - um hedge: até duas séries `hedged`, uma `won`, uma `failed`, e uma série `skipped` por motivo que ocorreu;
 - um bulkhead: 3 gauges e uma `rejected`; um rate limiter: 1 gauge e uma `rejected`; um timeout ou um fallback: um contador.
+- com `recordCalls`: mais 3 séries para um circuit breaker ou um timeout, 4 para um retry; com `recordLatency`, o dobro.
 
 Mantenha os ids de instância limitados: eles vêm do seu código (um `name` de anotação, um método, um id de pipeline), então são, a menos que você construa ids de pipeline a partir de dados da requisição. Nunca faça isso, nem pelas métricas nem pelas próprias políticas, que então nunca compartilhariam estado. Prefira um `name` compartilhado pelos métodos que chamam a mesma dependência: uma série por dependência é mais fácil de ler que uma por método. Não adicione você mesmo a classe ou a mensagem da exceção como tag: na prática, elas são ilimitadas.
 
@@ -167,5 +209,6 @@ metrics.close(); // removes every meter it registered; the services keep working
 - Um **evento** (um retry, uma rejeição, uma transição, um timeout, um fallback) custa uma busca do contador em cache pelo id da instância, uma leitura de array e o incremento do Micrometer. O primeiro evento de cada contador o registra no Micrometer. Além do próprio registro do evento, um evento em cache não aloca nada (um teste verifica isso). Se o Micrometer lançar (um registry que rejeita um medidor, por exemplo), `core` passa a exceção ao uncaught exception handler da thread e a chamada continua.
 - Um **scrape** lê os handles; as duas taxas fazem um snapshot do breaker cada, que percorre a janela do breaker.
 - **Criar uma instância** (ao envolver um serviço ou construir um pipeline) lista as instâncias do registry uma vez para registrar os novos gauges.
+- Com **`recordCalls` ou `recordLatency`**, cada chamada soma em contadores distribuídos na política, e `recordLatency` lê o relógio duas vezes ([medido](../benchmarks.md#call-metrics)); um scrape lê os contadores. Desligados, nada muda.
 
 O overhead do módulo ainda não foi medido.

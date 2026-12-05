@@ -92,12 +92,19 @@ Cada métrica tiene un atributo `name`: el id de la instancia de la política (e
 | `r4c.ratelimiter.available.permits` | `ObservableLongGauge` | `{permit}` | `name` | `availablePermits` del snapshot |
 | `r4c.adaptivelimit.limit` | `ObservableLongGauge` | `{call}` | `name` | `limit` del snapshot |
 | `r4c.adaptivelimit.concurrent.calls` | `ObservableLongGauge` | `{call}` | `name` | `concurrentCalls` del snapshot |
+| `r4c.circuitbreaker.calls` | `ObservableLongCounter` | `{call}` | `name`, `outcome` (`success`, `failure`, `ignored`) | `callStats()`, con `recordCalls` o `recordLatency` |
+| `r4c.circuitbreaker.calls.duration` | `ObservableDoubleCounter` | `s` | `name`, `outcome` | `callStats()`, con `recordLatency` |
+| `r4c.retry.calls` | `ObservableLongCounter` | `{call}` | `name`, `outcome` (`success_without_retry`, `success_with_retry`, `failure_without_retry`, `failure_with_retry`) | `callStats()`, con `recordCalls` o `recordLatency` |
+| `r4c.retry.calls.duration` | `ObservableDoubleCounter` | `s` | `name`, `outcome` | `callStats()`, con `recordLatency` |
+| `r4c.timeout.calls` | `ObservableLongCounter` | `{call}` | `name`, `outcome` (`success`, `failure`, `timeout`) | `callStats()`, con `recordCalls` o `recordLatency` |
+| `r4c.timeout.calls.duration` | `ObservableDoubleCounter` | `s` | `name`, `outcome` | `callStats()`, con `recordLatency` |
 
 - **Las tasas son porcentajes** (de 0 a 100) con unidad `%`, como en el snapshot y en el módulo de Micrometer, no proporciones (de 0 a 1) con unidad `1`.
 - **Una tasa no tiene punto hasta que significa algo.** El snapshot reporta `-1` hasta que la ventana del breaker contiene `minimumCalls` llamadas (`halfOpenCalls` mientras está semiabierto), mientras el breaker está abierto, forzado abierto o deshabilitado (no hay ventana) y, para `slow.call.rate`, cuando la detección de llamadas lentas está desactivada. Los puntos de OpenTelemetry no pueden ser NaN, así que el módulo no registra ningún punto para esa instancia en esa recolección: la serie tiene un hueco.
 - **Los gauges del bulkhead son gauges**, no `ObservableUpDownCounter`, para que todos los backends vean el mismo tipo que con el módulo de Micrometer.
 - `reason` sigue a `RetryEvent.Reason`: un motivo agregado en una versión posterior aparece como un nuevo valor del atributo sin ningún cambio en el módulo.
 - El instrumentation scope es `dev.resilience4cata`, con la versión del módulo como versión del scope.
+- **Las cuentas de llamadas** existen solo para las instancias con `recordCalls` o `recordLatency` activado ([Micrometer](micrometer.md#call-metrics) explica las dos). La duración es un segundo contador en segundos, no un histograma: la media es la tasa de `.duration` sobre la tasa de las llamadas.
 
 No agregues la clase ni el mensaje de la excepción como atributo: en la práctica no están acotados. Las instancias de retry y timeout no tienen gauges: su estado es su configuración.
 
@@ -107,6 +114,7 @@ No agregues la clase ni el mensaje de la excepción como atributo: en la prácti
 - **Cada evento cuesta un `add` en un contador.** El listener encuentra los `Attributes` del evento en una caché (construidos una vez por instancia y valores de atributos, ya que los atributos de OpenTelemetry son inmutables), así que no asigna nada aparte del propio record del evento; después, el `add` del SDK hace su trabajo de agregación y, una vez que la serie existe, tampoco asigna nada (comprobado por un test con el SDK 1.62.0 y 1.67.0). Los eventos se publican solo en rechazos, retries, abandonos, transiciones, timeouts y fallbacks.
 - **Los gauges no cuestan nada entre recolecciones.** Un solo batch callback construye un `registry.snapshot()` por recolección, que recorre las ventanas de los breakers, al intervalo del reader.
 - **El listener nunca lanza excepciones**: un fallo dentro de OpenTelemetry se registra en `DEBUG` mediante `System.Logger` y la llamada continúa.
+- **Con `recordCalls` o `recordLatency`,** cada llamada suma en contadores repartidos dentro de la política, y `recordLatency` lee el reloj dos veces ([medido](../benchmarks.md#call-metrics)); el batch callback lee los contadores en cada recolección.
 
 Aún no medido: el tiempo que tarda un evento con la agregación del SDK.
 

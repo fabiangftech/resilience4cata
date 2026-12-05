@@ -67,7 +67,10 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
     private final java.util.function.LongSupplier ticker;
     private final @Nullable EventSink<TimeoutEvent.TimedOut> timedOut;
     private final PolicyEnvironment environment;
-    /** {@code null} unless {@code recordCalls} or {@code recordLatency} is on and the timeout is enabled. */
+    /**
+     * {@code null} unless {@code recordCalls} or {@code recordLatency} is on and the timeout is enabled; shared by the
+     * call sites with this id, which the first one's keys decide.
+     */
     private final @Nullable CallCounters calls;
     /** {@code recordLatency} on an enabled timeout: calls read the clock when they start and end. */
     private final boolean latency;
@@ -91,9 +94,25 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
      */
     @dev.resilience4cata.annotation.Internal
     public TimeoutPolicy(String id, TimeoutConfig config, PolicyEnvironment environment) {
+        this(id, config, environment, null);
+    }
+
+    /**
+     * Creates a timeout policy for a call site that shares its id with call sites created before it. Unlike the other
+     * policies, each call site has its own timeout, but the calls of every call site with one id are counted
+     * together, in {@code first}'s counters: {@code first}'s {@code recordCalls} and {@code recordLatency} decide.
+     *
+     * @param id the policy's id, used in the exception message
+     * @param config the configuration
+     * @param environment the watchdog and timer to use
+     * @param first the first call site's timeout with this id, or {@code null} if this is the first
+     * @since 1.4.0
+     */
+    @dev.resilience4cata.annotation.Internal
+    public TimeoutPolicy(String id, TimeoutConfig config, PolicyEnvironment environment, @Nullable TimeoutPolicy first) {
         this(id, config, config.enabled() ? environment.watchdog() : null,
                 config.enabled() ? environment.timeoutTimer() : null, config.enabled() ? environment.manual : null,
-                environment);
+                environment, first);
     }
 
     TimeoutPolicy(String id, TimeoutConfig config, @Nullable Watchdog watchdog) {
@@ -101,17 +120,17 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
     }
 
     TimeoutPolicy(String id, TimeoutConfig config, @Nullable Watchdog watchdog, @Nullable TimeoutTimer timer) {
-        this(id, config, watchdog, timer, null, PolicyEnvironment.DEFAULT);
+        this(id, config, watchdog, timer, null, PolicyEnvironment.DEFAULT, null);
     }
 
     /** For tests: a manual watchdog and timer, and the listeners of {@code events}. */
     TimeoutPolicy(String id, TimeoutConfig config, @Nullable Watchdog watchdog, @Nullable TimeoutTimer timer,
             PolicyEnvironment events) {
-        this(id, config, watchdog, timer, null, events);
+        this(id, config, watchdog, timer, null, events, null);
     }
 
     private TimeoutPolicy(String id, TimeoutConfig config, @Nullable Watchdog watchdog, @Nullable TimeoutTimer timer,
-            @Nullable Ticker manual, PolicyEnvironment environment) {
+            @Nullable Ticker manual, PolicyEnvironment environment, @Nullable TimeoutPolicy first) {
         this.id = id;
         this.environment = environment;
         this.ticker = environment.ticker;
@@ -120,8 +139,10 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
         this.config = config;
         this.enabled = config.enabled();
         this.timeoutNanos = config.timeout().toNanos();
-        this.calls = config.enabled() ? CallCounters.of(config.recordCalls(), config.recordLatency(), CallCounters.TIMEOUT) : null;
-        this.latency = config.enabled() && config.recordLatency();
+        CallCounters counters = first != null ? first.calls
+                : CallCounters.of(config.recordCalls(), config.recordLatency(), CallCounters.TIMEOUT);
+        this.calls = config.enabled() ? counters : null;
+        this.latency = calls != null && calls.timed();
         this.watchdog = watchdog;
         if (watchdog != null) {
             watchdog.requireTimeout(this, timeoutNanos);

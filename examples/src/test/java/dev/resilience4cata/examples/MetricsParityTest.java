@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.resilience4cata.Pipeline;
 import dev.resilience4cata.ResilienceRegistry;
+import dev.resilience4cata.config.ResilienceConfig;
 import dev.resilience4cata.micrometer.MicrometerMetrics;
 import dev.resilience4cata.opentelemetry.OpenTelemetryMetrics;
 import dev.resilience4cata.testkit.ManualClock;
@@ -17,7 +18,9 @@ import io.opentelemetry.sdk.testing.exporter.InMemoryMetricReader;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
@@ -27,7 +30,7 @@ import org.junit.jupiter.api.Test;
  * dashboard or an alert written for one reads the same with the other. Both modules watch one registry
  * here, and every metric of the specification is produced at least once.
  */
-class MetricsParityTest {
+public class MetricsParityTest {
 
     private final ManualClock clock = new ManualClock();
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
@@ -38,7 +41,8 @@ class MetricsParityTest {
     void bothModulesReportTheSameMetricsWithTheSameDescriptions() throws Exception {
         MicrometerMetrics micrometer = MicrometerMetrics.create(meters);
         OpenTelemetryMetrics openTelemetry = OpenTelemetryMetrics.create(provider);
-        ResilienceRegistry registry = micrometer.register(openTelemetry.register(ResilienceTesting.registry(clock))).build();
+        ResilienceRegistry registry = micrometer.register(openTelemetry.register(
+                withCallMetrics(ResilienceTesting.registry(clock)))).build();
         micrometer.bindTo(registry);
         openTelemetry.bindTo(registry);
 
@@ -53,7 +57,7 @@ class MetricsParityTest {
             fromOpenTelemetry.put(metric.getName(), metric.getDescription());
         }
 
-        assertThat(fromMicrometer).as("every metric of the specification").hasSize(20);
+        assertThat(fromMicrometer).as("every metric of the specification").hasSize(26);
         assertThat(fromOpenTelemetry).isEqualTo(fromMicrometer);
         provider.close();
     }
@@ -127,5 +131,27 @@ class MetricsParityTest {
         Pipeline.builder(registry, "reports", String.class).bulkhead(b -> b.maxConcurrent(1)).build().execute(() -> "r");
         Pipeline.builder(registry, "quotes", String.class)
                 .rateLimiter(r -> r.permits(2).period(Duration.ofSeconds(1))).build().execute(() -> "q");
+
+        // Call counts and their durations: recordLatency on a retry, a breaker and a timeout (withCallMetrics).
+        Pipeline<String> counted = Pipeline.builder(registry, CALL_METRICS, String.class)
+                .retry(r -> r.maxAttempts(2).delay(Duration.ZERO)).circuitBreaker()
+                .timeout(t -> t.timeout(Duration.ofSeconds(1))).build();
+        counted.execute(() -> "a");
+    }
+
+    /** The pipeline id whose retry, breaker and timeout record their calls, set by {@link #withCallMetrics}. */
+    public static final String CALL_METRICS = "accounts";
+
+    /**
+     * Turns on {@code recordLatency} for the {@value #CALL_METRICS} instances, through configuration keys rather
+     * than the builders' {@code recordLatency(true)}: these test sources also compile against the last release (the
+     * generated-code check), whose builders do not have it.
+     */
+    public static ResilienceRegistry.Builder withCallMetrics(ResilienceRegistry.Builder registry) {
+        Properties keys = new Properties();
+        for (String policy : List.of("retry", "circuitBreaker", "timeout")) {
+            keys.setProperty("instances." + CALL_METRICS + "." + policy + ".recordLatency", "true");
+        }
+        return ResilienceConfig.builder().properties("call metrics", keys).build().applyTo(registry);
     }
 }
