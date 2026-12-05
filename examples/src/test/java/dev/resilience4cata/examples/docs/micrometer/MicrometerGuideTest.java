@@ -7,6 +7,7 @@ import dev.resilience4cata.CallNotPermittedException;
 import dev.resilience4cata.Pipeline;
 import dev.resilience4cata.ResilienceRegistry;
 import dev.resilience4cata.Resilient;
+import dev.resilience4cata.examples.MetricsParityTest;
 import dev.resilience4cata.micrometer.MicrometerMetrics;
 import dev.resilience4cata.testkit.ManualClock;
 import dev.resilience4cata.testkit.ResilienceTesting;
@@ -115,10 +116,11 @@ class MicrometerGuideTest {
         ManualClock clock = new ManualClock();
         PrometheusMeterRegistry prometheus = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
         MicrometerMetrics metrics = MicrometerMetrics.create(prometheus);
-        ResilienceRegistry registry = ResilienceTesting.registry(clock).build();
+        // recordLatency on the retry, through a configuration key (MetricsParityTest.withCallMetrics)
+        ResilienceRegistry registry = MetricsParityTest.withCallMetrics(ResilienceTesting.registry(clock)).build();
         metrics.bindTo(registry);
-        Pipeline<String> accounts = Pipeline.builder(registry, "accounts", String.class)
-                .retry(r -> r.maxAttempts(2).delay(Duration.ZERO).recordLatency(true))
+        Pipeline<String> accounts = Pipeline.builder(registry, MetricsParityTest.CALL_METRICS, String.class)
+                .retry(r -> r.maxAttempts(2).delay(Duration.ZERO))
                 .build();
         clock.advance(Duration.ofSeconds(1)); // a retry that counts reads a clock at 0 as 1 ns: start elsewhere
         accounts.execute(() -> {

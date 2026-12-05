@@ -11,6 +11,7 @@ import dev.resilience4cata.CallNotPermittedException;
 import dev.resilience4cata.Pipeline;
 import dev.resilience4cata.RateLimitExceededException;
 import dev.resilience4cata.ResilienceRegistry;
+import dev.resilience4cata.examples.MetricsParityTest;
 import dev.resilience4cata.opentelemetry.OpenTelemetryMetrics;
 import dev.resilience4cata.testkit.ManualClock;
 import dev.resilience4cata.testkit.ResilienceTesting;
@@ -100,7 +101,8 @@ class OtlpExportTest {
         try (openTelemetry) {
             OpenTelemetryMetrics metrics = OpenTelemetryMetrics.create(openTelemetry);
             ManualClock clock = new ManualClock();
-            ResilienceRegistry registry = metrics.register(ResilienceTesting.registry(clock)).build();
+            ResilienceRegistry registry = metrics.register(
+                    MetricsParityTest.withCallMetrics(ResilienceTesting.registry(clock))).build();
             metrics.bindTo(registry);
             everyPolicyMakesItsMetrics(registry, clock);
 
@@ -153,10 +155,9 @@ class OtlpExportTest {
 
     /** Events for every counter of the table and instances for every gauge, rates included. */
     private static void everyPolicyMakesItsMetrics(ResilienceRegistry registry, ManualClock clock) throws Exception {
-        Pipeline.builder(registry, "accounts", String.class)
-                .retry(r -> r.recordLatency(true)).circuitBreaker(cb -> cb.recordLatency(true))
-                .timeout(t -> t.timeout(Duration.ofSeconds(1)).recordLatency(true)).build()
-                .execute(() -> "a"); // the call counts and their durations
+        Pipeline.builder(registry, MetricsParityTest.CALL_METRICS, String.class).retry().circuitBreaker()
+                .timeout(t -> t.timeout(Duration.ofSeconds(1))).build()
+                .execute(() -> "a"); // the call counts and their durations (withCallMetrics)
         Pipeline<String> search = Pipeline.builder(registry, "search", String.class)
                 .circuitBreaker(cb -> cb.windowSize(2).minimumCalls(2).slowCallDuration(Duration.ofSeconds(1))).build();
         search.execute(() -> "a");
