@@ -722,6 +722,25 @@ A diferença, com menos sem: **+1.9 MB de imagem** nos dois; **+11 ms (Spring Bo
 - Para comparar, nas mesmas máquinas: o circuit breaker do Resilience4j, que mede cada chamada, 135 ns (1 thread) e 1613 ns (4 threads); seu retry, que conta cada chamada, 22.9 ns.
 - Localmente, num Apple M1, o relógio é mais caro com contenção: `recordLatency` custou cerca de 340 ns por chamada com 4 threads (retry e timeout).
 
+## O atalho do retry assíncrono para estágios já concluídos, 1.4.0 (2026-12-06, Apple M1) :id=async-retry-done
+
+O gate de alocação do CI às vezes falhava em `AsyncBenchmark.resilience4cataStack`: 208 B em todos os forks em vez de 152, em pull requests que não tocavam o runtime. Os 56 B eram o estado por chamada do retry assíncrono (`AsyncAttempts`), criado mesmo quando a primeira tentativa já tinha terminado com sucesso; ele só ficava fora do heap quando o JIT fazia inline do `whenComplete` do estágio, o que alguns forks nos runners x86 de dois núcleos do GitHub não faziam. As outras políticas já respondiam a um estágio concluído com uma cópia completada ([0.11.0](#flux-and-done-stages)); a partir da 1.4.0 o retry também, quando não tem classifier, então nada fica por conta do JIT. Com o escape analysis desligado, o stack mede 160 B em vez de 240.
+
+Medido num Apple M1 (JDK 21), base → novo, ns/op com 1 / 4 threads (3 forks; 5 para o stack com 4 threads), ou com 1 thread e um fork para Reactor (bytes com uma thread):
+
+| Benchmark | Base | New |
+|---|---:|---:|
+| `AsyncBenchmark` retry | 19.1 / 24.5 (48 B) | **9.7 / 16.0** (24 B) |
+| `AsyncBenchmark` stack | 77.7 / 346.8 ± 2.8 (152 B) | 75.0 / 348.8 ± 2.9 (**112 B**) |
+| `ReactorBenchmark` retry | 80.1 ± 2.3 (224 B) | 70.0 ± 15.6 (**176 B**) |
+| `ReactorBenchmark` stack | 144.6 ± 4.5 (376 B) | **131.7 ± 6.9** (296 B) |
+| `FluxBenchmark` retry | 154.2 ± 6.5 (392 B) | 158.9 ± 8.5 (**288 B**) |
+| `FluxBenchmark` stack | 473.9 ± 130.8 (512 B) | 448.9 ± 7.4 (**408 B**) |
+
+- **O retry fica duas vezes mais rápido** com uma thread quando a primeira tentativa já terminou com sucesso, e aloca um future em vez de dois.
+- **O stack e os métodos `Mono` e `Flux`** alocam 40-104 B a menos por chamada; seus tempos ficam dentro do erro. Os orçamentos de `Mono` e `Flux`, o fork mais alto medido em cada máquina, não mudam até serem medidos de novo no AWS Graviton3 e no runner do CI.
+- Uma primeira tentativa ainda pendente, ou um retry com classifier, segue o caminho de antes.
+
 ## Gate de alocação :id=allocation-gate
 
 O tempo em runners de CI compartilhados é ruído, mas os bytes alocados por operação não são, então o CI usa um gate sobre eles. `./gradlew :benchmark:allocationCheck` executa todo benchmark listado em `benchmark/allocation-budgets.properties` com ajustes curtos em três forks (`-f 3 -wi 3 -w 200ms -i 3 -r 200ms -t 1 -prof gc`) e falha se o fork que menos aloca alcança o seu orçamento + 1 B/op, ou se falta um benchmark nos resultados. Três forks porque o C2 decide uma vez por JVM se faz scalar replacement de um objeto: um fork mantém os mesmos bytes em toda iteração, e o seguinte pode alocar um ou dois objetos a mais. No runner de CI (x86), 21 execuções do gate de um fork mediram `FluxBenchmark.resilience4cataPipelineStack` em 696, 728, 752 e 776 B e `resilience4cataTimeout` de 384 a 440 B, então o gate falhava de vez em quando em mudanças que não alocam nada; um aquecimento mais longo, em vez disso, colocou todo fork no valor mais alto (Apple M1). Uma alocação que o código passa a fazer aparece em todo fork, então o fork mais baixo ainda a pega. A tabela mostra os bytes de todo fork. Ele imprime uma tabela e escreve `benchmark/build/jmh/allocation-report.md`; o workflow `alloc-gate` o executa em todo PR. Acrescentar um benchmark é uma linha: `<BenchmarkClass>.<method> = <bytes per op>`.

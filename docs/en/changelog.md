@@ -17,6 +17,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A growing wait in the open state.** `waitInOpenMultiplier` and `maxWaitInOpen`, on `@CircuitBreaker` and as configuration keys: each time the breaker opens again from half-open it waits the previous wait times the multiplier, up to the limit, and back to `waitInOpen` once it closes. The multiplier is `1` by default, which keeps today's fixed wait ([circuit breaker](policies/circuit-breaker.md#attributes), [design](design.md#open-backoff)).
 - **A manifest of the protected methods, opt-in.** With `-Ar4c.manifest=true` the processor writes `META-INF/resilience4cata/manifest/<type>.json` for each protected type: its methods, their policies outermost first and the attributes the annotations set. Copied into the repository, a policy change shows up in the pull request's diff ([configuration](guides/configuration.md#manifest), [design](design.md#manifest)).
 
+### Changed :id=changed-unreleased
+
+- **An asynchronous retry whose first attempt has already succeeded** returns a completed copy at once, as the other policies do, instead of tracking the call: twice as fast on one thread and 24 B less per call, and nothing left to the JIT. A first attempt that is still pending, or a retry with a classifier, works as before ([benchmarks](benchmarks.md#async-retry-done)).
+
 ### Fixed :id=fixed-unreleased
 
 - **The class loader of a retry's or a hedge's next attempt.** When an attempt's stage failed on another thread (an HTTP client's, say), the next attempt of an async retry, or the hedge that failure started, ran with that thread's context class loader instead of the caller's, which [async methods](guides/async.md) promises. The context is now captured when the call starts.

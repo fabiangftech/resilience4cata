@@ -17,6 +17,10 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 - **打开状态下逐渐增长的等待。**`@CircuitBreaker` 上以及配置键中的 `waitInOpenMultiplier` 和 `maxWaitInOpen`：熔断器每次从半开再次打开时，等待时间为上一次等待乘以乘数，最多到上限，关闭后恢复为 `waitInOpen`。乘数默认为 `1`，即保持现在的固定等待（[熔断器](policies/circuit-breaker.md#attributes)、[设计](design.md#open-backoff)）。
 - **受保护方法的清单，需显式开启。** 使用 `-Ar4c.manifest=true` 时，处理器为每个受保护类型写出 `META-INF/resilience4cata/manifest/<类型>.json`：它的方法、由外到内的策略以及注解设置的属性。复制到仓库后，策略变更会出现在 pull request 的 diff 中（[配置](guides/configuration.md#manifest)、[设计](design.md#manifest)）。
 
+### 变更 :id=changed-unreleased
+
+- **第一次尝试已经成功的异步重试**会像其他策略一样立即返回一个已完成的副本，而不再跟踪这次调用：单线程下快一倍，每次调用少分配 24 B，且不再依赖 JIT。仍在等待中的第一次尝试，或带 classifier 的重试，行为不变（[基准测试](benchmarks.md#async-retry-done)）。
+
 ### 修复 :id=fixed-unreleased
 
 - **重试或对冲请求下一次尝试的类加载器。** 当某次尝试的 stage 在另一个线程（例如 HTTP 客户端的线程）上失败时，异步重试的下一次尝试，或由该失败启动的对冲请求，使用的是那个线程的上下文类加载器，而不是调用方的，而后者正是[异步方法](guides/async.md)所承诺的。现在上下文在调用开始时捕获。

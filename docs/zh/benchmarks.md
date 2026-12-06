@@ -722,6 +722,25 @@ resilience4cata 给原生镜像增加了什么：`./gradlew :native:footprint:fo
 - 作为对比，在同样的机器上：Resilience4j 的 circuit breaker（对每次调用计时）为 135 ns（1 线程）和 1613 ns（4 线程）；其 retry（对每次调用计数）为 22.9 ns。
 - 在本地 Apple M1 上，竞争时时钟更昂贵：4 线程时 `recordLatency` 每次调用约 340 ns（retry 和 timeout）。
 
+## 异步重试对已完成阶段的捷径，1.4.0（2026-12-06，Apple M1） :id=async-retry-done
+
+CI 的内存分配门禁有时会在 `AsyncBenchmark.resilience4cataStack` 上失败：在没有改动运行时的 pull request 中，所有 fork 都测得 208 B 而不是 152 B。多出的 56 B 是异步重试的每次调用状态（`AsyncAttempts`），即使第一次尝试已经成功也会创建；只有当 JIT 内联了该阶段的 `whenComplete` 时它才不会分配到堆上，而 GitHub 双核 x86 runner 上的部分 fork 没有内联。其他策略早已对已完成的阶段返回一个已完成的副本（[0.11.0](#flux-and-done-stages)）；从 1.4.0 起，没有 classifier 的重试也这样做，因此不再依赖 JIT。关闭逃逸分析时，stack 测得 160 B，而不是 240 B。
+
+在 Apple M1（JDK 21）上测量，base → new，1 / 4 线程的 ns/op（3 个 fork；stack 的 4 线程为 5 个 fork），Reactor 为 1 线程、1 个 fork（字节数为单线程）：
+
+| Benchmark | Base | New |
+|---|---:|---:|
+| `AsyncBenchmark` retry | 19.1 / 24.5 (48 B) | **9.7 / 16.0** (24 B) |
+| `AsyncBenchmark` stack | 77.7 / 346.8 ± 2.8 (152 B) | 75.0 / 348.8 ± 2.9 (**112 B**) |
+| `ReactorBenchmark` retry | 80.1 ± 2.3 (224 B) | 70.0 ± 15.6 (**176 B**) |
+| `ReactorBenchmark` stack | 144.6 ± 4.5 (376 B) | **131.7 ± 6.9** (296 B) |
+| `FluxBenchmark` retry | 154.2 ± 6.5 (392 B) | 158.9 ± 8.5 (**288 B**) |
+| `FluxBenchmark` stack | 473.9 ± 130.8 (512 B) | 448.9 ± 7.4 (**408 B**) |
+
+- 当第一次尝试已经成功时，**重试在单线程下快了一倍**，并且只分配一个 future 而不是两个。
+- **stack 以及 `Mono` 和 `Flux` 方法**每次调用少分配 40-104 B；耗时都在误差范围内。`Mono` 和 `Flux` 的预算取每台机器上测得的最高 fork，在 AWS Graviton3 和 CI runner 上重新测量之前保持不变。
+- 仍在等待中的第一次尝试，或带 classifier 的重试，走原来的路径。
+
 ## 内存分配门禁 :id=allocation-gate
 
 共享 CI runner 上的计时是噪声，但每次操作分配的字节数不是，因此 CI 以它为门禁。`./gradlew :benchmark:allocationCheck` 以简短的设置、三个 fork 运行 `benchmark/allocation-budgets.properties` 中列出的每个基准测试（`-f 3 -wi 3 -w 200ms -i 3 -r 200ms -t 1 -prof gc`），如果分配最少的那个 fork 达到其预算 + 1 B/op，或者某个基准测试从结果中缺失，就会失败。用三个 fork 是因为 C2 在每个 JVM 中只决定一次是否对某个对象做标量替换：一个 fork 在每次迭代中保持相同的字节数，而下一个 fork 可能多分配一两个对象。在 CI runner（x86）上，单 fork 门禁的 21 次运行测得 `FluxBenchmark.resilience4cataPipelineStack` 为 696、728、752 和 776 B，`resilience4cataTimeout` 为 384 到 440 B，因此门禁时不时会因为根本没有分配的改动而失败；更长的预热反而让每个 fork 都落在较高的值上（Apple M1）。代码开始进行的内存分配会在每个 fork 中显现，因此最低的 fork 仍然能捕获它。表格显示每个 fork 的字节数。它会打印一张表格并写入 `benchmark/build/jmh/allocation-report.md`；`alloc-gate` workflow 在每个 PR 上运行它。添加一个基准测试只需一行：`<BenchmarkClass>.<method> = <bytes per op>`。
