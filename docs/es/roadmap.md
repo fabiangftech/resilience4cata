@@ -93,7 +93,7 @@ PR #199.
 - **Hecho cuando:** tests en `examples` contra un servidor HTTP real, y una sección en la
   [guía de llamadas HTTP](guides/http-calls.md) para cada uno, o una razón escrita de por qué uno no funciona.
 
-## Fase 2: el breaker y los endpoints (1.5.0) :id=phase-2
+## Fase 2: el breaker y los endpoints (1.4.0) :id=phase-2
 
 ### Paso automático a half-open :id=auto-half-open
 
@@ -136,7 +136,7 @@ El procesador de anotaciones ve todas las políticas de un método, su orden y s
 ejecute. Resilience4j configura cada política por separado, en ejecución, así que no puede sumarlas. Estos puntos
 aprovechan eso.
 
-### Un manifiesto de los métodos protegidos (fase 2, 1.5.0) :id=manifest
+### Un manifiesto de los métodos protegidos (fase 2, 1.4.0) :id=manifest
 
 - **Qué:** el procesador escribe un recurso JSON por cada tipo protegido: cada método, sus políticas en su orden y los
   valores de los atributos de las anotaciones.
@@ -147,7 +147,7 @@ aprovechan eso.
 - **Hecho cuando:** los tests del procesador comparan el manifiesto de cada combinación de anotaciones, y una sección
   de una guía lo muestra.
 
-### Presupuestos de tiempo (fase 2, 1.5.0) :id=time-budgets
+### Presupuestos de tiempo (fase 2, 1.4.0) :id=time-budgets
 
 Un reintento de 4 intentos con un timeout de 2 segundos y backoff exponencial puede tardar mucho más de lo que espera
 quien llama, y nada lo dice hasta producción. Los valores de las políticas bastan para calcular lo máximo que puede
@@ -167,7 +167,7 @@ tardar una llamada.
   nunca la supera), con un test de fuzzing sobre combinaciones de atributos, una sección en [errores](errors.md) para
   cada código nuevo, y el atributo en la referencia de configuración.
 
-### Deadlines entre llamadas (fase 3, 1.6.0) :id=deadlines
+### Deadlines entre llamadas (fase 3, 1.5.0) :id=deadlines
 
 Hoy un método protegido que llama a otro le da todo su propio presupuesto.
 
