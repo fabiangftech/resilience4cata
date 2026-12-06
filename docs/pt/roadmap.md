@@ -32,7 +32,7 @@ marcado como feito aqui, e no [plano](plan-1.0.md#after-10), no pull request que
 | Métricas de sucesso e de latência para cada chamada | `recordCalls` e `recordLatency` por instância (1.4.0) | Coberto ([métricas](guides/micrometer.md#call-metrics)) |
 | Propagadores de contexto (`ContextPropagator`) | `ContextPropagator` no registry (1.4.0) | Coberto ([métodos assíncronos](guides/async.md#context)) |
 | Decorators de Retrofit e Vert.x | `Resilient.of` envolve o cliente | Coberto ([Retrofit](guides/http-calls.md#retrofit), [Vert.x](guides/http-calls.md#vertx)) |
-| Open → half-open automático | Half-open na próxima chamada | [Fase 2](#phase-2): opt-in |
+| Open → half-open automático | `autoHalfOpen` por instância (1.4.0) | Coberto ([circuit breaker](policies/circuit-breaker.md#auto-half-open)) |
 | `waitIntervalFunctionInOpenState` | Um `waitInOpen` fixo | [Fase 2](#phase-2) |
 | Endpoints de eventos (`/actuator/circuitbreakerevents`, …) | Eventos só por listeners | [Fase 2](#phase-2): opt-in |
 | Hedge de chamadas bloqueantes | Um erro de compilação (`R4C-HDG-001`) | [Sob demanda](#on-request) |
@@ -96,16 +96,7 @@ Feign em #199.
 
 ### Transição automática para half-open :id=auto-half-open
 
-Hoje a primeira chamada depois de `waitInOpen` move um breaker aberto para half-open, e um snapshot tirado antes dessa
-chamada diz `OPEN` ([comportamento](migrate/from-resilience4j.md#half-open)). Dashboards e health checks então mostram
-um breaker aberto muito depois de ele poder ter se recuperado.
-
-- **O quê:** um atributo, desligado por padrão, que move o breaker para half-open quando `waitInOpen` termina, sem
-  nenhuma chamada.
-- **Como:** uma tarefa no timer já existente da biblioteca para cada transição para open, não uma por chamada; a
-  transição continua sendo o mesmo compare-and-set de hoje, então o timer e uma chamada não podem ganhar os dois.
-- **Pronto quando:** a corrida entre o timer e uma chamada é testada de forma determinística e com jcstress, e o
-  breaker aberto que é coletado não deixa nenhuma tarefa de timer para trás.
+**Feito** em #213, para a 1.4.0: `autoHalfOpen` por instância, desligado por padrão ([circuit breaker](policies/circuit-breaker.md#auto-half-open), [design](design.md#auto-half-open)).
 
 ### Espera crescente no estado open :id=open-backoff
 

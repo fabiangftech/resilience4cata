@@ -212,6 +212,11 @@
     "defaultValue" : false,
     "description" : "Default recordLatency of every circuit breaker (true or false)."
   }, {
+    "name" : "resilience4cata.defaults.circuit-breaker.auto-half-open",
+    "type" : "java.lang.Boolean",
+    "defaultValue" : false,
+    "description" : "Default autoHalfOpen of every circuit breaker (true or false)."
+  }, {
     "name" : "resilience4cata.defaults.rate-limiter.enabled",
     "type" : "java.lang.Boolean",
     "defaultValue" : true,

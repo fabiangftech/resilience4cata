@@ -91,7 +91,8 @@ final class PolicyType<B, C> {
                     Attribute.classes("recordOn", CircuitBreakerConfig.Builder::recordOn),
                     Attribute.classes("ignoreOn", CircuitBreakerConfig.Builder::ignoreOn),
                     Attribute.bool("recordCalls", CircuitBreakerConfig.Builder::recordCalls),
-                    Attribute.bool("recordLatency", CircuitBreakerConfig.Builder::recordLatency)));
+                    Attribute.bool("recordLatency", CircuitBreakerConfig.Builder::recordLatency),
+                    Attribute.bool("autoHalfOpen", CircuitBreakerConfig.Builder::autoHalfOpen)));
 
     static final PolicyType<TimeoutConfig.Builder, TimeoutConfig> TIMEOUT = new PolicyType<>("timeout",
             TimeoutConfig.DEFAULTS, TimeoutConfig::toBuilder, TimeoutConfig.Builder::build,

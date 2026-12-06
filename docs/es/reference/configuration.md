@@ -123,6 +123,7 @@ Atributos de `@CircuitBreaker`. Ver [Circuit breaker](../policies/circuit-breake
 | `defaults.circuitBreaker.ignoreOn` | `R4C_DEFAULTS_CIRCUITBREAKER_IGNOREON` | lista de clases | — | clases de excepción | Fallos que no cuentan ni como éxito ni como fallo; ganan sobre `recordOn` y sobre un clasificador. |
 | `defaults.circuitBreaker.recordCalls` | `R4C_DEFAULTS_CIRCUITBREAKER_RECORDCALLS` | boolean | `false` | `true`, `false` | Cuenta las llamadas de la instancia por resultado (`success`, `failure`, `ignored`): `CircuitBreakerHandle.callStats()`, que exportan los módulos de métricas. No lee el reloj. |
 | `defaults.circuitBreaker.recordLatency` | `R4C_DEFAULTS_CIRCUITBREAKER_RECORDLATENCY` | boolean | `false` | `true`, `false` | Cuenta las llamadas como `recordCalls`, y además suma su duración por resultado. Lee el reloj dos veces por llamada: el coste está en [benchmarks](../benchmarks.md#call-metrics). |
+| `defaults.circuitBreaker.autoHalfOpen` | `R4C_DEFAULTS_CIRCUITBREAKER_AUTOHALFOPEN` | boolean | `false` | `true`, `false` | Pasa un breaker abierto a half-open cuando termina `waitInOpen`, sin ninguna llamada: una tarea de temporizador por apertura. Ver [half-open automático](../policies/circuit-breaker.md#auto-half-open). |
 
 ## Rate limiter :id=rate-limiter
 

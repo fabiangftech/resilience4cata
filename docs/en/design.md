@@ -297,6 +297,42 @@ count everything with any generated code.
 2. The Micrometer and OpenTelemetry exporters, `contract/metrics.txt`, and the documentation: the FAQ, the migration
    page and the metrics guides.
 
+## Automatic half-open (1.4.0) :id=auto-half-open
+
+Status: **approved** by the owner on 2026-12-05: a configuration key and a builder setter, with no annotation attribute
+for now: one can be added later without breaking anything, while a published one could not be removed within 1.x
+([roadmap](roadmap.md#auto-half-open)). Done in #213.
+
+- **The key:** `autoHalfOpen`, `false` by default, per instance like every other key
+  (`defaults.circuitBreaker.autoHalfOpen`, `instances.<name>.circuitBreaker.autoHalfOpen`), and
+  `CircuitBreakerConfig.Builder.autoHalfOpen(true)`. It starts background work, which an application may want in
+  production and not in its tests: a key, not a value fixed at compile time.
+- **One task per opening, on the delay timer.** Every transition to open, from any state, schedules one task through
+  `PolicyEnvironment.later`: the shared scheduled executor that already runs retry backoffs, or the registry's
+  `Ticker`. A `TimeoutTimer` lane was the first plan, but its thread wakes every `duration / 16` (between 1 and 50 ms)
+  for as long as the lane is reachable, that is for the breaker's whole life; openings are rare, and one exact task
+  each costs nothing in between.
+- **The same compare-and-set.** The task moves the open phase it was scheduled for with `transition(open, halfOpen)`,
+  as a call does. Exactly one wins; a call that loses finds the half-open phase and probes. Phases are compared by
+  identity, so a task whose opening is over (reset, forced open, disabled, or opened again) does nothing, and never
+  shortens a later opening.
+- **Probes start with the first call.** The task's half-open phase is *waiting*: the first call swaps it, by
+  compare-and-set and with no event, for a started phase of the same generation, so that `maxWaitInHalfOpen` counts
+  from the first probe. Counting from the task would open the breaker again, and reject the call, at the first call
+  after a quiet period longer than `maxWaitInHalfOpen`.
+- **Held weakly.** The task holds the breaker through a `WeakReference`, and the open phase, which does not refer to
+  the breaker. A breaker dropped while open is collected; its task fires after `waitInOpen`, does nothing, and nothing
+  stays queued.
+- **Events.** `StateTransition(OPEN, HALF_OPEN)` is published on the task's thread: a new virtual thread with the class
+  loader of the thread that opened the breaker, or the thread that advances a manual ticker. The opening is published
+  before its task is scheduled, so a wait of zero cannot publish half-open first.
+- **Cost:** nothing on the per-call path: `acquire` and `onSuccess` are unchanged, and the half-open path reads one more
+  `final` field. With the key on, one task and three small objects per opening.
+- **Tests:** the orders of the task and a call, replayed on a ticker that runs tasks when told to, with a seam for a
+  call that read the open phase before the task moved it; the same races under jcstress
+  (`CircuitBreakerAutoHalfOpenStress`); a breaker collected while open; and the real timer end to end. Every race test
+  was mutation-checked.
+
 ## Open questions
 
 None open. New questions are added here.

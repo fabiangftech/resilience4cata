@@ -213,7 +213,7 @@
   - [x] 第 1 阶段（1.4.0）：[调用和延迟指标](roadmap.md#call-metrics)，可选开启（#209、#210）。
   - [x] 第 1 阶段（1.4.0）：[异步启动的上下文](roadmap.md#context)（#204、#205、#207）。
   - [x] 第 1 阶段（1.4.0）：[Retrofit 和 Vert.x](roadmap.md#retrofit-vertx)，经过测试并有文档（#208）。
-  - [ ] 第 2 阶段（1.4.0）：[自动转换为半开](roadmap.md#auto-half-open)，可选开启。
+  - [ ] 第 2 阶段（1.4.0）：[自动转换为半开](roadmap.md#auto-half-open)，可选开启（#213）。
   - [ ] 第 2 阶段（1.4.0）：[打开状态下逐渐增长的等待](roadmap.md#open-backoff)。
   - [ ] 第 2 阶段（1.4.0）：[事件历史端点](roadmap.md#event-endpoints)，可选开启。
   - [ ] 第 2 阶段（1.4.0）：[受保护方法的清单](roadmap.md#manifest)，在编译时写出。

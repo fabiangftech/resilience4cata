@@ -90,12 +90,25 @@ stateDiagram-v2
 - **Cerrado.** Las llamadas pasan y sus resultados entran en una ventana deslizante. Con `COUNT` (por defecto) la ventana guarda las últimas `windowSize` llamadas; con `TIME` guarda las llamadas del último `windowDuration`, en buckets de un segundo.
 - **Qué cuenta como falla.** Un throwable que es instancia de un tipo de `recordOn` (por defecto: `Throwable`, así que también los `Error`, como en Resilience4j) y de ningún tipo de `ignoreOn`. `ignoreOn` gana: esas llamadas no cuentan para ningún lado. Cualquier otro throwable cuenta como **éxito**: con `recordOn = IOException.class`, una `IllegalArgumentException` no abre el breaker. Un rechazo de un límite local (`BulkheadFullException`, `RateLimitExceededException`, `AdaptiveLimitFullException`) nunca se registra, digan lo que digan `recordOn`, `ignoreOn` o un clasificador (ver [Con otras políticas](#con-otras-políticas)). Con la detección de llamadas lentas activa (`slowCallDuration` > 0), una llamada que tarda `slowCallDuration` o más también cuenta como lenta, haya tenido éxito o no.
 - **Apertura.** Las tasas se evalúan una vez que la ventana tiene `minimumCalls` llamadas (en una ventana por conteo, `minimumCalls` tiene tope en `windowSize`). El breaker abre cuando la tasa de fallas llega a `failureRateThreshold` o la supera, o la tasa de llamadas lentas llega a `slowCallRateThreshold` o la supera.
-- **Abierto.** Toda llamada se rechaza enseguida con `CallNotPermittedException`, sin llegar al método. El breaker no se mueve solo: la primera llamada que llega después de `waitInOpen` lo pasa a half-open y se convierte en prueba.
+- **Abierto.** Toda llamada se rechaza enseguida con `CallNotPermittedException`, sin llegar al método. El breaker no se mueve solo: la primera llamada que llega después de `waitInOpen` lo pasa a half-open y se convierte en prueba. Con [`autoHalfOpen`](#auto-half-open) pasa cuando termina `waitInOpen`, sin ninguna llamada.
 - **Half-open.** Se dejan pasar `halfOpenCalls` llamadas de prueba; las demás se rechazan hasta que las pruebas terminan. Cuando termina la última prueba, se aplican los mismos umbrales a las pruebas: por debajo, el breaker se cierra con una ventana vacía; si no, vuelve a abrir. Si `maxWaitInHalfOpen` está definido y las pruebas no terminaron todas en ese tiempo, la siguiente llamada lo vuelve a abrir. Una prueba ignorada (una excepción de `ignoreOn`, o `IGNORE` de un classifier) devuelve su permiso.
 - **Forzado abierto y desactivado** se ponen a mano, con el [handle](#handle): `forceOpen()` rechaza todo, `disable()` deja pasar todo y no registra nada, ambos hasta `reset()`. `enabled = false` arranca el breaker en `DISABLED`, y `reset()` entonces vuelve a `DISABLED`.
 - El resultado de una llamada se descarta si el breaker cambió de estado mientras corría, así que una llamada lenta que empezó con el breaker cerrado no puede decidir una prueba de half-open.
 
 El rechazo, `dev.resilience4cata.CallNotPermittedException`, es una `RuntimeException` con `id()`. Se crea una vez por breaker y no tiene stack trace, así que un rechazo no cuesta nada; su mensaje nombra al breaker.
+
+### Half-open automático :id=auto-half-open
+
+Sin llamadas, un breaker abierto sigue diciendo `OPEN` en su snapshot, sus health checks y sus métricas mucho después de que pasó `waitInOpen`. `autoHalfOpen` lo pasa a half-open cuando termina la espera, como `automaticTransitionFromOpenToHalfOpenEnabled` de Resilience4j. Es una clave de configuración, apagada por defecto, también en el builder (`CircuitBreakerConfig.builder().autoHalfOpen(true)`):
+
+```properties
+instances.payments.circuitBreaker.autoHalfOpen=true
+```
+
+- **Una tarea por apertura,** en el temporizador de demoras de la librería, nunca una por llamada. Guarda el breaker con una referencia débil: un breaker que se descarta mientras está abierto se recolecta, y su tarea entonces no hace nada.
+- **Una llamada y la tarea nunca lo mueven las dos:** hacen el mismo compare-and-set, y la que pierde encuentra el breaker en half-open. Una tarea cuya apertura ya terminó (el breaker se reinició, se forzó abierto o se volvió a abrir) no hace nada.
+- **Las pruebas empiezan con la primera llamada.** El breaker espera en half-open mientras no llegue ninguna llamada, y `maxWaitInHalfOpen` cuenta desde la primera prueba, igual que sin `autoHalfOpen`.
+- **Los listeners** ven `OPEN → HALF_OPEN` en el hilo de la tarea: un hilo virtual nuevo, o el hilo que avanza un `ManualClock` más allá de la espera.
 
 ## Atributos
 
@@ -119,7 +132,7 @@ El rechazo, `dev.resilience4cata.CallNotPermittedException`, es una `RuntimeExce
 | `locked` | `boolean` | `false` | solo anotación | Conserva los valores fijados en la anotación: las claves `instances.<id>.*` no pueden cambiarlos. Ver [Bloquear una instancia](../guides/configuration.md#bloquear-una-instancia). |
 | `enabled` | `boolean` | `true` | `defaults.circuitBreaker.enabled` | `false` deja pasar todas las llamadas (arranca en `DISABLED`); sin escribirlo, se hereda. |
 
-Los valores por defecto son los de Resilience4j, salvo que la detección de llamadas lentas está desactivada. Las claves de config también aceptan kebab-case (`circuit-breaker.wait-in-open`) y existen bajo `configs.<name>.` e `instances.<id>.`; ver [Configuración](../guides/configuration.md).
+Los valores por defecto son los de Resilience4j, salvo que la detección de llamadas lentas está desactivada. Las claves de config también aceptan kebab-case (`circuit-breaker.wait-in-open`) y existen bajo `configs.<name>.` e `instances.<id>.`; ver [Configuración](../guides/configuration.md). `autoHalfOpen` es una clave de configuración, no un atributo: ver [Half-open automático](#auto-half-open).
 
 Un breaker que mira el último minuto, trata como lentas las llamadas de 2 s o más e ignora las entradas inválidas:
 

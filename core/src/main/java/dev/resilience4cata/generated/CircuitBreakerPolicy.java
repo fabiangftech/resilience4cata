@@ -54,6 +54,13 @@ import org.jspecify.annotations.Nullable;
  * So one of the two sides always sees the other. Other reads of {@code phase} and {@code quiet} are
  * opaque: every field they lead to is final, so the objects are safely published without acquire
  * barriers, which are not free on ARM.
+ *
+ * <p><b>Automatic half-open</b> ({@code autoHalfOpen}). Each transition to open schedules one task, on the
+ * environment's delay timer, that moves that same open phase to half-open after {@code waitInOpen}: the same
+ * compare-and-set as a call's, so the task and a call cannot both win, and a task whose opening is over (the
+ * breaker was reset, forced open or opened again since) finds another phase and does nothing. The task holds the
+ * breaker weakly. The half-open phase it creates is <em>waiting</em>: the first call swaps it for a started one of
+ * the same generation, so {@code maxWaitInHalfOpen} counts from the first probe, as when a call moves the breaker.
  */
 public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
 
@@ -110,6 +117,8 @@ public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
     private final LongSupplier ticker;
     private final @Nullable EventSink<CircuitBreakerEvent.StateTransition> transitions;
     private final @Nullable EventSink<CircuitBreakerEvent.Rejected> notPermitted;
+    /** {@code null} unless {@code autoHalfOpen}: schedules the move to half-open when an opening's wait ends. */
+    private final @Nullable PolicyEnvironment autoHalfOpen;
 
     // java:S3077: Phase objects are immutable, swapped whole by compare-and-set through the PHASE VarHandle.
     // java:S1845: the field and its VarHandle share a name, the usual VarHandle naming convention.
@@ -167,6 +176,7 @@ public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
         this.ticker = environment.ticker;
         this.transitions = environment.events.sink(CircuitBreakerEvent.StateTransition.class, id);
         this.notPermitted = environment.events.sink(CircuitBreakerEvent.Rejected.class, id);
+        this.autoHalfOpen = config.autoHalfOpen() ? environment : null;
         this.phase = initialPhase(0);
     }
 
@@ -257,7 +267,7 @@ public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
                 if (now - open.openedAt < waitInOpenNanos) {
                     return rejected(CircuitBreakerState.OPEN, now);
                 }
-                Phase halfOpen = new HalfOpen(open.generation + 1, halfOpenCalls, now);
+                Phase halfOpen = new HalfOpen(open.generation + 1, halfOpenCalls, now, false);
                 if (!transition(current, halfOpen)) {
                     current = phase();
                     continue;
@@ -265,6 +275,14 @@ public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
                 current = halfOpen;
             }
             if (current instanceof HalfOpen halfOpen) {
+                if (halfOpen.waiting) {
+                    // Moved to half-open by autoHalfOpen: the probes start with this call. Same generation, no
+                    // transition: the state stays half-open, and no permit was taken from the waiting phase.
+                    Phase started = new HalfOpen(halfOpen.generation, halfOpenCalls, ticker.getAsLong(), false);
+                    PHASE.compareAndSet(this, current, started);
+                    current = phase();
+                    continue;
+                }
                 if (maxWaitInHalfOpenNanos > 0) {
                     long now = ticker.getAsLong();
                     if (now - halfOpen.startedAt >= maxWaitInHalfOpenNanos) {
@@ -621,9 +639,59 @@ public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
             if (sink != null) {
                 sink.publish(new CircuitBreakerEvent.StateTransition(id, ticker.getAsLong(), from.state(), to.state()));
             }
+            if (to instanceof Open open && autoHalfOpen != null) {
+                scheduleHalfOpen(open); // after the event: a wait of zero must not publish half-open first
+            }
             return true;
         }
         return false;
+    }
+
+    /**
+     * Schedules {@link HalfOpenAfterWait} for this opening. With the library's timers it fires on a new virtual
+     * thread with the class loader of the thread that opened the breaker; with a manual ticker, on the thread that
+     * advances it past the wait.
+     */
+    private void scheduleHalfOpen(Open open) {
+        PolicyEnvironment environment = autoHalfOpen;
+        if (environment != null) {
+            environment.later(waitInOpenNanos, Threads.callers(), new HalfOpenAfterWait(this, open));
+        }
+    }
+
+    /** Moves {@code open} to a waiting half-open phase, unless the breaker has left it already. */
+    void halfOpenAfterWait(Object open) {
+        Phase current = phase();
+        if (current == open) {
+            transition(current, new HalfOpen(current.generation + 1, halfOpenCalls, ticker.getAsLong(), true));
+        }
+    }
+
+    /**
+     * The task of one opening, for {@code autoHalfOpen}. It holds the breaker weakly, so that a breaker dropped while
+     * open is collected; its task then fires and does nothing.
+     */
+    private static final class HalfOpenAfterWait implements Runnable {
+        private final java.lang.ref.WeakReference<CircuitBreakerPolicy> breaker;
+        private final Open open;
+
+        HalfOpenAfterWait(CircuitBreakerPolicy breaker, Open open) {
+            this.breaker = new java.lang.ref.WeakReference<>(breaker);
+            this.open = open;
+        }
+
+        @Override
+        public void run() {
+            CircuitBreakerPolicy policy = breaker.get();
+            if (policy != null) {
+                policy.halfOpenAfterWait(open);
+            }
+        }
+    }
+
+    /** Test seam: runs {@link #acquire()}'s slow path as a call that read {@code stalePhase} earlier would. */
+    long acquireAfterForTest(Object stalePhase) {
+        return acquireSlow((Phase) stalePhase);
     }
 
     private void transitionFromAny(java.util.function.LongFunction<Phase> next) {
@@ -708,12 +776,15 @@ public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
         final AtomicInteger permits;
         final CountWindow window;
         final long startedAt;
+        /** Created by {@code autoHalfOpen}, no probe yet: the first call replaces it with a started phase. */
+        final boolean waiting;
 
-        HalfOpen(long generation, int probes, long startedAt) {
+        HalfOpen(long generation, int probes, long startedAt, boolean waiting) {
             super(HALF_OPEN, generation);
             this.permits = new AtomicInteger(probes);
             this.window = new CountWindow(probes, true);
             this.startedAt = startedAt;
+            this.waiting = waiting;
         }
 
         @Override

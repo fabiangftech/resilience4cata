@@ -123,6 +123,7 @@
 | `defaults.circuitBreaker.ignoreOn` | `R4C_DEFAULTS_CIRCUITBREAKER_IGNOREON` | 类列表 | — | 异常类 | 既不记录为成功也不记录为失败的失败；优先于 `recordOn` 和 classifier。 |
 | `defaults.circuitBreaker.recordCalls` | `R4C_DEFAULTS_CIRCUITBREAKER_RECORDCALLS` | boolean | `false` | `true`、`false` | 按结果（`success`、`failure`、`ignored`）统计实例的调用次数：`CircuitBreakerHandle.callStats()`，由指标模块导出。不读取时钟。 |
 | `defaults.circuitBreaker.recordLatency` | `R4C_DEFAULTS_CIRCUITBREAKER_RECORDLATENCY` | boolean | `false` | `true`、`false` | 像 `recordCalls` 一样统计调用次数，并按结果累计其耗时。每次调用读取两次时钟：开销见[基准测试](../benchmarks.md#call-metrics)。 |
+| `defaults.circuitBreaker.autoHalfOpen` | `R4C_DEFAULTS_CIRCUITBREAKER_AUTOHALFOPEN` | boolean | `false` | `true`、`false` | 在 `waitInOpen` 结束时把打开的熔断器转为半开，无需任何调用：每次打开一个定时任务。见[自动半开](../policies/circuit-breaker.md#auto-half-open)。 |
 
 ## 限流器 :id=rate-limiter
 

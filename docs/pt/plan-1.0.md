@@ -213,7 +213,7 @@ Aditivo, então não bloqueia o congelamento. Aproximadamente em ordem de valor.
   - [x] Fase 1 (1.4.0): [métricas de chamadas e de latência](roadmap.md#call-metrics), opt-in (#209, #210).
   - [x] Fase 1 (1.4.0): [contexto para inícios assíncronos](roadmap.md#context) (#204, #205, #207).
   - [x] Fase 1 (1.4.0): [Retrofit e Vert.x](roadmap.md#retrofit-vertx), testados e documentados (#208).
-  - [ ] Fase 2 (1.4.0): [transição automática para half-open](roadmap.md#auto-half-open), opt-in.
+  - [ ] Fase 2 (1.4.0): [transição automática para half-open](roadmap.md#auto-half-open), opt-in (#213).
   - [ ] Fase 2 (1.4.0): [espera crescente no estado open](roadmap.md#open-backoff).
   - [ ] Fase 2 (1.4.0): [endpoints de histórico de eventos](roadmap.md#event-endpoints), opt-in.
   - [ ] Fase 2 (1.4.0): [um manifesto dos métodos protegidos](roadmap.md#manifest), escrito em tempo de compilação.

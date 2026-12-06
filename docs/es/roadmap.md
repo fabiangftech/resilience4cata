@@ -33,7 +33,7 @@ número.
 | Métricas de éxito y latencia de cada llamada | `recordCalls` y `recordLatency` por instancia (1.4.0) | Cubierto ([métricas](guides/micrometer.md#call-metrics)) |
 | Propagadores de contexto (`ContextPropagator`) | `ContextPropagator` en el registro (1.4.0) | Cubierto ([métodos async](guides/async.md#context)) |
 | Decoradores de Retrofit y Vert.x | `Resilient.of` envuelve el cliente | Cubierto ([Retrofit](guides/http-calls.md#retrofit), [Vert.x](guides/http-calls.md#vertx)) |
-| Paso automático de open a half-open | Half-open en la siguiente llamada | [Fase 2](#phase-2): opcional |
+| Paso automático de open a half-open | `autoHalfOpen` por instancia (1.4.0) | Cubierto ([circuit breaker](policies/circuit-breaker.md#auto-half-open)) |
 | `waitIntervalFunctionInOpenState` | Un `waitInOpen` fijo | [Fase 2](#phase-2) |
 | Endpoints de eventos (`/actuator/circuitbreakerevents`, …) | Eventos solo a través de listeners | [Fase 2](#phase-2): opcional |
 | Hedging de llamadas bloqueantes | Un error de compilación (`R4C-HDG-001`) | [A pedido](#on-request) |
@@ -97,16 +97,7 @@ PR #199.
 
 ### Paso automático a half-open :id=auto-half-open
 
-Hoy la primera llamada después de `waitInOpen` pasa un breaker abierto a half-open, y un snapshot tomado antes de esa
-llamada dice `OPEN` ([comportamiento](migrate/from-resilience4j.md#half-open)). Los dashboards y los health checks
-muestran entonces un breaker abierto mucho después de que podría haberse recuperado.
-
-- **Qué:** un atributo, apagado por defecto, que pasa el breaker a half-open cuando termina `waitInOpen`, sin ninguna
-  llamada.
-- **Cómo:** una tarea en el timer que la biblioteca ya tiene por cada paso a open, no una por llamada; la transición
-  sigue siendo el mismo compare-and-set de hoy, así que el timer y una llamada no pueden ganar los dos.
-- **Hecho cuando:** la carrera entre el timer y una llamada está probada de forma determinista y con jcstress, y un
-  breaker abierto que se recolecta no deja ninguna tarea en el timer.
+**Hecho** en #213, para la 1.4.0: `autoHalfOpen` por instancia, apagado por defecto ([circuit breaker](policies/circuit-breaker.md#auto-half-open), [diseño](design.md#auto-half-open)).
 
 ### Espera creciente en el estado abierto :id=open-backoff
 
