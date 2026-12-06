@@ -340,6 +340,30 @@ dentro da 1.x ([roadmap](roadmap.md#auto-half-open)). Feito em #213.
   (`CircuitBreakerAutoHalfOpenStress`); um breaker coletado enquanto aberto; e o timer real de ponta a ponta. Cada
   teste de corrida passou por uma checagem de mutação.
 
+## Espera crescente no estado open (1.4.0) :id=open-backoff
+
+Status: **aprovado** pelo dono em 2026-12-05: atributos da anotação e chaves de configuração, um multiplicador de `1`
+e sem limite por padrão ([roadmap](roadmap.md#open-backoff)). Feito em #214.
+
+- **Dois valores,** como `multiplier` e `maxDelay` do retry: `waitInOpenMultiplier` (finito, no mínimo 1, `1` por
+  padrão: a espera fixa de antes) e `maxWaitInOpen` (`0` por padrão: sem limite; senão, não menor que `waitInOpen`).
+  Os dois são atributos de `@CircuitBreaker`, chaves de configuração e setters do builder, como `waitInOpen`. O
+  processador valida o multiplicador ([R4C-ATR-004](errors.md#r4c-atr-004)); o builder valida os dois.
+- **Quando a espera cresce.** Abrir a partir de closed espera `waitInOpen`. Abrir de novo a partir de half-open, porque
+  os testes falharam ou demoraram mais que `maxWaitInHalfOpen`, espera a espera anterior vezes o multiplicador, com
+  limite. Fechar, e `reset()`, a esquecem. Sem limite, uma espera que transbordaria fica em `Long.MAX_VALUE`
+  nanossegundos.
+- **Sem jitter.** Muitas instâncias que abrem juntas testam juntas, como hoje; jitter pode ser adicionado depois.
+- **Onde fica:** cada fase aberta carrega a própria espera, e a fase half-open seguinte a passa adiante, então o
+  estado continua sendo uma fase imutável trocada por compare-and-set: nenhum campo a mais para manter consistente.
+  `autoHalfOpen` agenda sua tarefa com a espera da fase aberta.
+- **Custo:** nada por chamada. Um breaker aberto compara com a espera da sua fase em vez da do breaker, e abrir a
+  partir de closed foi para um método próprio, então o `record` de cada chamada ficou menor.
+- **Testes:** o teste de modelo agora sorteia um multiplicador e um limite, e seu modelo dá a cada abertura a espera
+  documentada (`wait grew`, `wait capped` e `wait back to waitInOpen` precisam aparecer); testes unitários da
+  sequência, `reset`, um half-open que expirou, o transbordamento e a validação; os atributos do processador; jcstress
+  do breaker de novo; cada teste passou por uma checagem de mutação nos lugares que carregam a espera.
+
 ## Questões em aberto :id=open-questions
 
 Nenhuma em aberto. Novas questões são adicionadas aqui.

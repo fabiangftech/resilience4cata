@@ -73,7 +73,8 @@ Métodos de builder do Resilience4j (as propriedades do Spring Boot usam os mesm
 | `recordExceptions` / `recordException(predicate)` | todas as exceções | `recordOn` (classes) ou `classifier` | `Throwable` |
 | `ignoreExceptions` | nenhuma | `ignoreOn` | nenhuma |
 | `automaticTransitionFromOpenToHalfOpenEnabled` | `false` | `autoHalfOpen` (1.4.0), só como chave de configuração | `false` |
-| `waitIntervalFunctionInOpenState`, `transitionOnResult`, `initialState`, `slidingWindowSynchronizationStrategy` | | sem equivalente | — |
+| `waitIntervalFunctionInOpenState` | fixa | `waitInOpenMultiplier` e `maxWaitInOpen` (1.4.0): só uma espera exponencial | `1`, sem limite |
+| `transitionOnResult`, `initialState`, `slidingWindowSynchronizationStrategy` | | sem equivalente | — |
 | `writableStackTraceEnabled` | `true` | não é necessário: as rejeições são sempre pré-alocadas e sem stack trace | — |
 
 ### Retry :id=map-retry

@@ -124,6 +124,8 @@
 | `defaults.circuitBreaker.recordCalls` | `R4C_DEFAULTS_CIRCUITBREAKER_RECORDCALLS` | boolean | `false` | `true`、`false` | 按结果（`success`、`failure`、`ignored`）统计实例的调用次数：`CircuitBreakerHandle.callStats()`，由指标模块导出。不读取时钟。 |
 | `defaults.circuitBreaker.recordLatency` | `R4C_DEFAULTS_CIRCUITBREAKER_RECORDLATENCY` | boolean | `false` | `true`、`false` | 像 `recordCalls` 一样统计调用次数，并按结果累计其耗时。每次调用读取两次时钟：开销见[基准测试](../benchmarks.md#call-metrics)。 |
 | `defaults.circuitBreaker.autoHalfOpen` | `R4C_DEFAULTS_CIRCUITBREAKER_AUTOHALFOPEN` | boolean | `false` | `true`、`false` | 在 `waitInOpen` 结束时把打开的熔断器转为半开，无需任何调用：每次打开一个定时任务。见[自动半开](../policies/circuit-breaker.md#auto-half-open)。 |
+| `defaults.circuitBreaker.waitInOpenMultiplier` | `R4C_DEFAULTS_CIRCUITBREAKER_WAITINOPENMULTIPLIER` | decimal | `1` | 有限值，≥ 1 | 每次从半开再次打开时，等待时间为上一次等待乘以该值，最多到 `maxWaitInOpen`；关闭后恢复为 `waitInOpen`。`1` 表示等待时间固定。 |
+| `defaults.circuitBreaker.maxWaitInOpen` | `R4C_DEFAULTS_CIRCUITBREAKER_MAXWAITINOPEN` | 时长 | `0` | ≥ `waitInOpen`；`0` = 不限 | `waitInOpenMultiplier` 能达到的最长等待时间。 |
 
 ## 限流器 :id=rate-limiter
 

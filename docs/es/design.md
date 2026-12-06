@@ -342,6 +342,30 @@ dentro de 1.x ([hoja de ruta](roadmap.md#auto-half-open)). Hecho en #213.
   jcstress (`CircuitBreakerAutoHalfOpenStress`); un breaker recolectado mientras está abierto; y el temporizador real
   de punta a punta. Cada test de carrera pasó un chequeo de mutación.
 
+## Espera creciente en el estado abierto (1.4.0) :id=open-backoff
+
+Estado: **aprobado** por el dueño el 2026-12-05: atributos de la anotación y claves de configuración, un multiplicador
+de `1` y sin límite por defecto ([hoja de ruta](roadmap.md#open-backoff)). Hecho en #214.
+
+- **Dos valores,** como `multiplier` y `maxDelay` del retry: `waitInOpenMultiplier` (finito, al menos 1, `1` por
+  defecto: la espera fija de antes) y `maxWaitInOpen` (`0` por defecto: sin límite; si no, no más corto que
+  `waitInOpen`). Los dos son atributos de `@CircuitBreaker`, claves de configuración y setters del builder, como
+  `waitInOpen`. El procesador valida el multiplicador ([R4C-ATR-004](errors.md#r4c-atr-004)); el builder valida los
+  dos.
+- **Cuándo crece la espera.** Abrir desde closed espera `waitInOpen`. Volver a abrir desde half-open, porque las
+  pruebas fallaron o tardaron más que `maxWaitInHalfOpen`, espera la espera anterior por el multiplicador, con tope.
+  Cerrarse, y `reset()`, la olvidan. Sin límite, una espera que desbordaría queda en `Long.MAX_VALUE` nanosegundos.
+- **Sin jitter.** Muchas instancias que abren juntas prueban juntas, como hoy; el jitter se puede agregar después.
+- **Dónde se guarda:** cada fase abierta lleva su propia espera, y la fase half-open siguiente la pasa adelante, así
+  que el estado sigue siendo una fase inmutable que se cambia por compare-and-set: ningún campo más que mantener
+  consistente. `autoHalfOpen` programa su tarea con la espera de la fase abierta.
+- **Costo:** nada por llamada. Un breaker abierto compara con la espera de su fase en vez de la del breaker, y abrir
+  desde closed pasó a un método propio, así que el `record` de cada llamada quedó más chico.
+- **Tests:** el test de modelo ahora sortea un multiplicador y un límite, y su modelo le da a cada apertura su espera
+  documentada (`wait grew`, `wait capped` y `wait back to waitInOpen` deben aparecer); tests unitarios de la secuencia,
+  `reset`, un half-open que venció, el desborde y la validación; los atributos del procesador; jcstress del breaker de
+  nuevo; cada test pasó un chequeo de mutación contra los lugares que llevan la espera.
+
 ## Preguntas abiertas
 
 Ninguna abierta. Las preguntas nuevas se agregan aquí.

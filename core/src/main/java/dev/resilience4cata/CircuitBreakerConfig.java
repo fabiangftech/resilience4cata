@@ -25,15 +25,18 @@ public final class CircuitBreakerConfig implements PolicyConfig {
     private final boolean recordCalls;
     private final boolean recordLatency;
     private final boolean autoHalfOpen;
+    private final double waitInOpenMultiplier;
+    private final Duration maxWaitInOpen;
 
     /**
      * Built-in defaults, the same as Resilience4j's except that slow-call detection is off: a window
      * of 100 calls (60 s for a time window), evaluated after 100 calls, opening at 50% failures, 60 s open,
-     * 10 probes, no limit on the time spent half-open, half-open only when a call arrives.
+     * 10 probes, no limit on the time spent half-open, half-open only when a call arrives, the same wait at every
+     * opening.
      */
     public static final CircuitBreakerConfig DEFAULTS = new CircuitBreakerConfig(
             true, WindowType.COUNT, 100, Duration.ofSeconds(60), 100, 50, 100, Duration.ZERO, Duration.ofSeconds(60), 10,
-            Duration.ZERO, List.of(Throwable.class), List.of(), false, false, false);
+            Duration.ZERO, List.of(Throwable.class), List.of(), false, false, false, 1.0, Duration.ZERO);
 
     /**
      * How the sliding window is measured. Constants may be added in minor versions: keep a {@code default} branch
@@ -68,8 +71,12 @@ public final class CircuitBreakerConfig implements PolicyConfig {
             List<Class<? extends Throwable>> ignoreOn,
             boolean recordCalls,
             boolean recordLatency,
-            boolean autoHalfOpen) {
+            boolean autoHalfOpen,
+            double waitInOpenMultiplier,
+            Duration maxWaitInOpen) {
         Objects.requireNonNull(windowType, "windowType");
+        Objects.requireNonNull(maxWaitInOpen, "maxWaitInOpen");
+        ErrorCode.requireNanos(POLICY, "maxWaitInOpen", maxWaitInOpen);
         Objects.requireNonNull(windowDuration, "windowDuration");
         Objects.requireNonNull(slowCallDuration, "slowCallDuration");
         Objects.requireNonNull(waitInOpen, "waitInOpen");
@@ -104,6 +111,17 @@ public final class CircuitBreakerConfig implements PolicyConfig {
         if (maxWaitInHalfOpen.isNegative()) {
             throw ErrorCode.invalidValue(POLICY, "maxWaitInHalfOpen must not be negative, was " + maxWaitInHalfOpen);
         }
+        if (!Double.isFinite(waitInOpenMultiplier) || waitInOpenMultiplier < 1.0) {
+            throw ErrorCode.invalidValue(POLICY, "waitInOpenMultiplier must be a finite number >= 1, was "
+                    + waitInOpenMultiplier);
+        }
+        if (maxWaitInOpen.isNegative()) {
+            throw ErrorCode.invalidValue(POLICY, "maxWaitInOpen must not be negative, was " + maxWaitInOpen);
+        }
+        if (!maxWaitInOpen.isZero() && maxWaitInOpen.compareTo(waitInOpen) < 0) {
+            throw ErrorCode.invalidValue(POLICY, "maxWaitInOpen (" + maxWaitInOpen + ") must not be shorter than waitInOpen ("
+                    + waitInOpen + "); 0 means no limit");
+        }
         this.enabled = enabled;
         this.windowType = windowType;
         this.windowSize = windowSize;
@@ -120,6 +138,8 @@ public final class CircuitBreakerConfig implements PolicyConfig {
         this.recordCalls = recordCalls;
         this.recordLatency = recordLatency;
         this.autoHalfOpen = autoHalfOpen;
+        this.waitInOpenMultiplier = waitInOpenMultiplier;
+        this.maxWaitInOpen = maxWaitInOpen;
     }
 
     private static void checkRate(String name, double rate) {
@@ -156,6 +176,8 @@ public final class CircuitBreakerConfig implements PolicyConfig {
         private boolean recordCalls;
         private boolean recordLatency;
         private boolean autoHalfOpen;
+        private double waitInOpenMultiplier;
+        private Duration maxWaitInOpen;
 
         private Builder(CircuitBreakerConfig from) {
             enabled = from.enabled;
@@ -174,6 +196,8 @@ public final class CircuitBreakerConfig implements PolicyConfig {
             recordCalls = from.recordCalls;
             recordLatency = from.recordLatency;
             autoHalfOpen = from.autoHalfOpen;
+            waitInOpenMultiplier = from.waitInOpenMultiplier;
+            maxWaitInOpen = from.maxWaitInOpen;
         }
 
         /**
@@ -356,6 +380,32 @@ public final class CircuitBreakerConfig implements PolicyConfig {
         }
 
         /**
+         * Sets {@code waitInOpenMultiplier}: how much longer each wait in the open state is than the previous one,
+         * when the breaker opens again from half-open. {@code 1}, the default, keeps every wait at {@code waitInOpen}.
+         *
+         * @param waitInOpenMultiplier the growth factor, finite and at least 1
+         * @return this builder
+         * @since 1.4.0
+         */
+        public Builder waitInOpenMultiplier(double waitInOpenMultiplier) {
+            this.waitInOpenMultiplier = waitInOpenMultiplier;
+            return this;
+        }
+
+        /**
+         * Sets {@code maxWaitInOpen}: the longest wait in the open state that {@code waitInOpenMultiplier} can reach;
+         * zero, the default, means no limit. Not shorter than {@code waitInOpen}.
+         *
+         * @param maxWaitInOpen the longest wait in the open state; zero means no limit
+         * @return this builder
+         * @since 1.4.0
+         */
+        public Builder maxWaitInOpen(Duration maxWaitInOpen) {
+            this.maxWaitInOpen = Objects.requireNonNull(maxWaitInOpen, "maxWaitInOpen");
+            return this;
+        }
+
+        /**
          * Validates the values and builds the configuration.
          *
          * @return the configuration
@@ -364,7 +414,7 @@ public final class CircuitBreakerConfig implements PolicyConfig {
         public CircuitBreakerConfig build() {
             return new CircuitBreakerConfig(enabled, windowType, windowSize, windowDuration, minimumCalls, failureRateThreshold,
                     slowCallRateThreshold, slowCallDuration, waitInOpen, halfOpenCalls, maxWaitInHalfOpen, recordOn, ignoreOn, recordCalls, recordLatency,
-                    autoHalfOpen);
+                    autoHalfOpen, waitInOpenMultiplier, maxWaitInOpen);
         }
     }
 
@@ -524,6 +574,30 @@ public final class CircuitBreakerConfig implements PolicyConfig {
         return autoHalfOpen;
     }
 
+    /**
+     * How much longer each wait in the open state is than the previous one, when the breaker opens again from
+     * half-open (its probes failed, or took longer than {@link #maxWaitInHalfOpen()}); {@code 1} by default, which
+     * keeps every wait at {@link #waitInOpen()}. The wait goes back to {@code waitInOpen} once the breaker closes, or
+     * opens from closed.
+     *
+     * @return the value
+     * @since 1.4.0
+     */
+    public double waitInOpenMultiplier() {
+        return waitInOpenMultiplier;
+    }
+
+    /**
+     * The longest wait in the open state that {@link #waitInOpenMultiplier()} can reach; {@link Duration#ZERO}, the
+     * default, means no limit.
+     *
+     * @return the value
+     * @since 1.4.0
+     */
+    public Duration maxWaitInOpen() {
+        return maxWaitInOpen;
+    }
+
     /** Equal when every value is equal. */
     @Override
     public boolean equals(Object o) {
@@ -543,14 +617,16 @@ public final class CircuitBreakerConfig implements PolicyConfig {
                 && ignoreOn.equals(other.ignoreOn)
                 && recordCalls == other.recordCalls
                 && recordLatency == other.recordLatency
-                && autoHalfOpen == other.autoHalfOpen;
+                && autoHalfOpen == other.autoHalfOpen
+                && Double.compare(waitInOpenMultiplier, other.waitInOpenMultiplier) == 0
+                && maxWaitInOpen.equals(other.maxWaitInOpen);
     }
 
     @Override
     public int hashCode() {
         return Objects.hash(enabled, windowType, windowSize, windowDuration, minimumCalls, failureRateThreshold,
                 slowCallRateThreshold, slowCallDuration, waitInOpen, halfOpenCalls, maxWaitInHalfOpen, recordOn,
-                ignoreOn, recordCalls, recordLatency, autoHalfOpen);
+                ignoreOn, recordCalls, recordLatency, autoHalfOpen, waitInOpenMultiplier, maxWaitInOpen);
     }
 
     /** The values, as {@code CircuitBreakerConfig[name=value, ...]}. */
@@ -562,7 +638,8 @@ public final class CircuitBreakerConfig implements PolicyConfig {
                 + ", waitInOpen=" + waitInOpen + ", halfOpenCalls=" + halfOpenCalls
                 + ", maxWaitInHalfOpen=" + maxWaitInHalfOpen + ", recordOn=" + recordOn
                 + ", ignoreOn=" + ignoreOn + ", recordCalls=" + recordCalls + ", recordLatency=" + recordLatency
-                + ", autoHalfOpen=" + autoHalfOpen + "]";
+                + ", autoHalfOpen=" + autoHalfOpen + ", waitInOpenMultiplier=" + waitInOpenMultiplier
+                + ", maxWaitInOpen=" + maxWaitInOpen + "]";
     }
 
     /** The values in declaration order, for {@link ResilienceSnapshot#toMap()}. */
@@ -584,6 +661,8 @@ public final class CircuitBreakerConfig implements PolicyConfig {
         values.put("recordCalls", recordCalls);
         values.put("recordLatency", recordLatency);
         values.put("autoHalfOpen", autoHalfOpen);
+        values.put("waitInOpenMultiplier", waitInOpenMultiplier);
+        values.put("maxWaitInOpen", maxWaitInOpen);
         return values;
     }
 }

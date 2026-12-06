@@ -90,7 +90,7 @@ stateDiagram-v2
 - **关闭（Closed）。** 调用通过，其结果进入滑动窗口。使用 `COUNT`（默认）时，窗口保存最近 `windowSize` 次调用；使用 `TIME` 时，窗口以一秒为桶，保存最近 `windowDuration` 内的调用。
 - **什么算失败。** 是 `recordOn` 中某个类型的实例（默认：`Throwable`，因此包括 `Error`，与 Resilience4j 相同），且不是任何 `ignoreOn` 类型实例的 throwable。`ignoreOn` 优先：这些调用不计入任何一方。其他任何 throwable 都算作**成功**：当 `recordOn = IOException.class` 时，`IllegalArgumentException` 不会打开熔断器。本地限制的拒绝（`BulkheadFullException`、`RateLimitExceededException`、`AdaptiveLimitFullException`）永远不会被记录，无论 `recordOn`、`ignoreOn` 或分类器怎么说（见[与其他策略配合](#with-other-policies)）。开启慢调用检测时（`slowCallDuration` > 0），耗时达到或超过 `slowCallDuration` 的调用也算作慢调用，无论成功还是失败。
 - **打开。** 窗口中有了 `minimumCalls` 次调用后才评估比率（对于计数窗口，`minimumCalls` 上限为 `windowSize`）。当失败率达到或超过 `failureRateThreshold`，或者慢调用率达到或超过 `slowCallRateThreshold` 时，熔断器打开。
-- **打开（Open）。** 每次调用都立即以 `CallNotPermittedException` 被拒绝，不会到达方法。熔断器不会自行转换状态：`waitInOpen` 之后到达的第一次调用把它转为半开，并成为一次试探。开启 [`autoHalfOpen`](#auto-half-open) 后，它会在 `waitInOpen` 结束时转换，无需任何调用。
+- **打开（Open）。** 每次调用都立即以 `CallNotPermittedException` 被拒绝，不会到达方法。熔断器不会自行转换状态：`waitInOpen` 之后到达的第一次调用把它转为半开，并成为一次试探。开启 [`autoHalfOpen`](#auto-half-open) 后，它会在 `waitInOpen` 结束时转换，无需任何调用。每次从半开再次打开时，等待时间可以增长：`waitInOpenMultiplier = 2`、`maxWaitInOpen = "5m"`、`waitInOpen = "10s"` 时依次为 10 秒、20 秒、40 秒……最多 5 分钟，关闭之后又回到 10 秒。
 - **半开（Half-open）。** 放行 `halfOpenCalls` 次试探调用；其他调用被拒绝，直到试探结束。最后一次试探完成时，对试探应用同样的阈值：低于阈值则熔断器以空窗口关闭，否则再次打开。如果设置了 `maxWaitInHalfOpen` 而试探没有在该时间内全部完成，下一次调用会让它再次打开。被忽略的试探（`ignoreOn` 异常，或分类器返回 `IGNORE`）会归还其许可。
 - **强制打开和禁用**通过[句柄](#handle)手动设置：`forceOpen()` 拒绝一切，`disable()` 放行一切且不记录任何结果，两者都持续到 `reset()`。`enabled = false` 让熔断器以 `DISABLED` 启动，之后 `reset()` 也回到 `DISABLED`。
 - 如果调用运行期间熔断器改变了状态，该调用的结果会被丢弃，这样在关闭状态下开始的慢调用就不能决定半开状态的试探。
@@ -124,6 +124,8 @@ instances.payments.circuitBreaker.autoHalfOpen=true
 | `waitInOpen` | 时长 | `60s` | `defaults.circuitBreaker.waitInOpen` | 熔断器保持打开多久，之后下一次调用才可以试探。 |
 | `halfOpenCalls` | `int` | `10` | `defaults.circuitBreaker.halfOpenCalls` | 半开状态允许的试探调用数。至少为 1。 |
 | `maxWaitInHalfOpen` | 时长 | `0`（无限制） | `defaults.circuitBreaker.maxWaitInHalfOpen` | 半开状态的最长时间，超过后若试探未完成则再次打开。 |
+| `waitInOpenMultiplier` | `double` | `1`（固定） | `defaults.circuitBreaker.waitInOpenMultiplier` | 熔断器每次从半开再次打开时，等待时间为上一次等待乘以该值，最多到 `maxWaitInOpen`；关闭后恢复为 `waitInOpen`。有限值，至少为 1。 |
+| `maxWaitInOpen` | 时长 | `0`（无限制） | `defaults.circuitBreaker.maxWaitInOpen` | `waitInOpenMultiplier` 能达到的最长等待时间。不能短于 `waitInOpen`；乘数大于 1 时建议设置。 |
 | `recordOn` | `Class<? extends Throwable>[]` | `{Throwable.class}` | `defaults.circuitBreaker.recordOn` | 记录为失败的异常。其他 throwable 算作成功。本地拒绝永远不会被记录。 |
 | `ignoreOn` | `Class<? extends Throwable>[]` | `{}` | `defaults.circuitBreaker.ignoreOn` | 不计入任何一方的异常；优先于 `recordOn` 和分类器。 |
 | `classifier` | `Class<?>` | 无 | 仅限注解 | 一个 `Classifier<T>`，按它的判断记录结果和异常。取代 `recordOn`。见[分类器](../guides/classifiers.md)。 |
@@ -258,7 +260,7 @@ assertThat(breaker.state()).isEqualTo(CircuitBreakerState.CLOSED);
 - 阈值是包含性的：10 次中 5 次失败会打开 `failureRateThreshold = 50` 的熔断器。
 - 在并发下，计数窗口接近精确而非完全精确，换来的是不用锁：恰好在另一个线程的失败被计入时结束的成功可能不会被记录；当相隔整整一个窗口的两次调用在同一个槽位上竞争时，槽位保留最后写入的那个。每次竞争最多使比率偏差一次调用。
 - `CallNotPermittedException` 按设计没有堆栈跟踪。请记录消息或 `id()`。
-- 相关错误：[`R4C-ATR-001`](../errors.md#r4c-atr-001)（时长语法）、[`R4C-ATR-003`](../errors.md#r4c-atr-003)（`windowSize`、`minimumCalls`、`halfOpenCalls` 小于 1）、[`R4C-ATR-005`](../errors.md#r4c-atr-005)（比率超出 (0, 100]）、[`R4C-ATR-010`](../errors.md#r4c-atr-010)（为另一种窗口类型设置了窗口大小或时长）、[`R4C-ATR-006`](../errors.md#r4c-atr-006)（`enabled`）、[`R4C-CLS-011`](../errors.md#r4c-cls-011)（`classifier` 与 `recordOn` 同时使用）、[`R4C-REG-004`](../errors.md#r4c-reg-004)（未知 `config`）、[`R4C-REG-008`](../errors.md#r4c-reg-008)（共享 `name` 但配置不同）、[`R4C-REG-009`](../errors.md#r4c-reg-009)（`registry.circuitBreaker` 的未知 id）。
+- 相关错误：[`R4C-ATR-001`](../errors.md#r4c-atr-001)（时长语法）、[`R4C-ATR-003`](../errors.md#r4c-atr-003)（`windowSize`、`minimumCalls`、`halfOpenCalls` 小于 1）、[`R4C-ATR-004`](../errors.md#r4c-atr-004)（`waitInOpenMultiplier` 小于 1）、[`R4C-ATR-005`](../errors.md#r4c-atr-005)（比率超出 (0, 100]）、[`R4C-ATR-010`](../errors.md#r4c-atr-010)（为另一种窗口类型设置了窗口大小或时长）、[`R4C-ATR-006`](../errors.md#r4c-atr-006)（`enabled`）、[`R4C-CLS-011`](../errors.md#r4c-cls-011)（`classifier` 与 `recordOn` 同时使用）、[`R4C-REG-004`](../errors.md#r4c-reg-004)（未知 `config`）、[`R4C-REG-008`](../errors.md#r4c-reg-008)（共享 `name` 但配置不同）、[`R4C-REG-009`](../errors.md#r4c-reg-009)（`registry.circuitBreaker` 的未知 id）。
 
 ## 开销 :id=what-it-costs
 

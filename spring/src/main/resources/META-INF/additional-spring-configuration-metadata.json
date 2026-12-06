@@ -217,6 +217,16 @@
     "defaultValue" : false,
     "description" : "Default autoHalfOpen of every circuit breaker (true or false)."
   }, {
+    "name" : "resilience4cata.defaults.circuit-breaker.wait-in-open-multiplier",
+    "type" : "java.lang.Double",
+    "defaultValue" : 1.0,
+    "description" : "Default waitInOpenMultiplier of every circuit breaker (a number)."
+  }, {
+    "name" : "resilience4cata.defaults.circuit-breaker.max-wait-in-open",
+    "type" : "java.time.Duration",
+    "defaultValue" : "0",
+    "description" : "Default maxWaitInOpen of every circuit breaker (a duration such as 250ms, 2s or PT2S)."
+  }, {
     "name" : "resilience4cata.defaults.rate-limiter.enabled",
     "type" : "java.lang.Boolean",
     "defaultValue" : true,

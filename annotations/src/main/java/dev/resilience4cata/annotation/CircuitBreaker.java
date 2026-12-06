@@ -60,6 +60,23 @@ public @interface CircuitBreaker {
     String maxWaitInHalfOpen() default "";
 
     /**
+     * How much longer each wait in the open state is than the previous one, when the breaker opens again from
+     * half-open; {@code 1} keeps every wait at {@link #waitInOpen()}. Finite and at least 1. The wait goes back to
+     * {@code waitInOpen} once the breaker closes.
+     *
+     * @since 1.4.0
+     */
+    double waitInOpenMultiplier() default -1;
+
+    /**
+     * The longest wait in the open state that {@link #waitInOpenMultiplier()} can reach, for example {@code "10m"};
+     * {@code "0"} means no limit. Not shorter than {@code waitInOpen}.
+     *
+     * @since 1.4.0
+     */
+    String maxWaitInOpen() default "";
+
+    /**
      * Exceptions recorded as failures. Empty means inherit. Rejections by a local limit (a full bulkhead,
      * a rate limiter, an adaptive limit) are never recorded, whatever this says.
      */

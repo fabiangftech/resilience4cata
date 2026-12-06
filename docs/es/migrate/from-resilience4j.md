@@ -73,7 +73,8 @@ Los métodos de los builders de Resilience4j (las properties de Spring Boot usan
 | `recordExceptions` / `recordException(predicate)` | todas las excepciones | `recordOn` (clases) o `classifier` | `Throwable` |
 | `ignoreExceptions` | ninguna | `ignoreOn` | ninguna |
 | `automaticTransitionFromOpenToHalfOpenEnabled` | `false` | `autoHalfOpen` (1.4.0), solo como clave de configuración | `false` |
-| `waitIntervalFunctionInOpenState`, `transitionOnResult`, `initialState`, `slidingWindowSynchronizationStrategy` | | sin equivalente | — |
+| `waitIntervalFunctionInOpenState` | fija | `waitInOpenMultiplier` y `maxWaitInOpen` (1.4.0): solo una espera exponencial | `1`, sin límite |
+| `transitionOnResult`, `initialState`, `slidingWindowSynchronizationStrategy` | | sin equivalente | — |
 | `writableStackTraceEnabled` | `true` | no hace falta: los rechazos siempre son preasignados y sin stack trace | — |
 
 ### Retry :id=map-retry

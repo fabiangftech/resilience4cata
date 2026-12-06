@@ -73,7 +73,8 @@ Resilience4j 的 builder 方法（Spring Boot 属性使用相同名称的 kebab-
 | `recordExceptions` / `recordException(predicate)` | 所有异常 | `recordOn`（类）或 `classifier` | `Throwable` |
 | `ignoreExceptions` | 无 | `ignoreOn` | 无 |
 | `automaticTransitionFromOpenToHalfOpenEnabled` | `false` | `autoHalfOpen`（1.4.0），仅作为配置键 | `false` |
-| `waitIntervalFunctionInOpenState`、`transitionOnResult`、`initialState`、`slidingWindowSynchronizationStrategy` | | 没有对应物 | — |
+| `waitIntervalFunctionInOpenState` | 固定 | `waitInOpenMultiplier` 和 `maxWaitInOpen`（1.4.0）：仅支持指数增长的等待 | `1`，无限制 |
+| `transitionOnResult`、`initialState`、`slidingWindowSynchronizationStrategy` | | 没有对应物 | — |
 | `writableStackTraceEnabled` | `true` | 不需要：拒绝总是预先分配且没有栈跟踪 | — |
 
 ### 重试 :id=map-retry

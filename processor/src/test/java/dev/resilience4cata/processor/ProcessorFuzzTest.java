@@ -621,6 +621,8 @@ class ProcessorFuzzTest {
                     values.add("waitInOpen = " + duration("1s", "30s"));
                     values.add("halfOpenCalls = " + between(1, 5));
                     values.add("maxWaitInHalfOpen = " + duration("0", "10s"));
+                    values.add("waitInOpenMultiplier = " + pick("1", "1.5", "2"));
+                    values.add("maxWaitInOpen = " + duration("0", "10m")); // at least any waitInOpen above
                     values.add("ignoreOn = IllegalArgumentException.class");
                     if (classifierAllowed && chance(0.3)) {
                         values.add("classifier = Handlers.Cls.class");

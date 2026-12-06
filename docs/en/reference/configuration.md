@@ -124,6 +124,8 @@ Everything is resolved once, when an instance is created. Nothing is reloaded af
 | `defaults.circuitBreaker.recordCalls` | `R4C_DEFAULTS_CIRCUITBREAKER_RECORDCALLS` | boolean | `false` | `true`, `false` | Counts the instance's calls by outcome (`success`, `failure`, `ignored`): `CircuitBreakerHandle.callStats()`, exported by the metrics modules. Reads no clock. |
 | `defaults.circuitBreaker.recordLatency` | `R4C_DEFAULTS_CIRCUITBREAKER_RECORDLATENCY` | boolean | `false` | `true`, `false` | Counts the calls as `recordCalls` does, and also sums their duration by outcome. Reads the clock twice per call: see the cost in [benchmarks](../benchmarks.md#call-metrics). |
 | `defaults.circuitBreaker.autoHalfOpen` | `R4C_DEFAULTS_CIRCUITBREAKER_AUTOHALFOPEN` | boolean | `false` | `true`, `false` | Moves an open breaker to half-open when `waitInOpen` ends, with no call: one timer task per opening. See [automatic half-open](../policies/circuit-breaker.md#auto-half-open). |
+| `defaults.circuitBreaker.waitInOpenMultiplier` | `R4C_DEFAULTS_CIRCUITBREAKER_WAITINOPENMULTIPLIER` | decimal | `1` | finite, ≥ 1 | Each opening from half-open waits the previous wait times this, up to `maxWaitInOpen`; closing brings it back to `waitInOpen`. `1` keeps the wait fixed. |
+| `defaults.circuitBreaker.maxWaitInOpen` | `R4C_DEFAULTS_CIRCUITBREAKER_MAXWAITINOPEN` | duration | `0` | ≥ `waitInOpen`; `0` = no limit | Longest wait that `waitInOpenMultiplier` can reach. |
 
 ## Rate limiter :id=rate-limiter
 

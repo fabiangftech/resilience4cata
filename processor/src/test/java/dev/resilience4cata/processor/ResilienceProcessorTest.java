@@ -577,6 +577,40 @@ class ResilienceProcessorTest {
     }
 
     @Test
+    void passesTheGrowingWaitInTheOpenStateToTheBuilder() {
+        Compilation result = compile("demo.Client", """
+                package demo;
+                import dev.resilience4cata.annotation.CircuitBreaker;
+                public interface Client {
+                    @CircuitBreaker(waitInOpen = "10s", waitInOpenMultiplier = 2, maxWaitInOpen = "5m")
+                    String call();
+                }
+                """);
+
+        assertThat(result.errors()).isEmpty();
+        assertThat(result.generatedSource("demo.Client$Resilient"))
+                .contains("r4c$b.waitInOpenMultiplier(2.0);")
+                .contains("r4c$b.maxWaitInOpen(java.time.Duration.ofNanos(300000000000L));");
+    }
+
+    @Test
+    void rejectsAWaitInOpenMultiplierBelowOne() {
+        Compilation result = compile("demo.Client", """
+                package demo;
+                import dev.resilience4cata.annotation.CircuitBreaker;
+                public interface Client {
+                    @CircuitBreaker(waitInOpenMultiplier = 0.5, maxWaitInOpen = "later")
+                    String call();
+                }
+                """);
+
+        assertThat(result.errorCodes()).containsExactlyInAnyOrder("R4C-ATR-004", "R4C-ATR-001");
+        assertThat(result.errors()).hasSize(2)
+                .anySatisfy(e -> assertThat(e).contains("@CircuitBreaker.waitInOpenMultiplier must be a finite number >= 1"))
+                .anySatisfy(e -> assertThat(e).contains("@CircuitBreaker.maxWaitInOpen = \"later\" is not a valid duration"));
+    }
+
+    @Test
     void supportsTimeWindows() {
         Compilation result = compile("demo.Client", """
                 package demo;

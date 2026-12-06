@@ -73,7 +73,8 @@ Resilience4j builder methods (Spring Boot properties use the same names in kebab
 | `recordExceptions` / `recordException(predicate)` | all exceptions | `recordOn` (classes) or `classifier` | `Throwable` |
 | `ignoreExceptions` | none | `ignoreOn` | none |
 | `automaticTransitionFromOpenToHalfOpenEnabled` | `false` | `autoHalfOpen` (1.4.0), configuration key only | `false` |
-| `waitIntervalFunctionInOpenState`, `transitionOnResult`, `initialState`, `slidingWindowSynchronizationStrategy` | | no equivalent | — |
+| `waitIntervalFunctionInOpenState` | fixed | `waitInOpenMultiplier` and `maxWaitInOpen` (1.4.0): an exponential wait only | `1`, no limit |
+| `transitionOnResult`, `initialState`, `slidingWindowSynchronizationStrategy` | | no equivalent | — |
 | `writableStackTraceEnabled` | `true` | not needed: rejections are always preallocated and stackless | — |
 
 ### Retry :id=map-retry
