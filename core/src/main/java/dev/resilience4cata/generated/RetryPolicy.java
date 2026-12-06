@@ -484,9 +484,7 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
      */
     public <T extends @Nullable Object> CompletableFuture<T> executeAsync(AsyncCall<T> call,
             @Nullable FallbackPolicy fallback, @Nullable Recovery<T> recovery) {
-        LinkedFuture<T> result = new LinkedFuture<>();
-        new AsyncAttempts<>(this, call, null, false, fallback, recovery, result, start()).first();
-        return result;
+        return startAsync(call, null, false, fallback, recovery);
     }
 
     /**
@@ -527,8 +525,29 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
      */
     public <T extends @Nullable Object> CompletableFuture<T> executeAsync(AsyncCall<T> call, Classifier<? super T> classifier,
             boolean throwOnExhaustedResult, @Nullable FallbackPolicy fallback, @Nullable Recovery<T> recovery) {
+        return startAsync(call, classifier, throwOnExhaustedResult, fallback, recovery);
+    }
+
+    /**
+     * The first attempt runs here. When it returns a stage that already succeeded and no classifier must look at
+     * the value, the call is over: it is counted and a completed copy returned ({@link AsyncSupport#succeeded}), as
+     * the other policies do, with no per-call state. Otherwise {@link AsyncAttempts} takes over. Before, it always
+     * did, and whether it stayed off the heap depended on the JIT inlining the stage's {@code whenComplete}: on
+     * two-core x86 machines some forks did not (56 B per call).
+     */
+    private <T extends @Nullable Object> CompletableFuture<T> startAsync(AsyncCall<T> call,
+            @Nullable Classifier<? super T> classifier, boolean throwOnExhaustedResult, @Nullable FallbackPolicy fallback,
+            @Nullable Recovery<T> recovery) {
+        long start = start();
+        @Nullable Object context = environment.capture(); // before the first attempt, which may change it
+        CompletionStage<T> stage = AsyncSupport.call(call);
+        if (classifier == null && AsyncSupport.succeeded(stage)) {
+            onSuccess(0, start);
+            return AsyncSupport.copy(stage);
+        }
         LinkedFuture<T> result = new LinkedFuture<>();
-        new AsyncAttempts<>(this, call, classifier, throwOnExhaustedResult, fallback, recovery, result, start()).first();
+        new AsyncAttempts<>(this, call, classifier, throwOnExhaustedResult, fallback, recovery, result, start, context)
+                .first(stage);
         return result;
     }
 
@@ -553,7 +572,7 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
         @SuppressWarnings("java:S107")
         AsyncAttempts(RetryPolicy policy, AsyncCall<T> call, @Nullable Classifier<? super T> classifier,
                 boolean throwOnExhaustedResult, @Nullable FallbackPolicy fallback, @Nullable Recovery<T> recovery, LinkedFuture<T> result,
-                long start) {
+                long start, @Nullable Object context) {
             this.policy = policy;
             this.call = call;
             this.classifier = classifier;
@@ -562,12 +581,11 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
             this.recovery = recovery;
             this.result = result;
             this.start = start;
-            this.context = policy.environment.capture();
+            this.context = context;
         }
 
-        /** Starts the first attempt, before the result is returned: nobody can have cancelled it yet. */
-        void first() {
-            CompletionStage<T> stage = AsyncSupport.call(call);
+        /** Takes the first attempt's stage, before the result is returned: nobody can have cancelled it yet. */
+        void first(CompletionStage<T> stage) {
             result.linkFirst(stage);
             stage.whenComplete(this);
         }

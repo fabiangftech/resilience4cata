@@ -269,6 +269,19 @@ class CallStatsTest {
         assertCounted(retry.callStats(), "success_with_retry", 1, 7 * MS);
     }
 
+    @Test
+    void anAsynchronousRetryCountsAFirstAttemptThatHadAlreadySucceeded() {
+        RetryPolicy retry = retry(RetryConfig.builder().maxAttempts(2).recordLatency(true));
+
+        CompletableFuture<String> result = retry.executeAsync(() -> {
+            now.addAndGet(2 * MS);
+            return CompletableFuture.completedFuture("at once");
+        });
+
+        assertThat(result).isCompletedWithValue("at once");
+        assertCounted(retry.callStats(), "success_without_retry", 1, 2 * MS);
+    }
+
     /** A retry without a delay starts its next attempt on a new virtual thread. */
     private static void awaitAttempts(List<CompletableFuture<String>> attempts, int count) {
         long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();

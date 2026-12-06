@@ -17,6 +17,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), y 
 - **Una espera creciente en el estado abierto.** `waitInOpenMultiplier` y `maxWaitInOpen`, en `@CircuitBreaker` y como claves de configuración: cada vez que el breaker se vuelve a abrir desde half-open espera la espera anterior por el multiplicador, hasta el límite, y vuelve a `waitInOpen` cuando se cierra. El multiplicador es `1` por defecto, que mantiene la espera fija de hoy ([circuit breaker](policies/circuit-breaker.md#atributos), [diseño](design.md#open-backoff)).
 - **Un manifiesto de los métodos protegidos, opcional.** Con `-Ar4c.manifest=true` el procesador escribe `META-INF/resilience4cata/manifest/<tipo>.json` por cada tipo protegido: sus métodos, sus políticas de la más externa a la más interna y los atributos que fijan las anotaciones. Copiado al repositorio, un cambio de política aparece en el diff del pull request ([configuración](guides/configuration.md#manifest), [diseño](design.md#manifest)).
 
+### Cambiado :id=changed-unreleased
+
+- **Un retry asíncrono cuyo primer intento ya terminó bien** devuelve enseguida una copia completada, como las demás políticas, en vez de seguir la llamada: el doble de rápido con un hilo y 24 B menos por llamada, sin depender del JIT. Un primer intento todavía pendiente, o un retry con classifier, funciona como antes ([benchmarks](benchmarks.md#async-retry-done)).
+
 ### Corregido :id=fixed-unreleased
 
 - **El class loader del siguiente intento de un retry o de un hedge.** Cuando el stage de un intento fallaba en otro thread (el de un cliente HTTP, por ejemplo), el siguiente intento de un retry asíncrono, o el hedge que ese fallo arrancaba, corría con el context class loader de ese thread en vez del del llamador, que es lo que promete [métodos asíncronos](guides/async.md). Ahora el contexto se captura cuando empieza la llamada.

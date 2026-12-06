@@ -9,6 +9,7 @@ import dev.resilience4cata.CallNotPermittedException;
 import dev.resilience4cata.CallTimeoutException;
 import dev.resilience4cata.CircuitBreakerConfig;
 import dev.resilience4cata.CircuitBreakerState;
+import dev.resilience4cata.Classifier;
 import dev.resilience4cata.RateLimitExceededException;
 import dev.resilience4cata.RateLimiterConfig;
 import dev.resilience4cata.RetryConfig;
@@ -169,6 +170,44 @@ class AsyncPoliciesTest {
         assertThatThrownBy(() -> pending.get(5, TimeUnit.SECONDS)).isInstanceOf(java.util.concurrent.CancellationException.class);
         assertThat(pending.complete("late")).isFalse();
         assertThat(failureOf(result)).isInstanceOf(CallTimeoutException.class);
+    }
+
+    @Test
+    void aFirstAttemptThatHadAlreadySucceededCompletesACopyAtOnce() {
+        RetryPolicy retry = new RetryPolicy(RetryConfig.builder().maxAttempts(3).delay(Duration.ZERO).build());
+        CompletableFuture<String> done = CompletableFuture.completedFuture("ok");
+
+        CompletableFuture<String> result = retry.executeAsync(() -> done);
+
+        assertThat(result).isCompletedWithValue("ok").isNotSameAs(done);
+        result.complete("changed by the caller");
+        result.cancel(true);
+        assertThat(done).as("the caller never gets the attempt's future").isCompletedWithValue("ok");
+    }
+
+    @Test
+    void aMinimalStageThatHadAlreadySucceededTakesTheUsualPath() {
+        RetryPolicy retry = new RetryPolicy(RetryConfig.builder().maxAttempts(3).delay(Duration.ZERO).build());
+
+        // A minimal stage does not support isDone() or state(): the shortcut must not ask it.
+        CompletableFuture<String> result = retry.executeAsync(() -> CompletableFuture.completedStage("minimal"));
+
+        assertThat(result).succeedsWithin(Duration.ofSeconds(5)).isEqualTo("minimal");
+    }
+
+    @Test
+    void aClassifierStillJudgesAFirstAttemptThatHadAlreadySucceeded() {
+        RetryPolicy retry = new RetryPolicy(RetryConfig.builder().maxAttempts(3).delay(Duration.ZERO).build());
+        AtomicInteger attempts = new AtomicInteger();
+        Classifier<String> rejectsEmpty = (value, failure) ->
+                failure != null || "".equals(value) ? Classifier.Outcome.FAILURE : Classifier.Outcome.SUCCESS;
+
+        CompletableFuture<String> result = retry.executeAsync(
+                () -> CompletableFuture.completedFuture(attempts.incrementAndGet() < 3 ? "" : "full"),
+                rejectsEmpty, null, null);
+
+        assertThat(result).succeedsWithin(Duration.ofSeconds(5)).isEqualTo("full");
+        assertThat(attempts).as("the empty results were retried").hasValue(3);
     }
 
     @Test
