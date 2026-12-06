@@ -31,7 +31,7 @@ marked done here, and in the [plan](plan-1.0.md#after-10), in the pull request t
 | Success and latency metrics for every call | `recordCalls` and `recordLatency` per instance (1.4.0) | Covered ([metrics](guides/micrometer.md#call-metrics)) |
 | Context propagators (`ContextPropagator`) | `ContextPropagator` on the registry (1.4.0) | Covered ([async methods](guides/async.md#context)) |
 | Retrofit and Vert.x decorators | `Resilient.of` wraps the client | Covered ([Retrofit](guides/http-calls.md#retrofit), [Vert.x](guides/http-calls.md#vertx)) |
-| Automatic open → half-open | Half-open on the next call | [Phase 2](#phase-2): opt-in |
+| Automatic open → half-open | `autoHalfOpen` per instance (1.4.0) | Covered ([circuit breaker](policies/circuit-breaker.md#auto-half-open)) |
 | `waitIntervalFunctionInOpenState` | A fixed `waitInOpen` | [Phase 2](#phase-2) |
 | Event endpoints (`/actuator/circuitbreakerevents`, …) | Events only through listeners | [Phase 2](#phase-2): opt-in |
 | Hedging of blocking calls | A compile error (`R4C-HDG-001`) | [On request](#on-request) |
@@ -93,15 +93,7 @@ Both are interface clients or future types that the existing integration may alr
 
 ### Automatic transition to half-open :id=auto-half-open
 
-Today the first call after `waitInOpen` moves an open breaker to half-open, and a snapshot taken before that call says
-`OPEN` ([behaviour](migrate/from-resilience4j.md#half-open)). Dashboards and health checks then show a breaker that is
-open long after it could have recovered.
-
-- **What:** an attribute, off by default, that moves the breaker to half-open when `waitInOpen` ends, with no call.
-- **How:** one task on the library's existing timer for each transition to open, not one per call; the transition stays
-  the same compare-and-set as today, so the timer and a call cannot both win.
-- **Done when:** the race between the timer and a call is tested deterministically and with jcstress, and the open
-  breaker that is collected leaves no timer task behind.
+**Done** in #213, for 1.4.0: `autoHalfOpen` per instance, off by default ([circuit breaker](policies/circuit-breaker.md#auto-half-open), [design](design.md#auto-half-open)).
 
 ### Growing wait in the open state :id=open-backoff
 

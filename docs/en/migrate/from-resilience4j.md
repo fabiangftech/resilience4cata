@@ -72,7 +72,7 @@ Resilience4j builder methods (Spring Boot properties use the same names in kebab
 | `maxWaitDurationInHalfOpenState` | 0 | `maxWaitInHalfOpen` | 0 |
 | `recordExceptions` / `recordException(predicate)` | all exceptions | `recordOn` (classes) or `classifier` | `Throwable` |
 | `ignoreExceptions` | none | `ignoreOn` | none |
-| `automaticTransitionFromOpenToHalfOpenEnabled` | `false` | no equivalent: half-open on the next call | — |
+| `automaticTransitionFromOpenToHalfOpenEnabled` | `false` | `autoHalfOpen` (1.4.0), configuration key only | `false` |
 | `waitIntervalFunctionInOpenState`, `transitionOnResult`, `initialState`, `slidingWindowSynchronizationStrategy` | | no equivalent | — |
 | `writableStackTraceEnabled` | `true` | not needed: rejections are always preallocated and stackless | — |
 
@@ -166,7 +166,7 @@ A sync `@Timeout` does not move the call to another thread: it runs where you ca
 
 ### Breakers move to half-open on the next call :id=half-open
 
-There is no timer that moves an open breaker to half-open: the first call after `waitInOpen` does. A snapshot taken in between still says `OPEN`. An opt-in timer is planned ([roadmap](../roadmap.md#auto-half-open)).
+By default no timer moves an open breaker to half-open: the first call after `waitInOpen` does, and a snapshot taken in between still says `OPEN`. The configuration key `autoHalfOpen` (1.4.0) does what `automaticTransitionFromOpenToHalfOpenEnabled` does ([automatic half-open](../policies/circuit-breaker.md#auto-half-open)).
 
 ### Configuration is resolved once :id=no-reload
 

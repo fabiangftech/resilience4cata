@@ -304,6 +304,42 @@ tudo com qualquer código gerado.
 2. Os exportadores de Micrometer e OpenTelemetry, `contract/metrics.txt` e a documentação: a FAQ, a página de migração
    e os guias de métricas.
 
+## Half-open automático (1.4.0) :id=auto-half-open
+
+Status: **aprovado** pelo dono em 2026-12-05: uma chave de configuração e um setter do builder, sem atributo de
+anotação por enquanto: dá para adicionar um depois sem quebrar nada, enquanto um publicado não poderia ser removido
+dentro da 1.x ([roadmap](roadmap.md#auto-half-open)). Feito em #213.
+
+- **A chave:** `autoHalfOpen`, `false` por padrão, por instância como todas as outras
+  (`defaults.circuitBreaker.autoHalfOpen`, `instances.<name>.circuitBreaker.autoHalfOpen`), e
+  `CircuitBreakerConfig.Builder.autoHalfOpen(true)`. Ela inicia trabalho em segundo plano, que uma aplicação pode
+  querer em produção e não nos testes: uma chave, não um valor fixado na compilação.
+- **Uma tarefa por abertura, no timer de atrasos.** Cada transição para open, de qualquer estado, agenda uma tarefa com
+  `PolicyEnvironment.later`: o scheduled executor compartilhado que já roda os backoffs do retry, ou o `Ticker` do
+  registro. O primeiro plano era uma faixa do `TimeoutTimer`, mas a thread dele acorda a cada `duration / 16` (entre
+  1 e 50 ms) enquanto a faixa for alcançável, ou seja, durante toda a vida do breaker; aberturas são raras, e uma
+  tarefa exata para cada uma não custa nada entre elas.
+- **O mesmo compare-and-set.** A tarefa move a fase aberta para a qual foi agendada com `transition(open, halfOpen)`,
+  como faz uma chamada. Exatamente uma vence; uma chamada que perde encontra a fase half-open e testa. As fases são
+  comparadas por identidade, então uma tarefa cuja abertura acabou (reset, forçado a abrir, desabilitado ou aberto de
+  novo) não faz nada, e nunca encurta uma abertura posterior.
+- **Os testes começam com a primeira chamada.** A fase half-open da tarefa fica *em espera*: a primeira chamada a
+  troca, por compare-and-set e sem evento, por uma fase iniciada da mesma geração, para que `maxWaitInHalfOpen` conte
+  a partir do primeiro teste. Contar a partir da tarefa abriria o breaker de novo, e rejeitaria a chamada, na primeira
+  chamada depois de um período sem tráfego mais longo que `maxWaitInHalfOpen`.
+- **Referência fraca.** A tarefa guarda o breaker com uma `WeakReference`, e a fase aberta, que não aponta para o
+  breaker. Um breaker descartado enquanto aberto é coletado; a tarefa dele dispara depois de `waitInOpen`, não faz
+  nada, e nada fica na fila.
+- **Eventos.** `StateTransition(OPEN, HALF_OPEN)` é publicado na thread da tarefa: uma nova virtual thread com o class
+  loader da thread que abriu o breaker, ou a thread que avança um ticker manual. A abertura é publicada antes de a
+  tarefa dela ser agendada, então uma espera de zero não pode publicar half-open primeiro.
+- **Custo:** nada no caminho de cada chamada: `acquire` e `onSuccess` não mudam, e o caminho half-open lê um campo
+  `final` a mais. Com a chave ligada, uma tarefa e três objetos pequenos por abertura.
+- **Testes:** as ordens da tarefa e de uma chamada, reproduzidas num ticker que roda as tarefas quando mandado, com um
+  seam para uma chamada que leu a fase aberta antes de a tarefa movê-la; as mesmas corridas no jcstress
+  (`CircuitBreakerAutoHalfOpenStress`); um breaker coletado enquanto aberto; e o timer real de ponta a ponta. Cada
+  teste de corrida passou por uma checagem de mutação.
+
 ## Questões em aberto :id=open-questions
 
 Nenhuma em aberto. Novas questões são adicionadas aqui.

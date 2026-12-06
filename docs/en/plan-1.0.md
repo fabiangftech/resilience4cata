@@ -213,7 +213,7 @@ Additive, so not blocking the freeze. Roughly in order of value. Items marked *(
   - [x] Phase 1 (1.4.0): [call and latency metrics](roadmap.md#call-metrics), opt-in (#209, #210).
   - [x] Phase 1 (1.4.0): [context for asynchronous starts](roadmap.md#context) (#204, #205, #207).
   - [x] Phase 1 (1.4.0): [Retrofit and Vert.x](roadmap.md#retrofit-vertx), tested and documented (#208).
-  - [ ] Phase 2 (1.4.0): [automatic transition to half-open](roadmap.md#auto-half-open), opt-in.
+  - [ ] Phase 2 (1.4.0): [automatic transition to half-open](roadmap.md#auto-half-open), opt-in (#213).
   - [ ] Phase 2 (1.4.0): [growing wait in the open state](roadmap.md#open-backoff).
   - [ ] Phase 2 (1.4.0): [event history endpoints](roadmap.md#event-endpoints), opt-in.
   - [ ] Phase 2 (1.4.0): [a manifest of the protected methods](roadmap.md#manifest), written at compile time.

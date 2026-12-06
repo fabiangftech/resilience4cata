@@ -90,12 +90,25 @@ stateDiagram-v2
 - **Closed.** Calls go through and their outcomes go into a sliding window. With `COUNT` (the default) the window holds the last `windowSize` calls; with `TIME` it holds the calls of the last `windowDuration`, in one-second buckets.
 - **What counts as a failure.** A throwable that is an instance of a `recordOn` type (default: `Throwable`, so `Error`s included, as in Resilience4j) and of no `ignoreOn` type. `ignoreOn` wins: those calls count neither way. Any other throwable counts as a **success**: with `recordOn = IOException.class`, an `IllegalArgumentException` does not open the breaker. A rejection by a local limit (`BulkheadFullException`, `RateLimitExceededException`, `AdaptiveLimitFullException`) is never recorded, whatever `recordOn`, `ignoreOn` or a classifier say (see [With other policies](#with-other-policies)). With slow-call detection on (`slowCallDuration` > 0), a call that takes `slowCallDuration` or longer also counts as slow, whether it succeeded or failed.
 - **Opening.** Rates are evaluated once the window holds `minimumCalls` calls (for a count window, `minimumCalls` is capped at `windowSize`). The breaker opens when the failure rate is at or above `failureRateThreshold`, or the slow-call rate at or above `slowCallRateThreshold`.
-- **Open.** Every call is rejected at once with `CallNotPermittedException`, without reaching the method. The breaker does not move by itself: the first call that arrives after `waitInOpen` moves it to half-open and becomes a probe.
+- **Open.** Every call is rejected at once with `CallNotPermittedException`, without reaching the method. The breaker does not move by itself: the first call that arrives after `waitInOpen` moves it to half-open and becomes a probe. With [`autoHalfOpen`](#auto-half-open) it moves when `waitInOpen` ends, with no call.
 - **Half-open.** `halfOpenCalls` probe calls are let through; further calls are rejected until the probes finish. When the last probe completes, the same thresholds are applied to the probes: below them the breaker closes with an empty window, otherwise it opens again. If `maxWaitInHalfOpen` is set and the probes have not all finished in that time, the next call opens it again. An ignored probe (an `ignoreOn` exception, or `IGNORE` from a classifier) gives its permit back.
 - **Forced open and disabled** are set by hand, through the [handle](#handle): `forceOpen()` rejects everything, `disable()` lets everything through and records nothing, both until `reset()`. `enabled = false` starts the breaker in `DISABLED`, and `reset()` then goes back to `DISABLED`.
 - A call's outcome is dropped if the breaker changed state while it ran, so a slow call that started while closed cannot decide a half-open probe.
 
 The rejection, `dev.resilience4cata.CallNotPermittedException`, is a `RuntimeException` with `id()`. It is created once per breaker and has no stack trace, so a rejection costs nothing; its message names the breaker.
+
+### Automatic half-open :id=auto-half-open
+
+With no calls, an open breaker stays `OPEN` in its snapshot, health checks and metrics long after `waitInOpen` has passed. `autoHalfOpen` moves it to half-open when the wait ends, as Resilience4j's `automaticTransitionFromOpenToHalfOpenEnabled` does. It is a configuration key, off by default, also on the builder (`CircuitBreakerConfig.builder().autoHalfOpen(true)`):
+
+```properties
+instances.payments.circuitBreaker.autoHalfOpen=true
+```
+
+- **One task per opening,** on the library's delay timer, never one per call. It holds the breaker weakly: a breaker dropped while open is collected, and its task then does nothing.
+- **A call and the task never both move it:** they make the same compare-and-set, and the one that loses finds the breaker half-open. A task whose opening is over (the breaker was reset, forced open or opened again since) does nothing.
+- **The probes start with the first call.** The breaker waits half-open for as long as no call comes, and `maxWaitInHalfOpen` counts from the first probe, as without `autoHalfOpen`.
+- **Listeners** see `OPEN → HALF_OPEN` on the task's thread: a new virtual thread, or the thread that advances a `ManualClock` past the wait.
 
 ## Attributes
 
@@ -119,7 +132,7 @@ The rejection, `dev.resilience4cata.CallNotPermittedException`, is a `RuntimeExc
 | `locked` | `boolean` | `false` | annotation only | Keeps the values set in the annotation: `instances.<id>.*` keys cannot change them. See [Locking an instance](../guides/configuration.md#locking-an-instance). |
 | `enabled` | `boolean` | `true` | `defaults.circuitBreaker.enabled` | `false` lets every call through (starts `DISABLED`); not set inherits. |
 
-The defaults are Resilience4j's, except that slow-call detection is off. Config keys also accept kebab-case (`circuit-breaker.wait-in-open`) and exist under `configs.<name>.` and `instances.<id>.`; see [Configuration](../guides/configuration.md).
+The defaults are Resilience4j's, except that slow-call detection is off. Config keys also accept kebab-case (`circuit-breaker.wait-in-open`) and exist under `configs.<name>.` and `instances.<id>.`; see [Configuration](../guides/configuration.md). `autoHalfOpen` is a configuration key, not an attribute: see [Automatic half-open](#auto-half-open).
 
 A breaker that looks at the last minute, treats calls of 2 s or more as slow, and ignores bad input:
 

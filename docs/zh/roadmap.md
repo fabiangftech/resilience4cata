@@ -22,7 +22,7 @@ Resilience4j 提供而 resilience4cata 没有的功能、我们对每一项的�
 | 每次调用的成功和延迟指标 | 按实例的 `recordCalls` 和 `recordLatency`（1.4.0） | 已覆盖（[指标](guides/micrometer.md#call-metrics)） |
 | 上下文传播器（`ContextPropagator`） | 注册表上的 `ContextPropagator`（1.4.0） | 已覆盖（[异步方法](guides/async.md#context)） |
 | Retrofit 和 Vert.x 装饰器 | `Resilient.of` 包装客户端 | 已覆盖（[Retrofit](guides/http-calls.md#retrofit)、[Vert.x](guides/http-calls.md#vertx)） |
-| 自动的 open → half-open | 在下一次调用时进入半开 | [第 2 阶段](#phase-2)：可选开启 |
+| 自动的 open → half-open | 按实例的 `autoHalfOpen`（1.4.0） | 已覆盖（[熔断器](policies/circuit-breaker.md#auto-half-open)） |
 | `waitIntervalFunctionInOpenState` | 固定的 `waitInOpen` | [第 2 阶段](#phase-2) |
 | 事件端点（`/actuator/circuitbreakerevents`……） | 事件只能通过监听器获取 | [第 2 阶段](#phase-2)：可选开启 |
 | 对阻塞调用的对冲请求 | 编译错误（`R4C-HDG-001`） | [按需](#on-request) |
@@ -75,11 +75,7 @@ Resilience4j 没有的：
 
 ### 自动转换为半开 :id=auto-half-open
 
-目前由 `waitInOpen` 之后的第一次调用把打开的熔断器转为半开，在这次调用之前获取的快照显示 `OPEN`（[行为](migrate/from-resilience4j.md#half-open)）。于是仪表板和健康检查会显示一个本可以早已恢复、却仍处于打开状态的熔断器。
-
-- **内容：** 一个默认关闭的属性，在 `waitInOpen` 结束时把熔断器转为半开，无需调用。
-- **做法：** 每次转为打开状态时在库已有的定时器上安排一个任务，而不是每次调用一个；转换仍是与现在相同的 compare-and-set，因此定时器和调用不可能同时成功。
-- **完成标准：** 定时器与调用之间的竞争通过确定性测试和 jcstress 进行测试，并且被回收的打开熔断器不会留下定时器任务。
+**已完成**，见 #213，用于 1.4.0：按实例的 `autoHalfOpen`，默认关闭（[熔断器](policies/circuit-breaker.md#auto-half-open)、[设计](design.md#auto-half-open)）。
 
 ### 打开状态下逐渐增长的等待 :id=open-backoff
 

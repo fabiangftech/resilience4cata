@@ -225,6 +225,19 @@ breaker 和 timeout 通过生成的代码已经调用的方法看到每次调用
 1. 本设计；两个配置键、core 中的计数、处理器的 `onSuccess`、测试和 JMH 数据。
 2. Micrometer 和 OpenTelemetry 导出器、`contract/metrics.txt` 以及文档：FAQ、迁移页面和指标指南。
 
+## 自动半开（1.4.0） :id=auto-half-open
+
+状态：所有者于 2026-12-05 **批准**：一个配置键和一个 builder 方法，暂不提供注解属性：以后可以在不破坏任何东西的情况下添加，而已发布的属性在 1.x 内无法移除（[路线图](roadmap.md#auto-half-open)）。完成于 #213。
+
+- **配置键：**`autoHalfOpen`，默认 `false`，与其他键一样按实例设置（`defaults.circuitBreaker.autoHalfOpen`、`instances.<name>.circuitBreaker.autoHalfOpen`），以及 `CircuitBreakerConfig.Builder.autoHalfOpen(true)`。它会启动后台工作，应用可能希望在生产环境开启、在测试中关闭：因此是配置键，而不是编译时固定的值。
+- **每次打开一个任务，放在延迟定时器上。**每次从任何状态转为打开，都会通过 `PolicyEnvironment.later` 安排一个任务：即已经在执行重试退避的共享 scheduled executor，或注册表的 `Ticker`。最初的方案是 `TimeoutTimer` 的一条通道，但只要通道可达，它的线程就会每 `duration / 16`（1 到 50 ms 之间）醒来一次，也就是熔断器的整个生命周期；而打开很少发生，每次一个精确的任务，在两次打开之间没有任何开销。
+- **同一个 compare-and-set。**任务用 `transition(open, halfOpen)` 转换它被安排时对应的打开阶段，与调用的做法相同。恰好一方成功；失败的调用会发现半开阶段并进行试探。阶段按对象身份比较，因此对应的那次打开已经结束（重置、强制打开、禁用或再次打开）的任务什么也不做，也绝不会缩短之后的一次打开。
+- **试探从第一次调用开始。**任务创建的半开阶段处于*等待*状态：第一次调用通过 compare-and-set、不发布事件，把它换成同一代的已开始阶段，使 `maxWaitInHalfOpen` 从第一次试探开始计时。若从任务开始计时，在一段长于 `maxWaitInHalfOpen` 的无流量时期之后，第一次调用会让熔断器再次打开并被拒绝。
+- **弱引用持有。**任务通过 `WeakReference` 持有熔断器，并持有不引用熔断器的打开阶段。打开期间被丢弃的熔断器会被回收；其任务在 `waitInOpen` 之后触发，什么也不做，也不会留下任何排队的东西。
+- **事件。**`StateTransition(OPEN, HALF_OPEN)` 在任务的线程上发布：一个带有打开熔断器的线程的类加载器的新虚拟线程，或推进手动 ticker 的线程。打开事件在安排其任务之前发布，因此等待时间为零时也不会先发布半开。
+- **开销：**每次调用的路径上没有任何开销：`acquire` 和 `onSuccess` 不变，半开路径多读取一个 `final` 字段。开启该键时，每次打开一个任务和三个小对象。
+- **测试：**任务与调用的各种顺序，在一个按指令运行任务的 ticker 上重放，并通过一个接缝重放在任务转换之前读取了打开阶段的调用；同样的竞争用 jcstress 测试（`CircuitBreakerAutoHalfOpenStress`）；打开期间被回收的熔断器；以及真实定时器的端到端测试。每个竞争测试都经过了变异检查。
+
 ## 未决问题 :id=open-questions
 
 目前没有未决问题。新的问题会添加在这里。

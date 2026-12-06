@@ -123,6 +123,7 @@ Everything is resolved once, when an instance is created. Nothing is reloaded af
 | `defaults.circuitBreaker.ignoreOn` | `R4C_DEFAULTS_CIRCUITBREAKER_IGNOREON` | class list | — | exception classes | Failures recorded neither as success nor as failure; they win over `recordOn` and a classifier. |
 | `defaults.circuitBreaker.recordCalls` | `R4C_DEFAULTS_CIRCUITBREAKER_RECORDCALLS` | boolean | `false` | `true`, `false` | Counts the instance's calls by outcome (`success`, `failure`, `ignored`): `CircuitBreakerHandle.callStats()`, exported by the metrics modules. Reads no clock. |
 | `defaults.circuitBreaker.recordLatency` | `R4C_DEFAULTS_CIRCUITBREAKER_RECORDLATENCY` | boolean | `false` | `true`, `false` | Counts the calls as `recordCalls` does, and also sums their duration by outcome. Reads the clock twice per call: see the cost in [benchmarks](../benchmarks.md#call-metrics). |
+| `defaults.circuitBreaker.autoHalfOpen` | `R4C_DEFAULTS_CIRCUITBREAKER_AUTOHALFOPEN` | boolean | `false` | `true`, `false` | Moves an open breaker to half-open when `waitInOpen` ends, with no call: one timer task per opening. See [automatic half-open](../policies/circuit-breaker.md#auto-half-open). |
 
 ## Rate limiter :id=rate-limiter
 

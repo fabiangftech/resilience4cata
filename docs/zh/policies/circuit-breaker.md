@@ -90,12 +90,25 @@ stateDiagram-v2
 - **关闭（Closed）。** 调用通过，其结果进入滑动窗口。使用 `COUNT`（默认）时，窗口保存最近 `windowSize` 次调用；使用 `TIME` 时，窗口以一秒为桶，保存最近 `windowDuration` 内的调用。
 - **什么算失败。** 是 `recordOn` 中某个类型的实例（默认：`Throwable`，因此包括 `Error`，与 Resilience4j 相同），且不是任何 `ignoreOn` 类型实例的 throwable。`ignoreOn` 优先：这些调用不计入任何一方。其他任何 throwable 都算作**成功**：当 `recordOn = IOException.class` 时，`IllegalArgumentException` 不会打开熔断器。本地限制的拒绝（`BulkheadFullException`、`RateLimitExceededException`、`AdaptiveLimitFullException`）永远不会被记录，无论 `recordOn`、`ignoreOn` 或分类器怎么说（见[与其他策略配合](#with-other-policies)）。开启慢调用检测时（`slowCallDuration` > 0），耗时达到或超过 `slowCallDuration` 的调用也算作慢调用，无论成功还是失败。
 - **打开。** 窗口中有了 `minimumCalls` 次调用后才评估比率（对于计数窗口，`minimumCalls` 上限为 `windowSize`）。当失败率达到或超过 `failureRateThreshold`，或者慢调用率达到或超过 `slowCallRateThreshold` 时，熔断器打开。
-- **打开（Open）。** 每次调用都立即以 `CallNotPermittedException` 被拒绝，不会到达方法。熔断器不会自行转换状态：`waitInOpen` 之后到达的第一次调用把它转为半开，并成为一次试探。
+- **打开（Open）。** 每次调用都立即以 `CallNotPermittedException` 被拒绝，不会到达方法。熔断器不会自行转换状态：`waitInOpen` 之后到达的第一次调用把它转为半开，并成为一次试探。开启 [`autoHalfOpen`](#auto-half-open) 后，它会在 `waitInOpen` 结束时转换，无需任何调用。
 - **半开（Half-open）。** 放行 `halfOpenCalls` 次试探调用；其他调用被拒绝，直到试探结束。最后一次试探完成时，对试探应用同样的阈值：低于阈值则熔断器以空窗口关闭，否则再次打开。如果设置了 `maxWaitInHalfOpen` 而试探没有在该时间内全部完成，下一次调用会让它再次打开。被忽略的试探（`ignoreOn` 异常，或分类器返回 `IGNORE`）会归还其许可。
 - **强制打开和禁用**通过[句柄](#handle)手动设置：`forceOpen()` 拒绝一切，`disable()` 放行一切且不记录任何结果，两者都持续到 `reset()`。`enabled = false` 让熔断器以 `DISABLED` 启动，之后 `reset()` 也回到 `DISABLED`。
 - 如果调用运行期间熔断器改变了状态，该调用的结果会被丢弃，这样在关闭状态下开始的慢调用就不能决定半开状态的试探。
 
 拒绝异常 `dev.resilience4cata.CallNotPermittedException` 是一个带 `id()` 的 `RuntimeException`。它每个熔断器只创建一次，且没有堆栈跟踪，所以拒绝没有开销；它的消息会指明是哪个熔断器。
+
+### 自动半开 :id=auto-half-open
+
+没有调用时，打开的熔断器在 `waitInOpen` 过去很久之后，其快照、健康检查和指标仍显示 `OPEN`。`autoHalfOpen` 在等待结束时把它转为半开，与 Resilience4j 的 `automaticTransitionFromOpenToHalfOpenEnabled` 相同。它是一个配置键，默认关闭，也可以在 builder 上设置（`CircuitBreakerConfig.builder().autoHalfOpen(true)`）：
+
+```properties
+instances.payments.circuitBreaker.autoHalfOpen=true
+```
+
+- **每次打开一个任务，**在库的延迟定时器上，绝不是每次调用一个。任务以弱引用持有熔断器：打开期间被丢弃的熔断器会被回收，其任务届时什么也不做。
+- **调用和任务不会同时转换它：**两者执行同一个 compare-and-set，失败的一方会发现熔断器已处于半开。若任务对应的那次打开已经结束（熔断器被重置、被强制打开或再次打开），任务什么也不做。
+- **试探从第一次调用开始。**只要没有调用到达，熔断器就一直在半开状态等待，`maxWaitInHalfOpen` 从第一次试探开始计时，与未开启 `autoHalfOpen` 时相同。
+- **监听器**在任务所在的线程上看到 `OPEN → HALF_OPEN`：一个新的虚拟线程，或把 `ManualClock` 推进到等待结束之后的线程。
 
 ## 属性 :id=attributes
 
@@ -119,7 +132,7 @@ stateDiagram-v2
 | `locked` | `boolean` | `false` | 仅限注解 | 保留注解中设置的值：`instances.<id>.*` 键无法修改它们。见[锁定实例](../guides/configuration.md#locking-an-instance)。 |
 | `enabled` | `boolean` | `true` | `defaults.circuitBreaker.enabled` | `false` 放行所有调用（以 `DISABLED` 启动）；不设置则继承。 |
 
-默认值与 Resilience4j 相同，只是慢调用检测默认关闭。配置键也接受 kebab-case（`circuit-breaker.wait-in-open`），并且在 `configs.<name>.` 和 `instances.<id>.` 下也存在；见[配置](../guides/configuration.md)。
+默认值与 Resilience4j 相同，只是慢调用检测默认关闭。配置键也接受 kebab-case（`circuit-breaker.wait-in-open`），并且在 `configs.<name>.` 和 `instances.<id>.` 下也存在；见[配置](../guides/configuration.md)。`autoHalfOpen` 是配置键，不是注解属性：见[自动半开](#auto-half-open)。
 
 一个观察最近一分钟、把 2 s 及以上的调用视为慢调用、并忽略错误输入的熔断器：
 

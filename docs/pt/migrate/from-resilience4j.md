@@ -72,7 +72,7 @@ Métodos de builder do Resilience4j (as propriedades do Spring Boot usam os mesm
 | `maxWaitDurationInHalfOpenState` | 0 | `maxWaitInHalfOpen` | 0 |
 | `recordExceptions` / `recordException(predicate)` | todas as exceções | `recordOn` (classes) ou `classifier` | `Throwable` |
 | `ignoreExceptions` | nenhuma | `ignoreOn` | nenhuma |
-| `automaticTransitionFromOpenToHalfOpenEnabled` | `false` | sem equivalente: half-open na próxima chamada | — |
+| `automaticTransitionFromOpenToHalfOpenEnabled` | `false` | `autoHalfOpen` (1.4.0), só como chave de configuração | `false` |
 | `waitIntervalFunctionInOpenState`, `transitionOnResult`, `initialState`, `slidingWindowSynchronizationStrategy` | | sem equivalente | — |
 | `writableStackTraceEnabled` | `true` | não é necessário: as rejeições são sempre pré-alocadas e sem stack trace | — |
 
@@ -166,7 +166,7 @@ Um `@Timeout` síncrono não move a chamada para outra thread: ela roda onde voc
 
 ### Breakers passam a half-open na próxima chamada :id=half-open
 
-Não há timer que mova um breaker aberto para half-open: a primeira chamada depois de `waitInOpen` faz isso. Um snapshot tirado nesse meio-tempo ainda diz `OPEN`. Um timer opt-in está planejado ([roadmap](../roadmap.md#auto-half-open)).
+Por padrão nenhum timer move um breaker aberto para half-open: a primeira chamada depois de `waitInOpen` faz isso, e um snapshot tirado nesse meio-tempo ainda diz `OPEN`. A chave de configuração `autoHalfOpen` (1.4.0) faz o que `automaticTransitionFromOpenToHalfOpenEnabled` faz ([half-open automático](../policies/circuit-breaker.md#auto-half-open)).
 
 ### A configuração é resolvida uma vez :id=no-reload
 

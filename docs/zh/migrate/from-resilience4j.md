@@ -72,7 +72,7 @@ Resilience4j 的 builder 方法（Spring Boot 属性使用相同名称的 kebab-
 | `maxWaitDurationInHalfOpenState` | 0 | `maxWaitInHalfOpen` | 0 |
 | `recordExceptions` / `recordException(predicate)` | 所有异常 | `recordOn`（类）或 `classifier` | `Throwable` |
 | `ignoreExceptions` | 无 | `ignoreOn` | 无 |
-| `automaticTransitionFromOpenToHalfOpenEnabled` | `false` | 没有对应物：在下一次调用时进入半开 | — |
+| `automaticTransitionFromOpenToHalfOpenEnabled` | `false` | `autoHalfOpen`（1.4.0），仅作为配置键 | `false` |
 | `waitIntervalFunctionInOpenState`、`transitionOnResult`、`initialState`、`slidingWindowSynchronizationStrategy` | | 没有对应物 | — |
 | `writableStackTraceEnabled` | `true` | 不需要：拒绝总是预先分配且没有栈跟踪 | — |
 
@@ -166,7 +166,7 @@ Resilience4j 的 `resilience4j-hedge` 模块（2.x）与我们一样是纯编程
 
 ### 熔断器在下一次调用时进入半开 :id=half-open
 
-没有定时器把打开的熔断器转为半开：由 `waitInOpen` 之后的第一次调用完成这一转换。在此期间获取的快照仍显示 `OPEN`。计划提供一个可选开启的定时器（[路线图](../roadmap.md#auto-half-open)）。
+默认没有定时器把打开的熔断器转为半开：由 `waitInOpen` 之后的第一次调用完成这一转换，在此期间获取的快照仍显示 `OPEN`。配置键 `autoHalfOpen`（1.4.0）的作用与 `automaticTransitionFromOpenToHalfOpenEnabled` 相同（[自动半开](../policies/circuit-breaker.md#auto-half-open)）。
 
 ### 配置只解析一次 :id=no-reload
 

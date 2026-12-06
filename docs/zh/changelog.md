@@ -13,6 +13,7 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 - **`resilience4cata-micrometer` 中的 `MicrometerContextPropagator`**：一个传播器即可携带 Micrometer 上下文传播库知道的所有值（观测、追踪、通过其访问器的 MDC）。`io.micrometer:context-propagation` 是可选依赖。
 - **调用计数与延迟，按实例可选。**`recordCalls` 按结果统计 circuit breaker、retry 和 timeout 的调用次数，不读取时钟；`recordLatency` 还累计其耗时，每次调用读取两次时钟。两者默认均为 `false`，此时没有任何开销。可通过 `CircuitBreakerHandle.callStats()`、`RetryHandle.callStats()` 和 `TimeoutHandle.callStats()` 读取。同步重试只有在 1.4.0 处理器生成的代码中才会统计成功（[设计](design.md#call-metrics)、[开销](benchmarks.md#call-metrics)）。
 - **Micrometer 和 OpenTelemetry 模块中的 `r4c.circuitbreaker.calls`、`r4c.retry.calls` 和 `r4c.timeout.calls`**，带 `outcome` 标签，用于开启了 `recordCalls` 或 `recordLatency` 的实例；开启 `recordLatency` 时，还以 `r4c.<policy>.calls.duration` 导出其总耗时（秒）。它们在采集指标时读取（[Micrometer](guides/micrometer.md#call-metrics)）。
+- **`autoHalfOpen`，按熔断器可选开启。**打开的熔断器在 `waitInOpen` 结束时转为半开，无需任何调用，因此等待结束后，其快照、健康检查和指标不再显示 `OPEN`。每次打开在库的延迟定时器上安排一个任务；默认为 `false`，提供配置键和 builder 方法（[熔断器](policies/circuit-breaker.md#auto-half-open)、[设计](design.md#auto-half-open)）。
 
 ### 修复 :id=fixed-unreleased
 
