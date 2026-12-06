@@ -264,7 +264,8 @@ class CallStatsTest {
         now.addAndGet(4 * MS);
         attempts.get(1).complete("ok");
 
-        assertThat(result).isCompletedWithValue("ok");
+        // the retry's virtual thread may not have hooked the second attempt yet: it completes the result when it does
+        assertThat(result).succeedsWithin(Duration.ofSeconds(5)).isEqualTo("ok");
         assertCounted(retry.callStats(), "success_with_retry", 1, 7 * MS);
     }
 
