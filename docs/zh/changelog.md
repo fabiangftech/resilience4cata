@@ -15,6 +15,7 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 - **Micrometer 和 OpenTelemetry 模块中的 `r4c.circuitbreaker.calls`、`r4c.retry.calls` 和 `r4c.timeout.calls`**，带 `outcome` 标签，用于开启了 `recordCalls` 或 `recordLatency` 的实例；开启 `recordLatency` 时，还以 `r4c.<policy>.calls.duration` 导出其总耗时（秒）。它们在采集指标时读取（[Micrometer](guides/micrometer.md#call-metrics)）。
 - **`autoHalfOpen`，按熔断器可选开启。**打开的熔断器在 `waitInOpen` 结束时转为半开，无需任何调用，因此等待结束后，其快照、健康检查和指标不再显示 `OPEN`。每次打开在库的延迟定时器上安排一个任务；默认为 `false`，提供配置键和 builder 方法（[熔断器](policies/circuit-breaker.md#auto-half-open)、[设计](design.md#auto-half-open)）。
 - **打开状态下逐渐增长的等待。**`@CircuitBreaker` 上以及配置键中的 `waitInOpenMultiplier` 和 `maxWaitInOpen`：熔断器每次从半开再次打开时，等待时间为上一次等待乘以乘数，最多到上限，关闭后恢复为 `waitInOpen`。乘数默认为 `1`，即保持现在的固定等待（[熔断器](policies/circuit-breaker.md#attributes)、[设计](design.md#open-backoff)）。
+- **受保护方法的清单，需显式开启。** 使用 `-Ar4c.manifest=true` 时，处理器为每个受保护类型写出 `META-INF/resilience4cata/manifest/<类型>.json`：它的方法、由外到内的策略以及注解设置的属性。复制到仓库后，策略变更会出现在 pull request 的 diff 中（[配置](guides/configuration.md#manifest)、[设计](design.md#manifest)）。
 
 ### 修复 :id=fixed-unreleased
 

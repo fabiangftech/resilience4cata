@@ -216,7 +216,7 @@ Aditivo, así que no bloquea congelar la API. Más o menos en orden de valor. Lo
   - [x] Fase 2 (1.4.0): [paso automático a half-open](roadmap.md#auto-half-open), opcional (#213).
   - [x] Fase 2 (1.4.0): [espera creciente en el estado abierto](roadmap.md#open-backoff) (#214).
   - [ ] Fase 2 (1.4.0): [endpoints con el historial de eventos](roadmap.md#event-endpoints), opcionales.
-  - [ ] Fase 2 (1.4.0): [un manifiesto de los métodos protegidos](roadmap.md#manifest), escrito al compilar.
+  - [x] Fase 2 (1.4.0): [un manifiesto de los métodos protegidos](roadmap.md#manifest), escrito al compilar (#216).
   - [ ] Fase 2 (1.4.0): [presupuestos de tiempo](roadmap.md#time-budgets), comprobados al compilar y al arrancar.
   - [ ] Fase 3 (1.5.0): [deadlines entre llamadas](roadmap.md#deadlines).
 - Revisar las señales de adopción en unos seis meses, como haría el revisor que evaluó adoptarla: actividad, mantenedores, issues cerrados. Un piloto en un servicio Java puro con mucho tráfico es lo que recomendaría primero. Mientras no exista, `pilot/` corre servicios Spring Boot, Micronaut y Quarkus con la última versión de Central bajo 10 minutos de carga k6 con el backend caído y lento, en una máquina de AWS: todas las comprobaciones pasaron el 2026-11-13 (ver `pilot/README.md`). No es un piloto con tráfico real.

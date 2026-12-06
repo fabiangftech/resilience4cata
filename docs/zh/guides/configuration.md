@@ -268,6 +268,125 @@ instances.shipping.circuitBreaker.failureRateThreshold = 30  <- 'instances.shipp
 
 `activeProfiles()`、`configNames()` 和 `instanceIds()` 逐一返回各个部分。服务被包装之后，`registry.snapshot()` 会显示每个实例解析后的配置（[可观测性](observability.md)）。
 
+## 策略清单 :id=manifest
+
+使用编译器选项 `-Ar4c.manifest=true` 时，注解处理器会为每个受保护的类型在类输出目录中写出一份 JSON 清单：
+`META-INF/resilience4cata/manifest/<类型>.json`。清单列出每个受保护的方法、它的策略（由外到内，按[默认顺序](../policies/README.md#default-order)或 `@PolicyOrder` 指定的顺序），以及注解中写出的属性（已与类型级注解和 bundle 合并）。默认值不会出现，因此清单展示的是代码所做的决定：
+
+```json
+{
+  "format": 1,
+  "type": "com.acme.PaymentClient",
+  "generated": "com.acme.PaymentClient$Resilient",
+  "methods": [
+    {
+      "method": "charge(java.lang.String,long)",
+      "policies": [
+        {
+          "kind": "Retry",
+          "attributes": {
+            "maxAttempts": 5,
+            "delay": "200ms"
+          }
+        },
+        {
+          "kind": "CircuitBreaker",
+          "attributes": {
+            "name": "payments"
+          }
+        }
+      ]
+    }
+  ]
+}
+```
+
+该选项默认关闭，清单在运行时没有任何开销：没有任何东西读取它。它展示的是注解，而不是最终结果：除非注解设置了 `locked = true`，外部配置仍然可以在启动时修改某个值（[优先级](#precedence)）。[查看结果](#inspecting-the-result)展示实际解析出的值。
+
+要在 pull request 中审查策略变更，可以把清单复制到一个会被提交的目录。这样，把重试从 3 次提高到 5 次就只是一行 diff：
+
+<!-- tabs:start -->
+
+#### **Gradle**
+
+```groovy
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs.add('-Ar4c.manifest=true')
+}
+
+// Copies the manifests to resilience4cata/, to commit them with the code.
+def resilienceManifest = tasks.register('resilienceManifest', Sync) {
+    from(tasks.named('compileJava').flatMap { it.destinationDirectory }) {
+        include 'META-INF/resilience4cata/manifest/*.json'
+        eachFile { path = name }
+    }
+    includeEmptyDirs = false
+    into 'resilience4cata'
+}
+tasks.named('classes') { dependsOn resilienceManifest }
+```
+
+#### **Gradle (Kotlin)**
+
+```kotlin
+tasks.withType<JavaCompile>().configureEach {
+    options.compilerArgs.add("-Ar4c.manifest=true")
+}
+
+// Copies the manifests to resilience4cata/, to commit them with the code.
+val resilienceManifest by tasks.registering(Sync::class) {
+    from(tasks.compileJava.flatMap { it.destinationDirectory }) {
+        include("META-INF/resilience4cata/manifest/*.json")
+        eachFile { path = name }
+    }
+    includeEmptyDirs = false
+    into("resilience4cata")
+}
+tasks.classes { dependsOn(resilienceManifest) }
+```
+
+#### **Maven**
+
+```xml
+<!-- maven-compiler-plugin, next to annotationProcessorPaths -->
+<compilerArgs>
+  <arg>-Ar4c.manifest=true</arg>
+</compilerArgs>
+
+<!-- Copies the manifests to resilience4cata/, to commit them with the code. -->
+<plugin>
+  <artifactId>maven-resources-plugin</artifactId>
+  <executions>
+    <execution>
+      <id>resilience4cata-manifest</id>
+      <phase>process-classes</phase>
+      <goals>
+        <goal>copy-resources</goal>
+      </goals>
+      <configuration>
+        <outputDirectory>${project.basedir}/resilience4cata</outputDirectory>
+        <resources>
+          <resource>
+            <directory>${project.build.outputDirectory}/META-INF/resilience4cata/manifest</directory>
+          </resource>
+        </resources>
+      </configuration>
+    </execution>
+  </executions>
+</plugin>
+```
+
+<!-- tabs:end -->
+
+Gradle 的 `Sync` 还会删除已移除类型的清单。Maven 的 `copy-resources` 不会，因此当目录必须与代码完全一致时，请在构建前先删除该目录。CI 中可以加一步检查已提交的清单是否是最新的：
+
+```bash
+./gradlew classes
+test -z "$(git status --porcelain resilience4cata)"
+```
+
+在所有 1.x 版本中 `format` 都保持为 `1`：字段只会增加（[兼容性](../reference/compatibility.md#beyond-java)）。
+
 ## 限制 :id=limits
 
 - 没有热重载，也没有 `reconfigure()`：注册表构建完成后，配置就不可变。

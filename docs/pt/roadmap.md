@@ -51,7 +51,7 @@ Fora do Resilience4j:
 
 | Recurso | Decisão |
 |---|---|
-| Um manifesto de cada método protegido, escrito em tempo de compilação | [Fase 2](#manifest) |
+| Um manifesto de cada método protegido, escrito em tempo de compilação | Feito na 1.4.0, opcional ([configuração](guides/configuration.md#manifest)) |
 | Orçamentos de tempo verificados em tempo de compilação e na inicialização | [Fase 2](#time-budgets) |
 | Um deadline que passa para as chamadas protegidas aninhadas | [Fase 3](#deadlines) |
 
@@ -121,14 +121,7 @@ aproveitam isso.
 
 ### Um manifesto dos métodos protegidos (fase 2, 1.4.0) :id=manifest
 
-- **O quê:** o processador escreve um recurso JSON para cada tipo protegido: cada método, suas policies na sua ordem
-  e os valores dos atributos das anotações.
-- **Por quê:** um pull request que sobe um retry de 3 tentativas para 5 aparece num arquivo que dá para revisar, sem
-  ler o código gerado; ferramentas e endpoints podem listar as policies sem rodar a aplicação.
-- **Como:** escrito pelo processador junto das classes geradas, então não custa nada em tempo de execução. Seu
-  formato entra no [contrato](reference/compatibility.md): dentro da 1.x só se acrescentam campos.
-- **Pronto quando:** os testes do processador comparam o manifesto de cada combinação de anotações, e uma seção de um
-  guia o mostra.
+**Feito** em #216, para a 1.4.0, desligado por padrão: `-Ar4c.manifest=true` escreve `META-INF/resilience4cata/manifest/<tipo>.json` ([configuração](guides/configuration.md#manifest), [design](design.md#manifest)).
 
 ### Orçamentos de tempo (fase 2, 1.4.0) :id=time-budgets
 

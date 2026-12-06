@@ -356,6 +356,31 @@ no limit by default ([roadmap](roadmap.md#open-backoff)). Done in #214.
   half-open that timed out, overflow and validation; the processor's attributes; jcstress on the breaker again; every
   test mutation-checked against the places that carry the wait.
 
+## Manifest of the protected methods (1.4.0) :id=manifest
+
+Status: **approved** by the owner on 2026-12-06: off by default ([roadmap](roadmap.md#manifest)). Done in #216.
+
+- **Off by default,** turned on with `-Ar4c.manifest=true`. A file nobody asked for is noise in the jar, and its main
+  use, reviewing policy changes, needs the user to commit it anyway.
+- **Written through the filer to the class output,** `META-INF/resilience4cata/manifest/<type>.json`, one per protected
+  type with the type as its only originating element. The processor stays isolating, and Gradle's incremental
+  compilation deletes the manifest of a removed type. A directory of the user's choice was considered: written outside
+  the filer, Gradle neither tracks it nor restores it from its build cache, and in a Gradle daemon the compiler's
+  working directory is not the project's. The [guide](guides/configuration.md#manifest) copies the manifests into the
+  repository with Gradle's `Sync` or Maven's `copy-resources` instead.
+- **What it holds:** the protected methods in declaration order, their policies outermost first, and only the
+  attributes written in the annotations once merged, in the annotation's declaration order, one per line. Values as
+  written (`"200ms"`), classes by their erased name, enum constants by name. Defaults are left out: a changed default
+  would otherwise rewrite every manifest, and the diff would no longer show what someone changed. External
+  configuration is not reflected; `locked` shows where it cannot change a value.
+- **Contract:** `format` is `1` for all of 1.x, and `contract/manifest.txt` lists the paths, their JSON types and the
+  values of `kind` (the processor's `ContractTest`).
+- **Cost:** none at run time, since nothing reads it; the generated code is the same with or without the option.
+- **Tests:** exact manifests for every policy, `@PolicyOrder`, merging of class, method and bundle attributes, a nested
+  type, and the option missing, `false` or invalid ([R4C-APT-008](errors.md#r4c-apt-008)). The processor's fuzz test
+  compiles with the option and checks that every manifest parses, names its generated class and lists only policies
+  that class holds (mutation-checked). ECJ writes the same manifests as javac.
+
 ## Open questions
 
 None open. New questions are added here.

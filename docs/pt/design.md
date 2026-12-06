@@ -364,6 +364,31 @@ e sem limite por padrão ([roadmap](roadmap.md#open-backoff)). Feito em #214.
   sequência, `reset`, um half-open que expirou, o transbordamento e a validação; os atributos do processador; jcstress
   do breaker de novo; cada teste passou por uma checagem de mutação nos lugares que carregam a espera.
 
+## Manifesto dos métodos protegidos (1.4.0) :id=manifest
+
+Status: **aprovado** pelo dono em 2026-12-06: desligado por padrão ([roadmap](roadmap.md#manifest)). Feito em #216.
+
+- **Desligado por padrão,** ligado com `-Ar4c.manifest=true`. Um arquivo que ninguém pediu é ruído no jar, e seu uso
+  principal, revisar mudanças de policies, exige de qualquer forma que o usuário o commite.
+- **Escrito pelo filer na saída de classes,** `META-INF/resilience4cata/manifest/<tipo>.json`, um por tipo protegido,
+  com o tipo como único elemento de origem. O processador continua isolating, e a compilação incremental do Gradle
+  apaga o manifesto de um tipo removido. Um diretório escolhido pelo usuário foi considerado: escrito fora do filer, o
+  Gradle não o rastreia nem o restaura do build cache, e num daemon do Gradle o diretório de trabalho do compilador não
+  é o do projeto. Em vez disso, o [guia](guides/configuration.md#manifest) copia os manifestos para o repositório com o
+  `Sync` do Gradle ou o `copy-resources` do Maven.
+- **O que contém:** os métodos protegidos na ordem de declaração, suas policies da mais externa para a mais interna, e
+  só os atributos escritos nas anotações, já combinados, na ordem em que a anotação os declara, um por linha. Valores
+  como foram escritos (`"200ms"`), classes pelo nome apagado e constantes de enum pelo nome. Os valores padrão ficam
+  de fora: senão uma mudança de padrão reescreveria todos os manifestos, e o diff não mostraria mais o que alguém
+  mudou. A configuração externa não aparece; `locked` mostra onde ela não pode mudar um valor.
+- **Contrato:** `format` é `1` em toda a 1.x, e `contract/manifest.txt` lista os caminhos, seus tipos JSON e os
+  valores de `kind` (o `ContractTest` do processador).
+- **Custo:** nenhum em execução, porque nada o lê; o código gerado é o mesmo com ou sem a opção.
+- **Testes:** manifestos exatos para cada policy, `@PolicyOrder`, a combinação de atributos de classe, método e
+  bundle, um tipo aninhado, e a opção ausente, `false` ou inválida ([R4C-APT-008](errors.md#r4c-apt-008)). O fuzz test
+  do processador compila com a opção e verifica que cada manifesto é JSON válido, nomeia sua classe gerada e só lista
+  policies que essa classe tem (verificado com mutações). O ECJ escreve os mesmos manifestos que o javac.
+
 ## Questões em aberto :id=open-questions
 
 Nenhuma em aberto. Novas questões são adicionadas aqui.

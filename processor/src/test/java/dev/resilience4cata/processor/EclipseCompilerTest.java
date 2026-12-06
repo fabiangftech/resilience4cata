@@ -161,8 +161,8 @@ class EclipseCompilerTest {
                 }
                 """);
         Path dir = workDir.resolve("written");
-        Compilation javac = Compilation.compile(dir.resolve("javac"), sources);
-        Compilation ecj = Compilation.compileWithEclipse(dir.resolve("ecj"), sources, List.of("-warn:none"));
+        Compilation javac = Compilation.compileWithOptions(dir.resolve("javac"), sources, "-Ar4c.manifest=true");
+        Compilation ecj = Compilation.compileWithEclipse(dir.resolve("ecj"), sources, List.of("-warn:none", "-Ar4c.manifest=true"));
         assertThat(javac.errors()).isEmpty();
         assertThat(differences("written sources (" + dir + ")", javac, ecj)).isEmpty();
         assertThat(ecj.generatedSource("ecj.Api$Resilient")).contains("\"ecj.Api#inner(ecj.Holder.Inner)\"");
@@ -175,9 +175,9 @@ class EclipseCompilerTest {
         Path dir = workDir.resolve("c" + compilations++);
         String seeds = "seeds " + batch.stream().map(c -> String.valueOf(c.seed())).collect(Collectors.joining(", "))
                 + " (" + dir + ")";
-        Compilation javac = Compilation.compile(dir.resolve("javac"), sources);
+        Compilation javac = Compilation.compileWithOptions(dir.resolve("javac"), sources, "-Ar4c.manifest=true");
         // -proceedOnError: ECJ would otherwise stop at the first erroneous unit, javac reports them all.
-        Compilation ecj = Compilation.compileWithEclipse(dir.resolve("ecj"), sources, List.of("-warn:none", "-proceedOnError"));
+        Compilation ecj = Compilation.compileWithEclipse(dir.resolve("ecj"), sources, List.of("-warn:none", "-proceedOnError", "-Ar4c.manifest=true"));
         List<String> problems = new ArrayList<>();
         boolean valid = batch.stream().allMatch(c -> c.expected() == null);
         if (valid) {
@@ -236,12 +236,13 @@ class EclipseCompilerTest {
         return source + d.getMessage(Locale.ROOT);
     }
 
-    /** Every file the processor wrote: generated sources and native-image metadata, by relative path. */
+    /** Every file the processor wrote: generated sources, native-image metadata and manifests, by relative path. */
     private static Map<String, String> files(Compilation compilation) {
         Map<String, String> files = new TreeMap<>();
         read(compilation.generated(), compilation.generated(), files);
         Path metadata = compilation.classes().resolve("META-INF/native-image");
         read(compilation.classes(), metadata, files);
+        read(compilation.classes(), compilation.classes().resolve(ManifestWriter.DIRECTORY), files);
         return files;
     }
 

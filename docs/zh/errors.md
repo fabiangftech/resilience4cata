@@ -221,6 +221,31 @@ public interface PriceClient {
 }
 ```
 
+### R4C-APT-008
+
+**触发条件：** 编译器选项 `-Ar4c.manifest` 的值既不是 `true` 也不是 `false`。该选项每次编译只读取一次；此错误没有源码位置。
+
+**错误示例**（使用 `-Ar4c.manifest=yes` 编译）：
+
+```java
+package com.acme;
+
+import dev.resilience4cata.annotation.Retry;
+
+public interface PriceClient {
+    @Retry(maxAttempts = 3)
+    String price(String sku);
+}
+```
+
+**修复：** 使用 `-Ar4c.manifest=true` 写出[受保护方法的清单](guides/configuration.md#manifest)，或者去掉该选项（默认值为 `false`）。
+
+```groovy
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs.add('-Ar4c.manifest=true')
+}
+```
+
 ## 注解处理器：属性值（R4C-ATR） :id=annotation-processor-attribute-values-r4c-atr
 
 ### R4C-ATR-001

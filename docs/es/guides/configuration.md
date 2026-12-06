@@ -268,6 +268,134 @@ instances.shipping.circuitBreaker.failureRateThreshold = 30  <- 'instances.shipp
 
 `activeProfiles()`, `configNames()` e `instanceIds()` devuelven las partes una por una. Una vez envueltos los servicios, `registry.snapshot()` muestra la configuración resuelta de cada instancia ([observabilidad](observability.md)).
 
+## Un manifiesto de las políticas :id=manifest
+
+Con la opción del compilador `-Ar4c.manifest=true`, el procesador escribe un manifiesto JSON de cada tipo protegido en
+`META-INF/resilience4cata/manifest/<tipo>.json`, en la salida de clases. Lista cada método protegido, sus políticas
+de la más externa a la más interna (en [su orden](../policies/README.md#default-order), o el que fija
+`@PolicyOrder`) y los atributos escritos en las anotaciones, ya combinados con los del tipo y los de los bundles.
+Los valores por defecto no aparecen, así que el manifiesto muestra lo que decide el código:
+
+```json
+{
+  "format": 1,
+  "type": "com.acme.PaymentClient",
+  "generated": "com.acme.PaymentClient$Resilient",
+  "methods": [
+    {
+      "method": "charge(java.lang.String,long)",
+      "policies": [
+        {
+          "kind": "Retry",
+          "attributes": {
+            "maxAttempts": 5,
+            "delay": "200ms"
+          }
+        },
+        {
+          "kind": "CircuitBreaker",
+          "attributes": {
+            "name": "payments"
+          }
+        }
+      ]
+    }
+  ]
+}
+```
+
+La opción está apagada por defecto, y el manifiesto no cuesta nada en ejecución: nadie lo lee. Muestra las
+anotaciones, no el resultado: salvo que una anotación ponga `locked = true`, la configuración externa todavía puede
+cambiar un valor al arrancar ([precedencia](#precedencia)). [Inspeccionar el resultado](#inspeccionar-el-resultado)
+muestra lo que se resolvió.
+
+Para revisar los cambios de políticas en los pull requests, copia los manifiestos a un directorio que se commitea.
+Un retry que sube de 3 a 5 intentos es entonces un diff de una línea:
+
+<!-- tabs:start -->
+
+#### **Gradle**
+
+```groovy
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs.add('-Ar4c.manifest=true')
+}
+
+// Copies the manifests to resilience4cata/, to commit them with the code.
+def resilienceManifest = tasks.register('resilienceManifest', Sync) {
+    from(tasks.named('compileJava').flatMap { it.destinationDirectory }) {
+        include 'META-INF/resilience4cata/manifest/*.json'
+        eachFile { path = name }
+    }
+    includeEmptyDirs = false
+    into 'resilience4cata'
+}
+tasks.named('classes') { dependsOn resilienceManifest }
+```
+
+#### **Gradle (Kotlin)**
+
+```kotlin
+tasks.withType<JavaCompile>().configureEach {
+    options.compilerArgs.add("-Ar4c.manifest=true")
+}
+
+// Copies the manifests to resilience4cata/, to commit them with the code.
+val resilienceManifest by tasks.registering(Sync::class) {
+    from(tasks.compileJava.flatMap { it.destinationDirectory }) {
+        include("META-INF/resilience4cata/manifest/*.json")
+        eachFile { path = name }
+    }
+    includeEmptyDirs = false
+    into("resilience4cata")
+}
+tasks.classes { dependsOn(resilienceManifest) }
+```
+
+#### **Maven**
+
+```xml
+<!-- maven-compiler-plugin, next to annotationProcessorPaths -->
+<compilerArgs>
+  <arg>-Ar4c.manifest=true</arg>
+</compilerArgs>
+
+<!-- Copies the manifests to resilience4cata/, to commit them with the code. -->
+<plugin>
+  <artifactId>maven-resources-plugin</artifactId>
+  <executions>
+    <execution>
+      <id>resilience4cata-manifest</id>
+      <phase>process-classes</phase>
+      <goals>
+        <goal>copy-resources</goal>
+      </goals>
+      <configuration>
+        <outputDirectory>${project.basedir}/resilience4cata</outputDirectory>
+        <resources>
+          <resource>
+            <directory>${project.build.outputDirectory}/META-INF/resilience4cata/manifest</directory>
+          </resource>
+        </resources>
+      </configuration>
+    </execution>
+  </executions>
+</plugin>
+```
+
+<!-- tabs:end -->
+
+El `Sync` de Gradle también borra el manifiesto de un tipo que se eliminó. El `copy-resources` de Maven no, así que
+borra el directorio antes de compilar cuando deba coincidir exactamente con el código. Un paso de CI puede comprobar
+que los manifiestos commiteados están al día:
+
+```bash
+./gradlew classes
+test -z "$(git status --porcelain resilience4cata)"
+```
+
+`format` se queda en `1` en toda versión 1.x: los campos solo se agregan ([compatibilidad](../reference/compatibility.md#beyond-java)).
+
 ## Límites
 
 - No hay recarga en caliente ni `reconfigure()`: la configuración es inmutable una vez construido el registry.

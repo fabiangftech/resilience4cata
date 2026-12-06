@@ -366,6 +366,32 @@ de `1` y sin límite por defecto ([hoja de ruta](roadmap.md#open-backoff)). Hech
   `reset`, un half-open que venció, el desborde y la validación; los atributos del procesador; jcstress del breaker de
   nuevo; cada test pasó un chequeo de mutación contra los lugares que llevan la espera.
 
+## Manifiesto de los métodos protegidos (1.4.0) :id=manifest
+
+Estado: **aprobado** por el dueño el 2026-12-06: apagado por defecto ([hoja de ruta](roadmap.md#manifest)). Hecho en #216.
+
+- **Apagado por defecto,** se enciende con `-Ar4c.manifest=true`. Un archivo que nadie pidió es ruido en el jar, y su
+  uso principal, revisar cambios de políticas, requiere de todos modos que el usuario lo commitee.
+- **Escrito con el filer en la salida de clases,** `META-INF/resilience4cata/manifest/<tipo>.json`, uno por tipo
+  protegido, con el tipo como único elemento de origen. El procesador sigue siendo isolating, y la compilación
+  incremental de Gradle borra el manifiesto de un tipo eliminado. Se consideró un directorio elegido por el usuario:
+  escrito fuera del filer, Gradle no lo rastrea ni lo restaura desde su caché de build, y en un daemon de Gradle el
+  directorio de trabajo del compilador no es el del proyecto. En su lugar, la [guía](guides/configuration.md#manifest)
+  copia los manifiestos al repositorio con el `Sync` de Gradle o el `copy-resources` de Maven.
+- **Qué contiene:** los métodos protegidos en orden de declaración, sus políticas de la más externa a la más interna,
+  y solo los atributos escritos en las anotaciones, ya combinados, en el orden en que la anotación los declara, uno
+  por línea. Los valores como se escribieron (`"200ms"`), las clases por su nombre borrado y las constantes de enum
+  por su nombre. Los valores por defecto no aparecen: si no, un cambio de un valor por defecto reescribiría todos los
+  manifiestos, y el diff ya no mostraría lo que alguien cambió. La configuración externa no se refleja; `locked`
+  muestra dónde no puede cambiar un valor.
+- **Contrato:** `format` es `1` en toda la 1.x, y `contract/manifest.txt` lista las rutas, sus tipos JSON y los
+  valores de `kind` (el `ContractTest` del procesador).
+- **Costo:** ninguno en ejecución, porque nadie lo lee; el código generado es el mismo con o sin la opción.
+- **Tests:** manifiestos exactos para cada política, `@PolicyOrder`, la combinación de atributos de clase, método y
+  bundle, un tipo anidado, y la opción ausente, `false` o inválida ([R4C-APT-008](errors.md#r4c-apt-008)). El fuzz
+  test del procesador compila con la opción y comprueba que cada manifiesto se puede parsear, nombra su clase generada
+  y solo lista políticas que esa clase tiene (verificado con mutaciones). ECJ escribe los mismos manifiestos que javac.
+
 ## Preguntas abiertas
 
 Ninguna abierta. Las preguntas nuevas se agregan aquí.

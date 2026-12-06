@@ -184,6 +184,16 @@ record Compilation(boolean success, List<Diagnostic<? extends JavaFileObject>> d
         }
     }
 
+    /** The manifest the processor wrote for the type {@code binaryName}, or null when it wrote none. */
+    String manifest(String binaryName) {
+        Path file = classes.resolve(ManifestWriter.path(binaryName));
+        try {
+            return Files.exists(file) ? Files.readString(file) : null;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     String generatedSource(String qualifiedName) {
         try {
             return Files.readString(generated.resolve(qualifiedName.replace('.', '/') + ".java"));
