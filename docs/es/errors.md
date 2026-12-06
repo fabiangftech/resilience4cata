@@ -251,6 +251,33 @@ public interface PriceClient {
 }
 ```
 
+### R4C-APT-008
+
+**Causa:** la opción del compilador `-Ar4c.manifest` tiene un valor distinto de `true` o `false`. La opción se lee
+una vez por compilación; el error no tiene posición en el código.
+
+**Incorrecto** (compilado con `-Ar4c.manifest=yes`):
+
+```java
+package com.acme;
+
+import dev.resilience4cata.annotation.Retry;
+
+public interface PriceClient {
+    @Retry(maxAttempts = 3)
+    String price(String sku);
+}
+```
+
+**Corrección:** usa `-Ar4c.manifest=true` para escribir el [manifiesto de los métodos protegidos](guides/configuration.md#manifest),
+o quita la opción (por defecto es `false`).
+
+```groovy
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs.add('-Ar4c.manifest=true')
+}
+```
+
 ## Procesador de anotaciones: valores de atributos (R4C-ATR)
 
 ### R4C-ATR-001

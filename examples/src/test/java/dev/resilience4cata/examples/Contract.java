@@ -15,8 +15,8 @@ import java.util.TreeSet;
  * that disappeared breaks the promise; an entry that was added is allowed and only needs the file updated. Either
  * way the test fails and writes the expected file to {@code build/contract/}, to copy over when the change is meant.
  *
- * <p>Copies of this class live in the {@code config}, {@code spring}, {@code micronaut} and {@code quarkus:it}
- * tests: keep them in sync.
+ * <p>Copies of this class live in the {@code config}, {@code processor}, {@code spring}, {@code micronaut} and
+ * {@code quarkus:it} tests: keep them in sync.
  */
 final class Contract {
 

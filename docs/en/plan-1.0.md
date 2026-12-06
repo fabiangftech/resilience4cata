@@ -216,7 +216,7 @@ Additive, so not blocking the freeze. Roughly in order of value. Items marked *(
   - [x] Phase 2 (1.4.0): [automatic transition to half-open](roadmap.md#auto-half-open), opt-in (#213).
   - [x] Phase 2 (1.4.0): [growing wait in the open state](roadmap.md#open-backoff) (#214).
   - [ ] Phase 2 (1.4.0): [event history endpoints](roadmap.md#event-endpoints), opt-in.
-  - [ ] Phase 2 (1.4.0): [a manifest of the protected methods](roadmap.md#manifest), written at compile time.
+  - [x] Phase 2 (1.4.0): [a manifest of the protected methods](roadmap.md#manifest), written at compile time (#216).
   - [ ] Phase 2 (1.4.0): [time budgets](roadmap.md#time-budgets), checked at compile time and at startup.
   - [ ] Phase 3 (1.5.0): [deadlines across calls](roadmap.md#deadlines).
 - Reassess adoption signals in about six months, as the adopting reviewer would: activity, maintainers, issues closed. A pilot on one high-traffic plain Java service is what they would recommend first. Until one exists, `pilot/` runs Spring Boot, Micronaut and Quarkus services on the latest release from Central under 10 minutes of k6 load with the backend down and slow, on one AWS machine: every check passed on 2026-11-13 (see `pilot/README.md`). It is not a pilot with real traffic.

@@ -268,6 +268,133 @@ instances.shipping.circuitBreaker.failureRateThreshold = 30  <- 'instances.shipp
 
 `activeProfiles()`, `configNames()` and `instanceIds()` return the parts one by one. Once services are wrapped, `registry.snapshot()` shows the resolved configuration of every instance ([observability](observability.md)).
 
+## A manifest of the policies :id=manifest
+
+With the compiler option `-Ar4c.manifest=true`, the processor writes a JSON manifest of each protected type to
+`META-INF/resilience4cata/manifest/<type>.json` in the class output. It lists every protected method, its policies
+outermost first (in [their order](../policies/README.md#default-order), or the one `@PolicyOrder` sets), and the
+attributes written in the annotations, once merged with the type's and the bundles'. Defaults are left out, so the
+manifest shows what the code decides:
+
+```json
+{
+  "format": 1,
+  "type": "com.acme.PaymentClient",
+  "generated": "com.acme.PaymentClient$Resilient",
+  "methods": [
+    {
+      "method": "charge(java.lang.String,long)",
+      "policies": [
+        {
+          "kind": "Retry",
+          "attributes": {
+            "maxAttempts": 5,
+            "delay": "200ms"
+          }
+        },
+        {
+          "kind": "CircuitBreaker",
+          "attributes": {
+            "name": "payments"
+          }
+        }
+      ]
+    }
+  ]
+}
+```
+
+The option is off by default, and the manifest costs nothing at run time: nothing reads it. It shows the annotations,
+not the result: unless an annotation sets `locked = true`, external configuration can still change a value at
+startup ([precedence](#precedence)). [Inspecting the result](#inspecting-the-result) shows what was resolved.
+
+To review policy changes in pull requests, copy the manifests to a directory that is committed. A retry raised from
+3 to 5 attempts is then a one-line diff:
+
+<!-- tabs:start -->
+
+#### **Gradle**
+
+```groovy
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs.add('-Ar4c.manifest=true')
+}
+
+// Copies the manifests to resilience4cata/, to commit them with the code.
+def resilienceManifest = tasks.register('resilienceManifest', Sync) {
+    from(tasks.named('compileJava').flatMap { it.destinationDirectory }) {
+        include 'META-INF/resilience4cata/manifest/*.json'
+        eachFile { path = name }
+    }
+    includeEmptyDirs = false
+    into 'resilience4cata'
+}
+tasks.named('classes') { dependsOn resilienceManifest }
+```
+
+#### **Gradle (Kotlin)**
+
+```kotlin
+tasks.withType<JavaCompile>().configureEach {
+    options.compilerArgs.add("-Ar4c.manifest=true")
+}
+
+// Copies the manifests to resilience4cata/, to commit them with the code.
+val resilienceManifest by tasks.registering(Sync::class) {
+    from(tasks.compileJava.flatMap { it.destinationDirectory }) {
+        include("META-INF/resilience4cata/manifest/*.json")
+        eachFile { path = name }
+    }
+    includeEmptyDirs = false
+    into("resilience4cata")
+}
+tasks.classes { dependsOn(resilienceManifest) }
+```
+
+#### **Maven**
+
+```xml
+<!-- maven-compiler-plugin, next to annotationProcessorPaths -->
+<compilerArgs>
+  <arg>-Ar4c.manifest=true</arg>
+</compilerArgs>
+
+<!-- Copies the manifests to resilience4cata/, to commit them with the code. -->
+<plugin>
+  <artifactId>maven-resources-plugin</artifactId>
+  <executions>
+    <execution>
+      <id>resilience4cata-manifest</id>
+      <phase>process-classes</phase>
+      <goals>
+        <goal>copy-resources</goal>
+      </goals>
+      <configuration>
+        <outputDirectory>${project.basedir}/resilience4cata</outputDirectory>
+        <resources>
+          <resource>
+            <directory>${project.build.outputDirectory}/META-INF/resilience4cata/manifest</directory>
+          </resource>
+        </resources>
+      </configuration>
+    </execution>
+  </executions>
+</plugin>
+```
+
+<!-- tabs:end -->
+
+Gradle's `Sync` also deletes the manifest of a type that was removed. Maven's `copy-resources` does not, so delete the
+directory before building when it must match the code exactly. A CI step can check that the committed manifests are
+up to date:
+
+```bash
+./gradlew classes
+test -z "$(git status --porcelain resilience4cata)"
+```
+
+`format` stays `1` for every 1.x version: fields are only added ([compatibility](../reference/compatibility.md#beyond-java)).
+
 ## Limits
 
 - No hot reload and no `reconfigure()`: the configuration is immutable once the registry is built.

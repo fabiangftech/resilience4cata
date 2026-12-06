@@ -9,6 +9,7 @@ starting with `#` are comments.
 | `metrics.txt` | metric names, types, units, tag keys and values, in the Micrometer and OpenTelemetry modules | `examples` `ContractTest` |
 | `snapshot-json.txt` | the endpoints' JSON (`ResilienceSnapshot.toMap()`): every path and its JSON type | `examples` `ContractTest` |
 | `error-codes.txt` | every code of `docs/en/errors.md`, retired ones included | `examples` `ContractTest` |
+| `manifest.txt` | the manifest the processor writes with `-Ar4c.manifest=true`: every path and its JSON type, every policy kind | `processor` `ContractTest` |
 | `config-keys.txt` | every policy attribute's key, environment variable, type and enum values | `config` `ContractTest` |
 | `spring.txt` | `resilience4cata.spring.*` properties, auto-configuration class names, bean names, the endpoint's operations | `spring` `ContractTest` |
 | `micronaut.txt` | `resilience4cata.micronaut.*` properties, the endpoint's operations and `endpoints.resilience4cata.write-sensitive` | `micronaut` `ContractTest` |

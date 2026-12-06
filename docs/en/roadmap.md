@@ -50,7 +50,7 @@ Not in Resilience4j:
 
 | Feature | Decision |
 |---|---|
-| A manifest of every protected method, written at compile time | [Phase 2](#manifest) |
+| A manifest of every protected method, written at compile time | Done in 1.4.0, opt-in ([configuration](guides/configuration.md#manifest)) |
 | Time budgets checked at compile time and at startup | [Phase 2](#time-budgets) |
 | A deadline that flows into nested protected calls | [Phase 3](#deadlines) |
 
@@ -116,14 +116,7 @@ configures each policy apart, at run time, so it cannot add them up. These items
 
 ### A manifest of the protected methods (phase 2, 1.4.0) :id=manifest
 
-- **What:** the processor writes a JSON resource for each protected type: every method, its policies in their order,
-  and the attribute values from the annotations.
-- **Why:** a pull request that raises a retry from 3 attempts to 5 shows up in a reviewable file, without reading the
-  generated code; tools and the endpoints can list the policies without running the application.
-- **How:** written by the processor next to the generated classes, so it costs nothing at run time. Its format joins
-  the [contract](reference/compatibility.md): fields are only added within 1.x.
-- **Done when:** the processor's tests compare the manifest of each annotation combination, and a guide section shows
-  it.
+**Done** in #216, for 1.4.0, off by default: `-Ar4c.manifest=true` writes `META-INF/resilience4cata/manifest/<type>.json` ([configuration](guides/configuration.md#manifest), [design](design.md#manifest)).
 
 ### Time budgets (phase 2, 1.4.0) :id=time-budgets
 

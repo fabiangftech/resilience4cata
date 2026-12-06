@@ -1,0 +1,22 @@
+# What docs/en/reference/compatibility.md promises to keep within a major version, as the code offers it.
+# Checked by a test (see contract/README.md): a line may be added in a minor version, never removed or changed.
+# The manifest written with -Ar4c.manifest=true: every path and its JSON type, every policy kind. Test: processor ContractTest.
+$ object
+format number
+generated string
+methods array
+methods[] object
+methods[].method string
+methods[].policies array
+methods[].policies[] object
+methods[].policies[].attributes object
+methods[].policies[].kind string
+methods[].policies[].kind=AdaptiveLimit
+methods[].policies[].kind=Bulkhead
+methods[].policies[].kind=CircuitBreaker
+methods[].policies[].kind=Fallback
+methods[].policies[].kind=Hedge
+methods[].policies[].kind=RateLimiter
+methods[].policies[].kind=Retry
+methods[].policies[].kind=Timeout
+type string

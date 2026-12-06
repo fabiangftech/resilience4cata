@@ -62,7 +62,8 @@ class ErrorCodeTest {
 
     /** Compiler options of the wrong example of codes that a processor option triggers. */
     private static final Map<ProcessorError, List<String>> OPTIONS =
-            Map.of(ProcessorError.INVALID_INJECT_OPTION, List.of("-Ar4c.inject=spring"));
+            Map.of(ProcessorError.INVALID_INJECT_OPTION, List.of("-Ar4c.inject=spring"),
+                    ProcessorError.INVALID_MANIFEST_OPTION, List.of("-Ar4c.manifest=yes"));
 
     @TempDir
     Path workDir;

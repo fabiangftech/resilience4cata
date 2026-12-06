@@ -151,6 +151,10 @@ public final class ResilienceProcessor extends AbstractProcessor {
     private boolean micronautBeans;
     /** The invalid value of {@link #INJECT_OPTION}, until it is reported; else null. */
     private String invalidInjectOption;
+    /** {@code -Ar4c.manifest=true}: a JSON manifest of each protected type ({@link ManifestWriter}). */
+    private boolean manifest;
+    /** The invalid value of {@link #MANIFEST_OPTION}, until it is reported; else null. */
+    private String invalidManifestOption;
     /** What generated methods call: the wrapped instance for an interface, {@code super} for a class. */
     private String delegateReceiver = DELEGATE;
 
@@ -218,17 +222,27 @@ public final class ResilienceProcessor extends AbstractProcessor {
             micronautBeans = inject.strip().equals(INJECT_MICRONAUT);
             invalidInjectOption = micronautBeans ? null : inject;
         }
+        String manifestOption = processingEnv.getOptions().get(MANIFEST_OPTION);
+        if (manifestOption != null && !manifestOption.isBlank()) {
+            switch (manifestOption.strip()) {
+                case "true" -> manifest = true;
+                case "false" -> manifest = false;
+                default -> invalidManifestOption = manifestOption;
+            }
+        }
     }
 
     /** The option that makes generated subclasses beans of a dependency injection container: {@value}. */
     static final String INJECT_OPTION = "r4c.inject";
     /** The only supported value of {@link #INJECT_OPTION}: {@value}. */
     static final String INJECT_MICRONAUT = "micronaut";
+    /** The option that writes a manifest of each protected type, {@code true} or {@code false} (the default): {@value}. */
+    static final String MANIFEST_OPTION = "r4c.manifest";
     private static final String MICRONAUT_REPLACES = "io.micronaut.context.annotation.Replaces";
 
     @Override
     public Set<String> getSupportedOptions() {
-        return Set.of(INJECT_OPTION);
+        return Set.of(INJECT_OPTION, MANIFEST_OPTION);
     }
 
     @Override
@@ -250,6 +264,13 @@ public final class ResilienceProcessor extends AbstractProcessor {
                     + INJECT_MICRONAUT + " (generated subclasses of annotated classes become Micronaut beans); remove the"
                     + " option for other containers, or set -A" + INJECT_OPTION + "=" + INJECT_MICRONAUT + "."));
             invalidInjectOption = null; // reported once
+        }
+        if (invalidManifestOption != null) {
+            messager.printMessage(Diagnostic.Kind.ERROR, ProcessorError.INVALID_MANIFEST_OPTION.message("Unknown value '"
+                    + invalidManifestOption + "' for the compiler option -A" + MANIFEST_OPTION + ". It takes true (write"
+                    + " a manifest of each protected type under " + ManifestWriter.DIRECTORY + " in the class output)"
+                    + " or false, the default."));
+            invalidManifestOption = null; // reported once
         }
         if (!waiting.isEmpty()) {
             List<TypeElement> ready = List.copyOf(waiting);
@@ -374,6 +395,7 @@ public final class ResilienceProcessor extends AbstractProcessor {
         for (ExecutableElement method : members(iface)) {
             ExecutableType type = (ExecutableType) types.asMemberOf((DeclaredType) iface.asType(), method);
             Map<Kind, PolicyModel> policies = new EnumMap<>(Kind.class);
+            Map<Kind, Map<String, AnnotationValue>> written = new EnumMap<>(Kind.class);
             FallbackModel fallback = null;
             TypeMirror asyncResult = asyncResult(type);
             for (Kind kind : Kind.values()) {
@@ -382,6 +404,7 @@ public final class ResilienceProcessor extends AbstractProcessor {
                     continue;
                 }
                 anyPolicy = true;
+                written.put(kind, effective.get());
                 if (kind == Kind.FALLBACK) {
                     fallback = asyncResult != null && asyncResult.getKind() == TypeKind.NONE ? null
                             : fallbackModel(iface, method, type, asyncResult, effective.get());
@@ -432,7 +455,7 @@ public final class ResilienceProcessor extends AbstractProcessor {
             if (annotated || iface.getKind() == ElementKind.INTERFACE) { // a subclass overrides only protected methods
                 methods.add(new MethodModel(method, type, policies, fallback,
                     asyncResult == null || asyncResult.getKind() == TypeKind.NONE ? null : asyncResult,
-                    layers == null ? List.copyOf(policies.keySet()) : layers));
+                    layers == null ? List.copyOf(policies.keySet()) : layers, written));
             }
         }
         if (!anyPolicy && valid && usesAnyPolicy(iface)) {
@@ -1721,6 +1744,46 @@ public final class ResilienceProcessor extends AbstractProcessor {
         String qualifiedName = packageName.isEmpty() ? simpleName : packageName + "." + simpleName;
         writeSource(iface, qualifiedName, out.toString());
         writeNativeImageMetadata(iface, binaryName, qualifiedName, subclass);
+        if (manifest) {
+            writeManifest(iface, binaryName, qualifiedName, methods);
+        }
+    }
+
+    /**
+     * Writes {@code META-INF/resilience4cata/manifest/<type>.json} ({@link ManifestWriter}) through the filer, with
+     * {@code iface} its only originating element, so that an incremental build deletes it with the type.
+     */
+    private void writeManifest(TypeElement iface, String binaryName, String generatedName, List<MethodModel> models) {
+        List<ManifestWriter.Method> methods = new ArrayList<>();
+        for (MethodModel model : models) {
+            List<ManifestWriter.Policy> policies = new ArrayList<>();
+            if (model.fallback() != null) { // always the outermost
+                policies.add(manifestPolicy(Kind.FALLBACK, model));
+            }
+            for (Kind kind : model.layers()) {
+                policies.add(manifestPolicy(kind, model));
+            }
+            if (!policies.isEmpty()) {
+                methods.add(new ManifestWriter.Method(model.method().getSimpleName() + "(" + erasedParameters(model.type())
+                        + ")", policies));
+            }
+        }
+        String path = ManifestWriter.path(binaryName);
+        try {
+            javax.tools.FileObject file = processingEnv.getFiler().createResource(StandardLocation.CLASS_OUTPUT, "", path, iface);
+            try (Writer writer = file.openWriter()) {
+                writer.write(new ManifestWriter(types).json(iface.getQualifiedName().toString(), generatedName, methods));
+            }
+        } catch (IOException e) {
+            error(iface, ProcessorError.WRITE_FAILED, "Could not write " + path + ", the manifest of " + binaryName
+                    + ": " + e.getMessage() + ". Check that the class output directory is writable and that no other"
+                    + " processor writes the same file.");
+        }
+    }
+
+    private ManifestWriter.Policy manifestPolicy(Kind kind, MethodModel model) {
+        return new ManifestWriter.Policy(elements.getTypeElement(kind.annotation.getCanonicalName()),
+                model.written().getOrDefault(kind, Map.of()));
     }
 
     /**
@@ -2741,8 +2804,9 @@ public final class ResilienceProcessor extends AbstractProcessor {
      * {@code T} of a method that returns a stage, null for a synchronous method.
      */
     /** {@code layers}: the policies' kinds, outermost first, in the default or the {@code @PolicyOrder} order. */
+    /** {@code written}: per kind, the attributes written in the annotations once merged, for the manifest. */
     private record MethodModel(ExecutableElement method, ExecutableType type, Map<Kind, PolicyModel> policies,
-            FallbackModel fallback, TypeMirror asyncResult, List<Kind> layers) {
+            FallbackModel fallback, TypeMirror asyncResult, List<Kind> layers, Map<Kind, Map<String, AnnotationValue>> written) {
     }
 
     /**

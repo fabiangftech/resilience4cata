@@ -41,7 +41,7 @@ Resilience4j 没有的：
 
 | 功能 | 决定 |
 |---|---|
-| 在编译时写出每个受保护方法的清单 | [第 2 阶段](#manifest) |
+| 在编译时写出每个受保护方法的清单 | 已在 1.4.0 完成，需显式开启（[配置](guides/configuration.md#manifest)） |
 | 在编译时和启动时检查时间预算 | [第 2 阶段](#time-budgets) |
 | 传递到嵌套受保护调用中的截止时间 | [第 3 阶段](#deadlines) |
 
@@ -95,10 +95,7 @@ Resilience4j 的 Actuator 端点会列出最近的事件（`/actuator/circuitbre
 
 ### 受保护方法的清单（第 2 阶段，1.4.0） :id=manifest
 
-- **内容：** 处理器为每个受保护的类型写出一个 JSON 资源：每个方法、按顺序排列的策略，以及注解中的属性值。
-- **原因：** 一个把重试从 3 次提高到 5 次的 pull request 会体现在一个可审查的文件中，无需阅读生成的代码；工具和端点无需运行应用即可列出策略。
-- **做法：** 由处理器写在生成的类旁边，因此运行时没有任何开销。它的格式纳入[契约](reference/compatibility.md)：在 1.x 内只会新增字段。
-- **完成标准：** 处理器的测试比对每种注解组合的清单，并有一节指南展示它。
+**已完成**，见 #216，用于 1.4.0，默认关闭：`-Ar4c.manifest=true` 写出 `META-INF/resilience4cata/manifest/<类型>.json`（[配置](guides/configuration.md#manifest)、[设计](design.md#manifest)）。
 
 ### 时间预算（第 2 阶段，1.4.0） :id=time-budgets
 

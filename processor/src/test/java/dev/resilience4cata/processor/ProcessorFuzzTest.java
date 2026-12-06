@@ -106,7 +106,7 @@ class ProcessorFuzzTest {
         Path dir = Files.createDirectories(workDir.resolve("c" + compilations++)).toRealPath();
         Map<String, String> sources = new LinkedHashMap<>();
         batch.forEach(c -> sources.putAll(c.sources));
-        Compilation result = Compilation.compile(dir, sources);
+        Compilation result = Compilation.compileWithOptions(dir, sources, "-Ar4c.manifest=true");
         List<String> problems = new ArrayList<>();
         Map<String, Case> byPackage = new HashMap<>();
         batch.forEach(c -> byPackage.put(c.pkg, c));
@@ -147,6 +147,9 @@ class ProcessorFuzzTest {
                     + batch.stream().map(c -> String.valueOf(c.seed)).toList());
         }
         if (problems.isEmpty() && result.success()) {
+            problems.addAll(manifestProblems(result));
+        }
+        if (problems.isEmpty() && result.success()) {
             for (Case c : batch) {
                 String failure;
                 try {
@@ -158,6 +161,62 @@ class ProcessorFuzzTest {
                     problems.add(report(c, result, failure));
                 }
             }
+        }
+        return problems;
+    }
+
+    /**
+     * Every generated class has a manifest and every manifest a generated class; each parses as JSON, names its
+     * generated class, lists only methods with policies, and only policies whose type the generated class holds.
+     */
+    @SuppressWarnings("unchecked")
+    private static List<String> manifestProblems(Compilation result) throws IOException {
+        List<String> problems = new ArrayList<>();
+        Set<String> generated = new TreeSet<>();
+        try (Stream<Path> files = Files.walk(result.generated())) {
+            files.filter(f -> f.toString().endsWith("$Resilient.java")).forEach(f -> {
+                String relative = result.generated().relativize(f).toString().replace(java.io.File.separatorChar, '/');
+                generated.add(relative.substring(0, relative.length() - ".java".length()).replace('/', '.'));
+            });
+        }
+        Set<String> described = new TreeSet<>();
+        Path directory = result.classes().resolve(ManifestWriter.DIRECTORY);
+        if (Files.isDirectory(directory)) {
+            try (Stream<Path> files = Files.list(directory)) {
+                for (Path file : files.toList()) {
+                    String text = Files.readString(file);
+                    Map<String, Object> manifest;
+                    try {
+                        manifest = (Map<String, Object>) Json.parse(text);
+                    } catch (IllegalArgumentException e) {
+                        problems.add("a manifest that is not JSON: " + file.getFileName() + ": " + e.getMessage());
+                        continue;
+                    }
+                    String binaryName = file.getFileName().toString().replaceFirst("\\.json$", "");
+                    String generatedName = (String) manifest.get("generated");
+                    described.add(binaryName + "$Resilient");
+                    if (!generatedName.equals(binaryName + "$Resilient")) {
+                        problems.add("the manifest " + file.getFileName() + " names " + generatedName);
+                        continue;
+                    }
+                    String source = result.generatedSource(generatedName);
+                    for (Map<String, Object> method : (List<Map<String, Object>>) manifest.get("methods")) {
+                        List<Map<String, Object>> policies = (List<Map<String, Object>>) method.get("policies");
+                        if (policies.isEmpty()) {
+                            problems.add("the manifest " + file.getFileName() + " lists " + method.get("method") + " without policies");
+                        }
+                        for (Map<String, Object> policy : policies) {
+                            if (!source.contains("dev.resilience4cata.generated." + policy.get("kind") + "Policy ")) {
+                                problems.add("the manifest " + file.getFileName() + " lists a " + policy.get("kind")
+                                        + " that " + generatedName + " does not hold:\n" + text);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (!described.equals(generated)) {
+            problems.add("generated classes " + generated + ", manifests for " + described);
         }
         return problems;
     }
