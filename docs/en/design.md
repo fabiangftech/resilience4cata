@@ -333,6 +333,29 @@ for now: one can be added later without breaking anything, while a published one
   (`CircuitBreakerAutoHalfOpenStress`); a breaker collected while open; and the real timer end to end. Every race test
   was mutation-checked.
 
+## Growing wait in the open state (1.4.0) :id=open-backoff
+
+Status: **approved** by the owner on 2026-12-05: annotation attributes and configuration keys, a multiplier of `1` and
+no limit by default ([roadmap](roadmap.md#open-backoff)). Done in #214.
+
+- **Two values,** like the retry's `multiplier` and `maxDelay`: `waitInOpenMultiplier` (finite, at least 1, `1` by
+  default: the fixed wait of before) and `maxWaitInOpen` (`0` by default: no limit; otherwise not shorter than
+  `waitInOpen`). Both are `@CircuitBreaker` attributes, configuration keys and builder setters, as `waitInOpen` is.
+  The processor checks the multiplier ([R4C-ATR-004](errors.md#r4c-atr-004)); the builder checks both.
+- **When the wait grows.** Opening from closed waits `waitInOpen`. Opening again from half-open, because the probes
+  failed or took longer than `maxWaitInHalfOpen`, waits the previous wait times the multiplier, capped. Closing, and
+  `reset()`, forget it. With no limit, a wait that would overflow stays at `Long.MAX_VALUE` nanoseconds.
+- **No jitter.** Many instances that open together probe together, as today; jitter can be added later.
+- **Where it is kept:** each open phase carries its own wait, and the half-open phase after it carries that wait on, so
+  the state stays one immutable phase swapped by compare-and-set: no field more to keep consistent. `autoHalfOpen`
+  schedules its task for the open phase's wait.
+- **Cost:** nothing per call. An open breaker compares with its phase's wait instead of the breaker's, and opening
+  from closed moved into a method of its own, so the per-call `record` got smaller.
+- **Tests:** the model test now draws a multiplier and a limit, and its model gives every opening its documented wait
+  (`wait grew`, `wait capped` and `wait back to waitInOpen` must come up); unit tests for the sequence, `reset`, a
+  half-open that timed out, overflow and validation; the processor's attributes; jcstress on the breaker again; every
+  test mutation-checked against the places that carry the wait.
+
 ## Open questions
 
 None open. New questions are added here.

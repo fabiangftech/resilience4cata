@@ -61,6 +61,11 @@ import org.jspecify.annotations.Nullable;
  * breaker was reset, forced open or opened again since) finds another phase and does nothing. The task holds the
  * breaker weakly. The half-open phase it creates is <em>waiting</em>: the first call swaps it for a started one of
  * the same generation, so {@code maxWaitInHalfOpen} counts from the first probe, as when a call moves the breaker.
+ *
+ * <p><b>Growing wait</b> ({@code waitInOpenMultiplier}, {@code maxWaitInOpen}). Each open phase carries its own wait,
+ * and the half-open phase after it remembers that wait: opening from closed waits {@code waitInOpen}, opening again
+ * from half-open waits the previous wait times the multiplier, capped. Closing forgets it, since a closed phase
+ * carries none.
  */
 public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
 
@@ -111,6 +116,10 @@ public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
     private final long slowCallNanos;
     private final long waitInOpenNanos;
     private final long maxWaitInHalfOpenNanos;
+    /** Each opening from half-open waits this many times the previous wait, up to {@link #maxWaitInOpenNanos}. */
+    private final double waitInOpenMultiplier;
+    /** {@code maxWaitInOpen}, or {@link Long#MAX_VALUE} for no limit. */
+    private final long maxWaitInOpenNanos;
     private final int halfOpenCalls;
     private final ClassValue<Outcome> classification;
     private final CallNotPermittedException rejection;
@@ -170,6 +179,8 @@ public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
         }
         this.waitInOpenNanos = config.waitInOpen().toNanos();
         this.maxWaitInHalfOpenNanos = config.maxWaitInHalfOpen().toNanos();
+        this.waitInOpenMultiplier = config.waitInOpenMultiplier();
+        this.maxWaitInOpenNanos = config.maxWaitInOpen().isZero() ? Long.MAX_VALUE : config.maxWaitInOpen().toNanos();
         this.halfOpenCalls = config.halfOpenCalls();
         this.classification = new Classification(config.recordOn(), config.ignoreOn());
         this.rejection = new CallNotPermittedException(id);
@@ -264,10 +275,10 @@ public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
         while (true) {
             if (current instanceof Open open) {
                 long now = ticker.getAsLong();
-                if (now - open.openedAt < waitInOpenNanos) {
+                if (now - open.openedAt < open.waitNanos) {
                     return rejected(CircuitBreakerState.OPEN, now);
                 }
-                Phase halfOpen = new HalfOpen(open.generation + 1, halfOpenCalls, now, false);
+                Phase halfOpen = new HalfOpen(open.generation + 1, halfOpenCalls, now, open.waitNanos, false);
                 if (!transition(current, halfOpen)) {
                     current = phase();
                     continue;
@@ -278,7 +289,8 @@ public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
                 if (halfOpen.waiting) {
                     // Moved to half-open by autoHalfOpen: the probes start with this call. Same generation, no
                     // transition: the state stays half-open, and no permit was taken from the waiting phase.
-                    Phase started = new HalfOpen(halfOpen.generation, halfOpenCalls, ticker.getAsLong(), false);
+                    Phase started = new HalfOpen(halfOpen.generation, halfOpenCalls, ticker.getAsLong(),
+                            halfOpen.lastWaitNanos, false);
                     PHASE.compareAndSet(this, current, started);
                     current = phase();
                     continue;
@@ -287,7 +299,7 @@ public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
                     long now = ticker.getAsLong();
                     if (now - halfOpen.startedAt >= maxWaitInHalfOpenNanos) {
                         // The probes took too long: open again.
-                        transition(current, new Open(halfOpen.generation + 1, now));
+                        transition(current, new Open(halfOpen.generation + 1, now, longer(halfOpen.lastWaitNanos)));
                         return rejected(CircuitBreakerState.OPEN, now);
                     }
                 }
@@ -567,7 +579,7 @@ public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
             }
             if ((changes & SlidingWindow.EVALUATE) != 0
                     && closed.window.exceeds(minimumCalls, failureRateThreshold, slowCallRateThreshold, timed, now)) {
-                transition(closed, new Open(closed.generation + 1, timeWindow ? now : ticker.getAsLong()));
+                openFrom(closed, now);
             }
         } else if (current instanceof HalfOpen halfOpen) {
             halfOpen.window.record(outcome, 0L);
@@ -615,9 +627,23 @@ public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
 
     private void evaluateHalfOpen(HalfOpen halfOpen) {
         Phase next = halfOpen.window.exceeds(halfOpenCalls, failureRateThreshold, slowCallRateThreshold, timed, 0L)
-                ? new Open(halfOpen.generation + 1, ticker.getAsLong())
+                ? new Open(halfOpen.generation + 1, ticker.getAsLong(), longer(halfOpen.lastWaitNanos))
                 : new Closed(halfOpen.generation + 1, newWindow());
         transition(halfOpen, next);
+    }
+
+    /** Opens a closed breaker, for {@code waitInOpen}: a cold method, so that {@link #record} stays small. */
+    private void openFrom(Closed closed, long now) {
+        transition(closed, new Open(closed.generation + 1, timeWindow ? now : ticker.getAsLong(), waitInOpenNanos));
+    }
+
+    /**
+     * The wait of an opening from half-open: the previous one times {@code waitInOpenMultiplier}, at most
+     * {@code maxWaitInOpen}. Only on a transition, never per call.
+     */
+    private long longer(long previousWaitNanos) {
+        double next = previousWaitNanos * waitInOpenMultiplier;
+        return next >= maxWaitInOpenNanos ? maxWaitInOpenNanos : (long) next;
     }
 
     private Phase initialPhase(long generation) {
@@ -655,7 +681,7 @@ public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
     private void scheduleHalfOpen(Open open) {
         PolicyEnvironment environment = autoHalfOpen;
         if (environment != null) {
-            environment.later(waitInOpenNanos, Threads.callers(), new HalfOpenAfterWait(this, open));
+            environment.later(open.waitNanos, Threads.callers(), new HalfOpenAfterWait(this, open));
         }
     }
 
@@ -663,7 +689,8 @@ public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
     void halfOpenAfterWait(Object open) {
         Phase current = phase();
         if (current == open) {
-            transition(current, new HalfOpen(current.generation + 1, halfOpenCalls, ticker.getAsLong(), true));
+            transition(current, new HalfOpen(current.generation + 1, halfOpenCalls, ticker.getAsLong(),
+                    ((Open) current).waitNanos, true));
         }
     }
 
@@ -760,10 +787,13 @@ public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
 
     private static final class Open extends Phase {
         final long openedAt;
+        /** This opening's wait: {@code waitInOpen}, or longer after openings from half-open. */
+        final long waitNanos;
 
-        Open(long generation, long openedAt) {
+        Open(long generation, long openedAt, long waitNanos) {
             super(OPEN, generation);
             this.openedAt = openedAt;
+            this.waitNanos = waitNanos;
         }
 
         @Override
@@ -776,14 +806,17 @@ public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
         final AtomicInteger permits;
         final CountWindow window;
         final long startedAt;
+        /** The wait of the opening before it, which an opening from here makes longer. */
+        final long lastWaitNanos;
         /** Created by {@code autoHalfOpen}, no probe yet: the first call replaces it with a started phase. */
         final boolean waiting;
 
-        HalfOpen(long generation, int probes, long startedAt, boolean waiting) {
+        HalfOpen(long generation, int probes, long startedAt, long lastWaitNanos, boolean waiting) {
             super(HALF_OPEN, generation);
             this.permits = new AtomicInteger(probes);
             this.window = new CountWindow(probes, true);
             this.startedAt = startedAt;
+            this.lastWaitNanos = lastWaitNanos;
             this.waiting = waiting;
         }
 

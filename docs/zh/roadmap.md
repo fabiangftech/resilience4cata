@@ -23,7 +23,7 @@ Resilience4j 提供而 resilience4cata 没有的功能、我们对每一项的�
 | 上下文传播器（`ContextPropagator`） | 注册表上的 `ContextPropagator`（1.4.0） | 已覆盖（[异步方法](guides/async.md#context)） |
 | Retrofit 和 Vert.x 装饰器 | `Resilient.of` 包装客户端 | 已覆盖（[Retrofit](guides/http-calls.md#retrofit)、[Vert.x](guides/http-calls.md#vertx)） |
 | 自动的 open → half-open | 按实例的 `autoHalfOpen`（1.4.0） | 已覆盖（[熔断器](policies/circuit-breaker.md#auto-half-open)） |
-| `waitIntervalFunctionInOpenState` | 固定的 `waitInOpen` | [第 2 阶段](#phase-2) |
+| `waitIntervalFunctionInOpenState` | `waitInOpenMultiplier` 和 `maxWaitInOpen`（1.4.0） | 已覆盖，仅指数增长（[熔断器](policies/circuit-breaker.md#attributes)） |
 | 事件端点（`/actuator/circuitbreakerevents`……） | 事件只能通过监听器获取 | [第 2 阶段](#phase-2)：可选开启 |
 | 对阻塞调用的对冲请求 | 编译错误（`R4C-HDG-001`） | [按需](#on-request) |
 | 根据测得延迟确定的对冲延迟 | 固定的 `delay` | [按需](#on-request) |
@@ -79,10 +79,7 @@ Resilience4j 没有的：
 
 ### 打开状态下逐渐增长的等待 :id=open-backoff
 
-Resilience4j 可以在熔断器每次再次打开时延长打开状态（`waitIntervalFunctionInOpenState`）。
-
-- **内容：** `waitInOpenMultiplier` 和 `maxWaitInOpen`，类似重试的 `multiplier` 和 `maxDelay`。熔断器关闭时，等待时间回到 `waitInOpen`。
-- **完成标准：** 针对一系列打开过程的模型测试，以及配置参考中的新属性。
+**已完成**，见 #214，用于 1.4.0：`waitInOpenMultiplier` 和 `maxWaitInOpen`，作为注解属性和配置键（[熔断器](policies/circuit-breaker.md#attributes)、[设计](design.md#open-backoff)）。
 
 ### 事件历史端点 :id=event-endpoints
 

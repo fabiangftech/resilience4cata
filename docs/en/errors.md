@@ -253,7 +253,7 @@ public interface PriceClient {
 ### R4C-ATR-001
 
 **Trigger:** a duration attribute (`delay`, `maxDelay`, `maxDuration`, `slowCallDuration`, `waitInOpen`,
-`maxWaitInHalfOpen`, `maxWait`, `period`, `budgetWindow`, `window`, or the value of `@Timeout`) is not a valid
+`maxWaitInHalfOpen`, `maxWaitInOpen`, `maxWait`, `period`, `budgetWindow`, `window`, or the value of `@Timeout`) is not a valid
 duration.
 
 **Wrong:**
@@ -349,7 +349,7 @@ public interface PriceClient {
 
 ### R4C-ATR-004
 
-**Trigger:** `@Retry.multiplier` is less than 1, infinite or NaN.
+**Trigger:** `@Retry.multiplier` or `@CircuitBreaker.waitInOpenMultiplier` is less than 1, infinite or NaN.
 
 **Wrong:**
 
@@ -2642,7 +2642,7 @@ them.
 ### R4C-REG-001
 
 **Trigger:** a `*Config` builder rejected a value (`IllegalArgumentException` from `build()`), for example a
-`maxAttempts` below 1, a negative duration, a duration longer than about 292 years (`Long.MAX_VALUE` nanoseconds), a `maxDelay` shorter than the `delay`, or a rate threshold outside
+`maxAttempts` below 1, a negative duration, a duration longer than about 292 years (`Long.MAX_VALUE` nanoseconds), a `maxDelay` shorter than the `delay`, a `maxWaitInOpen` shorter than `waitInOpen`, or a rate threshold outside
 `(0, 100]`. The message names the attribute and the value.
 
 **Wrong:** `RetryConfig.builder().maxAttempts(0).build()`

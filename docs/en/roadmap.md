@@ -32,7 +32,7 @@ marked done here, and in the [plan](plan-1.0.md#after-10), in the pull request t
 | Context propagators (`ContextPropagator`) | `ContextPropagator` on the registry (1.4.0) | Covered ([async methods](guides/async.md#context)) |
 | Retrofit and Vert.x decorators | `Resilient.of` wraps the client | Covered ([Retrofit](guides/http-calls.md#retrofit), [Vert.x](guides/http-calls.md#vertx)) |
 | Automatic open → half-open | `autoHalfOpen` per instance (1.4.0) | Covered ([circuit breaker](policies/circuit-breaker.md#auto-half-open)) |
-| `waitIntervalFunctionInOpenState` | A fixed `waitInOpen` | [Phase 2](#phase-2) |
+| `waitIntervalFunctionInOpenState` | `waitInOpenMultiplier` and `maxWaitInOpen` (1.4.0) | Covered, exponential only ([circuit breaker](policies/circuit-breaker.md#attributes)) |
 | Event endpoints (`/actuator/circuitbreakerevents`, …) | Events only through listeners | [Phase 2](#phase-2): opt-in |
 | Hedging of blocking calls | A compile error (`R4C-HDG-001`) | [On request](#on-request) |
 | A hedge delay from measured latency | A fixed `delay` | [On request](#on-request) |
@@ -97,11 +97,7 @@ Both are interface clients or future types that the existing integration may alr
 
 ### Growing wait in the open state :id=open-backoff
 
-Resilience4j can lengthen the open state each time the breaker opens again (`waitIntervalFunctionInOpenState`).
-
-- **What:** `waitInOpenMultiplier` and `maxWaitInOpen`, like the retry's `multiplier` and `maxDelay`. The wait goes
-  back to `waitInOpen` when the breaker closes.
-- **Done when:** model tests over a sequence of openings, and the new attributes in the configuration reference.
+**Done** in #214, for 1.4.0: `waitInOpenMultiplier` and `maxWaitInOpen`, as annotation attributes and configuration keys ([circuit breaker](policies/circuit-breaker.md#attributes), [design](design.md#open-backoff)).
 
 ### Event history endpoints :id=event-endpoints
 

@@ -776,7 +776,8 @@ public final class ResilienceProcessor extends AbstractProcessor {
                         overrides.add(attribute + "(" + number + ")");
                     }
                 }
-                case "delay", "maxDelay", "maxDuration", "slowCallDuration", "waitInOpen", "maxWaitInHalfOpen", "maxWait" -> {
+                case "delay", "maxDelay", "maxDuration", "slowCallDuration", "waitInOpen", "maxWaitInHalfOpen", "maxWait",
+                        "maxWaitInOpen" -> {
                     long nanos = durationNanos(method, label + " = \"" + value + "\"", value);
                     if (nanos < 0) {
                         valid = false;
@@ -794,12 +795,12 @@ public final class ResilienceProcessor extends AbstractProcessor {
                         overrides.add("period(java.time.Duration.ofNanos(" + nanos + "L))");
                     }
                 }
-                case "multiplier" -> {
+                case "multiplier", "waitInOpenMultiplier" -> {
                     double multiplier = (Double) value;
                     if (!Double.isFinite(multiplier) || multiplier < 1) {
                         valid = invalid(method, ProcessorError.INVALID_MULTIPLIER, label + " must be a finite number >= 1, was " + multiplier);
                     } else {
-                        overrides.add("multiplier(" + multiplier + ")");
+                        overrides.add(attribute + "(" + multiplier + ")");
                     }
                 }
                 case "budgetPercent" -> {

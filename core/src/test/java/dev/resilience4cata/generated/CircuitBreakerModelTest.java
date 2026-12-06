@@ -30,6 +30,7 @@ class CircuitBreakerModelTest {
     private static final int STEPS = 400;
 
     /** A few thresholds that are exact in binary and a few that are not. */
+    private static final double[] MULTIPLIERS = {1.5, 2, 3, 10};
     private static final double[] THRESHOLDS = {1, 10, 12.3, 20, 25, 100.0 / 3, 40, 50, 60, 200.0 / 3, 75, 80, 90, 100};
 
     /** How often each situation came up over all seeds, so that a model that never gets there is noticed. */
@@ -42,7 +43,8 @@ class CircuitBreakerModelTest {
         }
         for (String situation : List.of("count opened", "time opened", "count opened by slow calls",
                 "time opened by slow calls", "half-open closed", "half-open opened", "half-open timed out",
-                "stale outcome dropped", "probe released", "time window success evaluated")) {
+                "stale outcome dropped", "probe released", "time window success evaluated", "wait grew", "wait capped",
+                "wait back to waitInOpen")) {
             Integer count = SEEN.get(situation);
             if (count == null || count < 50) {
                 throw new AssertionError("situation '" + situation + "' came up " + count + " times: " + SEEN);
@@ -171,7 +173,7 @@ class CircuitBreakerModelTest {
      */
     private static long toBoundary(SplittableRandom random, Model model, List<long[]> pending, long now) {
         long target = switch (random.nextInt(4)) {
-            case 0 -> model.openedAt + model.waitInOpen;
+            case 0 -> model.openedAt + model.currentWait;
             case 1 -> model.halfOpenSince + model.maxWaitInHalfOpen;
             case 2 -> pending.isEmpty() ? now : pending.get(random.nextInt(pending.size()))[2] + model.slowNanos;
             default -> model.windowOrigin + (Math.floorDiv(now - model.windowOrigin, SECOND) + 1) * SECOND;
@@ -198,6 +200,7 @@ class CircuitBreakerModelTest {
     }
 
     private static CircuitBreakerConfig config(SplittableRandom random, CircuitBreakerConfig.WindowType type) {
+        int wait = random.nextInt(1, 4_000);
         CircuitBreakerConfig.Builder builder = CircuitBreakerConfig.builder()
                 .enabled(random.nextInt(20) != 0)
                 .windowType(type)
@@ -207,7 +210,9 @@ class CircuitBreakerModelTest {
                 .failureRateThreshold(THRESHOLDS[random.nextInt(THRESHOLDS.length)])
                 .slowCallRateThreshold(THRESHOLDS[random.nextInt(THRESHOLDS.length)])
                 .slowCallDuration(random.nextBoolean() ? Duration.ZERO : Duration.ofMillis(random.nextInt(1, 400)))
-                .waitInOpen(Duration.ofMillis(random.nextInt(1, 4_000)))
+                .waitInOpen(Duration.ofMillis(wait))
+                .waitInOpenMultiplier(random.nextBoolean() ? 1 : MULTIPLIERS[random.nextInt(MULTIPLIERS.length)])
+                .maxWaitInOpen(random.nextBoolean() ? Duration.ZERO : Duration.ofMillis(wait + random.nextInt(0, 6_000)))
                 .halfOpenCalls(random.nextInt(1, 5))
                 .maxWaitInHalfOpen(random.nextBoolean() ? Duration.ZERO : Duration.ofMillis(random.nextInt(1, 4_000)))
                 .recordOn(List.of(Exception.class)) // so that an Error is a throwable outside recordOn
@@ -244,6 +249,11 @@ class CircuitBreakerModelTest {
         final long waitInOpen;
         final long maxWaitInHalfOpen;
         final int halfOpenCalls;
+        final double multiplier;
+        /** {@link Long#MAX_VALUE}: no limit. */
+        final long maxWaitInOpen;
+        /** The wait of the current or last opening. */
+        long currentWait;
 
         CircuitBreakerState state;
         long generation;
@@ -272,6 +282,8 @@ class CircuitBreakerModelTest {
             waitInOpen = config.waitInOpen().toNanos();
             maxWaitInHalfOpen = config.maxWaitInHalfOpen().toNanos();
             halfOpenCalls = config.halfOpenCalls();
+            multiplier = config.waitInOpenMultiplier();
+            maxWaitInOpen = config.maxWaitInOpen().isZero() ? Long.MAX_VALUE : config.maxWaitInOpen().toNanos();
             enterInitial(0, now);
         }
 
@@ -288,7 +300,27 @@ class CircuitBreakerModelTest {
             secondsWithCalls.clear();
         }
 
-        private void open(long now) {
+        /** Documented: from closed the wait is waitInOpen; from half-open, the last wait times the multiplier, capped. */
+        private void open(long now, boolean fromHalfOpen) {
+            if (!fromHalfOpen) {
+                if (currentWait != 0 && currentWait != waitInOpen) {
+                    seen("wait back to waitInOpen");
+                }
+                currentWait = waitInOpen;
+            } else {
+                double longer = currentWait * multiplier;
+                if (longer >= maxWaitInOpen) {
+                    if (multiplier > 1 && maxWaitInOpen != Long.MAX_VALUE) {
+                        seen("wait capped");
+                    }
+                    currentWait = maxWaitInOpen;
+                } else {
+                    if ((long) longer > currentWait) {
+                        seen("wait grew");
+                    }
+                    currentWait = (long) longer;
+                }
+            }
             generation++;
             state = CircuitBreakerState.OPEN;
             openedAt = now;
@@ -304,7 +336,7 @@ class CircuitBreakerModelTest {
                     return CircuitBreakerPolicy.REJECTED;
                 }
                 case OPEN -> {
-                    if (now - openedAt < waitInOpen) {
+                    if (now - openedAt < currentWait) {
                         return CircuitBreakerPolicy.REJECTED;
                     }
                     generation++;
@@ -317,7 +349,7 @@ class CircuitBreakerModelTest {
                 default -> { // HALF_OPEN
                     if (maxWaitInHalfOpen > 0 && now - halfOpenSince >= maxWaitInHalfOpen) {
                         seen("half-open timed out");
-                        open(now);
+                        open(now, true);
                         return CircuitBreakerPolicy.REJECTED;
                     }
                     if (permits == 0) {
@@ -353,7 +385,7 @@ class CircuitBreakerModelTest {
                     }
                     if ((failed || slow || firstOfItsSecond) && exceeds(counts(now), minimumCalls)) {
                         opened("time", counts(now));
-                        open(now);
+                        open(now, false);
                     }
                 } else {
                     outcomes.addLast(new int[] {failed ? 1 : 0, slow ? 1 : 0});
@@ -362,7 +394,7 @@ class CircuitBreakerModelTest {
                     }
                     if (exceeds(counts(now), minimumCalls)) {
                         opened("count", counts(now));
-                        open(now);
+                        open(now, false);
                     }
                 }
             } else if (state == CircuitBreakerState.HALF_OPEN) {
@@ -370,7 +402,7 @@ class CircuitBreakerModelTest {
                 if (outcomes.size() == halfOpenCalls) {
                     if (exceeds(counts(now), halfOpenCalls)) {
                         seen("half-open opened");
-                        open(now);
+                        open(now, true);
                     } else {
                         seen("half-open closed");
                         enterInitialClosed(now);
