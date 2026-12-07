@@ -8,7 +8,18 @@ import dev.resilience4cata.annotation.Hedge;
 import dev.resilience4cata.annotation.PolicyOrder;
 import dev.resilience4cata.annotation.RateLimiter;
 import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.TimeBudget;
 import dev.resilience4cata.annotation.Timeout;
+import dev.resilience4cata.AdaptiveLimitConfig;
+import dev.resilience4cata.BulkheadConfig;
+import dev.resilience4cata.CircuitBreakerConfig;
+import dev.resilience4cata.HedgeConfig;
+import dev.resilience4cata.PolicyConfig;
+import dev.resilience4cata.RateLimiterConfig;
+import dev.resilience4cata.RetryConfig;
+import dev.resilience4cata.TimeoutConfig;
+import dev.resilience4cata.generated.WorstCase;
+import java.time.Duration;
 import java.io.IOException;
 import java.io.Writer;
 import java.util.ArrayDeque;
@@ -141,6 +152,8 @@ public final class ResilienceProcessor extends AbstractProcessor {
     private final Map<Kind, PolicyAttributes> attributes = new EnumMap<>(Kind.class);
     /** {@code @PolicyOrder}, read with the same precedence and bundle rules as the policy annotations. */
     private PolicyAttributes order;
+    /** {@code @TimeBudget}: read like {@code @PolicyOrder}, on the method, its type or a bundle. */
+    private PolicyAttributes budget;
     private final Set<String> processed = new HashSet<>();
     /** Root types of the first round that wait for Lombok ({@link LombokRounds}), processed in the next round. */
     private final List<TypeElement> waiting = new ArrayList<>();
@@ -217,6 +230,7 @@ public final class ResilienceProcessor extends AbstractProcessor {
                     : new PolicyAttributes(messager, kind.annotation));
         }
         order = new PolicyAttributes(messager, PolicyOrder.class);
+        budget = new PolicyAttributes(messager, TimeBudget.class);
         String inject = processingEnv.getOptions().get(INJECT_OPTION);
         if (inject != null && !inject.isBlank()) {
             micronautBeans = inject.strip().equals(INJECT_MICRONAUT);
@@ -390,6 +404,7 @@ public final class ResilienceProcessor extends AbstractProcessor {
         Map<Kind, Optional<Map<String, AnnotationValue>>> typeLevel = new EnumMap<>(Kind.class);
         attributes.forEach((kind, policy) -> typeLevel.put(kind, policy.on(iface)));
         Optional<Map<String, AnnotationValue>> typeOrder = order.on(iface);
+        Optional<Map<String, AnnotationValue>> typeBudget = budget.on(iface);
         List<MethodModel> methods = new ArrayList<>();
         boolean anyPolicy = false;
         for (ExecutableElement method : members(iface)) {
@@ -452,10 +467,13 @@ public final class ResilienceProcessor extends AbstractProcessor {
             if (annotated && isFlux(type) && asyncResult != null && asyncResult.getKind() != TypeKind.NONE) {
                 valid &= checkFlux(iface, method, typeLevel, policies, layers);
             }
+            List<Kind> methodLayers = layers == null ? List.copyOf(policies.keySet()) : layers;
+            Budget timeBudget = valid ? timeBudget(iface, method, type, typeBudget, annotated, methodLayers, written) : Budget.NONE;
+            valid &= timeBudget != null;
             if (annotated || iface.getKind() == ElementKind.INTERFACE) { // a subclass overrides only protected methods
                 methods.add(new MethodModel(method, type, policies, fallback,
                     asyncResult == null || asyncResult.getKind() == TypeKind.NONE ? null : asyncResult,
-                    layers == null ? List.copyOf(policies.keySet()) : layers, written));
+                    methodLayers, written, timeBudget == null ? Budget.NONE : timeBudget));
             }
         }
         if (!anyPolicy && valid && usesAnyPolicy(iface)) {
@@ -585,6 +603,181 @@ public final class ResilienceProcessor extends AbstractProcessor {
         typeLevel.ifPresent(merged::putAll);
         methodLevel.ifPresent(merged::putAll);
         return Optional.of(merged);
+    }
+
+    /**
+     * The method's {@code @TimeBudget}, checked against the worst case its policies allow with the annotations'
+     * values and the built-in defaults; the generated constructor checks it again with the configured values. A
+     * budget on the type applies to its protected methods only; one on an unprotected method has nothing to bound.
+     * Returns null after reporting an error.
+     */
+    private Budget timeBudget(TypeElement iface, ExecutableElement method, ExecutableType type,
+            Optional<Map<String, AnnotationValue>> typeBudget, boolean annotated, List<Kind> layers,
+            Map<Kind, Map<String, AnnotationValue>> written) {
+        WorstCase worst = annotated ? worstCase(layers, written) : null;
+        Optional<Map<String, AnnotationValue>> values = effective(budget, iface, typeBudget, method);
+        if (values.isEmpty() || values.get().get("value") == null
+                || !annotated && budget.on(method).isEmpty()) {
+            return new Budget(0, worst, null);
+        }
+        Object value = values.get().get("value").getValue();
+        String label = "@TimeBudget(\"" + value + "\")";
+        long nanos = durationNanos(method, label, value);
+        if (nanos < 0) {
+            return null;
+        }
+        if (nanos == 0) {
+            error(method, ProcessorError.DURATION_NOT_POSITIVE, "@TimeBudget must be positive, was \"" + value + "\"");
+            return null;
+        }
+        String name = method.getSimpleName().toString();
+        if (isFlux(type)) {
+            error(method, ProcessorError.BUDGET_ON_FLUX, name + " returns " + TypePrinter.print(type.getReturnType())
+                    + ", and " + label + " cannot bound a stream: its timeout restarts on every element, so nothing"
+                    + " limits how long the whole stream takes. Remove " + label + " from it (or from its type), or"
+                    + " return a Mono or a CompletionStage.");
+            return null;
+        }
+        if (!annotated) {
+            error(method, ProcessorError.BUDGET_UNBOUNDED, name + " has " + label + " but no policy, so nothing bounds"
+                    + " a call. Add @Timeout to it, or remove " + label + ".");
+            return null;
+        }
+        if (worst == null || worst.nanos() <= nanos) {
+            return new Budget(nanos, worst, iface.getQualifiedName() + "#" + name + "("
+                    + erasedParameters(type) + ")");
+        }
+        String sum = "\n" + worst.explain() + "\n";
+        if (!worst.bounded()) {
+            error(method, ProcessorError.BUDGET_UNBOUNDED, name + " has " + label + ", but nothing bounds a call:" + sum
+                    + "Add @Timeout to it: per attempt (the default order), or around the retry with"
+                    + " @PolicyOrder({TIMEOUT, RETRY}). Or remove " + label + ".");
+        } else {
+            error(method, ProcessorError.BUDGET_EXCEEDED, name + " has " + label + ", but with the annotations' values"
+                    + " (and the built-in defaults for those left unset) a call can take " + WorstCase.format(worst.nanos())
+                    + ":" + sum + "Lower the attempts, delays, timeouts or waits in the annotations, or raise the budget."
+                    + " The check runs again with the configured values when the instance is created.");
+        }
+        return null;
+    }
+
+    /** The worst case with the annotations' values and the built-in defaults; null if a config rejects them. */
+    private static WorstCase worstCase(List<Kind> layers, Map<Kind, Map<String, AnnotationValue>> written) {
+        List<PolicyConfig> configs = new ArrayList<>();
+        try {
+            for (Kind kind : layers) {
+                configs.add(compileTimeConfig(kind, written.getOrDefault(kind, Map.of())));
+            }
+        } catch (RuntimeException e) {
+            return null; // a combination only the config's checks catch: R4C-REG-001 when the instance is created
+        }
+        return WorstCase.of(configs);
+    }
+
+    /**
+     * A policy's config as far as the annotation says, with the built-in defaults for the rest: only the attributes
+     * the worst case reads. The values were validated by {@link #policyModel}.
+     */
+    private static PolicyConfig compileTimeConfig(Kind kind, Map<String, AnnotationValue> values) {
+        return switch (kind) {
+            case RETRY -> {
+                RetryConfig.Builder retry = RetryConfig.builder();
+                values.forEach((attribute, value) -> {
+                    switch (attribute) {
+                        case "enabled" -> retry.enabled((Boolean) value.getValue());
+                        case "maxAttempts" -> retry.maxAttempts((Integer) value.getValue());
+                        case "delay" -> retry.delay(duration(value));
+                        case "maxDelay" -> retry.maxDelay(duration(value));
+                        case "maxDuration" -> retry.maxDuration(duration(value));
+                        case "multiplier" -> retry.multiplier((Double) value.getValue());
+                        case "backoff" -> {
+                            String backoff = constant(value.getValue());
+                            if (!backoff.equals("INHERIT")) {
+                                retry.backoff(RetryConfig.Backoff.valueOf(backoff));
+                            }
+                        }
+                        default -> {
+                            // not part of the worst case
+                        }
+                    }
+                });
+                yield retry.build();
+            }
+            case HEDGE -> {
+                HedgeConfig.Builder hedge = HedgeConfig.builder();
+                values.forEach((attribute, value) -> {
+                    switch (attribute) {
+                        case "enabled" -> hedge.enabled((Boolean) value.getValue());
+                        case "maxAttempts" -> hedge.maxAttempts((Integer) value.getValue());
+                        case "delay" -> hedge.delay(duration(value));
+                        default -> {
+                            // not part of the worst case
+                        }
+                    }
+                });
+                yield hedge.build();
+            }
+            case TIMEOUT -> {
+                TimeoutConfig.Builder timeout = TimeoutConfig.builder();
+                values.forEach((attribute, value) -> {
+                    switch (attribute) {
+                        case "enabled" -> timeout.enabled((Boolean) value.getValue());
+                        case "value" -> timeout.timeout(duration(value));
+                        default -> {
+                            // not part of the worst case
+                        }
+                    }
+                });
+                yield timeout.build();
+            }
+            case RATE_LIMITER -> {
+                RateLimiterConfig.Builder limiter = RateLimiterConfig.builder();
+                values.forEach((attribute, value) -> {
+                    switch (attribute) {
+                        case "enabled" -> limiter.enabled((Boolean) value.getValue());
+                        case "maxWait" -> limiter.maxWait(duration(value));
+                        default -> {
+                            // not part of the worst case
+                        }
+                    }
+                });
+                yield limiter.build();
+            }
+            case BULKHEAD -> {
+                BulkheadConfig.Builder bulkhead = BulkheadConfig.builder();
+                values.forEach((attribute, value) -> {
+                    switch (attribute) {
+                        case "enabled" -> bulkhead.enabled((Boolean) value.getValue());
+                        case "maxWait" -> bulkhead.maxWait(duration(value));
+                        default -> {
+                            // not part of the worst case
+                        }
+                    }
+                });
+                yield bulkhead.build();
+            }
+            case CIRCUIT_BREAKER -> {
+                CircuitBreakerConfig.Builder breaker = CircuitBreakerConfig.builder();
+                AnnotationValue enabled = values.get("enabled");
+                if (enabled != null) {
+                    breaker.enabled((Boolean) enabled.getValue());
+                }
+                yield breaker.build();
+            }
+            case ADAPTIVE_LIMIT -> {
+                AdaptiveLimitConfig.Builder limit = AdaptiveLimitConfig.builder();
+                AnnotationValue enabled = values.get("enabled");
+                if (enabled != null) {
+                    limit.enabled((Boolean) enabled.getValue());
+                }
+                yield limit.build();
+            }
+            case FALLBACK -> throw new IllegalArgumentException("the fallback is not a layer");
+        };
+    }
+
+    private static Duration duration(AnnotationValue value) {
+        return Duration.ofNanos(Durations.parseNanos((String) value.getValue()));
     }
 
     /**
@@ -1764,8 +1957,10 @@ public final class ResilienceProcessor extends AbstractProcessor {
                 policies.add(manifestPolicy(kind, model));
             }
             if (!policies.isEmpty()) {
+                WorstCase worst = model.budget().worstCase();
                 methods.add(new ManifestWriter.Method(model.method().getSimpleName() + "(" + erasedParameters(model.type())
-                        + ")", policies));
+                        + ")", policies, timeBudgetWritten(model),
+                        worst == null || !worst.bounded() ? null : WorstCase.format(worst.nanos())));
             }
         }
         String path = ManifestWriter.path(binaryName);
@@ -1779,6 +1974,14 @@ public final class ResilienceProcessor extends AbstractProcessor {
                     + ": " + e.getMessage() + ". Check that the class output directory is writable and that no other"
                     + " processor writes the same file.");
         }
+    }
+
+    /** The method's {@code @TimeBudget} as written, for the manifest; null for none. */
+    private String timeBudgetWritten(MethodModel model) {
+        if (model.budget().nanos() == 0) {
+            return null;
+        }
+        return WorstCase.format(model.budget().nanos());
     }
 
     private ManifestWriter.Policy manifestPolicy(Kind kind, MethodModel model) {
@@ -1897,6 +2100,18 @@ public final class ResilienceProcessor extends AbstractProcessor {
                     out.append("        this.").append(classifierField(methods.get(i), kind, i)).append(" = new ")
                             .append(policy.classifier()).append("();\n");
                 }
+            }
+        }
+        for (int i = 0; i < methods.size(); i++) {
+            MethodModel model = methods.get(i);
+            if (model.budget().nanos() > 0) { // @TimeBudget, again with the configured values
+                out.append("        dev.resilience4cata.generated.WorstCase.check(")
+                        .append(literal(model.budget().method())).append(", ")
+                        .append(model.budget().nanos()).append('L');
+                for (Kind kind : model.layers()) {
+                    out.append(", this.").append(kind.field).append(i);
+                }
+                out.append(");\n");
             }
         }
     }
@@ -2800,13 +3015,24 @@ public final class ResilienceProcessor extends AbstractProcessor {
     }
 
     /**
-     * {@code fallback} is null when the method has no {@code @Fallback}; {@code asyncResult} is the
-     * {@code T} of a method that returns a stage, null for a synchronous method.
+     * {@code fallback} is null when the method has no {@code @Fallback}; {@code asyncResult} is the {@code T} of a
+     * method that returns a stage, null for a synchronous method. {@code layers}: the policies' kinds, outermost
+     * first, in the default or the {@code @PolicyOrder} order. {@code written}: per kind, the attributes written in
+     * the annotations once merged, for the manifest. {@code budget}: the method's {@code @TimeBudget} and its worst
+     * case at compile time.
      */
-    /** {@code layers}: the policies' kinds, outermost first, in the default or the {@code @PolicyOrder} order. */
-    /** {@code written}: per kind, the attributes written in the annotations once merged, for the manifest. */
     private record MethodModel(ExecutableElement method, ExecutableType type, Map<Kind, PolicyModel> policies,
-            FallbackModel fallback, TypeMirror asyncResult, List<Kind> layers, Map<Kind, Map<String, AnnotationValue>> written) {
+            FallbackModel fallback, TypeMirror asyncResult, List<Kind> layers, Map<Kind, Map<String, AnnotationValue>> written,
+            Budget budget) {
+    }
+
+    /**
+     * {@code nanos}: the method's {@code @TimeBudget}, 0 for none. {@code worstCase}: the longest a call can take with
+     * the annotations' values and the built-in defaults, null when it could not be summed (a value the configs
+     * reject, reported when the instance is created).
+     */
+    private record Budget(long nanos, WorstCase worstCase, String method) {
+        static final Budget NONE = new Budget(0, null, null);
     }
 
     /**

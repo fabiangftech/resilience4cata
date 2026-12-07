@@ -254,17 +254,18 @@ class LombokProcessorTest {
         return Stream.of(path.split(File.pathSeparator)).map(Path::of).toList();
     }
 
-    /** Lombok, then the processor's classes and the annotations from the test class path. */
+    /** Lombok, then the processor's classes, the annotations and core (@TimeBudget's arithmetic) from the test class path. */
     private static URL[] processorPath(List<Path> lombok) {
         List<Path> entries = new ArrayList<>(lombok);
         for (String entry : System.getProperty("java.class.path").split(File.pathSeparator)) {
             Path path = Path.of(entry);
             if (contains(path, "dev/resilience4cata/processor/ResilienceProcessor.class")
-                    || contains(path, "dev/resilience4cata/annotation/Retry.class")) {
+                    || contains(path, "dev/resilience4cata/annotation/Retry.class")
+                    || contains(path, "dev/resilience4cata/generated/WorstCase.class")) {
                 entries.add(path);
             }
         }
-        assertThat(entries).hasSize(lombok.size() + 2);
+        assertThat(entries).hasSize(lombok.size() + 3);
         List<URL> urls = new ArrayList<>();
         for (Path path : entries) {
             try {

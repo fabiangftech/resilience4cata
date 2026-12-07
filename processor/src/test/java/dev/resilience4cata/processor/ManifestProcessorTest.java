@@ -58,6 +58,7 @@ class ManifestProcessorTest {
                   "methods": [
                     {
                       "method": "charge(java.lang.String,long)",
+                      "worstCase": "11.625s",
                       "policies": [
                         {
                           "kind": "Fallback",
@@ -184,6 +185,7 @@ class ManifestProcessorTest {
                   "methods": [
                     {
                       "method": "load(java.lang.CharSequence,java.util.List)",
+                      "worstCase": null,
                       "policies": [
                         {
                           "kind": "Retry",
@@ -268,5 +270,25 @@ class ManifestProcessorTest {
         List<Map<String, Object>> methods = (List<Map<String, Object>>) ((Map<String, Object>) Json.parse(
                 manifest(result, "demo.Api"))).get("methods");
         assertThat(methods).extracting(m -> m.get("method")).containsExactly("second()", "first(int)", "first(java.lang.String)");
+    }
+
+    @Test
+    void aTimeBudgetAndTheWorstCaseWithTheAnnotationsValues() {
+        Compilation result = Compilation.compileWithOptions(workDir, Map.of("demo.Api", """
+                package demo;
+                import dev.resilience4cata.annotation.*;
+                public interface Api {
+                    @TimeBudget("1500ms")
+                    @Retry(maxAttempts = 2, delay = "100ms")
+                    @Timeout("500ms")
+                    String call();
+                }
+                """), "-Ar4c.manifest=true");
+
+        assertThat(manifest(result, "demo.Api")).contains("""
+                      "method": "call()",
+                      "timeBudget": "1.5s",
+                      "worstCase": "1.1s",
+                """);
     }
 }

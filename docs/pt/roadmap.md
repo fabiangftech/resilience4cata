@@ -52,7 +52,7 @@ Fora do Resilience4j:
 | Recurso | Decisão |
 |---|---|
 | Um manifesto de cada método protegido, escrito em tempo de compilação | Feito na 1.4.0, opcional ([configuração](guides/configuration.md#manifest)) |
-| Orçamentos de tempo verificados em tempo de compilação e na inicialização | [Fase 2](#time-budgets) |
+| Orçamentos de tempo verificados em tempo de compilação e na inicialização | Feito na 1.4.0 ([orçamento de tempo](policies/README.md#time-budget)) |
 | Um deadline que passa para as chamadas protegidas aninhadas | [Fase 3](#deadlines) |
 
 ## Fase 1: o que quem migra sente falta primeiro (1.4.0) :id=phase-1
@@ -125,21 +125,7 @@ aproveitam isso.
 
 ### Orçamentos de tempo (fase 2, 1.4.0) :id=time-budgets
 
-Um retry de 4 tentativas com um timeout de 2 segundos e backoff exponencial pode levar muito mais do que quem chama
-espera, e nada avisa até a produção. Os valores das policies bastam para calcular o máximo que uma chamada pode levar.
-
-- **O quê:** o processador calcula o pior caso de cada método a partir das suas policies: as tentativas, as esperas
-  de backoff mais longas (limitadas por `maxDelay` e `maxDuration`), os hedges, as esperas do rate limiter e do
-  bulkhead, e o timeout de cada tentativa. Um método sem timeout não tem limite, e é isso que a verificação informa.
-  Uma anotação (por exemplo `@Budget("3s")`) num método, ou no seu tipo, declara quanto uma chamada pode levar; um
-  pior caso acima disso é um erro de compilação com seu próprio código `R4C-`, que mostra a soma termo a termo.
-- **Na inicialização:** a configuração externa pode mudar os valores, então a mesma soma é verificada quando a
-  instância é criada, com um erro `R4C-CFG`.
-- **Como:** o processador e o runtime compartilham a aritmética; nada é acrescentado a uma chamada. O manifesto traz
-  o pior caso de cada método.
-- **Pronto quando:** a soma é testada contra os testes de modelo das policies (uma execução com `ManualClock` nunca a
-  ultrapassa), com um teste de fuzzing sobre combinações de atributos, uma seção em [erros](errors.md) para cada
-  código novo, e o atributo na referência de configuração.
+**Feito** em #218, para a 1.4.0: `@TimeBudget("3s")`, verificado em tempo de compilação contra os valores das anotações e, quando a instância é criada, contra os configurados ([orçamento de tempo](policies/README.md#time-budget), [design](design.md#time-budgets)).
 
 ### Deadlines entre chamadas (fase 3, 1.5.0) :id=deadlines
 

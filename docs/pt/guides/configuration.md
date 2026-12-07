@@ -284,6 +284,7 @@ ficam de fora, então o manifesto mostra o que o código decide:
   "methods": [
     {
       "method": "charge(java.lang.String,long)",
+      "worstCase": null,
       "policies": [
         {
           "kind": "Retry",
@@ -303,6 +304,10 @@ ficam de fora, então o manifesto mostra o que o código decide:
   ]
 }
 ```
+
+`worstCase` é o máximo que uma chamada pode levar com os valores das anotações e os padrões embutidos, por exemplo
+`"3.6s"`, ou `null` quando nenhum timeout limita o método, como aqui. Um método com um
+[`@TimeBudget`](../policies/README.md#time-budget) também tem `timeBudget`.
 
 A opção vem desligada por padrão, e o manifesto não custa nada em execução: nada o lê. Ele mostra as anotações, não
 o resultado: a menos que uma anotação defina `locked = true`, a configuração externa ainda pode mudar um valor na

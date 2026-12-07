@@ -17,7 +17,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A growing wait in the open state.** `waitInOpenMultiplier` and `maxWaitInOpen`, on `@CircuitBreaker` and as configuration keys: each time the breaker opens again from half-open it waits the previous wait times the multiplier, up to the limit, and back to `waitInOpen` once it closes. The multiplier is `1` by default, which keeps today's fixed wait ([circuit breaker](policies/circuit-breaker.md#attributes), [design](design.md#open-backoff)).
 - **A manifest of the protected methods, opt-in.** With `-Ar4c.manifest=true` the processor writes `META-INF/resilience4cata/manifest/<type>.json` for each protected type: its methods, their policies outermost first and the attributes the annotations set. Copied into the repository, a policy change shows up in the pull request's diff ([configuration](guides/configuration.md#manifest), [design](design.md#manifest)).
 
+- **Time budgets.** `@TimeBudget("3s")` on a method, a type or a bundle says how long a call may take, policies included. The processor adds up the longest a call can take from the attempts, backoff delays, timeouts, hedges and waits, and fails the compilation when it is above the budget, showing the sum term by term ([R4C-BUD-001](errors.md#r4c-bud-001)) or saying that no timeout bounds the method ([R4C-BUD-002](errors.md#r4c-bud-002)). The generated constructor checks again with the configured values ([R4C-REG-010](errors.md#r4c-reg-010)); nothing is added to a call. The manifest gains `worstCase` and `timeBudget` ([time budget](policies/README.md#time-budget), [design](design.md#time-budgets)).
+
 ### Changed :id=changed-unreleased
+
+- **`resilience4cata-processor` depends on `resilience4cata-core`**, for the time budgets' arithmetic. Build tools bring it to the processor path with the processor; nothing changes on the application's class path.
 
 - **An asynchronous retry whose first attempt has already succeeded** returns a completed copy at once, as the other policies do, instead of tracking the call: twice as fast on one thread and 24 B less per call, and nothing left to the JIT. A first attempt that is still pending, or a retry with a classifier, works as before ([benchmarks](benchmarks.md#async-retry-done)).
 

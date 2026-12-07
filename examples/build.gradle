@@ -112,6 +112,11 @@ tasks.named('testCodeCoverageReport') {
 // JVM of its own; `test` leaves it out.
 tasks.named('test') {
     exclude '**/*BlockHoundTest.class'
+    // TimeBudgetEndToEndTest's model replays one seed with -Ptest.seed=<n>, as core's model tests do.
+    def seed = providers.gradleProperty('test.seed')
+    if (seed.present) {
+        systemProperty 'test.seed', seed.get()
+    }
 }
 
 def blockHoundTest = tasks.register('blockHoundTest', Test) {

@@ -8,6 +8,7 @@ import dev.resilience4cata.fixture.Hidden;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
@@ -91,6 +92,8 @@ class ErrorCodeTest {
             Policies.retry(registry, "B#n()", "shared", "", r -> r.maxAttempts(9), false);
         });
         triggers.put(ErrorCode.UNKNOWN_INSTANCE, () -> registry.bulkhead("nope"));
+        triggers.put(ErrorCode.OVER_TIME_BUDGET, () -> dev.resilience4cata.generated.WorstCase.check("A#m()",
+                1_000_000_000L, Policies.timeout(registry, "A#m()", "", "", t -> t.timeout(Duration.ofSeconds(2)), false)));
 
         assertThat(triggers.keySet()).containsExactlyInAnyOrder(ErrorCode.values());
         triggers.forEach((code, trigger) -> assertThatThrownBy(trigger).as(code.code())

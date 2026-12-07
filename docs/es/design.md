@@ -392,6 +392,41 @@ Estado: **aprobado** por el dueño el 2026-12-06: apagado por defecto ([hoja de 
   test del procesador compila con la opción y comprueba que cada manifiesto se puede parsear, nombra su clase generada
   y solo lista políticas que esa clase tiene (verificado con mutaciones). ECJ escribe los mismos manifiestos que javac.
 
+## Presupuestos de tiempo (1.4.0) :id=time-budgets
+
+Estado: **aprobado** por el dueño el 2026-12-06, con la comprobación estricta al compilar ([hoja de ruta](roadmap.md#time-budgets)).
+Hecho en #218.
+
+- **`@TimeBudget("3s")`** en un método, un tipo o un bundle, leído como `@PolicyOrder`: el del método gana al del
+  tipo. En un tipo se aplica solo a los métodos protegidos. No tiene clave de configuración: declara un requisito, y
+  los valores configurados son lo que comprueba.
+- **El peor caso** se acumula desde el método hacia afuera sobre `model.layers()`, así que `@PolicyOrder` cuenta: el
+  método no tiene cota; un timeout acota todo lo que tiene dentro; un bulkhead o un rate limiter suma su `maxWait`; un
+  circuit breaker o un adaptive limit no suma nada; un retry suma `maxAttempts` intentos y las esperas de backoff
+  entre ellos antes del jitter, con `maxDuration` más un intento como tope; un hedge suma `(maxAttempts - 1) × delay`.
+  Una capa desactivada no suma nada. Las sumas que desbordan no tienen cota.
+- **Una sola clase hace la aritmética,** `dev.resilience4cata.generated.WorstCase` en core, y el retry espera los
+  delays que calcula esa misma clase. El procesador depende de core para ello (solo en el path del procesador), así
+  que las dos comprobaciones no pueden discrepar.
+- **Al compilar es estricta:** los valores de las anotaciones, con los valores por defecto para el resto. Una
+  configuración con nombre o la configuración externa pueden fijar otros valores, que el procesador no ve; un
+  presupuesto que solo se cumple con ellos no es uno que declare el código. Por encima del presupuesto es
+  [R4C-BUD-001](errors.md#r4c-bud-001), sin cota es [R4C-BUD-002](errors.md#r4c-bud-002), un `Flux` es
+  [R4C-BUD-003](errors.md#r4c-bud-003): su timeout se reinicia con cada elemento.
+- **Al crear la instancia,** el constructor generado llama a `WorstCase.check` con las políticas del método, después
+  de construirlas, y falla con [R4C-REG-010](errors.md#r4c-reg-010). Está en core y no en el módulo de configuración
+  porque los valores también pueden venir del builder del registro. No se añade nada a una llamada. El nivel 3 del
+  código generado, el de la 1.4.0, ya cubre la nueva llamada.
+- **Lo que no se cuenta,** y se dice: el tiempo propio del fallback, el retraso del temporizador del timeout (como
+  mucho unos dos ticks) y el código síncrono que ignora la interrupción.
+- **Manifiesto:** `worstCase` para cada método (`null` sin cota), `timeBudget` para un método que lo tiene. Campos
+  nuevos, `format` sigue siendo `1`.
+- **Tests:** los errores del procesador y sus mensajes, casos de tipo, bundle, clase y `@PolicyOrder`; la aritmética
+  capa por capa en core; código generado sobre un `ManualClock` con 400 retries y timeouts aleatorios, nunca más largo
+  que el peor caso e igual a él cuando nada acorta las esperas (verificado con mutaciones); la comprobación al crear;
+  y el fuzz test del procesador, que agrega presupuestos a métodos con timeout, tres casos inválidos, y compara el
+  manifiesto con la comprobación generada (verificado con mutaciones).
+
 ## Preguntas abiertas
 
 Ninguna abierta. Las preguntas nuevas se agregan aquí.

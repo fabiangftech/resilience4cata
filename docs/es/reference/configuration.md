@@ -24,6 +24,7 @@ Cada tabla muestra la forma `defaults.<policy>.<attribute>`. La misma parte `<po
 - Toda clave puede empezar con `r4c.` o `resilience4cata.`. En las **propiedades del sistema el prefijo es obligatorio**; las demás propiedades del sistema se ignoran.
 - Una clave con el prefijo corto (`r4c.`, o `R4C_` en el entorno) cuyo primer segmento no es `defaults`, `configs`, `instances` ni `profiles`, ni se parece a uno, es de otra herramienta y se ignora: `-Dr4c.debug=true` o `R4C_TOKEN` no detienen la aplicación. Una clave que parece nuestra (`r4c.defualts.…`) sigue siendo un error ([R4C-CFG-001](../errors.md#r4c-cfg-001)), igual que cualquier clave desconocida con el prefijo largo o sin prefijo.
 - Algunos atributos existen solo en las anotaciones y no tienen clave: `name`, `config`, `locked`, `classifier`, `onExhaustedResult` y todo lo de `@Fallback`.
+- `@PolicyOrder` y `@TimeBudget` tampoco tienen claves: se deciden al compilar. Los valores configurados se comprueban contra el `@TimeBudget` de un método cuando se crea su instancia ([R4C-REG-010](../errors.md#r4c-reg-010), [presupuesto de tiempo](../policies/README.md#time-budget)).
 
 ## Variables de entorno :id=environment-variables
 

@@ -217,7 +217,7 @@
   - [x] 第 2 阶段（1.4.0）：[打开状态下逐渐增长的等待](roadmap.md#open-backoff)（#214）。
   - [ ] 第 2 阶段（1.4.0）：[事件历史端点](roadmap.md#event-endpoints)，可选开启。
   - [x] 第 2 阶段（1.4.0）：[受保护方法的清单](roadmap.md#manifest)，在编译时写出（#216）。
-  - [ ] 第 2 阶段（1.4.0）：[时间预算](roadmap.md#time-budgets)，在编译时和启动时检查。
+  - [x] 第 2 阶段（1.4.0）：[时间预算](roadmap.md#time-budgets)，在编译时和启动时检查（#218）。
   - [ ] 第 3 阶段（1.5.0）：[跨调用的截止时间](roadmap.md#deadlines)。
 - 大约六个月后，像采用方评审者那样重新评估采用信号：活跃度、维护者、已关闭的 issue。他们首先会推荐在一个高流量的纯 Java 服务上试点。在有这样的试点之前，`pilot/` 会在一台 AWS 机器上，用 Central 上的最新版本运行 Spring Boot、Micronaut 和 Quarkus 服务，在后端宕机和变慢的情况下承受 10 分钟的 k6 负载：2026-11-13 所有检查都通过了（见 `pilot/README.md`）。这不是一次有真实流量的试点。
 - 来自第三次评审：Spring 或 Micronaut 原生镜像中的注解处理器缺失检查（Spring 可以在其 AOT 步骤中、在 JVM 上运行它）；`Ticker.onAdvance` 返回一种取消注册的方式；`onInstanceCreated` 传递新实例；一种停止共享守护线程的方式，或者说明在可重新加载的 Web 应用中 `core` 应放在服务器的 class path 上的文档；在没有短超时剩余时让 watchdog 的 tick 重新变大；把三个集成的开关名称作为有意为之的决定写入[设计](design.md#api-decisions)。

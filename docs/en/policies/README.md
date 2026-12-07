@@ -96,6 +96,63 @@ What else to know:
 - **It is decided at compile time**, like the rest of the generated code, so it cannot come from configuration. A
   [`Pipeline`](../guides/pipeline.md) always uses the default order.
 
+## Time budget :id=time-budget
+
+A retry of three attempts, each with a one-second timeout, can take 3.6 seconds with its backoff, longer than a
+caller that waits three. `@TimeBudget` says how long a call may take, all its policies included, and the processor
+adds up the longest a call can take from their values:
+
+<!-- snippet: policies-time-budget -->
+```java
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.TimeBudget;
+import dev.resilience4cata.annotation.Timeout;
+
+public interface QuoteApi {
+
+    @TimeBudget("3s")                             // 3 × 800ms + waits 200ms + 400ms = 3s: fits
+    @Retry(maxAttempts = 3, delay = "200ms")
+    @Timeout("800ms")
+    String quote(String symbol);
+}
+```
+
+With `@Timeout("1s")` the same method does not compile, and the error shows the sum term by term, from the method
+outwards:
+
+```text
+error: [R4C-BUD-001] quote has @TimeBudget("3s"), but with the annotations' values (and the built-in defaults for those left unset) a call can take 3.6s:
+    the method: no bound of its own
+    Timeout: at most 1s = 1s
+    Retry: 3 attempts × 1s + waits 200ms + 400ms = 3.6s
+  Lower the attempts, delays, timeouts or waits in the annotations, or raise the budget. The check runs again with the configured values when the instance is created.
+```
+
+How each layer counts, from the method outwards:
+
+| Layer | Adds |
+|---|---|
+| The method | No bound: only a timeout bounds it. |
+| `@Timeout` | Bounds everything inside it: per attempt by default, the whole retry with `@PolicyOrder({TIMEOUT, RETRY})`. |
+| `@Bulkhead`, `@RateLimiter` | Their `maxWait`. |
+| `@CircuitBreaker`, `@AdaptiveLimit` | Nothing: they reject at once. |
+| `@Retry` | Every attempt, and the backoff delays between them before jitter, which only shortens them (`maxDelay` caps each). With `maxDuration`, at most `maxDuration` plus one attempt. |
+| `@Hedge` | The delays before the last attempt starts, plus that attempt. |
+
+A disabled policy adds nothing, and a disabled timeout bounds nothing.
+
+- **Checked twice.** At compile time with the annotations' values, and the built-in defaults for the attributes they
+  leave unset (a named config or external configuration may set others). When the instance is created, with the
+  values resolved from configuration: a worst case above the budget fails `Resilient.of` or `Resilient.create` with
+  [`R4C-REG-010`](../errors.md#r4c-reg-010), before any call. Nothing is added to a call.
+- **A method that no timeout bounds** cannot have a budget ([`R4C-BUD-002`](../errors.md#r4c-bud-002)), nor can a
+  method that returns a `Flux`, whose timeout restarts on every element ([`R4C-BUD-003`](../errors.md#r4c-bud-003)).
+- **Not counted:** the fallback's own time, a timeout firing late (at most about two ticks of the timeout's timer),
+  and synchronous code that ignores the timeout's interrupt.
+- **Where it goes:** on a method, on a type (for every protected method) or in a [bundle](../guides/bundles.md); the
+  method's wins over the type's. With `-Ar4c.manifest=true`, the [manifest](../guides/configuration.md#manifest)
+  shows each method's budget and worst case.
+
 ## Combining them
 
 <!-- compare:start -->

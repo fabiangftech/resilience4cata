@@ -73,6 +73,10 @@ enum ProcessorError {
     HANDLER_WRONG_TYPE("R4C-FB-013", "the fallback handler's type does not match the method's result"),
     HANDLER_ON_GENERIC_METHOD("R4C-FB-014", "a handler class on a method whose result depends on its type parameters"),
 
+    BUDGET_EXCEEDED("R4C-BUD-001", "the worst case of a method's policies is above its @TimeBudget"),
+    BUDGET_UNBOUNDED("R4C-BUD-002", "a method with @TimeBudget that no timeout bounds"),
+    BUDGET_ON_FLUX("R4C-BUD-003", "@TimeBudget on a method that returns a Flux"),
+
     SUBCLASS_FINAL("R4C-SUB-001", "annotated class is final"),
     SUBCLASS_SEALED("R4C-SUB-002", "annotated class is sealed"),
     SUBCLASS_ABSTRACT("R4C-SUB-003", "annotated class is abstract"),

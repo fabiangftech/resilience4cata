@@ -96,6 +96,63 @@ O que mais saber:
 - **É decidida em tempo de compilação**, como o resto do código gerado, então não pode vir da configuração. Um
   [`Pipeline`](../guides/pipeline.md) sempre usa a ordem padrão.
 
+## Orçamento de tempo :id=time-budget
+
+Um retry de três tentativas, cada uma com um timeout de um segundo, pode levar 3,6 segundos com seu backoff, mais do
+que um chamador que espera três. `@TimeBudget` diz quanto uma chamada pode levar, todas as suas políticas incluídas, e
+o processor soma o máximo que uma chamada pode levar a partir dos valores delas:
+
+<!-- snippet: policies-time-budget -->
+```java
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.TimeBudget;
+import dev.resilience4cata.annotation.Timeout;
+
+public interface QuoteApi {
+
+    @TimeBudget("3s")                             // 3 × 800ms + waits 200ms + 400ms = 3s: fits
+    @Retry(maxAttempts = 3, delay = "200ms")
+    @Timeout("800ms")
+    String quote(String symbol);
+}
+```
+
+Com `@Timeout("1s")` o mesmo método não compila, e o erro mostra a soma termo a termo, do método para fora:
+
+```text
+error: [R4C-BUD-001] quote has @TimeBudget("3s"), but with the annotations' values (and the built-in defaults for those left unset) a call can take 3.6s:
+    the method: no bound of its own
+    Timeout: at most 1s = 1s
+    Retry: 3 attempts × 1s + waits 200ms + 400ms = 3.6s
+  Lower the attempts, delays, timeouts or waits in the annotations, or raise the budget. The check runs again with the configured values when the instance is created.
+```
+
+Como cada camada conta, do método para fora:
+
+| Camada | Soma |
+|---|---|
+| O método | Sem limite: só um timeout o limita. |
+| `@Timeout` | Limita tudo o que está dentro dele: por tentativa por padrão, o retry inteiro com `@PolicyOrder({TIMEOUT, RETRY})`. |
+| `@Bulkhead`, `@RateLimiter` | Seu `maxWait`. |
+| `@CircuitBreaker`, `@AdaptiveLimit` | Nada: rejeitam na hora. |
+| `@Retry` | Cada tentativa, e as esperas de backoff entre elas antes do jitter, que só as encurta (`maxDelay` limita cada uma). Com `maxDuration`, no máximo `maxDuration` mais uma tentativa. |
+| `@Hedge` | Os atrasos antes de a última tentativa começar, mais essa tentativa. |
+
+Uma política desabilitada não soma nada, e um timeout desabilitado não limita nada.
+
+- **Verificado duas vezes.** Em tempo de compilação com os valores das anotações, e os padrões embutidos para os
+  atributos que elas deixam sem definir (uma config nomeada ou a configuração externa podem definir outros). Quando a
+  instância é criada, com os valores resolvidos da configuração: um pior caso acima do orçamento faz `Resilient.of` ou
+  `Resilient.create` falhar com [`R4C-REG-010`](../errors.md#r4c-reg-010), antes de qualquer chamada. Nada é
+  acrescentado a uma chamada.
+- **Um método que nenhum timeout limita** não pode ter orçamento ([`R4C-BUD-002`](../errors.md#r4c-bud-002)), nem um
+  método que retorna um `Flux`, cujo timeout recomeça a cada elemento ([`R4C-BUD-003`](../errors.md#r4c-bud-003)).
+- **Não contados:** o tempo do próprio fallback, um timeout que dispara atrasado (no máximo cerca de dois ticks do
+  timer do timeout) e o código síncrono que ignora a interrupção do timeout.
+- **Onde colocar:** em um método, em um tipo (para todo método protegido) ou em um [bundle](../guides/bundles.md); o
+  do método vence o do tipo. Com `-Ar4c.manifest=true`, o [manifesto](../guides/configuration.md#manifest) mostra o
+  orçamento e o pior caso de cada método.
+
 ## Combinando políticas :id=combining-them
 
 <!-- compare:start -->

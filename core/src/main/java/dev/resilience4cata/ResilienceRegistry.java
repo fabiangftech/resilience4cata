@@ -1600,5 +1600,10 @@ public final class ResilienceRegistry {
                     + " resilience4cata-bom version for every resilience4cata artifact, or check which version your"
                     + " dependency tree resolves."));
         }
+
+        @Override
+        public IllegalStateException overTimeBudget(String detail) {
+            return new IllegalStateException(ErrorCode.OVER_TIME_BUDGET.message(detail));
+        }
     }
 }

@@ -284,6 +284,7 @@ Los valores por defecto no aparecen, así que el manifiesto muestra lo que decid
   "methods": [
     {
       "method": "charge(java.lang.String,long)",
+      "worstCase": null,
       "policies": [
         {
           "kind": "Retry",
@@ -303,6 +304,10 @@ Los valores por defecto no aparecen, así que el manifiesto muestra lo que decid
   ]
 }
 ```
+
+`worstCase` es lo máximo que puede tardar una llamada con los valores de las anotaciones y los valores por defecto,
+por ejemplo `"3.6s"`, o `null` cuando ningún timeout acota el método, como aquí. Un método con un
+[`@TimeBudget`](../policies/README.md#time-budget) tiene además `timeBudget`.
 
 La opción está apagada por defecto, y el manifiesto no cuesta nada en ejecución: nadie lo lee. Muestra las
 anotaciones, no el resultado: salvo que una anotación ponga `locked = true`, la configuración externa todavía puede

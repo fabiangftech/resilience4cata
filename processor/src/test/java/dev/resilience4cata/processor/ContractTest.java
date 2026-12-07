@@ -28,6 +28,7 @@ class ContractTest {
                 import dev.resilience4cata.annotation.*;
                 import java.util.concurrent.CompletionStage;
                 public interface Api {
+                    @TimeBudget("5s")
                     @Fallback(method = "fallback")
                     @Retry(maxAttempts = 2)
                     @CircuitBreaker

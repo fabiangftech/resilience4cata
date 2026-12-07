@@ -281,6 +281,7 @@ instances.shipping.circuitBreaker.failureRateThreshold = 30  <- 'instances.shipp
   "methods": [
     {
       "method": "charge(java.lang.String,long)",
+      "worstCase": null,
       "policies": [
         {
           "kind": "Retry",
@@ -300,6 +301,8 @@ instances.shipping.circuitBreaker.failureRateThreshold = 30  <- 'instances.shipp
   ]
 }
 ```
+
+`worstCase` 是使用注解的值和内置默认值时一次调用最长可能的耗时，例如 `"3.6s"`；当没有任何超时限制该方法时为 `null`，如本例。带有 [`@TimeBudget`](../policies/README.md#time-budget) 的方法还会有 `timeBudget`。
 
 该选项默认关闭，清单在运行时没有任何开销：没有任何东西读取它。它展示的是注解，而不是最终结果：除非注解设置了 `locked = true`，外部配置仍然可以在启动时修改某个值（[优先级](#precedence)）。[查看结果](#inspecting-the-result)展示实际解析出的值。
 

@@ -24,6 +24,7 @@ Cada tabela lista a forma `defaults.<policy>.<attribute>`. A mesma parte `<polic
 - Toda chave pode começar com `r4c.` ou `resilience4cata.`. Nas **propriedades de sistema o prefixo é obrigatório**; as outras propriedades de sistema são ignoradas.
 - Uma chave com o prefixo curto (`r4c.`, ou `R4C_` no ambiente) cujo primeiro segmento não é `defaults`, `configs`, `instances` ou `profiles`, nem parecido com um deles, pertence a outra ferramenta e é ignorada: `-Dr4c.debug=true` ou `R4C_TOKEN` não impedem a aplicação de iniciar. Uma chave que parece nossa (`r4c.defualts.…`) continua sendo um erro ([R4C-CFG-001](../errors.md#r4c-cfg-001)), assim como qualquer chave desconhecida com o prefixo longo ou sem prefixo.
 - Alguns atributos existem só nas anotações e não têm chave: `name`, `config`, `locked`, `classifier`, `onExhaustedResult`, e tudo em `@Fallback`.
+- `@PolicyOrder` e `@TimeBudget` também não têm chaves: são decididos em tempo de compilação. Os valores configurados são verificados contra o `@TimeBudget` de um método quando sua instância é criada ([R4C-REG-010](../errors.md#r4c-reg-010), [orçamento de tempo](../policies/README.md#time-budget)).
 
 ## Variáveis de ambiente :id=environment-variables
 
