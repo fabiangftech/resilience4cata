@@ -100,8 +100,9 @@ Map<String, Object> json = history.toMap("payments"); // {"events": [{"id": ...,
   agora, menos quanto tempo faz que o evento aconteceu. Ele segue o [relógio manual](testing.md) nos testes
   (`EventHistory.create(capacity, ticker, clock)`).
 - **Cada instância tem o seu próprio anel** de `capacity` eventos, criado no seu primeiro evento: uma instância
-  movimentada não empurra para fora os eventos de uma quieta. Os ids de instância vêm do seu código, então o seu número
-  é limitado.
+  movimentada não empurra para fora os eventos de uma quieta. Os anéis nunca são removidos, então com ids criados em
+  tempo de execução (um `Pipeline` por tenant, por exemplo) o histórico cresce a cada id novo: use-o onde o seu código
+  dá nome às instâncias.
 
 > [!WARNING]
 > **Ligar o histórico faz todo evento alocar.** Sem listener uma política não cria evento nenhum

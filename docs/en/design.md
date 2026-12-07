@@ -434,6 +434,9 @@ plain listener, and the integrations register it only when a buffer size is set.
   may be missing, and an overwritten slot may show a newer event. That is enough for a page that shows what happened
   recently, and it never blocks a call. jcstress checks the first events of a ring, an overwrite and a read during a
   write (`EventHistoryStress`).
+- **The integrations check that the registry calls the history.** An application may build its own registry, which
+  the integration cannot add a listener to: the endpoint (and Quarkus at startup) logs a warning when the registry
+  in use does not call it, through `ResilienceRegistry.hasListener`, `@Internal`.
 - **No time of day is stored.** Events carry the registry clock's `nanoTime`; the time is computed when read, so a
   manual clock moves it in tests.
 - **A separate endpoint, `resilience4cataevents`,** not a new path of `resilience4cata`: it exists only with a

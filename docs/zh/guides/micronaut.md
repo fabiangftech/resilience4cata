@@ -806,7 +806,7 @@ endpoints:
     sensitive: false
 ```
 
-每个事件都有其 `id`、`type`（`Retry.Retrying`、`CircuitBreaker.StateTransition`、…）、`time` 和字段（[JSON](observability.md#history)）。默认值 0 不保留任何东西，也没有端点，因为历史会让每次拒绝、重试和降级都分配其事件，并保留事件携带的失败（[开销与内存](observability.md#history)）。不是 0 或更大数字的值会导致启动失败（[`R4C-MN-006`](../errors.md#r4c-mn-006)）。如果应用有 `Ticker` bean，历史会使用它。
+每个事件都有其 `id`、`type`（`Retry.Retrying`、`CircuitBreaker.StateTransition`、…）、`time` 和字段（[JSON](observability.md#history)）。默认值 0 不保留任何东西，也没有端点，因为历史会让每次拒绝、重试和降级都分配其事件，并保留事件携带的失败（[开销与内存](observability.md#history)）。不是 0 或更大数字的值会导致启动失败（[`R4C-MN-006`](../errors.md#r4c-mn-006)）。如果应用有 `Ticker` bean，历史会使用它。基于注入的 `ResilienceRegistry.Builder` 构建的自定义注册表（`@Replaces(ResilienceRegistry.class)`）会调用它；用 `ResilienceRegistry.builder()` 构建的注册表必须注册它（`.listen(ResilienceEvent.class, history)`），否则端点会是空的，并且启动时会记录一条警告。
 
 ### OpenTelemetry :id=opentelemetry
 

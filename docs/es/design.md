@@ -446,6 +446,9 @@ así que un historial siempre encendido haría que cada rechazo, retry y fallbac
   durante la copia puede faltar, y un slot sobrescrito puede mostrar un evento más nuevo. Alcanza para una página que
   muestra lo que pasó hace poco, y nunca bloquea una llamada. jcstress comprueba los primeros eventos de un anillo,
   una sobrescritura y una lectura durante una escritura (`EventHistoryStress`).
+- **Las integraciones comprueban que el registry llame al historial.** Una aplicación puede construir su propio
+  registry, al que la integración no puede agregarle un listener: el endpoint (y Quarkus al arrancar) registra una
+  advertencia cuando el registry en uso no lo llama, mediante `ResilienceRegistry.hasListener`, `@Internal`.
 - **No se guarda la hora del día.** Los eventos llevan el `nanoTime` del reloj del registry; la hora se calcula al
   leer, así que un reloj manual la mueve en los tests.
 - **Un endpoint aparte, `resilience4cataevents`,** no una ruta nueva de `resilience4cata`: existe solo con un

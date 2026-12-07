@@ -89,7 +89,7 @@ Map<String, Object> json = history.toMap("payments"); // {"events": [{"id": ...,
 
 - **读取**：`ids()`、`events(id)` 和 `events()`（所有实例）返回按发布时样子的记录，最早的在前。`toMap()` 和 `toMap(id)` 返回 `{"events": [...]}`，即端点的 JSON：每个事件都有其 `id`、`type`（`Retry.Retrying`、`CircuitBreaker.StateTransition`、…）、`time`（ISO-8601）和字段，时长为 ISO-8601 字符串，失败为 `{"type": <class name>, "message": ...}`（`contract/event-json.txt` 列出了每个路径）。读取从不阻塞调用；读取期间发布的事件可能不在那次读取的结果中。
 - **当天时间**：事件只携带注册表时钟的 `nanoTime`，因此 `time` 在读取时计算：现在减去事件发生距今的时长。在测试中它跟随[手动时钟](testing.md)（`EventHistory.create(capacity, ticker, clock)`）。
-- **每个实例都有自己的环**，容纳 `capacity` 个事件，在其第一个事件时创建：繁忙的实例不会挤掉安静实例的事件。实例 id 来自你的代码，因此其数量是有限的。
+- **每个实例都有自己的环**，容纳 `capacity` 个事件，在其第一个事件时创建：繁忙的实例不会挤掉安静实例的事件。环永远不会被移除，因此当 id 在运行时生成（例如每个租户一个 `Pipeline`）时，历史会随每个新 id 增长：请在由你的代码为实例命名的地方使用它。
 
 > [!WARNING]
 > **开启历史会让每个事件都产生分配。** 没有监听器时，策略根本不创建事件（[事件的开销](#cost)）；历史监听每种类型，因此每次拒绝、重试、超时和降级都会分配其记录并读取时钟。成功的调用仍然不发布任何东西。历史还会**保留** `Retrying`、`GaveUp`、`Failed` 和 `Applied` 事件的**失败**，连同其堆栈跟踪以及它们引用的一切，直到被更新的事件替换：每个实例最多 `capacity` 个。保持较小的大小（几十个，而不是几千个）。

@@ -3,6 +3,9 @@ package dev.resilience4cata.micronaut;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import dev.resilience4cata.event.EventHistory;
 import dev.resilience4cata.micronaut.fixtures.Outage;
 import dev.resilience4cata.micronaut.fixtures.Shipping;
@@ -12,6 +15,7 @@ import io.micronaut.http.client.exceptions.HttpClientResponseException;
 import io.micronaut.runtime.server.EmbeddedServer;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 
 /**
  * The {@code resilience4cataevents} endpoint: the last events of every instance, or of one, kept when
@@ -62,6 +66,33 @@ class EventsEndpointTest {
                     .hasStackTraceContaining("[R4C-MN-006] Invalid value '" + value
                             + "' for resilience4cata.micronaut.events.buffer-size. Use 0 (no history, the default) or the"
                             + " number of events to keep per instance.");
+        }
+    }
+
+    @Test
+    void aRegistryThatDoesNotCallTheHistoryIsReported() {
+        Logger logger = (Logger) LoggerFactory.getLogger(ResilienceEventsEndpoint.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            try (ApplicationContext context = ApplicationContext.run(Map.of(
+                    "resilience4cata.micronaut.events.buffer-size", "5", "test.own-registry", "true"))) {
+                context.getBean(ResilienceEventsEndpoint.class);
+            }
+            assertThat(appender.list).singleElement().extracting(ILoggingEvent::getFormattedMessage).asString()
+                    .startsWith("The resilience4cataevents endpoint serves an EventHistory that the ResilienceRegistry"
+                            + " bean does not call")
+                    .contains("builder.listen(ResilienceEvent.class, history)");
+
+            appender.list.clear();
+            try (ApplicationContext context = ApplicationContext.run(Map.of(
+                    "resilience4cata.micronaut.events.buffer-size", "5"))) {
+                context.getBean(ResilienceEventsEndpoint.class);
+            }
+            assertThat(appender.list).isEmpty();
+        } finally {
+            logger.detachAppender(appender);
         }
     }
 }

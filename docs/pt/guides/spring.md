@@ -951,7 +951,9 @@ O padrão, 0, não guarda nada e não tem endpoint: os endpoints de eventos do R
 não, porque o histórico faz toda rejeição, retry e fallback alocar o seu evento e guarda as falhas que ele contém
 ([custo e memória](observability.md#history)). Um tamanho negativo faz a inicialização falhar
 ([`R4C-SPR-007`](../errors.md#r4c-spr-007)). O histórico usa o bean `Ticker` da aplicação quando existe um, então
-segue um relógio manual nos testes; um bean `EventHistory` seu o substitui.
+segue um relógio manual nos testes; um bean `EventHistory` seu o substitui. Com um bean `ResilienceRegistry` seu,
+registre o histórico nele (`.listen(ResilienceEvent.class, history)`): senão o endpoint fica vazio, e a inicialização
+registra um aviso.
 
 ### OpenTelemetry :id=opentelemetry
 

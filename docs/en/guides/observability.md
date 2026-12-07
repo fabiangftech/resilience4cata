@@ -99,7 +99,8 @@ Map<String, Object> json = history.toMap("payments"); // {"events": [{"id": ...,
   how long ago the event happened. It follows the [manual clock](testing.md) in tests
   (`EventHistory.create(capacity, ticker, clock)`).
 - **Each instance has its own ring** of `capacity` events, created at its first event: a busy instance does not push
-  out the events of a quiet one. Instance ids come from your code, so their number is bounded.
+  out the events of a quiet one. Rings are never removed, so with ids made at run time (a `Pipeline` per tenant, say)
+  the history grows with every new id: use it where your code names the instances.
 
 > [!WARNING]
 > **Turning the history on makes every event allocate.** With no listener a policy creates no event at all

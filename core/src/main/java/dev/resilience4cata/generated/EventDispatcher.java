@@ -35,6 +35,21 @@ public final class EventDispatcher {
         return subscriptions.isEmpty() ? NONE : new EventDispatcher(subscriptions);
     }
 
+    /**
+     * Whether {@code listener} is registered, for any event type or instance.
+     *
+     * @param listener the listener, compared by identity
+     * @return {@code true} if one of the subscriptions has it
+     */
+    public boolean contains(EventListener<?> listener) {
+        for (Subscription subscription : subscriptions) {
+            if (subscription.listener() == listener) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** True if no listener is registered. */
     public boolean isEmpty() {
         return subscriptions.isEmpty();

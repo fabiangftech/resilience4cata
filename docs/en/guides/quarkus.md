@@ -759,7 +759,9 @@ makes every rejection, retry and fallback allocate its event and keeps the failu
 ```
 
 The history is a bean, `ResilienceEvents`, whose `history()` is the [`EventHistory`](observability.md#history), or
-`null` when the size is 0: inject it to serve the events from your own endpoint in other modes.
+`null` when the size is 0: inject it to serve the events from your own endpoint in other modes. With a
+`ResilienceRegistry` producer of your own, register `history()` on it (`.listen(ResilienceEvent.class, history)`):
+otherwise the page stays empty, and the startup logs a warning.
 
 None of this exists outside dev mode: the build steps that add the card and its JsonRPC service run only in local
 development, so a test or production build has neither.

@@ -177,6 +177,17 @@ class EventHistoryTest {
         return (ResilienceEvent) type.getDeclaredConstructor(types).newInstance(values);
     }
 
+    @Test
+    void aRegistryTellsWhetherItCallsTheHistory() {
+        EventHistory history = EventHistory.create(1);
+        assertThat(ResilienceRegistry.builder().listen(ResilienceEvent.class, history).build().hasListener(history)).isTrue();
+        assertThat(ResilienceRegistry.builder().listen("one", RetryEvent.class, history).build().hasListener(history))
+                .isTrue();
+        assertThat(ResilienceRegistry.builder().build().hasListener(history)).isFalse();
+        assertThat(ResilienceRegistry.builder().listen(ResilienceEvent.class, e -> { }).build().hasListener(history))
+                .isFalse();
+    }
+
     private static Ticker ticker(AtomicLong now) {
         return new Ticker() {
             @Override

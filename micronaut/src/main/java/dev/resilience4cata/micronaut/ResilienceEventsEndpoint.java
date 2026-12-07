@@ -9,6 +9,8 @@ import io.micronaut.management.endpoint.annotation.Selector;
 import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * The {@code resilience4cataevents} management endpoint: the last events of every policy instance
@@ -24,6 +26,8 @@ import org.jspecify.annotations.Nullable;
 @Requires(beans = EventHistory.class)
 public final class ResilienceEventsEndpoint {
 
+    private static final Logger LOG = LoggerFactory.getLogger(ResilienceEventsEndpoint.class);
+
     private final EventHistory history;
     private final ResilienceRegistry registry;
 
@@ -37,6 +41,12 @@ public final class ResilienceEventsEndpoint {
     public ResilienceEventsEndpoint(EventHistory history, ResilienceRegistry registry) {
         this.history = Objects.requireNonNull(history, "history");
         this.registry = Objects.requireNonNull(registry, "registry");
+        if (!registry.hasListener(history)) {
+            LOG.warn("The resilience4cataevents endpoint serves an EventHistory that the ResilienceRegistry bean does not"
+                    + " call: that registry was built without it, so it stays empty. The integration registers it when"
+                    + " it builds the registry; an application that builds its own must register it:"
+                    + " builder.listen(ResilienceEvent.class, history).");
+        }
     }
 
     /**

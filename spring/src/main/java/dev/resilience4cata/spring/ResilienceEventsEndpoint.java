@@ -4,6 +4,8 @@ import dev.resilience4cata.ResilienceRegistry;
 import dev.resilience4cata.event.EventHistory;
 import java.util.Map;
 import java.util.Objects;
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.actuate.endpoint.Access;
 import org.springframework.boot.actuate.endpoint.annotation.Endpoint;
@@ -22,6 +24,8 @@ import org.springframework.boot.actuate.endpoint.annotation.Selector;
 @Endpoint(id = "resilience4cataevents", defaultAccess = Access.READ_ONLY)
 public final class ResilienceEventsEndpoint {
 
+    private static final Log LOG = LogFactory.getLog(ResilienceEventsEndpoint.class);
+
     private final EventHistory history;
     private final ResilienceRegistry registry;
 
@@ -34,6 +38,12 @@ public final class ResilienceEventsEndpoint {
     public ResilienceEventsEndpoint(EventHistory history, ResilienceRegistry registry) {
         this.history = Objects.requireNonNull(history, "history");
         this.registry = Objects.requireNonNull(registry, "registry");
+        if (!registry.hasListener(history)) {
+            LOG.warn("The resilience4cataevents endpoint serves an EventHistory that the ResilienceRegistry bean does not"
+                    + " call: that registry was built without it, so it stays empty. The integration registers it when"
+                    + " it builds the registry; an application that builds its own must register it:"
+                    + " builder.listen(ResilienceEvent.class, history).");
+        }
     }
 
     /**

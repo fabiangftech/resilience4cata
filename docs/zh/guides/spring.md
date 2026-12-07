@@ -780,7 +780,7 @@ management.endpoints.web.exposure.include=health,resilience4cata,resilience4cata
 ]}
 ```
 
-默认值 0 不保留任何东西，也没有端点：Resilience4j 的事件端点默认开启，而这些不是，因为历史会让每次拒绝、重试和降级都分配其事件，并保留事件携带的失败（[开销与内存](observability.md#history)）。为负数的大小会导致启动失败（[`R4C-SPR-007`](../errors.md#r4c-spr-007)）。如果应用有 `Ticker` bean，历史会使用它，因此在测试中它会跟随手动时钟；你自己的 `EventHistory` bean 会替换它。
+默认值 0 不保留任何东西，也没有端点：Resilience4j 的事件端点默认开启，而这些不是，因为历史会让每次拒绝、重试和降级都分配其事件，并保留事件携带的失败（[开销与内存](observability.md#history)）。为负数的大小会导致启动失败（[`R4C-SPR-007`](../errors.md#r4c-spr-007)）。如果应用有 `Ticker` bean，历史会使用它，因此在测试中它会跟随手动时钟；你自己的 `EventHistory` bean 会替换它。如果你有自己的 `ResilienceRegistry` bean，请在其上注册历史（`.listen(ResilienceEvent.class, history)`）：否则端点会是空的，并且启动时会记录一条警告。
 
 ### OpenTelemetry :id=opentelemetry
 

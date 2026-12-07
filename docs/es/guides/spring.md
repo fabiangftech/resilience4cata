@@ -959,7 +959,9 @@ El valor por defecto, 0, no guarda nada y no tiene endpoint: los endpoints de ev
 por defecto, estos no, porque el historial hace que cada rechazo, retry y fallback asigne su evento y conserva las
 fallas que contiene ([costo y memoria](observability.md#history)). Un tamaño negativo hace fallar el arranque
 ([`R4C-SPR-007`](../errors.md#r4c-spr-007)). El historial usa el bean `Ticker` de la aplicación cuando hay uno, así
-que sigue a un reloj manual en los tests; un bean `EventHistory` propio lo reemplaza.
+que sigue a un reloj manual en los tests; un bean `EventHistory` propio lo reemplaza. Con un bean `ResilienceRegistry`
+propio, registra el historial en él (`.listen(ResilienceEvent.class, history)`): si no, el endpoint queda vacío, y el
+arranque registra una advertencia.
 
 ### OpenTelemetry :id=opentelemetry
 

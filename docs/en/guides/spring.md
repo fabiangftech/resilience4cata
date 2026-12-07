@@ -943,7 +943,9 @@ The default, 0, keeps nothing and has no endpoint: Resilience4j's event endpoint
 because the history makes every rejection, retry and fallback allocate its event and keeps the failures it holds
 ([cost and memory](observability.md#history)). A negative size fails the startup
 ([`R4C-SPR-007`](../errors.md#r4c-spr-007)). The history uses the application's `Ticker` bean when there is one, so
-it follows a manual clock in tests; an `EventHistory` bean of your own replaces it.
+it follows a manual clock in tests; an `EventHistory` bean of your own replaces it. With a `ResilienceRegistry` bean
+of your own, register the history on it (`.listen(ResilienceEvent.class, history)`): otherwise the endpoint stays
+empty, and the startup logs a warning.
 
 ### OpenTelemetry :id=opentelemetry
 

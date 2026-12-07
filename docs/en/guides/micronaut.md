@@ -974,7 +974,10 @@ Each event has its `id`, `type` (`Retry.Retrying`, `CircuitBreaker.StateTransiti
 ([the JSON](observability.md#history)). The default, 0, keeps nothing and has no endpoint, because the history makes
 every rejection, retry and fallback allocate its event and keeps the failures it holds
 ([cost and memory](observability.md#history)). A value that is not a number of 0 or more fails the startup
-([`R4C-MN-006`](../errors.md#r4c-mn-006)). The history uses the application's `Ticker` bean when there is one.
+([`R4C-MN-006`](../errors.md#r4c-mn-006)). The history uses the application's `Ticker` bean when there is one. A
+registry of your own (`@Replaces(ResilienceRegistry.class)`) built from the injected `ResilienceRegistry.Builder`
+calls it; one built with `ResilienceRegistry.builder()` must register it (`.listen(ResilienceEvent.class, history)`),
+otherwise the endpoint stays empty, and the startup logs a warning.
 
 ### OpenTelemetry :id=opentelemetry
 

@@ -772,7 +772,9 @@ contiene ([costo y memoria](observability.md#history)); fíjalo solo para el mod
 ```
 
 El historial es un bean, `ResilienceEvents`, cuyo `history()` es el [`EventHistory`](observability.md#history), o
-`null` cuando el tamaño es 0: inyéctalo para servir los eventos desde tu propio endpoint en los demás modos.
+`null` cuando el tamaño es 0: inyéctalo para servir los eventos desde tu propio endpoint en los demás modos. Con un
+productor propio de `ResilienceRegistry`, registra `history()` en él (`.listen(ResilienceEvent.class, history)`): si no,
+la página queda vacía, y el arranque registra una advertencia.
 
 Nada de esto existe fuera del modo dev: los build steps que agregan la tarjeta y su servicio JsonRPC corren solo en
 desarrollo local, así que un build de tests o de producción no tiene ninguno de los dos.

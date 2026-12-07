@@ -637,7 +637,7 @@ EventListener<CircuitBreakerEvent.StateTransition> breakerAlerts(Alerts alerts) 
 %dev.quarkus.resilience4cata.events.buffer-size=50
 ```
 
-历史是一个 bean，即 `ResilienceEvents`，其 `history()` 是 [`EventHistory`](observability.md#history)，大小为 0 时为 `null`：在其他模式下，注入它即可从你自己的端点提供这些事件。
+历史是一个 bean，即 `ResilienceEvents`，其 `history()` 是 [`EventHistory`](observability.md#history)，大小为 0 时为 `null`：在其他模式下，注入它即可从你自己的端点提供这些事件。如果你有自己的 `ResilienceRegistry` producer，请在其上注册 `history()`（`.listen(ResilienceEvent.class, history)`）：否则页面会是空的，并且启动时会记录一条警告。
 
 这一切在 dev 模式之外都不存在：添加卡片及其 JsonRPC 服务的构建步骤只在本地开发时运行，因此测试或生产构建中两者都没有。
 

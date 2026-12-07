@@ -443,6 +443,9 @@ comum, e as integrações só o registram quando um tamanho de buffer é definid
   cópia pode faltar, e um slot sobrescrito pode mostrar um evento mais novo. Isso basta para uma página que mostra o
   que aconteceu recentemente, e nunca bloqueia uma chamada. O jcstress verifica os primeiros eventos de um anel, uma
   sobrescrita e uma leitura durante uma escrita (`EventHistoryStress`).
+- **As integrações verificam que o registry chama o histórico.** Uma aplicação pode construir o seu próprio registry, ao
+  qual a integração não consegue adicionar um listener: o endpoint (e o Quarkus na inicialização) registra um aviso
+  quando o registry em uso não o chama, via `ResilienceRegistry.hasListener`, `@Internal`.
 - **Nenhuma hora do dia é guardada.** Os eventos carregam o `nanoTime` do relógio do registry; a hora é calculada na
   leitura, então um relógio manual a move nos testes.
 - **Um endpoint separado, `resilience4cataevents`,** e não um novo caminho de `resilience4cata`: ele só existe com um
