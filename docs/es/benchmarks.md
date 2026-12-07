@@ -737,7 +737,7 @@ Medido en un Apple M1 (JDK 21), base → nuevo, ns/op con 1 / 4 hilos (3 forks; 
 | `FluxBenchmark` retry | 154.2 ± 6.5 (392 B) | 158.9 ± 8.5 (**288 B**) |
 | `FluxBenchmark` stack | 473.9 ± 130.8 (512 B) | 448.9 ± 7.4 (**408 B**) |
 
-Medido de nuevo con `infra/bench.sh` en 12 máquinas `c7g.xlarge` (AWS Graviton3, JDK 21; el benchmark de calibración tuvo 0,3 % de dispersión entre ellas), `f481e81` (`main` antes del cambio) contra `d283054` (`main` con el cambio), 3 forks, ns/op con 1 / 4 hilos (bytes por llamada):
+Medido de nuevo con `infra/bench.sh` en 12 máquinas `c7g.xlarge` (AWS Graviton3, JDK 21; el benchmark de calibración tuvo 0,3 % de dispersión entre ellas), `f481e81` (`main` antes del cambio) contra `d283054` (`main` con el cambio; también tiene los doce pull requests fusionados después, del #218 al #228; de ellos solo el #218 cambió `RetryPolicy`, al mover el cálculo del backoff a un método compartido que no ejecuta una llamada cuyo primer intento sale bien, y ninguno cambió el módulo `reactor`), 3 forks, ns/op con 1 / 4 hilos (bytes por llamada):
 
 | Benchmark | Base | New |
 |---|---:|---:|

@@ -737,7 +737,7 @@ CI 的内存分配门禁有时会在 `AsyncBenchmark.resilience4cataStack` 上�
 | `FluxBenchmark` retry | 154.2 ± 6.5 (392 B) | 158.9 ± 8.5 (**288 B**) |
 | `FluxBenchmark` stack | 473.9 ± 130.8 (512 B) | 448.9 ± 7.4 (**408 B**) |
 
-用 `infra/bench.sh` 在 12 台 `c7g.xlarge` 机器（AWS Graviton3，JDK 21；校准基准测试在它们之间的离散度为 0.3%）上重新测量，`f481e81`（改动之前的 `main`）对比 `d283054`（包含改动的 `main`），3 个 fork，1 / 4 线程的 ns/op（每次调用的字节数）：
+用 `infra/bench.sh` 在 12 台 `c7g.xlarge` 机器（AWS Graviton3，JDK 21；校准基准测试在它们之间的离散度为 0.3%）上重新测量，`f481e81`（改动之前的 `main`）对比 `d283054`（包含改动的 `main`；它还包含之后合并的十二个 pull request，#218 到 #228；其中只有 #218 修改了 `RetryPolicy`，把 backoff 的计算移到一个共享方法中，而第一次尝试就成功的调用不会执行它，也没有任何一个修改 `reactor` 模块），3 个 fork，1 / 4 线程的 ns/op（每次调用的字节数）：
 
 | Benchmark | Base | New |
 |---|---:|---:|
