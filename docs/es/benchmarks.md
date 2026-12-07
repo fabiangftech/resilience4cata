@@ -722,7 +722,7 @@ La diferencia, con menos sin: **+1,9 MB de imagen** en las dos; **+11 ms (Spring
 - Como comparación, en las mismas máquinas: el circuit breaker de Resilience4j, que mide cada llamada, 135 ns (1 hilo) y 1613 ns (4 hilos); su retry, que cuenta cada llamada, 22.9 ns.
 - En local, en un Apple M1, el reloj es más caro con contención: `recordLatency` costó unos 340 ns por llamada con 4 hilos (retry y timeout).
 
-## El atajo del retry asíncrono para etapas ya terminadas, 1.4.0 (2026-12-06, Apple M1) :id=async-retry-done
+## El atajo del retry asíncrono para etapas ya terminadas, 1.4.0 (2026-12-06 Apple M1, 2026-12-07 AWS Graviton3) :id=async-retry-done
 
 El gate de allocations de CI a veces fallaba en `AsyncBenchmark.resilience4cataStack`: 208 B en todos los forks en vez de 152, en pull requests que no tocaban el runtime. Los 56 B eran el estado por llamada del retry asíncrono (`AsyncAttempts`), que se creaba aunque el primer intento ya hubiera terminado bien; solo quedaba fuera del heap cuando el JIT hacía inline del `whenComplete` de la etapa, y algunos forks en los runners x86 de dos núcleos de GitHub no lo hacían. Las demás políticas ya respondían a una etapa terminada con una copia completada ([0.11.0](#flux-and-done-stages)); desde la 1.4.0 el retry también, cuando no tiene classifier, así que nada queda en manos del JIT. Con el escape analysis apagado, el stack mide 160 B en vez de 240.
 
@@ -737,32 +737,45 @@ Medido en un Apple M1 (JDK 21), base → nuevo, ns/op con 1 / 4 hilos (3 forks; 
 | `FluxBenchmark` retry | 154.2 ± 6.5 (392 B) | 158.9 ± 8.5 (**288 B**) |
 | `FluxBenchmark` stack | 473.9 ± 130.8 (512 B) | 448.9 ± 7.4 (**408 B**) |
 
-- **El retry es el doble de rápido** con un hilo cuando el primer intento ya terminó bien, y asigna un future en vez de dos.
-- **El stack y los métodos `Mono` y `Flux`** asignan 40-104 B menos por llamada; sus tiempos quedan dentro del error. Los presupuestos de `Mono` y `Flux`, el fork más alto medido en cada máquina, no cambian hasta medirlos de nuevo en AWS Graviton3 y en el runner de CI.
+Medido de nuevo con `infra/bench.sh` en 12 máquinas `c7g.xlarge` (AWS Graviton3, JDK 21; el benchmark de calibración tuvo 0,3 % de dispersión entre ellas), `f481e81` (`main` antes del cambio) contra `d283054` (`main` con el cambio), 3 forks, ns/op con 1 / 4 hilos (bytes por llamada):
+
+| Benchmark | Base | New |
+|---|---:|---:|
+| `AsyncBenchmark` retry | 25.2 / 26.0 (48 B) | **8.8 / 9.2** (24 B) |
+| `AsyncBenchmark` stack | 88.9 / 384.4 ± 63.5 (152 B) | **68.2** / 351.2 ± 40.6 (**128 B**) |
+| `ReactorBenchmark` retry | 129.4 / 126.2 ± 6.4 (200 B) | **112.1 / 113.1** (**176 B**) |
+| `ReactorBenchmark` stack | 199.1 / 503.5 ± 49.5 (339–376 B) | **172.4 ± 5.9** / 529.1 ± 13.0 (280–296 B) |
+| `FluxBenchmark` retry | 260.3 ± 15.5 / 226.8 ± 42.1 (328–392 B) | **222.4 / 190.2 ± 9.9** (275–288 B) |
+| `FluxBenchmark` stack | 758.6 ± 9.1 / 872.9 ± 23.5 (483–512 B) | **703.8** / 851.2 ± 17.7 (395–408 B) |
+
+- **El retry es unas tres veces más rápido** en Graviton3 (el doble en el M1) cuando el primer intento ya terminó bien, y asigna un future en vez de dos.
+- **El stack y los métodos `Mono` y `Flux`** asignan 24-104 B menos por llamada, y en Graviton3 tardan 7-15 % menos con un hilo. Con cuatro hilos los stacks quedan dentro del error.
+- **Los presupuestos de allocations** del retry y el stack de `Mono` y `Flux` bajaron al fork más alto medido en Graviton3, en el M1 y en 12 ejecuciones del gate de CI (36 forks): `ReactorBenchmark` retry 280 → 200 B y stack 424 → 296 B, `FluxBenchmark` retry 392 → 312 B y stack 512 → 432 B.
 - Un primer intento todavía pendiente, o un retry con classifier, sigue el camino de antes.
 
-## Historial de eventos, 1.4.0 (2026-12-06, Apple M1) :id=event-history
+## Historial de eventos, 1.4.0 (2026-12-06 Apple M1, 2026-12-07 AWS Graviton3) :id=event-history
 
 `EventHistoryBenchmark`: un retry cuyo primer intento falla, que publica un evento `Retry.Retrying` por llamada, sin
 listener, con un listener que no hace nada, y con un [`EventHistory`](guides/observability.md#history) de 100
 eventos por instancia. El registry es compartido, así que todos los hilos escriben en el anillo de la misma instancia:
-con 4 hilos compiten por su contador, el peor caso. Apple M1 (JDK 21), 3 forks, `-prof gc`, ns/op:
+con 4 hilos compiten por su contador, el peor caso. 3 forks, `-prof gc`, ns/op. AWS Graviton3 (`c7g.xlarge`, Linux,
+JDK 21, `infra/bench.sh`, la misma ejecución que [arriba](#async-retry-done)) y Apple M1 (macOS, JDK 21):
 
-| Listener | 1 hilo | 4 hilos | Asignado |
-|---|---:|---:|---:|
-| ninguno | 7.0 ± 0.4 | 13.1 ± 2.4 | 0 B |
-| vacío | 27.6 ± 0.6 | 174.9 ± 4.2 | 0 B |
-| `EventHistory` | 43.0 ± 2.3 | 250.9 ± 5.2 | 40 B |
+| Listener | Graviton3, 1 hilo | Graviton3, 4 hilos | M1, 1 hilo | M1, 4 hilos | Asignado |
+|---|---:|---:|---:|---:|---:|
+| ninguno | 6.7 ± 0.1 | 6.8 ± 0.2 | 7.0 ± 0.4 | 13.1 ± 2.4 | 0 B |
+| vacío | 40.6 ± 1.2 | 41.2 ± 1.3 | 27.6 ± 0.6 | 174.9 ± 4.2 | 0 B |
+| `EventHistory` | 80.3 ± 0.5 | 196.2 ± 20.6 | 43.0 ± 2.3 | 250.9 ± 5.2 | 40 B |
 
 - **Cualquier listener** cuesta el evento y una lectura del reloj, solo en los caminos de fallo; con un listener vacío
-  el JIT elimina el evento en sí. Con cuatro hilos, la lectura del reloj es la mayor parte de esa fila: en macOS
-  `System.nanoTime()` serializa a quienes lo llaman
-  ([ventana por tiempo](#circuit-breaker-time-based-window-2026-10-23)). Un bucle simple de llamadas a `nanoTime`
+  el JIT elimina el evento en sí. En Linux ese costo es el mismo con cuatro hilos que con uno. En macOS no, porque
+  allí `System.nanoTime()` serializa a quienes lo llaman
+  ([ventana por tiempo](#circuit-breaker-time-based-window-2026-10-23)): un bucle simple de llamadas a `nanoTime`
   midió 21 ns con un hilo y 161 ns con cuatro en este M1, y 32 y 34 ns en Linux sobre la misma máquina (Docker,
-  Temurin 21, 4 CPUs), donde la llamada no tiene estado compartido. Así que en Linux las filas de cuatro hilos
-  deberían quedar mucho más abajo; no está medido con este benchmark.
-- **El historial agrega** 15 ns con un hilo y 76 ns con cuatro sobre la misma instancia, y el evento que guarda (40 B
-  para un `Retrying`). Una llamada exitosa no publica nada y no paga nada.
+  Temurin 21, 4 CPUs).
+- **El historial agrega**, en Graviton3, 40 ns con un hilo y 155 ns con cuatro hilos fallando a la vez sobre la misma
+  instancia, donde compiten por el contador de su anillo; y el evento que guarda (40 B para un `Retrying`). Los hilos
+  que fallan en instancias distintas escriben en anillos distintos. Una llamada exitosa no publica nada y no paga nada.
 
 ## Gate de allocations
 

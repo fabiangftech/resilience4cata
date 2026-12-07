@@ -113,9 +113,9 @@ Map<String, Object> json = history.toMap("payments"); // {"events": [{"id": ...,
 > milhares).
 
 > [!MEASURED]
-> Um retry que falha uma vez custa 7 ns sem listener e 43 ns com o histórico numa thread; com quatro threads falhando
-> ao mesmo tempo numa instância, 13 e 251 ns no macOS, onde a maior parte é a leitura do relógio sob contenção que
-> qualquer listener faz, não o histórico ([benchmarks](../benchmarks.md#event-history)).
+> No AWS Graviton3, um retry que falha uma vez custa 7 ns sem listener e 80 ns com o histórico numa thread; com
+> quatro threads falhando ao mesmo tempo numa instância, 7 e 196 ns, porque disputam o anel dessa instância
+> ([benchmarks](../benchmarks.md#event-history)).
 
 ## Snapshots :id=snapshots
 

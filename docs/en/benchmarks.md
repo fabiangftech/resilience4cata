@@ -722,7 +722,7 @@ The difference, with minus without: **+1.9 MB of image** in both; **+11 ms (Spri
 - For comparison, on the same machines: Resilience4j's circuit breaker, which times every call, 135 ns (1 thread) and 1613 ns (4 threads); its retry, which counts every call, 22.9 ns.
 - Locally on an Apple M1 the clock is dearer under contention: `recordLatency` cost about 340 ns per call with 4 threads (retry and timeout).
 
-## The async retry's already-done shortcut, 1.4.0 (2026-12-06, Apple M1) :id=async-retry-done
+## The async retry's already-done shortcut, 1.4.0 (2026-12-06 Apple M1, 2026-12-07 AWS Graviton3) :id=async-retry-done
 
 The CI allocation gate sometimes failed on `AsyncBenchmark.resilience4cataStack`: 208 B in every fork instead of 152, on pull requests that did not touch the runtime. The 56 B were the asynchronous retry's per-call state (`AsyncAttempts`), created even when the first attempt had already succeeded; it stayed off the heap only when the JIT inlined the stage's `whenComplete`, which some forks on GitHub's two-core x86 runners did not. The other policies already answered an already-done stage with a completed copy ([0.11.0](#flux-and-done-stages)); from 1.4.0 the retry does too, when it has no classifier, so nothing is left to the JIT. With escape analysis turned off the stack measures 160 B instead of 240.
 
@@ -737,31 +737,44 @@ Measured on an Apple M1 (JDK 21), base → new, ns/op with 1 / 4 threads (3 fork
 | `FluxBenchmark` retry | 154.2 ± 6.5 (392 B) | 158.9 ± 8.5 (**288 B**) |
 | `FluxBenchmark` stack | 473.9 ± 130.8 (512 B) | 448.9 ± 7.4 (**408 B**) |
 
-- **The retry is twice as fast** on one thread when the first attempt has already succeeded, and allocates one future instead of two.
-- **The stack and the `Mono` and `Flux` methods** allocate 40-104 B less per call; their times stay within the error. The `Mono` and `Flux` budgets, the highest fork measured on each machine, are unchanged until they are measured again on AWS Graviton3 and the CI runner.
+Measured again with `infra/bench.sh` on 12 `c7g.xlarge` machines (AWS Graviton3, JDK 21; the calibration benchmark spread 0.3 % between them), `f481e81` (`main` before the change) against `d283054` (`main` with it), 3 forks, ns/op with 1 / 4 threads (bytes per call):
+
+| Benchmark | Base | New |
+|---|---:|---:|
+| `AsyncBenchmark` retry | 25.2 / 26.0 (48 B) | **8.8 / 9.2** (24 B) |
+| `AsyncBenchmark` stack | 88.9 / 384.4 ± 63.5 (152 B) | **68.2** / 351.2 ± 40.6 (**128 B**) |
+| `ReactorBenchmark` retry | 129.4 / 126.2 ± 6.4 (200 B) | **112.1 / 113.1** (**176 B**) |
+| `ReactorBenchmark` stack | 199.1 / 503.5 ± 49.5 (339–376 B) | **172.4 ± 5.9** / 529.1 ± 13.0 (280–296 B) |
+| `FluxBenchmark` retry | 260.3 ± 15.5 / 226.8 ± 42.1 (328–392 B) | **222.4 / 190.2 ± 9.9** (275–288 B) |
+| `FluxBenchmark` stack | 758.6 ± 9.1 / 872.9 ± 23.5 (483–512 B) | **703.8** / 851.2 ± 17.7 (395–408 B) |
+
+- **The retry is about three times as fast** on Graviton3 (twice on the M1) when the first attempt has already succeeded, and allocates one future instead of two.
+- **The stack and the `Mono` and `Flux` methods** allocate 24-104 B less per call, and on Graviton3 take 7-15 % less on one thread. With four threads the stacks stay within the error.
+- **The allocation budgets** of the `Mono` and `Flux` retry and stack went down to the highest fork measured on Graviton3, on the M1 and in 12 runs of the CI gate (36 forks): `ReactorBenchmark` retry 280 → 200 B and stack 424 → 296 B, `FluxBenchmark` retry 392 → 312 B and stack 512 → 432 B.
 - A first attempt that is still pending, or a retry with a classifier, takes the path of before.
 
-## Event history, 1.4.0 (2026-12-06, Apple M1) :id=event-history
+## Event history, 1.4.0 (2026-12-06 Apple M1, 2026-12-07 AWS Graviton3) :id=event-history
 
 `EventHistoryBenchmark`: a retry whose first attempt fails, which publishes one `Retry.Retrying` event per call, with
 no listener, with a listener that does nothing, and with an [`EventHistory`](guides/observability.md#history) of 100
 events per instance. The registry is shared, so every thread writes to the same instance's ring: with 4 threads they
-contend for its counter, the worst case. Apple M1 (JDK 21), 3 forks, `-prof gc`, ns/op:
+contend for its counter, the worst case. 3 forks, `-prof gc`, ns/op. AWS Graviton3 (`c7g.xlarge`, Linux, JDK 21,
+`infra/bench.sh`, the same run as [above](#async-retry-done)) and Apple M1 (macOS, JDK 21):
 
-| Listener | 1 thread | 4 threads | Allocated |
-|---|---:|---:|---:|
-| none | 7.0 ± 0.4 | 13.1 ± 2.4 | 0 B |
-| empty | 27.6 ± 0.6 | 174.9 ± 4.2 | 0 B |
-| `EventHistory` | 43.0 ± 2.3 | 250.9 ± 5.2 | 40 B |
+| Listener | Graviton3, 1 thread | Graviton3, 4 threads | M1, 1 thread | M1, 4 threads | Allocated |
+|---|---:|---:|---:|---:|---:|
+| none | 6.7 ± 0.1 | 6.8 ± 0.2 | 7.0 ± 0.4 | 13.1 ± 2.4 | 0 B |
+| empty | 40.6 ± 1.2 | 41.2 ± 1.3 | 27.6 ± 0.6 | 174.9 ± 4.2 | 0 B |
+| `EventHistory` | 80.3 ± 0.5 | 196.2 ± 20.6 | 43.0 ± 2.3 | 250.9 ± 5.2 | 40 B |
 
 - **Any listener** costs the event and a clock read, on failure paths only; with an empty listener the JIT removes
-  the event itself. With four threads, the clock read is most of that row: on macOS `System.nanoTime()` serializes
-  its callers ([time-based window](#circuit-breaker-time-based-window-2026-10-23)). A plain loop of `nanoTime` calls
-  measured 21 ns on one thread and 161 ns with four on this M1, and 32 and 34 ns in Linux on the same machine (Docker,
-  Temurin 21, 4 CPUs), where the call has no shared state. So on Linux the four-thread rows should sit far lower; not
-  measured with this benchmark.
-- **The history adds** 15 ns on one thread and 76 ns with four on the same instance, and the event it keeps (40 B for
-  a `Retrying`). A successful call publishes nothing and pays nothing.
+  the event itself. On Linux that cost is the same with four threads as with one. On macOS it is not, because
+  `System.nanoTime()` serializes its callers there ([time-based window](#circuit-breaker-time-based-window-2026-10-23)):
+  a plain loop of `nanoTime` calls measured 21 ns on one thread and 161 ns with four on this M1, and 32 and 34 ns in
+  Linux on the same machine (Docker, Temurin 21, 4 CPUs).
+- **The history adds**, on Graviton3, 40 ns on one thread and 155 ns with four threads failing at once on the same
+  instance, where they contend for its ring's counter; and the event it keeps (40 B for a `Retrying`). Threads that
+  fail on different instances write to different rings. A successful call publishes nothing and pays nothing.
 
 ## Allocation gate
 
