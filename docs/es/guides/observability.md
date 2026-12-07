@@ -114,8 +114,8 @@ Map<String, Object> json = history.toMap("payments"); // {"events": [{"id": ...,
 
 > [!MEASURED]
 > Un retry que falla una vez cuesta 7 ns sin listener y 43 ns con el historial en un hilo; con cuatro hilos fallando
-> a la vez sobre una instancia, 13 y 251 ns, de los que 175 ns los cuesta cualquier listener
-> ([benchmarks](../benchmarks.md#event-history)).
+> a la vez sobre una instancia, 13 y 251 ns en macOS, donde la mayor parte es la lectura del reloj con contención que
+> hace cualquier listener, no el historial ([benchmarks](../benchmarks.md#event-history)).
 
 ## Snapshots :id=snapshots
 

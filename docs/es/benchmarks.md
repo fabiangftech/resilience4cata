@@ -755,8 +755,12 @@ con 4 hilos compiten por su contador, el peor caso. Apple M1 (JDK 21), 3 forks, 
 | `EventHistory` | 43.0 ± 2.3 | 250.9 ± 5.2 | 40 B |
 
 - **Cualquier listener** cuesta el evento y una lectura del reloj, solo en los caminos de fallo; con un listener vacío
-  el JIT elimina el evento en sí. Ese costo es de antes de la 1.4.0, y con cuatro hilos fallando a la vez sobre una
-  instancia es la mayor parte del total.
+  el JIT elimina el evento en sí. Con cuatro hilos, la lectura del reloj es la mayor parte de esa fila: en macOS
+  `System.nanoTime()` serializa a quienes lo llaman
+  ([ventana por tiempo](#circuit-breaker-time-based-window-2026-10-23)). Un bucle simple de llamadas a `nanoTime`
+  midió 21 ns con un hilo y 161 ns con cuatro en este M1, y 32 y 34 ns en Linux sobre la misma máquina (Docker,
+  Temurin 21, 4 CPUs), donde la llamada no tiene estado compartido. Así que en Linux las filas de cuatro hilos
+  deberían quedar mucho más abajo; no está medido con este benchmark.
 - **El historial agrega** 15 ns con un hilo y 76 ns con cuatro sobre la misma instancia, y el evento que guarda (40 B
   para un `Retrying`). Una llamada exitosa no publica nada y no paga nada.
 
