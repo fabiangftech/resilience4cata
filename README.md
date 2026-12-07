@@ -1,15 +1,18 @@
 # resilience4cata
 
-[![Maven Central](https://img.shields.io/maven-central/v/dev.resilience4cata/resilience4cata-core?label=Maven%20Central)](https://central.sonatype.com/namespace/dev.resilience4cata) [![build](https://github.com/fabiangftech/resilience4cata/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/fabiangftech/resilience4cata/actions/workflows/build.yml) [![Quality gate status](https://sonarcloud.io/api/project_badges/measure?project=fabiangftech_resilience4cata&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=fabiangftech_resilience4cata) [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=fabiangftech_resilience4cata&metric=coverage)](https://sonarcloud.io/summary/new_code?id=fabiangftech_resilience4cata) [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
+[![Maven Central](https://img.shields.io/maven-central/v/dev.resilience4cata/resilience4cata-core?label=Maven%20Central)](https://central.sonatype.com/namespace/dev.resilience4cata) [![build](https://github.com/fabiangftech/resilience4cata/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/fabiangftech/resilience4cata/actions/workflows/build.yml) [![Quality gate status](https://sonarcloud.io/api/project_badges/measure?project=fabiangftech_resilience4cata&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=fabiangftech_resilience4cata) [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=fabiangftech_resilience4cata&metric=coverage)](https://sonarcloud.io/summary/new_code?id=fabiangftech_resilience4cata) [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE) [![Sponsor](https://img.shields.io/badge/sponsor-%E2%9D%A4-db61a2?logo=githubsponsors)](https://github.com/sponsors/fabiangftech)
 
 **Resilience annotations for plain Java 21+, with no Spring, CDI, AspectJ or agents.** Annotate a method with `@Retry`, `@CircuitBreaker`, `@Timeout`… and an annotation processor generates plain Java at compile time. No proxies, no reflection: a few nanoseconds per call and no allocation on the sync success path.
 
 - **Policies:** retry, hedge, circuit breaker, rate limiter, adaptive limit, timeout, bulkhead, fallback.
 - **Call styles:** sync, `CompletionStage`, Reactor `Mono`/`Flux`; on interfaces or on annotated classes.
-- **Configuration:** named configs, overrides from properties, environment or system properties.
-- **Also:** events, snapshots, Micrometer/OpenTelemetry metrics, a programmatic `Pipeline`, a `testkit` with a manual clock, Spring Boot, Micronaut and Quarkus integrations.
+- **Checked when you compile:** a wrong attribute, a fallback with the wrong signature or an impossible combination fails the build, with an `R4C-…` code that links to the fix.
+- **Configuration:** named configs and bundles of annotations, overrides from properties, environment variables or system properties, without recompiling.
+- **Observability:** events, snapshots, Micrometer and OpenTelemetry metrics, health checks and management endpoints.
+- **Testing:** a `testkit` with a manual clock, so retries, timeouts and open breakers are tested without sleeping.
+- **Frameworks:** works on its own, and integrates with Spring Boot 4 and 3.5, Micronaut 5 and 4.10, and Quarkus 3.40+ and 4, including GraalVM native images.
 
-Status: **1.3.0** on Maven Central, stable since 1.0.0: within 1.x the API, the generated code and the configuration stay compatible ([compatibility](docs/en/reference/compatibility.md)). Docs: **[resilience4cata.dev](https://resilience4cata.dev)** (English, [Spanish](https://resilience4cata.dev/es/), [Portuguese](https://resilience4cata.dev/pt/) and [Chinese](https://resilience4cata.dev/zh/)).
+Status: **1.3.0** on Maven Central, stable since 1.0.0: within 1.x the API, the generated code and the configuration stay compatible, and the build checks it on every change ([compatibility](docs/en/reference/compatibility.md)). 1.4.0 is in progress ([changelog](docs/en/changelog.md#unreleased), [roadmap](docs/en/roadmap.md)). Docs: **[resilience4cata.dev](https://resilience4cata.dev)**, in English, [Spanish](https://resilience4cata.dev/es/), [Portuguese](https://resilience4cata.dev/pt/) and [Chinese](https://resilience4cata.dev/zh/).
 
 ## Install
 
@@ -43,7 +46,16 @@ Maven:
 </annotationProcessorPaths>
 ```
 
-Kotlin DSL, the BOM, JPMS and Lombok/MapStruct: [installation](docs/en/start/installation.md). Frameworks: [Spring Boot](docs/en/guides/spring.md), [Micronaut](docs/en/guides/micronaut.md), [Reactor](docs/en/guides/reactor.md).
+Kotlin DSL, the BOM, JPMS and Lombok/MapStruct: [installation](docs/en/start/installation.md).
+
+| Framework | Module | Guide |
+|---|---|---|
+| Spring Boot 4.1 | `resilience4cata-spring` | [Spring Boot](docs/en/guides/spring.md) |
+| Spring Boot 3.5 | `resilience4cata-spring-boot3` | [Spring Boot 3](docs/en/guides/spring.md#spring-boot-3) |
+| Micronaut 5.2 (Java 25) | `resilience4cata-micronaut` | [Micronaut](docs/en/guides/micronaut.md) |
+| Micronaut 4.10 | `resilience4cata-micronaut4` | [Micronaut 4](docs/en/guides/micronaut.md#micronaut-4) |
+| Quarkus 3.40+ and 4 | `resilience4cata-quarkus` | [Quarkus](docs/en/guides/quarkus.md) |
+| Project Reactor | `resilience4cata-reactor` | [Reactor](docs/en/guides/reactor.md) |
 
 ## Example
 
@@ -69,7 +81,7 @@ PriceClient prices = Resilient.of(PriceClient.class, new HttpPriceClient(), regi
 BigDecimal price = prices.price("sku-1");   // retried, timed out after 2 s, guarded by the "prices" breaker
 ```
 
-The processor generates `PriceClient$Resilient`; a wrong attribute or fallback signature fails the compilation. Annotated classes work too (`Resilient.create(...)`), and then self-calls are protected as well. Full walkthrough: [quickstart](docs/en/start/quickstart.md).
+The processor generates `PriceClient$Resilient`; a wrong attribute or fallback signature fails the compilation. Annotated classes work too (`Resilient.create(...)`), and then self-calls are protected as well. Full walkthrough: [quickstart](docs/en/start/quickstart.md); what the generated code looks like: [how it works](docs/en/start/how-it-works.md).
 
 ## Performance
 
@@ -84,18 +96,31 @@ JMH against Resilience4j 2.4.0 with equivalent configuration, AWS `c7g.xlarge` (
 | Sync timeout | 1 | **23.6 ns**, 0 B | 8908 ns, 183 B |
 | Bulkhead with free slots | 1 | **17.3 ns**, 0 B | 20.1 ns, 0 B |
 
-Speed is measured on ARM only so far (Graviton3, Apple M1); x86 and tail latencies are not measured yet. Method, fairness adjustments and all results: [benchmarks](docs/en/benchmarks.md#release-candidate). CI fails a pull request if a sync success or rejection path starts allocating, and runs the concurrency tests (jcstress) on both x86 and ARM after every merge ([why both](docs/en/blog/jcstress-on-arm-and-x86.md)).
+Method, fairness adjustments and every result: [benchmarks](docs/en/benchmarks.md#release-candidate) (the failing breaker row: [failure rates](docs/en/benchmarks.md#failure-rates)). Also measured: [percentiles under contention](docs/en/benchmarks.md#percentiles), [services under a CPU limit](docs/en/benchmarks.md#cpu-limit) and what the library adds to a [GraalVM native image](docs/en/benchmarks.md#native-footprint) (+1.9 MB of image, +11 ms of startup on Spring Boot, +5 ms on Micronaut). Speed is measured on ARM so far (Graviton3, Apple M1), not yet on x86.
+
+CI fails a pull request if a sync success or rejection path starts allocating, and runs the concurrency tests (jcstress) on both x86 and ARM after every merge ([why both](docs/en/blog/jcstress-on-arm-and-x86.md)).
 
 ## Documentation
 
 - [Quickstart](docs/en/start/quickstart.md) and [how it works](docs/en/start/how-it-works.md)
 - [Policies](docs/en/policies/README.md): every annotation, attribute and default
 - [Configuration](docs/en/guides/configuration.md): properties, environment variables, system properties
+- [Observability](docs/en/guides/observability.md) and [testing](docs/en/guides/testing.md)
+- [Migrating from Resilience4j](docs/en/migrate/from-resilience4j.md): every annotation, property and endpoint, side by side
 - [Errors](docs/en/errors.md): every `R4C-…` code with the fix
+- [Design decisions](docs/en/design.md) and [architecture](docs/en/architecture.md)
 
-## Build
+## Contributing
+
+Questions and ideas go to [GitHub Discussions](https://github.com/fabiangftech/resilience4cata/discussions), bugs to the [issues](https://github.com/fabiangftech/resilience4cata/issues), and security problems to a [private vulnerability report](https://github.com/fabiangftech/resilience4cata/security/advisories/new). Pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) explains how to build, test and measure a change.
 
 `./gradlew build` (JDK 17+, compiles with a Java 21 toolchain). `./gradlew publishToMavenLocal` installs the artifacts locally. `./gradlew :site:serve` previews the docs site.
+
+## Sponsor
+
+resilience4cata is free and open source, under the Apache License 2.0. If your company relies on it, or you would like to see it grow, you can support it through [GitHub Sponsors](https://github.com/sponsors/fabiangftech). Sponsorship pays for the time it takes to maintain the library, answer issues and keep up with new releases of Java, Spring Boot, Micronaut and Quarkus, and for the cloud machines the benchmarks run on.
+
+Using resilience4cata in production? A line in [Discussions](https://github.com/fabiangftech/resilience4cata/discussions) helps too: knowing who depends on it shapes what comes next.
 
 ## License
 
