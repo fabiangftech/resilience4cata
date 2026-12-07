@@ -6,6 +6,8 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 
 ## [Unreleased] :id=unreleased
 
+从 Resilience4j 迁移时最先需要的功能，以及断路器和端点的更多能力：异步启动的上下文传播、调用计数与延迟、自动转为半开、打开状态下递增的等待时间、受保护方法的清单、编译时检查的时间预算，以及事件历史。现有 API 没有任何变化，每项新功能默认关闭，1.x 注解处理器生成的代码可以继续在 1.4.0 上运行。
+
 ### 新增 :id=added-unreleased
 
 - **把上下文传播到异步启动的工作中。** `ResilienceRegistry.Builder.contextPropagator(ContextPropagator)` 注册一个传播器：它在异步调用开始时于调用方线程上捕获一个值，并在策略之后于新虚拟线程上启动的工作周围恢复它：重试的下一次尝试、对冲请求、限流器的延迟启动、舱壁隔离中排队的调用、触发的异步超时。这样 MDC、追踪 span 和其他 thread-local 就能到达尝试、降级方法，以及在那里完成的调用方 stage。没有传播器时不会捕获任何东西（[异步方法](guides/async.md#context)、[设计](design.md#context)）。
@@ -16,14 +18,12 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 - **`autoHalfOpen`，按熔断器可选开启。**打开的熔断器在 `waitInOpen` 结束时转为半开，无需任何调用，因此等待结束后，其快照、健康检查和指标不再显示 `OPEN`。每次打开在库的延迟定时器上安排一个任务；默认为 `false`，提供配置键和 builder 方法（[熔断器](policies/circuit-breaker.md#auto-half-open)、[设计](design.md#auto-half-open)）。
 - **打开状态下逐渐增长的等待。**`@CircuitBreaker` 上以及配置键中的 `waitInOpenMultiplier` 和 `maxWaitInOpen`：熔断器每次从半开再次打开时，等待时间为上一次等待乘以乘数，最多到上限，关闭后恢复为 `waitInOpen`。乘数默认为 `1`，即保持现在的固定等待（[熔断器](policies/circuit-breaker.md#attributes)、[设计](design.md#open-backoff)）。
 - **受保护方法的清单，需显式开启。** 使用 `-Ar4c.manifest=true` 时，处理器为每个受保护类型写出 `META-INF/resilience4cata/manifest/<类型>.json`：它的方法、由外到内的策略以及注解设置的属性。复制到仓库后，策略变更会出现在 pull request 的 diff 中（[配置](guides/configuration.md#manifest)、[设计](design.md#manifest)）。
-
 - **时间预算。** 方法、类型或 bundle 上的 `@TimeBudget("3s")` 声明一次调用（包括策略在内）最多可以耗时多久。处理器根据尝试次数、退避等待、超时、对冲请求和等待时间累加出一次调用最长可能的耗时，超过预算时编译失败，并逐项列出求和过程（[R4C-BUD-001](errors.md#r4c-bud-001)），或指出没有任何超时限制该方法（[R4C-BUD-002](errors.md#r4c-bud-002)）。生成的构造函数会用配置后的值再次检查（[R4C-REG-010](errors.md#r4c-reg-010)）；不会给调用增加任何东西。清单新增 `worstCase` 和 `timeBudget`（[时间预算](policies/README.md#time-budget)、[设计](design.md#time-budgets)）。
 - **事件历史，按需启用。** `EventHistory` 是一个监听器，它为每个实例 id 保留最近的事件（最早的在前），并将它们写成 JSON（`toMap`）。`resilience4cata.spring.events.buffer-size` 和 `resilience4cata.micronaut.events.buffer-size` 大于 0 时会注册一个历史，并添加只读的 `resilience4cataevents` 端点（`/` 和 `/{instance}`）；`quarkus.resilience4cata.events.buffer-size` 会在 Dev UI 卡片中添加一个 *Events* 页面。默认关闭：开启历史后，每次拒绝、重试、超时和降级都会分配其事件，并保留事件携带的失败（[可观测性](guides/observability.md#history)、[设计](design.md#event-history)）。Spring Boot 中为负数的大小会以 [R4C-SPR-007](errors.md#r4c-spr-007) 失败。
 
 ### 变更 :id=changed-unreleased
 
 - **`resilience4cata-processor` 依赖 `resilience4cata-core`**，用于时间预算的计算。构建工具会随处理器把它带到处理器路径上；应用的类路径没有任何变化。
-
 - **第一次尝试已经成功的异步重试**会像其他策略一样立即返回一个已完成的副本，而不再跟踪这次调用：单线程下快一倍，每次调用少分配 24 B，且不再依赖 JIT。仍在等待中的第一次尝试，或带 classifier 的重试，行为不变（[基准测试](benchmarks.md#async-retry-done)）。
 
 ### 修复 :id=fixed-unreleased
