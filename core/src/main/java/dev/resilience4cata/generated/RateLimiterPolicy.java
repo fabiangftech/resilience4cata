@@ -131,25 +131,24 @@ public final class RateLimiterPolicy implements RateLimiterHandle {
         if (!enabled) {
             return true;
         }
-        // The clock first, then tat, so that nothing slow sits between reading tat and the CAS: with the clock
-        // read in between, four threads lost the CAS (and parked) far more often, 184 -> 592 ns per call on
-        // Graviton3 (docs/en/benchmarks.md#rate-limiter-clock-first). In this order a permit another thread took
-        // after the clock read is judged with an older time, which can only make the wait look longer (it falls as
-        // the time grows, and tat only grows, so no ABA). So a permit that is free is taken at once, and a wait or
-        // a rejection is decided only with the clock read again after tat (fresh): the stale time gave a wait too
-        // long, a needless rejection with maxWait = 0. Found by RateLimiterLincheckTest (stress).
+        // tat, the clock, tat again. When both reads of tat agree, tat did not move while the clock was read (it
+        // only grows, so no ABA), and the decision is right for that time. The CAS compares against the second
+        // read, so nothing slow sits between it and the CAS: with the clock read in between, four threads lost the
+        // CAS, and parked, far more often (184 -> 592 ns per call on Graviton3, docs/en/benchmarks.md). When the
+        // reads differ, the clock was read before the newer tat, so another thread's permit is judged with an
+        // older time, which can only make the wait look longer: a free permit is still taken at once, but a wait
+        // or a rejection is decided only after reading again (the stale time gave a needless rejection with
+        // maxWait = 0, found by RateLimiterLincheckTest in stress). One clock read per call either way.
         PaddedTat cell = tat;
-        long now = ticker.getAsLong();
-        long current = cell.getOpaque();
-        boolean fresh = false;
         while (true) {
+            long first = cell.getOpaque();
+            long now = ticker.getAsLong();
+            long current = cell.getOpaque();
             // Compared by subtraction: nanoTime values may be negative and are only meaningful as differences.
             long next = (current - now > 0 ? current : now) + interval;
             long wait = next - now - tolerance;
-            if (wait > 0 && !fresh) {
-                now = ticker.getAsLong();
-                fresh = true;
-                continue;
+            if (wait > 0 && current != first) {
+                continue; // tat moved: another call got through, so read again rather than park
             }
             if (wait > maxWaitNanos) {
                 return rejected(now); // nothing was written
@@ -159,14 +158,9 @@ public final class RateLimiterPolicy implements RateLimiterHandle {
             }
             // Lost the race to another admitted call. Parking briefly takes this thread out of the fight
             // for the cache line: with four threads it cut the cost per call from 660 to 130 ns, where
-            // spinning or yielding did not help (see docs/en/benchmarks.md).
+            // spinning or yielding did not help (see docs/en/benchmarks.md). The park may have lasted tens of
+            // microseconds, so the next try reads tat and the clock again.
             LockSupport.parkNanos(1);
-            // The park may have lasted tens of microseconds: compute the next try from the time now, not from
-            // the time before the race, or the wait is too long (a needless rejection with maxWait = 0) and a
-            // permit can be dated before its time. The clock first again, as above.
-            now = ticker.getAsLong();
-            current = cell.getOpaque();
-            fresh = false;
         }
     }
 
@@ -349,16 +343,14 @@ public final class RateLimiterPolicy implements RateLimiterHandle {
             return 0;
         }
         PaddedTat cell = tat;
-        long now = ticker.getAsLong(); // the clock first, then tat, as in tryAcquire
-        long current = cell.getOpaque();
-        boolean fresh = false;
         while (true) {
+            long first = cell.getOpaque(); // tat, the clock, tat again, as in tryAcquire
+            long now = ticker.getAsLong();
+            long current = cell.getOpaque();
             long next = (current - now > 0 ? current : now) + interval;
             long wait = next - now - tolerance;
-            if (wait > 0 && !fresh) { // a wait or a rejection is decided with the clock read after tat
-                now = ticker.getAsLong();
-                fresh = true;
-                continue;
+            if (wait > 0 && current != first) {
+                continue; // a wait or a rejection is decided only when tat did not move around the clock read
             }
             if (wait > maxWaitNanos) {
                 rejected(now);
@@ -370,10 +362,6 @@ public final class RateLimiterPolicy implements RateLimiterHandle {
             // Retried at once, not after parkNanos as in tryAcquire: an asynchronous caller may be an event loop
             // thread (Netty, Reactor's parallel scheduler), which must never park or busy-wait (BlockHound reports
             // both: MonoBlockHoundTest in examples). This costs more under heavy contention (docs/en/benchmarks.md).
-            // The clock is read again too: a permit taken meanwhile may be dated after the first reading.
-            now = ticker.getAsLong();
-            current = cell.getOpaque();
-            fresh = false;
         }
     }
 }
