@@ -758,24 +758,35 @@ Medido de novo com `infra/bench.sh` em 12 máquinas `c7g.xlarge` (AWS Graviton3,
 `EventHistoryBenchmark`: um retry cuja primeira tentativa falha, o que publica um evento `Retry.Retrying` por chamada,
 sem listener, com um listener que não faz nada e com um [`EventHistory`](guides/observability.md#history) de 100
 eventos por instância. O registry é compartilhado, então toda thread escreve no anel da mesma instância: com 4 threads
-elas disputam o seu contador, o pior caso. 3 forks, `-prof gc`, ns/op. AWS Graviton3 (`c7g.xlarge`, Linux, JDK 21,
-`infra/bench.sh`, a mesma execução de [cima](#async-retry-done)) e Apple M1 (macOS, JDK 21):
+elas disputam o seu contador, o pior caso. O Resilience4j 2.4.0 executa o mesmo retry (3 tentativas, sem espera,
+compartilhado por toda thread) sem consumer e com um `CircularEventConsumer` de 100 eventos, o buffer que o seu starter
+do Spring Boot anexa a toda instância para os endpoints de eventos do actuator; aqui ele publica dois eventos por
+chamada (o retry e o sucesso depois dele), e o seu `Thread.sleep(0)` entre tentativas é substituído por uma operação
+vazia, como na seção de [retry](#retry-single-thread-2026-10-23). 3 forks, `-prof gc`, ns/op. AWS Graviton3: 10
+máquinas `c7g.xlarge` (Linux, JDK 21, `infra/bench.sh`, `c5ffd55`; o benchmark de calibração variou 0.6 % entre elas).
+Apple M1: macOS, JDK 21, só resilience4cata:
 
 | Listener | Graviton3, 1 thread | Graviton3, 4 threads | M1, 1 thread | M1, 4 threads | Alocado |
 |---|---:|---:|---:|---:|---:|
-| nenhum | 6.7 ± 0.1 | 6.8 ± 0.2 | 7.0 ± 0.4 | 13.1 ± 2.4 | 0 B |
-| vazio | 40.6 ± 1.2 | 41.2 ± 1.3 | 27.6 ± 0.6 | 174.9 ± 4.2 | 0 B |
-| `EventHistory` | 80.3 ± 0.5 | 196.2 ± 20.6 | 43.0 ± 2.3 | 250.9 ± 5.2 | 40 B |
+| resilience4cata, nenhum | 6.9 ± 0.3 | 6.8 ± 0.2 | 7.0 ± 0.4 | 13.1 ± 2.4 | 0 B |
+| resilience4cata, vazio | 40.0 ± 0.1 | 40.8 ± 1.0 | 27.6 ± 0.6 | 174.9 ± 4.2 | 0 B |
+| resilience4cata, `EventHistory` | **79.6 ± 0.4** | **217.4 ± 26.2** | 43.0 ± 2.3 | 250.9 ± 5.2 | **40 B** |
+| Resilience4j, nenhum | 62.5 ± 0.4 | 100.4 ± 39.1 | — | — | 16 B |
+| Resilience4j, `CircularEventConsumer` | 422.9 ± 8.1 | 2,479.8 ± 214.6 | — | — | 408–447 B |
 
 - **Qualquer listener** custa o evento e uma leitura do relógio, só nos caminhos de falha; com um listener vazio o JIT
   remove o próprio evento. No Linux esse custo é o mesmo com quatro threads e com uma. No macOS não, porque lá
   `System.nanoTime()` serializa quem o chama ([janela por tempo](#circuit-breaker-time-based-window-2026-10-23)): um
   laço simples de chamadas a `nanoTime` mediu 21 ns numa thread e 161 ns com quatro neste M1, e 32 e 34 ns no Linux na
   mesma máquina (Docker, Temurin 21, 4 CPUs).
-- **O histórico acrescenta**, no Graviton3, 40 ns numa thread e 155 ns com quatro threads falhando ao mesmo tempo na
-  mesma instância, onde elas disputam o contador do seu anel; e o evento que ele guarda (40 B para um `Retrying`).
-  Threads que falham em instâncias diferentes escrevem em anéis diferentes. Uma chamada com sucesso não publica nada e
-  não paga nada.
+- **O histórico acrescenta**, no Graviton3, 40 ns numa thread e de 155 a 177 ns com quatro threads falhando ao mesmo
+  tempo na mesma instância, onde elas disputam o contador do seu anel (três execuções mediram a chamada inteira em
+  196.2, 207.9 e 217.4 ns); e o evento que ele guarda (40 B para um `Retrying`). Threads que falham em instâncias
+  diferentes escrevem em anéis diferentes. Uma chamada com sucesso não publica nada e não paga nada.
+- **Contra o buffer do Resilience4j**, uma chamada que falha e é repetida com o histórico custa cerca de um quinto do
+  tempo numa thread (79.6 contra 422.9 ns), cerca de um décimo com quatro threads numa instância (217.4 contra
+  2,479.8 ns), e um décimo dos bytes. Os eventos do Resilience4j carregam um `ZonedDateTime`, e o seu buffer é uma
+  fila atrás de um `StampedLock`.
 
 ## Gate de alocação :id=allocation-gate
 

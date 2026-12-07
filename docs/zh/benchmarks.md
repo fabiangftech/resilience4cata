@@ -755,16 +755,19 @@ CI 的内存分配门禁有时会在 `AsyncBenchmark.resilience4cataStack` 上�
 
 ## 事件历史，1.4.0（2026-12-06 Apple M1，2026-12-07 AWS Graviton3） :id=event-history
 
-`EventHistoryBenchmark`：一个第一次尝试失败的重试，每次调用发布一个 `Retry.Retrying` 事件，分别在没有监听器、有一个什么都不做的监听器，以及每个实例 100 个事件的 [`EventHistory`](guides/observability.md#history) 下测量。注册表是共享的，因此每个线程都写入同一个实例的环：4 个线程时它们争用其计数器，这是最坏情况。3 个 fork，`-prof gc`，ns/op。AWS Graviton3（`c7g.xlarge`，Linux，JDK 21，`infra/bench.sh`，与[上文](#async-retry-done)是同一次运行）和 Apple M1（macOS，JDK 21）：
+`EventHistoryBenchmark`：一个第一次尝试失败的重试，每次调用发布一个 `Retry.Retrying` 事件，分别在没有监听器、有一个什么都不做的监听器，以及每个实例 100 个事件的 [`EventHistory`](guides/observability.md#history) 下测量。注册表是共享的，因此每个线程都写入同一个实例的环：4 个线程时它们争用其计数器，这是最坏情况。Resilience4j 2.4.0 运行同样的重试（3 次尝试，无等待，由所有线程共享），分别在没有 consumer 和有一个 100 个事件的 `CircularEventConsumer` 下测量，后者是其 Spring Boot starter 为 actuator 的事件端点附加到每个实例上的缓冲区；在这里它每次调用发布两个事件（重试以及随后的成功），并且它在两次尝试之间的 `Thread.sleep(0)` 被替换为空操作，与[重试](#retry-single-thread-2026-10-23)一节相同。3 个 fork，`-prof gc`，ns/op。AWS Graviton3：10 台 `c7g.xlarge` 机器（Linux，JDK 21，`infra/bench.sh`，`c5ffd55`；校准基准在机器间的差异为 0.6%）。Apple M1：macOS，JDK 21，仅 resilience4cata：
 
 | 监听器 | Graviton3，1 线程 | Graviton3，4 线程 | M1，1 线程 | M1，4 线程 | 分配 |
 |---|---:|---:|---:|---:|---:|
-| 无 | 6.7 ± 0.1 | 6.8 ± 0.2 | 7.0 ± 0.4 | 13.1 ± 2.4 | 0 B |
-| 空 | 40.6 ± 1.2 | 41.2 ± 1.3 | 27.6 ± 0.6 | 174.9 ± 4.2 | 0 B |
-| `EventHistory` | 80.3 ± 0.5 | 196.2 ± 20.6 | 43.0 ± 2.3 | 250.9 ± 5.2 | 40 B |
+| resilience4cata，无 | 6.9 ± 0.3 | 6.8 ± 0.2 | 7.0 ± 0.4 | 13.1 ± 2.4 | 0 B |
+| resilience4cata，空 | 40.0 ± 0.1 | 40.8 ± 1.0 | 27.6 ± 0.6 | 174.9 ± 4.2 | 0 B |
+| resilience4cata，`EventHistory` | **79.6 ± 0.4** | **217.4 ± 26.2** | 43.0 ± 2.3 | 250.9 ± 5.2 | **40 B** |
+| Resilience4j，无 | 62.5 ± 0.4 | 100.4 ± 39.1 | — | — | 16 B |
+| Resilience4j，`CircularEventConsumer` | 422.9 ± 8.1 | 2,479.8 ± 214.6 | — | — | 408–447 B |
 
 - **任何监听器**都要付出事件和一次时钟读取的代价，且仅在失败路径上；对于空监听器，JIT 会消除事件本身。在 Linux 上，四线程时的这一代价与单线程时相同。在 macOS 上则不然，因为那里 `System.nanoTime()` 会让调用者串行化（[基于时间的窗口](#circuit-breaker-time-based-window-2026-10-23)）：一个只调用 `nanoTime` 的简单循环在这台 M1 上单线程 21 ns、四线程 161 ns，而在同一台机器的 Linux 上（Docker，Temurin 21，4 个 CPU）为 32 和 34 ns。
-- **历史额外增加**：在 Graviton3 上，单线程 40 ns，四个线程同时在同一实例上失败时 155 ns，此时它们争用该实例环的计数器；以及它保留的事件（`Retrying` 为 40 B）。在不同实例上失败的线程写入不同的环。成功的调用不发布任何东西，也不付出任何代价。
+- **历史额外增加**：在 Graviton3 上，单线程 40 ns，四个线程同时在同一实例上失败时 155 到 177 ns，此时它们争用该实例环的计数器（三次运行测得整个调用为 196.2、207.9 和 217.4 ns）；以及它保留的事件（`Retrying` 为 40 B）。在不同实例上失败的线程写入不同的环。成功的调用不发布任何东西，也不付出任何代价。
+- **与 Resilience4j 的缓冲区相比**，一次失败并重试的调用在开启历史时，单线程下耗时约为其五分之一（79.6 对 422.9 ns），四个线程在一个实例上时约为其十分之一（217.4 对 2,479.8 ns），字节数为其十分之一。Resilience4j 的事件带有一个 `ZonedDateTime`，其缓冲区是一个位于 `StampedLock` 之后的队列。
 
 ## 内存分配门禁 :id=allocation-gate
 

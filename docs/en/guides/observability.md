@@ -112,7 +112,8 @@ Map<String, Object> json = history.toMap("payments"); // {"events": [{"id": ...,
 
 > [!MEASURED]
 > On AWS Graviton3, a retry that fails once costs 7 ns with no listener and 80 ns with the history on one thread;
-> with four threads failing at once on one instance, 7 and 196 ns, as they contend for that instance's ring
+> with four threads failing at once on one instance, 7 and about 200 ns, as they contend for that instance's ring.
+> Resilience4j 2.4.0 with its `CircularEventConsumer` takes 423 and 2,480 ns for the same call
 > ([benchmarks](../benchmarks.md#event-history)).
 
 ## Snapshots :id=snapshots

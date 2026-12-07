@@ -95,7 +95,7 @@ Map<String, Object> json = history.toMap("payments"); // {"events": [{"id": ...,
 > **开启历史会让每个事件都产生分配。** 没有监听器时，策略根本不创建事件（[事件的开销](#cost)）；历史监听每种类型，因此每次拒绝、重试、超时和降级都会分配其记录并读取时钟。成功的调用仍然不发布任何东西。历史还会**保留** `Retrying`、`GaveUp`、`Failed` 和 `Applied` 事件的**失败**，连同其堆栈跟踪以及它们引用的一切，直到被更新的事件替换：每个实例最多 `capacity` 个。保持较小的大小（几十个，而不是几千个）。
 
 > [!MEASURED]
-> 在 AWS Graviton3 上，失败一次的重试，在单线程下没有监听器时耗时 7 ns，开启历史时耗时 80 ns；四个线程同时在一个实例上失败时，为 7 和 196 ns，因为它们争用该实例的环（[基准测试](../benchmarks.md#event-history)）。
+> 在 AWS Graviton3 上，失败一次的重试，在单线程下没有监听器时耗时 7 ns，开启历史时耗时 80 ns；四个线程同时在一个实例上失败时，为 7 和约 200 ns，因为它们争用该实例的环。Resilience4j 2.4.0 加上其 `CircularEventConsumer`，同一调用耗时 423 和 2,480 ns（[基准测试](../benchmarks.md#event-history)）。
 
 ## 快照 :id=snapshots
 
