@@ -137,6 +137,7 @@ public final class PolicyEnvironment {
      */
     private static final class TickListener implements LongConsumer {
         private final WeakReference<Watchdog> dog;
+        @SuppressWarnings("java:S3077") // a reference published once to the ticking thread; never mutated through it
         private volatile ResilienceRegistry.@Nullable Registration registration;
 
         private TickListener(Watchdog dog) {

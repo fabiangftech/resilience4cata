@@ -31,16 +31,19 @@ import org.jspecify.annotations.Nullable;
  */
 public class ResilienceJsonRpcService {
 
-    @Inject
-    @SuppressWarnings("java:S2637") // set by ArC right after the constructor, before any call
-    ResilienceRegistry registry;
+    private final ResilienceRegistry registry;
+    private final ResilienceEvents events;
 
+    /**
+     * Created by ArC.
+     *
+     * @param registry the application's registry
+     * @param events the event history, when the configuration keeps one
+     */
     @Inject
-    @SuppressWarnings("java:S2637") // set by ArC right after the constructor, before any call
-    ResilienceEvents events;
-
-    /** Created by ArC. */
-    public ResilienceJsonRpcService() {
+    public ResilienceJsonRpcService(ResilienceRegistry registry, ResilienceEvents events) {
+        this.registry = registry;
+        this.events = events;
     }
 
     /**
