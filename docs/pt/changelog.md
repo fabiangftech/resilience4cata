@@ -29,6 +29,7 @@ O que quem migra do Resilience4j sente falta primeiro, e mais para o circuit bre
 ### Corrigido :id=fixed-unreleased
 
 - **O class loader da próxima tentativa de um retry ou de um hedge.** Quando o stage de uma tentativa falhava em outra thread (a de um cliente HTTP, por exemplo), a próxima tentativa de um retry assíncrono, ou o hedge que essa falha iniciava, rodava com o context class loader dessa thread em vez do de quem chama, que é o que [métodos assíncronos](guides/async.md) promete. Agora o contexto é capturado quando a chamada começa.
+- **O rate limiter sob contenção, mais lento desde a 1.1.0.** Uma correção da 1.1.0 (o estado lido antes do relógio, para que uma espera nunca seja julgada com um horário mais antigo) colocou a leitura do relógio onde quatro threads disputavam a permissão: uma permissão livre custava 513 ns em vez de 184 ns, uma async 1208 ns em vez de 275 ns, com medições dispersas. O relógio é lido primeiro outra vez, e de novo antes de uma espera ou de uma rejeição, então a correção da 1.1.0 continua valendo; uma rejeição agora lê o relógio duas vezes, 34 → 68 ns ([benchmarks](benchmarks.md#rate-limiter-clock-first)).
 
 ## [1.3.0] - 2026-12-03 :id=1.3.0
 

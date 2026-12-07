@@ -18,7 +18,7 @@ resilience4cata 每次调用的开销是多少（与配置等价的 Resilience4j
 ## 主要结果 :id=headline
 
 > [!MEASURED]
-> AWS `c7g.xlarge`（Graviton3），JDK 21，与 Resilience4j 2.4.0 对比，单位为每次调用的纳秒数和分配字节数。第一次尝试即成功的重试、每次调用都成功的熔断器以及同步超时，为 1.0.0-RC1 的代码，来自[候选版本 (2026-11-02)](benchmarks.md#release-candidate)；有失败调用的熔断器，来自[真实的失败率 (2026-11-02)](benchmarks.md#failure-rates)；有空闲槽位的舱壁隔离，为 0.13.0 之后的代码，来自[用 volatile add 归还槽位 (2026-11-01)](benchmarks.md#release-counters)，其中 Resilience4j 单线程测得 20.4 ns，四线程为 348 到 450 ns；其余各行为 resilience4cata 0.1.0，来自 [MVP 完成 (2026-10-24, AWS Graviton3)](benchmarks.md#mvp-completion-classifier-pipeline-events-testkit-2026-10-24-aws-graviton3)。
+> AWS `c7g.xlarge`（Graviton3），JDK 21，与 Resilience4j 2.4.0 对比，单位为每次调用的纳秒数和分配字节数。第一次尝试即成功的重试、每次调用都成功的熔断器以及同步超时，为 1.0.0-RC1 的代码，来自[候选版本 (2026-11-02)](benchmarks.md#release-candidate)；有失败调用的熔断器，来自[真实的失败率 (2026-11-02)](benchmarks.md#failure-rates)；有空闲槽位的舱壁隔离，为 0.13.0 之后的代码，来自[用 volatile add 归还槽位 (2026-11-01)](benchmarks.md#release-counters)，其中 Resilience4j 单线程测得 20.4 ns，四线程为 348 到 450 ns；限流器为 1.4.0 的代码，来自[竞争下的限流器 (2026-12-07)](benchmarks.md#rate-limiter-clock-first)；其余各行为 resilience4cata 0.1.0，来自 [MVP 完成 (2026-10-24, AWS Graviton3)](benchmarks.md#mvp-completion-classifier-pipeline-events-testkit-2026-10-24-aws-graviton3)。
 
 | 场景 | 线程数 | resilience4cata | Resilience4j 2.4.0 |
 |---|---:|---:|---:|
@@ -29,8 +29,8 @@ resilience4cata 每次调用的开销是多少（与配置等价的 Resilience4j
 | 熔断器，每 1 000 次调用失败 1 次 | 4 | **11.2 ns**, 0 B | 1025 ns, 26 B |
 | 熔断器，每 100 次调用失败 1 次 | 4 | **65.4 ns**, 0 B | 1006 ns, 22–26 B |
 | 熔断器，每 10 次调用失败 1 次 | 4 | **278 ns**, 0 B | 940 ns, 2 B |
-| 限流器，有空闲许可 | 4 | **187 ns**, 0 B | 275 ns, 40 B |
-| 限流器，已耗尽（每次调用都被拒绝） | 4 | **34.7 ns**, 0 B | 1599 ns, 505 B |
+| 限流器，有空闲许可 | 4 | **184 ns**, 0 B | 268 ns, 40 B |
+| 限流器，已耗尽（每次调用都被拒绝） | 4 | **68.1 ns**, 0 B | 1623 ns, 497 B |
 | 舱壁隔离，有空闲槽位 | 1 | **17.3 ns**, 0 B | 20.4 ns, 0 B |
 | 舱壁隔离，有空闲槽位 | 4 | **195.5 ns**, 0 B | 348–450 ns, 0 B |
 | 舱壁隔离，已满（每次调用都被拒绝） | 1 | **2.3 ns**, 0 B | 139 ns, 416 B |
@@ -46,7 +46,7 @@ resilience4cata 每次调用的开销是多少（与配置等价的 Resilience4j
 - **有竞争的路径在两个库中都要花费数百纳秒。** 四线程下熔断器的混合情形（278 ns）主要开销来自每次调用都要推进的一个共享窗口游标；四线程下的舱壁隔离和限流器为一个共享计数器付出代价，而限流器还会 park 在其上竞争失败的线程。
 - **同步超时是开销最大的同步策略**（单线程 23.6 ns；0.1.0 的主要结果测得 22.2 ns，此后再未出现过，参见[候选版本](benchmarks.md#release-candidate)）。与 Resilience4j 的对比并非同类比较：它的 `TimeLimiter` 把调用交给另一个线程，这正是其 8.9 µs 的主要去处。
 - **异步调用在两个库中都会分配内存**：每一层都返回一个新的 future。resilience4cata 的异步路径并非零分配；只有同步路径是。
-- **限流器每次调用读取一次时钟**，两个库都是如此；这次读取占了它大部分开销（在 Apple Silicon 上，仅 `System.nanoTime()` 单线程就约 21 ns，四线程为 163 ns；参见[限流器，1 和 4 线程](benchmarks.md#rate-limiter-1-and-4-threads-2026-10-24)）。
+- **限流器每次被放行的调用读取一次时钟**，两个库都是如此，resilience4cata 每次拒绝读取两次；这次读取占了它大部分开销（在 Apple Silicon 上，仅 `System.nanoTime()` 单线程就约 21 ns，四线程为 163 ns；参见[限流器，1 和 4 线程](benchmarks.md#rate-limiter-1-and-4-threads-2026-10-24)）。
 
 ### Classifier、Pipeline 和带注解的类 :id=more
 

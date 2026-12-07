@@ -18,7 +18,7 @@ Low overhead is the reason resilience4cata exists: the annotation processor gene
 ## Headline results :id=headline
 
 > [!MEASURED]
-> AWS `c7g.xlarge` (Graviton3), JDK 21, against Resilience4j 2.4.0, nanoseconds and bytes allocated per call. The retry whose first attempt succeeds, the breaker where every call succeeds and the sync timeout are the code of 1.0.0-RC1, from [the release candidate (2026-11-02)](benchmarks.md#release-candidate); the breaker with failing calls, from [realistic failure rates (2026-11-02)](benchmarks.md#failure-rates); the bulkhead with free slots, the code after 0.13.0, from [slots given back with a volatile add (2026-11-01)](benchmarks.md#release-counters), where Resilience4j measured 20.4 ns on one thread and 348 to 450 ns with four; every other row, resilience4cata 0.1.0, from [MVP completion (2026-10-24, AWS Graviton3)](benchmarks.md#mvp-completion-classifier-pipeline-events-testkit-2026-10-24-aws-graviton3).
+> AWS `c7g.xlarge` (Graviton3), JDK 21, against Resilience4j 2.4.0, nanoseconds and bytes allocated per call. The retry whose first attempt succeeds, the breaker where every call succeeds and the sync timeout are the code of 1.0.0-RC1, from [the release candidate (2026-11-02)](benchmarks.md#release-candidate); the breaker with failing calls, from [realistic failure rates (2026-11-02)](benchmarks.md#failure-rates); the bulkhead with free slots, the code after 0.13.0, from [slots given back with a volatile add (2026-11-01)](benchmarks.md#release-counters), where Resilience4j measured 20.4 ns on one thread and 348 to 450 ns with four; the rate limiter, the code of 1.4.0, from [the rate limiter under contention (2026-12-07)](benchmarks.md#rate-limiter-clock-first); every other row, resilience4cata 0.1.0, from [MVP completion (2026-10-24, AWS Graviton3)](benchmarks.md#mvp-completion-classifier-pipeline-events-testkit-2026-10-24-aws-graviton3).
 
 | Scenario | Threads | resilience4cata | Resilience4j 2.4.0 |
 |---|---:|---:|---:|
@@ -29,8 +29,8 @@ Low overhead is the reason resilience4cata exists: the annotation processor gene
 | Circuit breaker, one call in 1 000 fails | 4 | **11.2 ns**, 0 B | 1025 ns, 26 B |
 | Circuit breaker, one call in 100 fails | 4 | **65.4 ns**, 0 B | 1006 ns, 22–26 B |
 | Circuit breaker, one call in ten fails | 4 | **278 ns**, 0 B | 940 ns, 2 B |
-| Rate limiter, permits free | 4 | **187 ns**, 0 B | 275 ns, 40 B |
-| Rate limiter, exhausted (every call rejected) | 4 | **34.7 ns**, 0 B | 1599 ns, 505 B |
+| Rate limiter, permits free | 4 | **184 ns**, 0 B | 268 ns, 40 B |
+| Rate limiter, exhausted (every call rejected) | 4 | **68.1 ns**, 0 B | 1623 ns, 497 B |
 | Bulkhead, slots free | 1 | **17.3 ns**, 0 B | 20.4 ns, 0 B |
 | Bulkhead, slots free | 4 | **195.5 ns**, 0 B | 348–450 ns, 0 B |
 | Bulkhead, full (every call rejected) | 1 | **2.3 ns**, 0 B | 139 ns, 416 B |
@@ -46,7 +46,7 @@ Reading the table honestly:
 - **Contended paths cost hundreds of nanoseconds in both libraries.** The breaker's mixed case at four threads (278 ns) is dominated by one shared window cursor that every call advances; the bulkhead and rate limiter at four threads pay for one shared counter, and the rate limiter parks the threads that lose a race on it.
 - **The sync timeout is the most expensive sync policy** (23.6 ns on one thread; the 0.1.0 headline measured 22.2 ns, which has not been seen since, see [the release candidate](benchmarks.md#release-candidate)). Resilience4j's comparison is not like for like: its `TimeLimiter` hands the call to another thread, which is where most of its 8.9 µs goes.
 - **Async calls allocate in both libraries**: every layer returns a new future. resilience4cata's async paths are not allocation-free; only the sync ones are.
-- **The rate limiter reads the clock once per call**, in both libraries; that read is most of its cost (on Apple Silicon, `System.nanoTime()` alone costs about 21 ns on one thread and 163 ns with four; see [Rate limiter, 1 and 4 threads](benchmarks.md#rate-limiter-1-and-4-threads-2026-10-24)).
+- **The rate limiter reads the clock once per admitted call**, in both libraries, and resilience4cata twice per rejection; that read is most of its cost (on Apple Silicon, `System.nanoTime()` alone costs about 21 ns on one thread and 163 ns with four; see [Rate limiter, 1 and 4 threads](benchmarks.md#rate-limiter-1-and-4-threads-2026-10-24)).
 
 ### Classifiers, Pipeline and annotated classes :id=more
 
