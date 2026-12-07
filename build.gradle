@@ -2,7 +2,7 @@ plugins {
     // centralBundle / centralUpload: see docs/en/releasing.md
     id 'r4c.central'
     // SonarCloud analysis (the official SonarSource plugin, the one exception to "no third-party Gradle plugins"):
-    //   ./gradlew build -Pcoverage :examples:testCodeCoverageReport sonar --no-configuration-cache
+    //   ./gradlew classes :examples:testCodeCoverageReport sonar -Pcoverage --no-configuration-cache
     // needs SONAR_TOKEN in the environment; CI runs it in .github/workflows/sonar.yml.
     id 'org.sonarqube' version '7.6.0.18749'
 }
