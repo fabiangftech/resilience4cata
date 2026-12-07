@@ -788,6 +788,35 @@ Apple M1: macOS, JDK 21, só resilience4cata:
   2,479.8 ns), e um décimo dos bytes. Os eventos do Resilience4j carregam um `ZonedDateTime`, e o seu buffer é uma
   fila atrás de um `StampedLock`.
 
+## O rate limiter sob contenção, 1.4.0 (2026-12-07, AWS Graviton3) :id=rate-limiter-clock-first
+
+A execução completa 1.3.0 → 1.4 mediu o rate limiter com quatro threads entre 470 e 550 ns por chamada, com forks dispersos, onde [as correções da revisão](#review-fixes) tinham medido 183.6 ns. Duas execuções com `infra/bench.sh` em 4 máquinas `c7g.xlarge` (dispersão da calibração 0.2 % e 0.4 %), 10 forks, quatro threads, ns/op.
+
+Antes e depois de `80945d9` (1.1.0), que fez o rate limiter ler seu estado (`tat`) antes do relógio:
+
+| | `189ddfe` | `80945d9` |
+|---|---:|---:|
+| Permissões livres | 183.9 (forks de 183 a 184) | 592.4 (forks de 261 a 1240) |
+| Async, permissões livres | 284.5 | 1456.1 |
+| Esgotado, toda chamada rejeitada | 34.9 | 34.0 |
+| Resilience4j 2.4.0, permissões livres | 275.7 | 267.5 |
+
+`main` (`341f4d6`) contra a correção (`a08af38`):
+
+| | `main` | correção | Resilience4j 2.4.0 (execução de `main` / da correção) |
+|---|---:|---:|---:|
+| Permissões livres | 513.3 (forks de 195 a 2243) | **184.1** (forks de 183 a 186) | 269.9 / 268.3 |
+| Async, permissões livres | 1207.7 | **274.8** | 355.1 / 352.2 |
+| `Mono`, permissões livres | 1024.2 | **397.5** | 634.9 / 689.1 |
+| Esgotado, toda chamada rejeitada | 34.0 | 68.1 | — |
+
+- **A causa.** `80945d9` lia `tat` antes do relógio, para que uma permissão que outra thread pegava depois da leitura do relógio não fosse julgada com esse horário mais antigo, o que dava uma espera longa demais e uma rejeição desnecessária com `maxWait = 0` (encontrado pelo `RateLimiterLincheckTest`). A leitura do relógio, cerca de 34 ns aqui, ficava então entre a leitura de `tat` e o compare-and-set, então quatro threads o perdiam com muito mais frequência, e cada perda estaciona a thread. O caminho async, que tenta de novo na hora, também lia o relógio de novo depois de cada disputa perdida.
+- **A correção.** O relógio é lido primeiro outra vez. Uma permissão livre é tomada com esse horário, já que um horário mais antigo só pode fazer uma espera parecer mais longa. Antes de uma espera ou de uma rejeição o relógio é lido de novo, depois de `tat`, então o `RateLimiterLincheckTest` mantém sua especificação exata. Uma chamada async que perdeu a disputa lê de novo só `tat`, como na 1.0.
+- **O que custa: uma rejeição lê o relógio duas vezes**, 34 → 68 ns com uma e com quatro threads. O Resilience4j rejeita em 274 ns com uma thread e 1623 ns com quatro (`RateLimiterBenchmark.resilience4jExhausted` na execução completa 1.3.0 → 1.4 do mesmo dia, em 19 máquinas).
+- **Testado e descartado:** ler `tat` duas vezes em volta de uma única leitura do relógio (a rejeição fica em 34 ns): 354 ns com quatro threads e permissões livres, e o caminho async ainda em cerca de 1270 ns.
+- **Por que ninguém viu:** o gate de alocação verifica bytes, não tempo, e nenhuma execução entre a 1.1.0 e a 1.4 mediu o rate limiter com quatro threads.
+- Com uma thread, todas as outras linhas ficam dentro de 3 %.
+
 ## Gate de alocação :id=allocation-gate
 
 O tempo em runners de CI compartilhados é ruído, mas os bytes alocados por operação não são, então o CI usa um gate sobre eles. `./gradlew :benchmark:allocationCheck` executa todo benchmark listado em `benchmark/allocation-budgets.properties` com ajustes curtos em três forks (`-f 3 -wi 3 -w 200ms -i 3 -r 200ms -t 1 -prof gc`) e falha se o fork que menos aloca alcança o seu orçamento + 1 B/op, ou se falta um benchmark nos resultados. Três forks porque o C2 decide uma vez por JVM se faz scalar replacement de um objeto: um fork mantém os mesmos bytes em toda iteração, e o seguinte pode alocar um ou dois objetos a mais. No runner de CI (x86), 21 execuções do gate de um fork mediram `FluxBenchmark.resilience4cataPipelineStack` em 696, 728, 752 e 776 B e `resilience4cataTimeout` de 384 a 440 B, então o gate falhava de vez em quando em mudanças que não alocam nada; um aquecimento mais longo, em vez disso, colocou todo fork no valor mais alto (Apple M1). Uma alocação que o código passa a fazer aparece em todo fork, então o fork mais baixo ainda a pega. A tabela mostra os bytes de todo fork. Ele imprime uma tabela e escreve `benchmark/build/jmh/allocation-report.md`; o workflow `alloc-gate` o executa em todo PR. Acrescentar um benchmark é uma linha: `<BenchmarkClass>.<method> = <bytes per op>`.

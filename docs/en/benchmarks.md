@@ -786,6 +786,35 @@ section. 3 forks, `-prof gc`, ns/op. AWS Graviton3: 10 `c7g.xlarge` machines (Li
   one thread (79.6 against 422.9 ns), about a tenth with four threads on one instance (217.4 against 2,479.8 ns),
   and a tenth of the bytes. Resilience4j's events carry a `ZonedDateTime`, and its buffer is a queue behind a `StampedLock`.
 
+## The rate limiter under contention, 1.4.0 (2026-12-07, AWS Graviton3) :id=rate-limiter-clock-first
+
+The full 1.3.0 → 1.4 run timed the rate limiter with four threads at 470 to 550 ns per call, with scattered forks, where [the review fixes](#review-fixes) had measured 183.6 ns. Two runs with `infra/bench.sh` on 4 `c7g.xlarge` machines (calibration spread 0.2 % and 0.4 %), 10 forks, four threads, ns/op.
+
+Before and after `80945d9` (1.1.0), which made the rate limiter read its state (`tat`) before the clock:
+
+| | `189ddfe` | `80945d9` |
+|---|---:|---:|
+| Permits free | 183.9 (forks 183 to 184) | 592.4 (forks 261 to 1240) |
+| Async, permits free | 284.5 | 1456.1 |
+| Exhausted, every call rejected | 34.9 | 34.0 |
+| Resilience4j 2.4.0, permits free | 275.7 | 267.5 |
+
+`main` (`341f4d6`) against the fix (`a08af38`):
+
+| | `main` | fix | Resilience4j 2.4.0 (`main` / fix run) |
+|---|---:|---:|---:|
+| Permits free | 513.3 (forks 195 to 2243) | **184.1** (forks 183 to 186) | 269.9 / 268.3 |
+| Async, permits free | 1207.7 | **274.8** | 355.1 / 352.2 |
+| `Mono`, permits free | 1024.2 | **397.5** | 634.9 / 689.1 |
+| Exhausted, every call rejected | 34.0 | 68.1 | — |
+
+- **The cause.** `80945d9` read `tat` before the clock, so that a permit another thread took after the clock read was not judged with that older time, which gave a wait too long and a needless rejection with `maxWait = 0` (found by `RateLimiterLincheckTest`). The clock read, about 34 ns here, then sat between reading `tat` and the compare-and-set, so four threads lost it far more often, and each loss parks. The async path, which retries at once, also read the clock again after every lost race.
+- **The fix.** The clock is read first again. A free permit is taken with that time, since an older time can only make a wait look longer. Before a wait or a rejection the clock is read again, after `tat`, so `RateLimiterLincheckTest` keeps its exact specification. An async call that lost the race reads only `tat` again, as in 1.0.
+- **What it costs: a rejection reads the clock twice**, 34 → 68 ns with one and with four threads. Resilience4j rejects in 274 ns on one thread and 1623 ns with four (`RateLimiterBenchmark.resilience4jExhausted` in the full 1.3.0 → 1.4 run of the same day, on 19 machines).
+- **Tried and dropped:** reading `tat` twice around one clock read (the rejection stays at 34 ns): 354 ns with four threads and permits free, and the async path still at about 1270 ns.
+- **Why no one saw it:** the allocation gate checks bytes, not time, and no run between 1.1.0 and 1.4 timed the rate limiter with four threads.
+- With one thread, every other row is within 3 %.
+
 ## Allocation gate
 
 Timing on shared CI runners is noise, but bytes allocated per operation are not, so CI gates on them. `./gradlew :benchmark:allocationCheck` runs every benchmark listed in `benchmark/allocation-budgets.properties` with short settings in three forks (`-f 3 -wi 3 -w 200ms -i 3 -r 200ms -t 1 -prof gc`) and fails if the fork that allocates least reaches its budget + 1 B/op, or if a benchmark is missing from the results. Three forks because C2 decides once per JVM whether it scalar-replaces an object: a fork keeps the same bytes in every iteration, and the next one can allocate an object or two more. On the CI runner (x86), 21 runs of the one-fork gate measured `FluxBenchmark.resilience4cataPipelineStack` at 696, 728, 752 and 776 B and `resilience4cataTimeout` at 384 to 440 B, so the gate failed now and then on changes that allocate nothing; a longer warm-up put every fork on the higher value instead (Apple M1). An allocation the code starts making shows in every fork, so the lowest fork still catches it. The table shows every fork's bytes. It prints a table and writes `benchmark/build/jmh/allocation-report.md`; the `alloc-gate` workflow runs it on every PR. Adding a benchmark is one line: `<BenchmarkClass>.<method> = <bytes per op>`.
