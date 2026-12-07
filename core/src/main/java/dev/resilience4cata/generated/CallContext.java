@@ -116,7 +116,12 @@ final class CallContext {
      * Several propagators: captured and restored in registration order, closed in reverse order. A restore that
      * throws closes the scopes already opened, in reverse order, before the failure is passed on.
      */
-    private record Composite(ContextPropagator[] propagators) implements ContextPropagator {
+    private static final class Composite implements ContextPropagator {
+        private final ContextPropagator[] propagators;
+
+        Composite(ContextPropagator[] propagators) {
+            this.propagators = propagators;
+        }
 
         @Override
         public Snapshot capture() {
