@@ -15,7 +15,7 @@
 | [native](#native) | 四个编译成 GraalVM 原生镜像的应用，并在镜像内运行它们的测试 | 涉及运行时的 PR、每次合并、每晚 |
 | [stress](#stress) | 在 x86 和 ARM 上用 jcstress 测试无锁策略 | 每次合并、每晚；每周运行更长的版本 |
 | [fuzz](#fuzz) | 用新的种子运行带种子的模型测试和模糊测试 | 每晚 |
-| [platforms](#platforms) | 在 Windows、macOS、最新 JDK 和下一个 early-access JDK 上运行完整构建 | 每周 |
+| [platforms](#platforms) | 在 Windows（以及手动触发时的 macOS）、最新 JDK 和下一个 early-access JDK 上运行完整构建 | 每周 |
 | [mutation](#mutation) | core 的测试能否发现 PIT 对 core 代码所做的改动 | 每周 |
 | [soak](#soak) | 两小时负载，寻找任何会增长的东西 | 每周 |
 | [AWS 基准测试](#aws) | 与 Resilience4j 对比的每次调用时间和内存分配、竞争下的长尾、CPU 受限的服务 | 发布之前，或改动涉及热路径时 |
@@ -120,7 +120,7 @@
 
 ### platforms :id=platforms
 
-在 Windows 和 macOS、最新的 JDK（27）以及下一个 early-access 构建（28-ea）上运行完整构建。这些环境中的路径、行尾、环境变量、时钟和线程调度都不同。JDK 28-ea 的 job 会显示结果，但不会让 workflow 失败。它的失败来自尚不支持它的测试工具（BlockHound、Spring 的 CGLIB 代理、Quarkus 的 dev mode），而库自己的测试都通过。
+在 Windows、最新的 JDK（27）以及下一个 early-access 构建（28-ea）上运行完整构建；手动触发并勾选 *Include macOS* 时也在 macOS 上运行。这些环境中的路径、行尾、环境变量、时钟和线程调度都不同。macOS 不在每周运行中：GitHub 会把定时运行推迟数小时，此时其 macOS runner 经常一直不接这个 job（2026-11-23 和 2026-12-07 都在 15 分钟后被取消）。维护者在 Apple silicon 的 macOS 上构建，与 `macos-15` runner 相同，并在每次发布前手动运行一次。JDK 28-ea 的 job 会显示结果，但不会让 workflow 失败。它的失败来自尚不支持它的测试工具（BlockHound、Spring 的 CGLIB 代理、Quarkus 的 dev mode），而库自己的测试都通过。
 
 ### mutation :id=mutation
 

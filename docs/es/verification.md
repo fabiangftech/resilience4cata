@@ -15,7 +15,7 @@ Cada comprobación es un comando de Gradle que también se ejecuta en local. Los
 | [native](#native) | Cuatro aplicaciones compiladas a imágenes nativas de GraalVM, con sus tests ejecutados dentro de las imágenes | PRs que tocan el runtime, cada merge, cada noche |
 | [stress](#stress) | Las políticas lock-free bajo jcstress, en x86 y ARM | Cada merge, cada noche; corridas más largas cada semana |
 | [fuzz](#fuzz) | Los tests de modelo y de fuzz con semilla, con semillas nuevas | Cada noche |
-| [platforms](#platforms) | El build completo en Windows, macOS, el JDK más reciente y el siguiente JDK early-access | Cada semana |
+| [platforms](#platforms) | El build completo en Windows (y macOS a mano), el JDK más reciente y el siguiente JDK early-access | Cada semana |
 | [mutation](#mutation) | Si los tests de core detectan los cambios que PIT hace al código de core | Cada semana |
 | [soak](#soak) | Dos horas de carga, buscando cualquier cosa que crezca | Cada semana |
 | [Benchmarks en AWS](#aws) | Tiempo y allocations por llamada frente a Resilience4j, colas con contención, servicios con un límite de CPU | Antes de una versión, o cuando un cambio toca un camino caliente |
@@ -120,7 +120,7 @@ Un fallo nombra su semilla y el comando que la repite. Una semilla que encuentra
 
 ### platforms :id=platforms
 
-El build completo en Windows y macOS, en el JDK más reciente (27) y en el siguiente build early-access (28-ea). Allí cambian las rutas, los finales de línea, las variables de entorno, el reloj y la planificación de threads. El job de JDK 28-ea muestra su resultado sin hacer fallar el workflow. Sus fallos vienen de herramientas de test que aún no lo soportan (BlockHound, los proxies CGLIB de Spring, el dev mode de Quarkus), mientras que los tests propios de la librería pasan.
+El build completo en Windows, en el JDK más reciente (27) y en el siguiente build early-access (28-ea), y en macOS cuando se lanza a mano con *Include macOS*. Allí cambian las rutas, los finales de línea, las variables de entorno, el reloj y la planificación de threads. macOS no está en la corrida semanal: GitHub arranca las corridas programadas con horas de retraso, y entonces sus runners de macOS a menudo nunca toman el job (cancelado a los 15 minutos el 2026-11-23 y el 2026-12-07). Los mantenedores compilan en macOS sobre Apple silicon, como el runner `macos-15`, y se lanza a mano antes de cada release. El job de JDK 28-ea muestra su resultado sin hacer fallar el workflow. Sus fallos vienen de herramientas de test que aún no lo soportan (BlockHound, los proxies CGLIB de Spring, el dev mode de Quarkus), mientras que los tests propios de la librería pasan.
 
 ### mutation :id=mutation
 

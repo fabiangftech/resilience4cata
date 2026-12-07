@@ -1,8 +1,11 @@
 # The whole build where build.yml does not run it, weekly and by hand:
 # - newest-jdk: the tests on the latest feature release and on the next release's early-access build (Gradle itself
 #   stays on JDK 25), so that a change in a newer JDK shows here before users meet it;
-# - os: Windows and macOS (build.yml runs on Linux only): file paths, line ends, environment variables, the clock
-#   and thread scheduling differ there.
+# - os: Windows weekly, and macOS when run by hand with "include macOS" (build.yml runs on Linux only): file paths,
+#   line ends, environment variables, the clock and thread scheduling differ there. macOS is not in the weekly run:
+#   GitHub starts scheduled runs hours late, at the busiest time, and its macOS runners then often never pick the job
+#   up (cancelled after 15 minutes on 2026-11-23 and 2026-12-07); the maintainers build on macOS (Apple silicon, like
+#   macos-15) locally. Run it by hand before a release.
 # Not on every PR: the Windows build alone takes far longer than build.yml. --continue: a weekly run shows every
 # failure, not only the first. Locally, the same command as build.yml:
 #   ./gradlew build -PtestJdk=27
@@ -12,6 +15,11 @@ on:
   schedule:
     - cron: '23 4 * * 1'
   workflow_dispatch:
+    inputs:
+      macos:
+        description: 'Include macOS'
+        type: boolean
+        default: false
   pull_request:
     paths:
       - '.github/workflows/platforms.yml'
@@ -93,7 +101,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, macos-15]
+        # macOS only when run by hand with the box checked (a scheduled or PR run has no inputs: false).
+        os: ${{ fromJSON(inputs.macos && '["windows-2025", "macos-15"]' || '["windows-2025"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
