@@ -15,7 +15,7 @@
 
   var REPO = 'fabiangftech/resilience4cata';
   var BRANCH = 'main';
-  var POLICIES = ['retry', 'circuit-breaker', 'rate-limiter', 'timeout', 'bulkhead', 'fallback'];
+  var POLICIES = ['retry', 'hedge', 'circuit-breaker', 'rate-limiter', 'adaptive-limit', 'timeout', 'bulkhead', 'fallback'];
 
   var I18N = {
     en: {
@@ -74,8 +74,10 @@
 
   var ICONS = {
     'retry': '<path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4.5V8.5H16"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/>',
+    'hedge': '<path d="M3 8h13"/><path d="M13 5l3 3-3 3"/><path d="M8 16h13"/><path d="M18 13l3 3-3 3"/>',
     'circuit-breaker': '<path d="M2 16h4.5"/><circle cx="8" cy="16" r="1.6"/><path d="M9.2 15 L17 7.5"/><circle cx="16.5" cy="16" r="1.6"/><path d="M18 16h4"/>',
     'rate-limiter': '<path d="M4 4h16l-5.5 6h-5z"/><path d="M12 10v1.5"/><circle cx="12" cy="15" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="20" r="1.3" fill="currentColor" stroke="none"/>',
+    'adaptive-limit': '<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/><circle cx="12" cy="17" r="1.4" fill="currentColor" stroke="none"/>',
     'timeout': '<circle cx="12" cy="13.5" r="7"/><path d="M12 13.5V9.5"/><path d="M10 3h4"/><path d="M12 3v3.5"/><path d="M18.2 6.8l1.4-1.4"/>',
     'bulkhead': '<path d="M3 8h18l-1.8 8.4a2 2 0 0 1-2 1.6H6.8a2 2 0 0 1-2-1.6z"/><path d="M9 8v10"/><path d="M15 8v10"/><path d="M12 8V4.5"/>',
     'fallback': '<path d="M3 7h10"/><path d="M15.5 5.5l3 3"/><path d="M18.5 5.5l-3 3"/><path d="M7.5 7c0 6 3 10 8.5 10H21"/><path d="M18 14l3 3-3 3"/>'
@@ -280,11 +282,11 @@
       var pres = inner.match(/<pre[\s>][\s\S]*?<\/pre>/g) || [];
       if (pres.length < 2) return inner;
       var abridged = /not-compiled:[^>]*abridged/i.test(inner);
-      return '<div class="r4c-compare">' +
+      return '<div class="r4c-compare-wrap"><div class="r4c-compare">' +
         '<div class="r4c-compare__pane r4c-compare__src"><div class="r4c-compare__label"><b>' + L.youWrite + '</b></div>' + pres[0] + '</div>' +
         '<div class="r4c-compare__pane r4c-compare__gen"><div class="r4c-compare__label"><b>' + L.processorWrites + '</b><span>' +
         (abridged ? L.abridged : L.generated) + '</span></div>' + pres[1] + '</div>' +
-        '</div>';
+        '</div></div>';
     });
   }
 
