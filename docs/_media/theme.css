@@ -34,6 +34,7 @@
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --s8: 64px; --s9: 96px;
   --r-code: 4px; --r-panel: 8px; --r-mark: 9px;
+  --scroll-shade: rgba(0, 0, 0, .16);
   --top-h: 57px;
   --side-w: 264px;
   --toc-w: 220px;
@@ -51,6 +52,7 @@
     --series-r4c: #BC8300; --series-r4j: #5B8DE8;
     --code-ink: #E3E6DF; --code-comment: #8A939C; --code-kw: #D7A4F0; --code-str: #8FD6A8;
     --code-type: #8DB8FF; --code-annot: #FFD25A; --code-annot-bg: #2A2410; --code-num: #F0B44C;
+    --scroll-shade: rgba(0, 0, 0, .7);
   }
 }
 :root[data-theme="dark"] {
@@ -65,6 +67,7 @@
   --series-r4c: #BC8300; --series-r4j: #5B8DE8;
   --code-ink: #E3E6DF; --code-comment: #8A939C; --code-kw: #D7A4F0; --code-str: #8FD6A8;
   --code-type: #8DB8FF; --code-annot: #FFD25A; --code-annot-bg: #2A2410; --code-num: #F0B44C;
+  --scroll-shade: rgba(0, 0, 0, .7);
 }
 
 /* ---------------------------------------------------------------- base */
@@ -230,6 +233,8 @@ section.content {
 }
 /* policy icons in the nav */
 .sidebar-nav a[href$="/policies/retry"]::before,
+.sidebar-nav a[href$="/policies/hedge"]::before,
+.sidebar-nav a[href$="/policies/adaptive-limit"]::before,
 .sidebar-nav a[href$="/policies/circuit-breaker"]::before,
 .sidebar-nav a[href$="/policies/rate-limiter"]::before,
 .sidebar-nav a[href$="/policies/timeout"]::before,
@@ -240,6 +245,8 @@ section.content {
 }
 .sidebar-nav li.active > a::before { background: var(--ink) !important; }
 .sidebar-nav a[href$="/policies/retry"] { --icon: url(icons/retry.svg); }
+.sidebar-nav a[href$="/policies/hedge"] { --icon: url(icons/hedge.svg); }
+.sidebar-nav a[href$="/policies/adaptive-limit"] { --icon: url(icons/adaptive-limit.svg); }
 .sidebar-nav a[href$="/policies/circuit-breaker"] { --icon: url(icons/circuit-breaker.svg); }
 .sidebar-nav a[href$="/policies/rate-limiter"] { --icon: url(icons/rate-limiter.svg); }
 .sidebar-nav a[href$="/policies/timeout"] { --icon: url(icons/timeout.svg); }
@@ -375,7 +382,7 @@ section.content {
 .markdown-section .docsify-tabs__tab:focus-visible { outline-offset: -3px; }
 .markdown-section .docsify-tabs__content { padding: 0; }
 .markdown-section .docsify-tabs__tab--active + .docsify-tabs__content { padding: var(--s3) var(--s4); background: var(--surface); }
-.markdown-section .docsify-tabs__content > pre, .markdown-section .docsify-tabs__content > .r4c-compare { margin: var(--s2) 0; }
+.markdown-section .docsify-tabs__content > pre, .markdown-section .docsify-tabs__content > .r4c-compare-wrap > .r4c-compare { margin: var(--s2) 0; }
 .markdown-section .docsify-tabs__content > pre:only-child { margin: calc(-1 * var(--s3)) calc(-1 * var(--s4)); border: 0; border-radius: 0; }
 .markdown-section .docsify-tabs__content > p:last-child { margin-bottom: var(--s1); }
 
@@ -404,7 +411,7 @@ section.content {
 .r4c-callout pre { margin: var(--s2) 0; }
 
 /* ---------------------------------------------------------------- compare: you write / the processor writes */
-.r4c-compare { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); border: 1px solid var(--rule-strong);
+.r4c-compare { display: grid; grid-template-columns: fit-content(44%) minmax(0, 1fr); border: 1px solid var(--rule-strong);
   border-radius: var(--r-panel); overflow: hidden; margin: var(--s4) 0 var(--s5); background: var(--surface); }
 .r4c-compare__pane { min-width: 0; display: flex; flex-direction: column; }
 .r4c-compare__label { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s3); padding: 7px var(--s4);
@@ -415,6 +422,29 @@ section.content {
 .r4c-compare__gen { border-left: 1px solid var(--rule-strong); background: var(--surface-gen); }
 .markdown-section .r4c-compare__gen pre { background: var(--surface-gen); color: color-mix(in srgb, var(--code-ink) 82%, var(--surface-gen)); max-height: 560px; }
 .r4c-compare pre[data-lang]::after { content: none; }
+/* Side by side only where both fit: in a narrower article the generated code goes under the source, full width,
+   instead of being cut on the right. */
+.r4c-compare-wrap { container: r4c-compare / inline-size; }
+@container r4c-compare (max-width: 880px) {
+  .r4c-compare { grid-template-columns: minmax(0, 1fr); }
+  .r4c-compare__gen { border-left: 0; border-top: 1px solid var(--rule-strong); }
+}
+/* The source pane takes the width of its code (up to 44 %) and the generated code the rest. Shadows on the
+   generated code's edges say there is more to scroll to: the "local" layers move with the content and cover a
+   shadow once its edge is reached (scroll shadows, no script). */
+.markdown-section .r4c-compare__gen pre, .r4c-pane-gen pre {
+  --cover: var(--surface-gen); --shade: var(--scroll-shade);
+  background:
+    linear-gradient(to right, var(--cover) 40%, transparent) left center / 24px 100% no-repeat local,
+    linear-gradient(to left, var(--cover) 40%, transparent) right center / 24px 100% no-repeat local,
+    linear-gradient(to bottom, var(--cover) 40%, transparent) center top / 100% 24px no-repeat local,
+    linear-gradient(to top, var(--cover) 40%, transparent) center bottom / 100% 24px no-repeat local,
+    radial-gradient(farthest-side at 0 50%, var(--shade), transparent) left center / 10px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, var(--shade), transparent) right center / 10px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 50% 0, var(--shade), transparent) center top / 100% 10px no-repeat scroll,
+    radial-gradient(farthest-side at 50% 100%, var(--shade), transparent) center bottom / 100% 10px no-repeat scroll,
+    var(--cover);
+}
 
 /* ---------------------------------------------------------------- facts strip */
 .r4c-facts { margin: 0 0 var(--s6); }
@@ -583,7 +613,7 @@ section.content {
 .r4c-home .install-note { font-size: 13px; color: var(--ink-3); margin: var(--s2) 0 0; }
 
 /* the compile panel */
-.r4c-compile { margin-top: var(--s7); display: grid; grid-template-columns: minmax(0, 1fr) 92px minmax(0, 1.25fr);
+.r4c-compile { margin-top: var(--s7); display: grid; grid-template-columns: fit-content(44%) 92px minmax(0, 1fr);
   border: 1px solid var(--rule-strong); border-radius: var(--r-panel); background: var(--surface); overflow: hidden; }
 .r4c-pane { min-width: 0; display: flex; flex-direction: column; }
 .r4c-pane-head { display: flex; align-items: baseline; gap: var(--s3); padding: var(--s3) var(--s4);
