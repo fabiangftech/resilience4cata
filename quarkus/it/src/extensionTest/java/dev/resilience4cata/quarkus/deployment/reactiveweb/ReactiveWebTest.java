@@ -241,16 +241,33 @@ class ReactiveWebTest {
         assertThat(events("/rate-ticks/eur")).containsExactly("eur closed");
     }
 
-    private static void awaitUntil(BooleanSupplier condition) {
+    /**
+     * Waits up to 10 s for {@code condition}. An instance the registry has not created yet (its bean is created on the
+     * first request) counts as not yet. On a timeout the failure gives the backend's counters and every bulkhead's
+     * calls, so that a failure on CI says which condition was not met and how far it got.
+     */
+    private void awaitUntil(BooleanSupplier condition) {
         long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
-        while (!condition.getAsBoolean()) {
-            assertThat(System.nanoTime() - deadline).as("waited too long").isNegative();
+        while (!holds(condition)) {
+            if (System.nanoTime() - deadline >= 0) {
+                throw new AssertionError("waited 10 s; backend calls=" + backend.calls.get() + " cancellations="
+                        + backend.cancellations.get() + ", bulkheads " + registry.snapshot().bulkheads().stream()
+                                .map(b -> b.id() + "=" + b.concurrentCalls()).toList());
+            }
             try {
                 Thread.sleep(10);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new IllegalStateException(e);
             }
+        }
+    }
+
+    private static boolean holds(BooleanSupplier condition) {
+        try {
+            return condition.getAsBoolean();
+        } catch (IllegalArgumentException notCreatedYet) { // R4C-REG-009
+            return false;
         }
     }
 }
