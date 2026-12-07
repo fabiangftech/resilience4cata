@@ -20,7 +20,8 @@ concurrency:
 jobs:
   sonar:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # The whole build with coverage: 21 to 25 minutes in December 2026, so 30 cut it off at its last step.
+    timeout-minutes: 45
     env:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
     steps:
