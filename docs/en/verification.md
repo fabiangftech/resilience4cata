@@ -49,7 +49,7 @@ The pipelines publish the JUnit reports only when a job fails. The latest full s
 
 ### sonar :id=sonar
 
-`./gradlew build -Pcoverage :examples:testCodeCoverageReport sonar` measures coverage over the unit and end-to-end tests and sends it to [SonarCloud](https://sonarcloud.io/project/overview?id=fabiangftech_resilience4cata). The analysis of `main` at `51bf47a` (2026-12-01):
+`./gradlew classes :examples:testCodeCoverageReport sonar -Pcoverage` measures coverage over the unit and end-to-end tests and sends it to [SonarCloud](https://sonarcloud.io/project/overview?id=fabiangftech_resilience4cata). The analysis of `main` at `51bf47a` (2026-12-01):
 
 | Measure | Value |
 |---|---:|

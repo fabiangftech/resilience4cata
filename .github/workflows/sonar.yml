@@ -1,6 +1,9 @@
 # SonarCloud analysis with coverage (https://sonarcloud.io/project/overview?id=fabiangftech_resilience4cata).
 # One command, the same as locally (with SONAR_TOKEN in the environment):
-#   ./gradlew build -Pcoverage :examples:testCodeCoverageReport sonar --no-configuration-cache
+#   ./gradlew classes :examples:testCodeCoverageReport sonar -Pcoverage --no-configuration-cache
+# Only what the analysis needs: the classes, and the tests that feed the coverage report (the `test` suites of the
+# modules examples aggregates, and quarkus:it's extensionTest). The rest of `build` (javadoc, the minimum* test
+# suites, quarkus:it-minimum, stress) does not change the coverage, and the build workflow already runs it.
 # SONAR_TOKEN is a repository secret. Pull requests from forks do not get it, so they skip the analysis.
 name: sonar
 
@@ -20,7 +23,7 @@ concurrency:
 jobs:
   sonar:
     runs-on: ubuntu-24.04
-    # The whole build with coverage: 21 to 25 minutes in December 2026, so 30 cut it off at its last step.
+    # The whole build with coverage took 21 to 31 minutes in December 2026; this job no longer runs all of it.
     timeout-minutes: 45
     env:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
@@ -50,7 +53,7 @@ jobs:
       - name: Build, measure coverage and analyse
         if: env.SONAR_TOKEN != ''
         run: >-
-          ./gradlew build -Pcoverage :examples:testCodeCoverageReport sonar --no-configuration-cache
+          ./gradlew classes :examples:testCodeCoverageReport sonar -Pcoverage --no-configuration-cache
           -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64,JAVA_HOME_25_X64
 
       - name: Skipped

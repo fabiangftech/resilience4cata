@@ -49,7 +49,7 @@
 
 ### sonar :id=sonar
 
-`./gradlew build -Pcoverage :examples:testCodeCoverageReport sonar` 测量单元测试和端到端测试的覆盖率，并发送到 [SonarCloud](https://sonarcloud.io/project/overview?id=fabiangftech_resilience4cata)。对 `main` 在 `51bf47a`（2026-12-01）的分析：
+`./gradlew classes :examples:testCodeCoverageReport sonar -Pcoverage` 测量单元测试和端到端测试的覆盖率，并发送到 [SonarCloud](https://sonarcloud.io/project/overview?id=fabiangftech_resilience4cata)。对 `main` 在 `51bf47a`（2026-12-01）的分析：
 
 | 指标 | 数值 |
 |---|---:|

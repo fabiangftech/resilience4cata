@@ -49,7 +49,7 @@ Os pipelines publicam os relatórios JUnit só quando um job falha. O conjunto c
 
 ### sonar :id=sonar
 
-`./gradlew build -Pcoverage :examples:testCodeCoverageReport sonar` mede a cobertura dos testes unitários e de ponta a ponta e a envia ao [SonarCloud](https://sonarcloud.io/project/overview?id=fabiangftech_resilience4cata). A análise de `main` em `51bf47a` (2026-12-01):
+`./gradlew classes :examples:testCodeCoverageReport sonar -Pcoverage` mede a cobertura dos testes unitários e de ponta a ponta e a envia ao [SonarCloud](https://sonarcloud.io/project/overview?id=fabiangftech_resilience4cata). A análise de `main` em `51bf47a` (2026-12-01):
 
 | Medida | Valor |
 |---|---:|
