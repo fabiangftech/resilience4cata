@@ -2,6 +2,7 @@
   - [Instalação](/pt/start/installation.md)
   - [Início rápido](/pt/start/quickstart.md)
   - [Como funciona](/pt/start/how-it-works.md)
+  - [Migrar do Resilience4j](/pt/migrate/from-resilience4j.md)
 - **Políticas**
   - [Visão geral](/pt/policies/README.md)
   - [Retry](/pt/policies/retry.md)
@@ -35,13 +36,13 @@
   - [Códigos de erro](/pt/errors.md)
   - [Javadoc](https://javadoc.io/doc/dev.resilience4cata)
   - [Changelog](/pt/changelog.md)
-- [Desempenho](/pt/performance.md)
-- [Como é testado](/pt/verification.md)
-- [Migrar do Resilience4j](/pt/migrate/from-resilience4j.md)
-- [Perguntas frequentes](/pt/faq.md)
-- [Blog](/pt/blog/README.md)
-- [Sobre](/pt/about.md)
-- **Projeto (para contribuidores)**
+  - [Perguntas frequentes](/pt/faq.md)
+- **Projeto**
+  - [Desempenho](/pt/performance.md)
+  - [Como é testado](/pt/verification.md)
+  - [Blog](/pt/blog/README.md)
+  - [Sobre](/pt/about.md)
+- **Para contribuidores**
   - [Decisões de design](/pt/design.md)
   - [Arquitetura](/pt/architecture.md)
   - [Benchmarks em detalhe](/pt/benchmarks.md)
