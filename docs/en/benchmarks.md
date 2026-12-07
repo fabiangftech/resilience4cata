@@ -755,8 +755,11 @@ contend for its counter, the worst case. Apple M1 (JDK 21), 3 forks, `-prof gc`,
 | `EventHistory` | 43.0 ± 2.3 | 250.9 ± 5.2 | 40 B |
 
 - **Any listener** costs the event and a clock read, on failure paths only; with an empty listener the JIT removes
-  the event itself. That cost is from before 1.4.0, and with four threads failing at once on one instance it is most
-  of the total.
+  the event itself. With four threads, the clock read is most of that row: on macOS `System.nanoTime()` serializes
+  its callers ([time-based window](#circuit-breaker-time-based-window-2026-10-23)). A plain loop of `nanoTime` calls
+  measured 21 ns on one thread and 161 ns with four on this M1, and 32 and 34 ns in Linux on the same machine (Docker,
+  Temurin 21, 4 CPUs), where the call has no shared state. So on Linux the four-thread rows should sit far lower; not
+  measured with this benchmark.
 - **The history adds** 15 ns on one thread and 76 ns with four on the same instance, and the event it keeps (40 B for
   a `Retrying`). A successful call publishes nothing and pays nothing.
 
