@@ -56,6 +56,12 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
     private final long maxDurationNanos;
     /** {@code maxDuration} or a budget is set: {@link #start()} has work to do. One field, read on every call. */
     private final boolean startsSlow;
+    /**
+     * What {@link #startSlow()} returns without reading the clock: {@code 1} while calls are counted, {@code 0}
+     * otherwise; {@code -1} when it must read the clock ({@code maxDuration} or {@code recordLatency}). One field,
+     * so that a retry with a budget reads no more than it did before call counts existed.
+     */
+    private final long idleStart;
     /** {@code null} without a retry budget; read only by {@link #startSlow()}, after failures and by snapshots. */
     private final @Nullable RetryBudget budget;
     // One ClassValue per policy, as before classifiers: every extra ClassValue on the same exception class
@@ -105,6 +111,7 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
         this.budget = config.enabled() && config.hasBudget() ? new RetryBudget(config, environment.ticker.getAsLong()) : null;
         this.calls = CallCounters.of(config.recordCalls(), config.recordLatency(), CallCounters.RETRY);
         this.startsSlow = maxDurationNanos > 0 || budget != null || calls != null;
+        this.idleStart = idleStart(maxDurationNanos > 0 || config.recordLatency(), calls != null);
         this.verdicts = new Classification(config.retryOn(), config.abortOn());
         this.ticker = environment.ticker;
         this.sleeper = environment.sleeper;
@@ -151,8 +158,20 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
         if (retryBudget != null) {
             retryBudget.onCall();
         }
-        long start = maxDurationNanos > 0 || config.recordLatency() ? ticker.getAsLong() : 0L;
-        return start == 0L && calls != null ? 1L : start; // never 0 while calls are counted
+        long idle = idleStart;
+        return idle >= 0 ? idle : clockStart();
+    }
+
+    private static long idleStart(boolean readsClock, boolean counts) {
+        if (readsClock) {
+            return -1L;
+        }
+        return counts ? 1L : 0L;
+    }
+
+    private long clockStart() {
+        long now = ticker.getAsLong();
+        return now == 0L && calls != null ? 1L : now; // never 0 while calls are counted
     }
 
     /**
