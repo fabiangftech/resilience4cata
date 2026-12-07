@@ -69,6 +69,34 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
 
 按照设计，**没有按调用的计数器**（没有"成功调用数"或延迟总计）：每次调用都更新的计数器会成为热路径上的共享写操作。如果你需要调用计数或延迟，请在你自己的代码中围绕调用测量，或使用 HTTP 客户端或框架的指标。
 
+### 事件历史 :id=history
+
+`EventHistory`（从 1.4.0 起）是一个监听器，它为每个实例 id 保留最近的事件，供展示最近发生了什么的页面或端点使用。除非你注册它，否则它是关闭的；[Spring Boot](spring.md#events)、[Micronaut](micronaut.md#events) 和 [Quarkus](quarkus.md#dev-ui) 集成会在设置了缓冲区大小时注册一个。
+
+<!-- snippet: observability-history -->
+```java
+EventHistory history = EventHistory.create(50); // the last 50 events of each instance id
+ResilienceRegistry registry = ResilienceRegistry.builder()
+        .listen(ResilienceEvent.class, history)
+        .build();
+```
+
+<!-- snippet: observability-history-read -->
+```java
+List<ResilienceEvent> recent = history.events("payments"); // oldest first
+Map<String, Object> json = history.toMap("payments"); // {"events": [{"id": ..., "type": ..., "time": ...}]}
+```
+
+- **读取**：`ids()`、`events(id)` 和 `events()`（所有实例）返回按发布时样子的记录，最早的在前。`toMap()` 和 `toMap(id)` 返回 `{"events": [...]}`，即端点的 JSON：每个事件都有其 `id`、`type`（`Retry.Retrying`、`CircuitBreaker.StateTransition`、…）、`time`（ISO-8601）和字段，时长为 ISO-8601 字符串，失败为 `{"type": <class name>, "message": ...}`（`contract/event-json.txt` 列出了每个路径）。读取从不阻塞调用；读取期间发布的事件可能不在那次读取的结果中。
+- **当天时间**：事件只携带注册表时钟的 `nanoTime`，因此 `time` 在读取时计算：现在减去事件发生距今的时长。在测试中它跟随[手动时钟](testing.md)（`EventHistory.create(capacity, ticker, clock)`）。
+- **每个实例都有自己的环**，容纳 `capacity` 个事件，在其第一个事件时创建：繁忙的实例不会挤掉安静实例的事件。实例 id 来自你的代码，因此其数量是有限的。
+
+> [!WARNING]
+> **开启历史会让每个事件都产生分配。** 没有监听器时，策略根本不创建事件（[事件的开销](#cost)）；历史监听每种类型，因此每次拒绝、重试、超时和降级都会分配其记录并读取时钟。成功的调用仍然不发布任何东西。历史还会**保留** `Retrying`、`GaveUp`、`Failed` 和 `Applied` 事件的**失败**，连同其堆栈跟踪以及它们引用的一切，直到被更新的事件替换：每个实例最多 `capacity` 个。保持较小的大小（几十个，而不是几千个）。
+
+> [!MEASURED]
+> 失败一次的重试，在单线程下没有监听器时耗时 7 ns，开启历史时耗时 43 ns；四个线程同时在一个实例上失败时为 13 和 251 ns，其中 175 ns 是任何监听器都有的开销（[基准测试](../benchmarks.md#event-history)）。
+
 ## 快照 :id=snapshots
 
 `registry.snapshot()` 返回一个 `ResilienceSnapshot`，每个策略一个列表，各自按实例 id 排序。它在你调用时构建，绝不在调用路径上，并且可能分配内存并遍历熔断器窗口：请在抓取或健康检查时调用它，而不是每个请求都调用。

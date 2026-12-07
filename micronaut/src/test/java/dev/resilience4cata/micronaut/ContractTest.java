@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
 import java.util.TreeSet;
@@ -78,6 +79,21 @@ class ContractTest {
                 lines.add("endpoint " + kind + " " + method.getMethodName() + parameters);
                 method.stringValue(Sensitive.class, "property")
                         .ifPresent(property -> lines.add("property endpoints.resilience4cata." + property));
+            }
+        }
+        // The events endpoint exists only with a history: the lines of the first endpoint have no endpoint id.
+        try (ApplicationContext context = ApplicationContext.run(Map.of(MicronautSettings.PREFIX + ".events.buffer-size", "1"))) {
+            BeanDefinition<ResilienceEventsEndpoint> definition = context.getBeanDefinition(ResilienceEventsEndpoint.class);
+            for (ExecutableMethod<ResilienceEventsEndpoint, ?> method : definition.getExecutableMethods()) {
+                if (!method.hasAnnotation(Read.class)) {
+                    continue;
+                }
+                StringJoiner parameters = new StringJoiner(",", "(", ")");
+                for (Argument<?> argument : method.getArguments()) {
+                    parameters.add(argument.getAnnotationMetadata().hasAnnotation(Selector.class)
+                            ? "{" + argument.getName() + "}" : argument.getName());
+                }
+                lines.add("endpoint resilience4cataevents read " + method.getMethodName() + parameters);
             }
         }
         for (ResilienceEndpoint.CircuitBreakerOperation value : ResilienceEndpoint.CircuitBreakerOperation.values()) {

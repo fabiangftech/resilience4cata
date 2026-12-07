@@ -942,7 +942,7 @@ a configuração com `config.applyTo(builder)`.
   `resilience4cata.micronaut.health.down-when-open` (`*` para todos). Ele não é nem `@Liveness` nem `@Readiness`, então
   conta apenas em `/health`.
 - **Endpoint**: `GET /resilience4cata` retorna `registry.snapshot()` como JSON ([seu formato](observability.md#snapshots)), e `GET /resilience4cata/{instance}`
-  as políticas de um id de instância. Ele não guarda histórico de eventos. Como os próprios endpoints do Micronaut, ele
+  as políticas de um id de instância. Os últimos eventos são um endpoint separado ([histórico de eventos](#events)). Como os próprios endpoints do Micronaut, ele
   é sensível por padrão: configure-o com `endpoints.resilience4cata.enabled` e
   `endpoints.resilience4cata.sensitive`.
 - **Forçar a abertura de um breaker, ou reiniciá-lo**: `POST /resilience4cata/{instance}` com
@@ -951,6 +951,30 @@ a configuração com `config.applyTo(builder)`.
   instância depois da mudança: 404 quando nenhum circuit breaker tem esse id, 400 para outro valor. Como a operação
   de escrita do endpoint `loggers` do Micronaut, ela continua sensível quando as leituras não são, até que
   `endpoints.resilience4cata.write-sensitive` seja `false`.
+
+### Histórico de eventos :id=events
+
+A partir da 1.4.0, `resilience4cata.micronaut.events.buffer-size` acima de 0 guarda os últimos eventos de cada id de
+instância num bean [`EventHistory`](observability.md#history) e acrescenta o endpoint `resilience4cataevents`:
+`GET /resilience4cataevents` retorna os eventos de todas as instâncias e `GET /resilience4cataevents/{instance}` os
+de uma, do mais antigo ao mais recente (404 quando nenhuma política tem esse id). Como o endpoint `resilience4cata`,
+ele é sensível por padrão.
+
+```yaml
+resilience4cata:
+  micronaut:
+    events:
+      buffer-size: 50
+endpoints:
+  resilience4cataevents:
+    sensitive: false
+```
+
+Cada evento tem o seu `id`, `type` (`Retry.Retrying`, `CircuitBreaker.StateTransition`, …), `time` e campos
+([o JSON](observability.md#history)). O padrão, 0, não guarda nada e não tem endpoint, porque o histórico faz toda
+rejeição, retry e fallback alocar o seu evento e guarda as falhas que ele contém
+([custo e memória](observability.md#history)). Um valor que não é um número de 0 ou mais faz a inicialização falhar
+([`R4C-MN-006`](../errors.md#r4c-mn-006)). O histórico usa o bean `Ticker` da aplicação quando existe um.
 
 ### OpenTelemetry :id=opentelemetry
 
@@ -1102,8 +1126,8 @@ a 3,6 KB por chamada.
   ([`R4C-MN-005`](../errors.md#r4c-mn-005)) a menos que seja permitido.
 - Os métodos que o construtor chama em `this` rodam antes de as políticas serem configuradas
   ([classes anotadas](annotated-classes.md)).
-- Nenhum histórico de eventos no endpoint, cuja única operação de escrita é a de um breaker (`force-open`, `reset`),
-  e nenhum refresh da configuração. Micronaut 4 e Java 21: [Micronaut 4](#micronaut-4).
+- A única operação de escrita do endpoint é a de um breaker (`force-open`, `reset`); nenhum refresh da configuração. O
+  [histórico de eventos](#events) fica desligado por padrão. Micronaut 4 e Java 21: [Micronaut 4](#micronaut-4).
 
 **Comparado com `micronaut-retry` e resilience4j-micronaut.** Ambos funcionam através da AOP `@Around` do Micronaut: toda
 chamada com advice passa por uma cadeia de interceptadores de método em tempo de execução, e a configuração é buscada por método.

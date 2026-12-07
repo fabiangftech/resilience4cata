@@ -115,6 +115,9 @@ Los endpoints de Actuator de Resilience4j listan los eventos recientes (`/actuat
 - **Hecho cuando:** los archivos de contrato de los endpoints tienen las rutas nuevas, y las guías dicen cuánto cuesta
   encenderlo.
 
+**Hecho** en #219, para la 1.4.0: `EventHistory`, el endpoint `resilience4cataevents` de Spring Boot y Micronaut, la
+página *Events* de la Dev UI de Quarkus ([observabilidad](guides/observability.md#history), [diseño](design.md#event-history)).
+
 ## Más allá de Resilience4j :id=beyond
 
 El procesador de anotaciones ve todas las políticas de un método, su orden y sus valores antes de que el código se

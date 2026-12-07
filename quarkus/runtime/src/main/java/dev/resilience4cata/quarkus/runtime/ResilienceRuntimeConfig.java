@@ -30,6 +30,13 @@ public interface ResilienceRuntimeConfig {
      */
     Health health();
 
+    /**
+     * The history of the last events of each instance, shown on the Dev UI's Events page.
+     *
+     * @return the event settings
+     */
+    Events events();
+
     /** What a startup check of the instance ids does with an unknown id. */
     enum VerifyInstances {
         /** Fail the startup. */
@@ -38,6 +45,19 @@ public interface ResilienceRuntimeConfig {
         WARN,
         /** Do not check. */
         OFF
+    }
+
+    /** The history of the last events of each instance. */
+    interface Events {
+
+        /**
+         * The events kept per policy instance, for the Dev UI's Events page. 0 (the default) keeps none: policies
+         * then create no event unless another listener is registered.
+         *
+         * @return the events per instance
+         */
+        @WithDefault("0")
+        int bufferSize();
     }
 
     /** The health check. */

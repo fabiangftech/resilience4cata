@@ -215,7 +215,7 @@ Aditivo, então não bloqueia o congelamento. Aproximadamente em ordem de valor.
   - [x] Fase 1 (1.4.0): [Retrofit e Vert.x](roadmap.md#retrofit-vertx), testados e documentados (#208).
   - [x] Fase 2 (1.4.0): [transição automática para half-open](roadmap.md#auto-half-open), opt-in (#213).
   - [x] Fase 2 (1.4.0): [espera crescente no estado open](roadmap.md#open-backoff) (#214).
-  - [ ] Fase 2 (1.4.0): [endpoints de histórico de eventos](roadmap.md#event-endpoints), opt-in.
+  - [x] Fase 2 (1.4.0): [endpoints de histórico de eventos](roadmap.md#event-endpoints), opt-in (#219).
   - [x] Fase 2 (1.4.0): [um manifesto dos métodos protegidos](roadmap.md#manifest), escrito em tempo de compilação (#216).
   - [x] Fase 2 (1.4.0): [orçamentos de tempo](roadmap.md#time-budgets), verificados em tempo de compilação e na inicialização (#218).
   - [ ] Fase 3 (1.5.0): [deadlines entre chamadas](roadmap.md#deadlines).

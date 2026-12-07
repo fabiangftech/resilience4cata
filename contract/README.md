@@ -8,6 +8,7 @@ starting with `#` are comments.
 |---|---|---|
 | `metrics.txt` | metric names, types, units, tag keys and values, in the Micrometer and OpenTelemetry modules | `examples` `ContractTest` |
 | `snapshot-json.txt` | the endpoints' JSON (`ResilienceSnapshot.toMap()`): every path and its JSON type | `examples` `ContractTest` |
+| `event-json.txt` | the JSON of each event in the events endpoints and the Quarkus Dev UI (`EventHistory.toMap`): every event type, path and JSON type | `examples` `EventJsonContractTest` |
 | `error-codes.txt` | every code of `docs/en/errors.md`, retired ones included | `examples` `ContractTest` |
 | `manifest.txt` | the manifest the processor writes with `-Ar4c.manifest=true`: every path and its JSON type, every policy kind | `processor` `ContractTest` |
 | `config-keys.txt` | every policy attribute's key, environment variable, type and enum values | `config` `ContractTest` |

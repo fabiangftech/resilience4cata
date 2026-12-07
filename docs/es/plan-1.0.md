@@ -215,7 +215,7 @@ Aditivo, así que no bloquea congelar la API. Más o menos en orden de valor. Lo
   - [x] Fase 1 (1.4.0): [Retrofit y Vert.x](roadmap.md#retrofit-vertx), probados y documentados (#208).
   - [x] Fase 2 (1.4.0): [paso automático a half-open](roadmap.md#auto-half-open), opcional (#213).
   - [x] Fase 2 (1.4.0): [espera creciente en el estado abierto](roadmap.md#open-backoff) (#214).
-  - [ ] Fase 2 (1.4.0): [endpoints con el historial de eventos](roadmap.md#event-endpoints), opcionales.
+  - [x] Fase 2 (1.4.0): [endpoints con el historial de eventos](roadmap.md#event-endpoints), opcionales (#219).
   - [x] Fase 2 (1.4.0): [un manifiesto de los métodos protegidos](roadmap.md#manifest), escrito al compilar (#216).
   - [x] Fase 2 (1.4.0): [presupuestos de tiempo](roadmap.md#time-budgets), comprobados al compilar y al arrancar (#218).
   - [ ] Fase 3 (1.5.0): [deadlines entre llamadas](roadmap.md#deadlines).

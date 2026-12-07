@@ -917,14 +917,41 @@ aplicados); o bean `ResilienceConfig` continua lá para construí-lo com `config
   `resilience4cata.spring.health.down-when-open` (`*` para todos). Ele não faz parte dos grupos de liveness ou readiness
   a menos que você o adicione.
 - **Endpoint**: `GET /actuator/resilience4cata` devolve `registry.snapshot()` como JSON ([seu formato](observability.md#snapshots)), e
-  `GET /actuator/resilience4cata/{instance}` as policies de um id de instância. Ele não mantém histórico de eventos.
-  Exponha-o como qualquer endpoint: `management.endpoints.web.exposure.include=health,resilience4cata`.
+  `GET /actuator/resilience4cata/{instance}` as policies de um id de instância. Os últimos eventos são um endpoint separado
+  ([histórico de eventos](#events)). Exponha-o como qualquer endpoint: `management.endpoints.web.exposure.include=health,resilience4cata`.
 - **Forçar a abertura de um breaker, ou reiniciá-lo**: `POST /actuator/resilience4cata/{instance}` com
   `{"circuitBreaker": "force-open"}` chama o `forceOpen()` do breaker, que rejeita toda chamada até um reset, e
   `{"circuitBreaker": "reset"}` o seu `reset()`, que o volta a fechado com a janela vazia. A resposta é o snapshot da
   instância depois da mudança: 404 quando nenhum circuit breaker tem esse id, 400 para outro valor. O acesso ao
   endpoint é somente leitura por padrão, então a operação só responde com
   `management.endpoint.resilience4cata.access=unrestricted`. Mantenha-a atrás da segurança do actuator.
+
+### Histórico de eventos :id=events
+
+A partir da 1.4.0, `resilience4cata.spring.events.buffer-size` acima de 0 guarda os últimos eventos de cada id de
+instância num bean [`EventHistory`](observability.md#history) e acrescenta o endpoint `resilience4cataevents`, somente
+leitura: `GET /actuator/resilience4cataevents` devolve os eventos de todas as instâncias e
+`GET /actuator/resilience4cataevents/{instance}` os de uma, do mais antigo ao mais recente (404 quando nenhuma policy
+tem esse id).
+
+```properties
+resilience4cata.spring.events.buffer-size=50
+management.endpoints.web.exposure.include=health,resilience4cata,resilience4cataevents
+```
+
+```json
+{"events": [
+  {"id": "payments", "type": "Retry.Retrying", "time": "2027-01-12T09:30:01.204Z", "attempt": 1, "delay": "PT0.2S",
+   "failure": {"type": "java.net.ConnectException", "message": "Connection refused"}},
+  {"id": "payments", "type": "CircuitBreaker.StateTransition", "time": "2027-01-12T09:30:01.731Z", "from": "CLOSED", "to": "OPEN"}
+]}
+```
+
+O padrão, 0, não guarda nada e não tem endpoint: os endpoints de eventos do Resilience4j vêm ligados por padrão, estes
+não, porque o histórico faz toda rejeição, retry e fallback alocar o seu evento e guarda as falhas que ele contém
+([custo e memória](observability.md#history)). Um tamanho negativo faz a inicialização falhar
+([`R4C-SPR-007`](../errors.md#r4c-spr-007)). O histórico usa o bean `Ticker` da aplicação quando existe um, então
+segue um relógio manual nos testes; um bean `EventHistory` seu o substitui.
 
 ### OpenTelemetry :id=opentelemetry
 
@@ -1063,7 +1090,7 @@ carrega uma classe pelo nome a cada chamada.
   verificação lê os class files, então uma native image a pula: ela roda no build e nos testes na JVM.
 - Métodos que o construtor chama em `this` rodam antes de as policies serem configuradas
   ([classes anotadas](annotated-classes.md)).
-- Sem observações por chamada, sem histórico de eventos no endpoint, sem hot reload da configuração.
+- Sem observações por chamada, sem hot reload da configuração. O [histórico de eventos](#events) fica desligado por padrão.
 - Os restarts do Spring Boot DevTools funcionam: cada restart usa as classes geradas do novo class loader de restart, e
   o trabalho que a biblioteca executa depois (a próxima tentativa de um retry, um timeout assíncrono) roda com esse loader. Um restart constrói um
   novo registry, então as policies recomeçam (breakers fechados, janelas vazias). Uma mudança nas anotações passa a valer

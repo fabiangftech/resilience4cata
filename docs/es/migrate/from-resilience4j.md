@@ -299,7 +299,7 @@ proxies; el procesador de anotaciones genera las clases protegidas y la integrac
 | beans `RegistryEventConsumer`, `getEventPublisher()` | beans `EventListener<…>` |
 | `/actuator/circuitbreakers`, `/actuator/retries`, `/actuator/ratelimiters`… | `/actuator/resilience4cata` (todas las políticas) |
 | `POST /actuator/circuitbreakers/{name}` con `{"updateState": "FORCE_OPEN"}` o `"CLOSE"` | `POST /actuator/resilience4cata/{instance}` con `{"circuitBreaker": "force-open"}` o `"reset"`, cuando el acceso al endpoint es `unrestricted` ([Spring Boot](../guides/spring.md#actuator)); sin `DISABLE` |
-| `/actuator/circuitbreakerevents` y los demás endpoints de eventos | ninguno: no se guarda historial de eventos; usa beans listener o métricas |
+| `/actuator/circuitbreakerevents` y los demás endpoints de eventos | `/actuator/resilience4cataevents` (todas las políticas, `/{instance}` para una), desde 1.4.0 y solo con `resilience4cata.spring.events.buffer-size` mayor que 0 ([historial de eventos](../guides/spring.md#events)) |
 | indicadores de salud, desactivados por defecto (`registerHealthIndicator`) | el indicador `resilience4cata`, activo pero UP con breakers abiertos salvo los listados en `resilience4cata.spring.health.down-when-open` |
 | métricas `resilience4j.circuitbreaker.*`… | métricas `r4c.*` ([Micrometer](../guides/micrometer.md)), con `resilience4cata-micrometer` |
 | `fallbackMethod = "f"` resuelto por reflexión | `@Fallback(method = "f")`, comprobado al compilar |

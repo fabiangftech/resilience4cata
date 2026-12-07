@@ -8,3 +8,5 @@ dev/resilience4cata/examples/TimeBudgetClient.java
 dev/resilience4cata/examples/TimeBudgetEndToEndTest.java
 dev/resilience4cata/examples/docs/policies/QuoteApi.java
 dev/resilience4cata/examples/docs/policies/TimeBudgetPageTest.java
+dev/resilience4cata/examples/EventJsonContractTest.java
+dev/resilience4cata/examples/docs/observability/EventHistoryGuideTest.java

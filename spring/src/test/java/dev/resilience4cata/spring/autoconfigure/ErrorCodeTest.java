@@ -73,6 +73,8 @@ class ErrorCodeTest {
             }
         })));
 
+        reported.addAll(codes(runner.withPropertyValues("resilience4cata.spring.events.buffer-size=-1")));
+
         assertThat(reported).containsExactlyInAnyOrderElementsOf(
                 Arrays.stream(ErrorCode.values()).map(ErrorCode::code).toList());
     }

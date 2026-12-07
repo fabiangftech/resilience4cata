@@ -10,6 +10,8 @@ import dev.resilience4cata.ResilienceRegistry;
 import dev.resilience4cata.ResilienceSnapshot;
 import dev.resilience4cata.RetrySnapshot;
 import dev.resilience4cata.TimeoutSnapshot;
+import dev.resilience4cata.event.EventHistory;
+import dev.resilience4cata.quarkus.runtime.ResilienceEvents;
 import jakarta.inject.Inject;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -33,8 +35,27 @@ public class ResilienceJsonRpcService {
     @SuppressWarnings("java:S2637") // set by ArC right after the constructor, before any call
     ResilienceRegistry registry;
 
+    @Inject
+    @SuppressWarnings("java:S2637") // set by ArC right after the constructor, before any call
+    ResilienceEvents events;
+
     /** Created by ArC. */
     public ResilienceJsonRpcService() {
+    }
+
+    /**
+     * The last events of every instance, oldest first, when {@code quarkus.resilience4cata.events.buffer-size} keeps
+     * them.
+     *
+     * @return {@code enabled}, {@code bufferSize} and {@code events}, each as {@code EventHistory.toMap}
+     */
+    public Map<String, Object> getEvents() {
+        EventHistory history = events.history();
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("enabled", history != null);
+        result.put("bufferSize", history == null ? 0 : history.capacity());
+        result.put("events", history == null ? List.of() : history.toMap().get("events"));
+        return result;
     }
 
     /**

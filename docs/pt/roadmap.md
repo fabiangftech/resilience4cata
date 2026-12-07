@@ -113,6 +113,9 @@ Os endpoints do Actuator do Resilience4j listam eventos recentes (`/actuator/cir
 - **Pronto quando:** os arquivos de contrato dos endpoints têm os novos caminhos, e os guias dizem quanto custa
   ligá-lo.
 
+**Feito** em #219, para a 1.4.0: `EventHistory`, o endpoint `resilience4cataevents` do Spring Boot e do Micronaut, a
+página *Events* do Dev UI do Quarkus ([observabilidade](guides/observability.md#history), [design](design.md#event-history)).
+
 ## Além do Resilience4j :id=beyond
 
 O processador de anotações vê todas as policies de um método, sua ordem e seus valores antes de o código rodar. O

@@ -27,6 +27,7 @@ Esto también se mantiene dentro de una versión mayor:
 - Los nombres de propiedades de las integraciones: `resilience4cata.spring.*`, `resilience4cata.micronaut.*` y `quarkus.resilience4cata.*`.
 - Los nombres y tags de las métricas, iguales en los módulos de Micrometer y OpenTelemetry ([Nombres de métricas](../guides/observability.md#metric-names)). Los nombres siguen separados por puntos, cada meter conserva su tag `name` y las tasas del circuit breaker siguen siendo porcentajes.
 - El JSON de los endpoints de Spring Boot y Micronaut, que es `ResilienceSnapshot.toMap()` ([Snapshots](../guides/observability.md#snapshots)), y sus operaciones: las rutas, las claves del cuerpo de una escritura y los valores que aceptan.
+- El JSON de cada evento en los endpoints `resilience4cataevents` y en la Dev UI de Quarkus, `EventHistory.toMap` ([historial de eventos](../guides/observability.md#history)), desde 1.4.0. Pueden aparecer tipos de evento y campos nuevos.
 - El manifiesto que escribe el procesador con `-Ar4c.manifest=true` ([manifiesto](../guides/configuration.md#manifest)): sus campos y los valores de `kind`. Su `format` se queda en `1`.
 - Los códigos de error como `R4C-ATR-001`. Un código nunca se renumera ni se reutiliza, y un código retirado conserva su sección en la [referencia de errores](../errors.md). El texto de un mensaje puede mejorar en cualquier versión, así que compara por el código, no por el texto.
 

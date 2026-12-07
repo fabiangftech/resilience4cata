@@ -8,7 +8,10 @@ import dev.resilience4cata.quarkus.deployment.fixtures.DevUiService$Resilient;
 import dev.resilience4cata.quarkus.deployment.fixtures.DevUiWarmup;
 import io.quarkus.devui.tests.DevUIJsonRPCTest;
 import io.quarkus.test.QuarkusDevModeTest;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import org.jboss.shrinkwrap.api.asset.StringAsset;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
@@ -17,7 +20,9 @@ class DevUiTest extends DevUIJsonRPCTest {
 
     @RegisterExtension
     static final QuarkusDevModeTest TEST = new QuarkusDevModeTest()
-            .withApplicationRoot(jar -> jar.addClasses(DevUiService.class, DevUiService$Resilient.class, DevUiWarmup.class));
+            .withApplicationRoot(jar -> jar.addClasses(DevUiService.class, DevUiService$Resilient.class, DevUiWarmup.class)
+                    .addAsResource(new StringAsset("quarkus.resilience4cata.events.buffer-size=5\n"),
+                            "application.properties"));
 
     DevUiTest() {
         // The Dev UI names an extension's JsonRPC namespace (and its card) after the artifact its build step comes
@@ -49,6 +54,19 @@ class DevUiTest extends DevUIJsonRPCTest {
                 .isEqualTo("DISABLED");
         assertThat(executeJsonRPCMethod("reset", Map.of("id", "devui")).get("state").asString())
                 .isEqualTo("CLOSED");
+
+        // The breaker's transitions, oldest first, from quarkus.resilience4cata.events.buffer-size.
+        JsonNode events = executeJsonRPCMethod("getEvents");
+        assertThat(events.get("enabled").asBoolean()).isTrue();
+        assertThat(events.get("bufferSize").asInt()).isEqualTo(5);
+        List<String> transitions = new ArrayList<>();
+        for (JsonNode event : events.get("events")) {
+            if (event.get("id").asString().equals("devui")) {
+                assertThat(event.get("type").asString()).isEqualTo("CircuitBreaker.StateTransition");
+                transitions.add(event.get("to").asString());
+            }
+        }
+        assertThat(transitions).containsExactly("FORCED_OPEN", "DISABLED", "CLOSED");
     }
 
     private static JsonNode find(JsonNode items, String instance) {

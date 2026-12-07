@@ -27,6 +27,7 @@ These are kept within a major version as well:
 - The integrations' property names: `resilience4cata.spring.*`, `resilience4cata.micronaut.*` and `quarkus.resilience4cata.*`.
 - Metric names and tags, the same in the Micrometer and OpenTelemetry modules ([Metric names](../guides/observability.md#metric-names)). Names stay dotted, every meter keeps its `name` tag, and the circuit breaker's rates stay percentages.
 - The JSON of the Spring Boot and Micronaut endpoints, which is `ResilienceSnapshot.toMap()` ([Snapshots](../guides/observability.md#snapshots)), and their operations: the paths, the keys of a write's body and the values they accept.
+- The JSON of each event in the `resilience4cataevents` endpoints and the Quarkus Dev UI, `EventHistory.toMap` ([event history](../guides/observability.md#history)), from 1.4.0. New event types and new fields may appear.
 - The manifest the processor writes with `-Ar4c.manifest=true` ([manifest](../guides/configuration.md#manifest)): its fields and the values of `kind`. Its `format` stays `1`.
 - Error codes such as `R4C-ATR-001`. A code is never renumbered or reused, and a retired code keeps its section in the [error reference](../errors.md). The text of a message may improve in any version, so match on the code, not on the text.
 

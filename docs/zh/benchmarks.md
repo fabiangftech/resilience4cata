@@ -741,6 +741,19 @@ CI 的内存分配门禁有时会在 `AsyncBenchmark.resilience4cataStack` 上�
 - **stack 以及 `Mono` 和 `Flux` 方法**每次调用少分配 40-104 B；耗时都在误差范围内。`Mono` 和 `Flux` 的预算取每台机器上测得的最高 fork，在 AWS Graviton3 和 CI runner 上重新测量之前保持不变。
 - 仍在等待中的第一次尝试，或带 classifier 的重试，走原来的路径。
 
+## 事件历史，1.4.0（2026-12-06，Apple M1） :id=event-history
+
+`EventHistoryBenchmark`：一个第一次尝试失败的重试，每次调用发布一个 `Retry.Retrying` 事件，分别在没有监听器、有一个什么都不做的监听器，以及每个实例 100 个事件的 [`EventHistory`](guides/observability.md#history) 下测量。注册表是共享的，因此每个线程都写入同一个实例的环：4 个线程时它们争用其计数器，这是最坏情况。Apple M1（JDK 21），3 个 fork，`-prof gc`，ns/op：
+
+| 监听器 | 1 线程 | 4 线程 | 分配 |
+|---|---:|---:|---:|
+| 无 | 7.0 ± 0.4 | 13.1 ± 2.4 | 0 B |
+| 空 | 27.6 ± 0.6 | 174.9 ± 4.2 | 0 B |
+| `EventHistory` | 43.0 ± 2.3 | 250.9 ± 5.2 | 40 B |
+
+- **任何监听器**都要付出事件和一次时钟读取的代价，且仅在失败路径上；对于空监听器，JIT 会消除事件本身。这一代价在 1.4.0 之前就已存在，当四个线程同时在一个实例上失败时，它占了总耗时的大部分。
+- **历史额外增加**单线程 15 ns、同一实例上四线程 76 ns，以及它保留的事件（`Retrying` 为 40 B）。成功的调用不发布任何东西，也不付出任何代价。
+
 ## 内存分配门禁 :id=allocation-gate
 
 共享 CI runner 上的计时是噪声，但每次操作分配的字节数不是，因此 CI 以它为门禁。`./gradlew :benchmark:allocationCheck` 以简短的设置、三个 fork 运行 `benchmark/allocation-budgets.properties` 中列出的每个基准测试（`-f 3 -wi 3 -w 200ms -i 3 -r 200ms -t 1 -prof gc`），如果分配最少的那个 fork 达到其预算 + 1 B/op，或者某个基准测试从结果中缺失，就会失败。用三个 fork 是因为 C2 在每个 JVM 中只决定一次是否对某个对象做标量替换：一个 fork 在每次迭代中保持相同的字节数，而下一个 fork 可能多分配一两个对象。在 CI runner（x86）上，单 fork 门禁的 21 次运行测得 `FluxBenchmark.resilience4cataPipelineStack` 为 696、728、752 和 776 B，`resilience4cataTimeout` 为 384 到 440 B，因此门禁时不时会因为根本没有分配的改动而失败；更长的预热反而让每个 fork 都落在较高的值上（Apple M1）。代码开始进行的内存分配会在每个 fork 中显现，因此最低的 fork 仍然能捕获它。表格显示每个 fork 的字节数。它会打印一张表格并写入 `benchmark/build/jmh/allocation-report.md`；`alloc-gate` workflow 在每个 PR 上运行它。添加一个基准测试只需一行：`<BenchmarkClass>.<method> = <bytes per op>`。

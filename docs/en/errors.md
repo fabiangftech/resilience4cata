@@ -2790,7 +2790,9 @@ them.
 
 **Trigger:** a `*Config` builder rejected a value (`IllegalArgumentException` from `build()`), for example a
 `maxAttempts` below 1, a negative duration, a duration longer than about 292 years (`Long.MAX_VALUE` nanoseconds), a `maxDelay` shorter than the `delay`, a `maxWaitInOpen` shorter than `waitInOpen`, or a rate threshold outside
-`(0, 100]`. The message names the attribute and the value.
+`(0, 100]`. The message names the attribute and the value. From 1.4.0 also `EventHistory.create` with a capacity
+below 1 (`[R4C-REG-001] Invalid event history config: capacity must be at least 1, was 0`), and so a negative
+`quarkus.resilience4cata.events.buffer-size`, which fails the startup.
 
 **Wrong:** `RetryConfig.builder().maxAttempts(0).build()`
 
@@ -3196,6 +3198,17 @@ sources), `annotationProcessorPaths` of the `maven-compiler-plugin` with Maven, 
 listed too. To start without the policies on purpose, set `resilience4cata.spring.allow-missing-processor=true`, or
 list the bean in `resilience4cata.spring.exclude`.
 
+### R4C-SPR-007
+
+**Trigger:** a setting of the Spring Boot integration has an invalid value: from 1.4.0, a negative
+`resilience4cata.spring.events.buffer-size`. The context fails to start.
+
+```text
+[R4C-SPR-007] Invalid value -1 for resilience4cata.spring.events.buffer-size. Use 0 (no history, the default) or the number of events to keep per instance.
+```
+
+**Fix:** use 0 to keep no history, or the number of events to keep per instance ([event history](guides/spring.md#events)).
+
 ## Runtime: Micronaut integration (R4C-MN)
 
 `resilience4cata-micronaut` checks the beans and fails with these codes when a bean would silently lose its
@@ -3277,7 +3290,8 @@ The check reads the generated class file, so a native image skips it.
 ### R4C-MN-006
 
 **Trigger:** a switch of the Micronaut integration has an invalid value, for example
-`resilience4cata.micronaut.verify-instances: strict`. The context fails to start.
+`resilience4cata.micronaut.verify-instances: strict`, or (from 1.4.0) a `resilience4cata.micronaut.events.buffer-size`
+that is not a number of 0 or more. The context fails to start.
 
 ```text
 [R4C-MN-006] Invalid value 'strict' for resilience4cata.micronaut.verify-instances. Use fail, warn or off.
