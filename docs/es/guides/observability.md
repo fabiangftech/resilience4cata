@@ -113,9 +113,10 @@ Map<String, Object> json = history.toMap("payments"); // {"events": [{"id": ...,
 > miles).
 
 > [!MEASURED]
-> Un retry que falla una vez cuesta 7 ns sin listener y 43 ns con el historial en un hilo; con cuatro hilos fallando
-> a la vez sobre una instancia, 13 y 251 ns en macOS, donde la mayor parte es la lectura del reloj con contención que
-> hace cualquier listener, no el historial ([benchmarks](../benchmarks.md#event-history)).
+> En AWS Graviton3, un retry que falla una vez cuesta 7 ns sin listener y 80 ns con el historial en un hilo; con
+> cuatro hilos fallando a la vez sobre una instancia, 7 y unos 200 ns, porque compiten por el anillo de esa instancia.
+> Resilience4j 2.4.0 con su `CircularEventConsumer` tarda 423 y 2,480 ns en la misma llamada
+> ([benchmarks](../benchmarks.md#event-history)).
 
 ## Snapshots :id=snapshots
 

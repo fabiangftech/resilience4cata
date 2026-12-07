@@ -14,6 +14,7 @@ dependencies {
     implementation libs.resilience4j.bulkhead
     implementation libs.resilience4j.ratelimiter
     implementation libs.resilience4j.hedge
+    implementation libs.resilience4j.consumer
     implementation libs.concurrency.limits.core
     // ReactorBenchmark: Mono methods against Resilience4j's Reactor operators, on the latest Reactor.
     implementation project(':reactor')

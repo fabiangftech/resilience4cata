@@ -722,7 +722,7 @@ resilience4cata 给原生镜像增加了什么：`./gradlew :native:footprint:fo
 - 作为对比，在同样的机器上：Resilience4j 的 circuit breaker（对每次调用计时）为 135 ns（1 线程）和 1613 ns（4 线程）；其 retry（对每次调用计数）为 22.9 ns。
 - 在本地 Apple M1 上，竞争时时钟更昂贵：4 线程时 `recordLatency` 每次调用约 340 ns（retry 和 timeout）。
 
-## 异步重试对已完成阶段的捷径，1.4.0（2026-12-06，Apple M1） :id=async-retry-done
+## 异步重试对已完成阶段的捷径，1.4.0（2026-12-06 Apple M1，2026-12-07 AWS Graviton3） :id=async-retry-done
 
 CI 的内存分配门禁有时会在 `AsyncBenchmark.resilience4cataStack` 上失败：在没有改动运行时的 pull request 中，所有 fork 都测得 208 B 而不是 152 B。多出的 56 B 是异步重试的每次调用状态（`AsyncAttempts`），即使第一次尝试已经成功也会创建；只有当 JIT 内联了该阶段的 `whenComplete` 时它才不会分配到堆上，而 GitHub 双核 x86 runner 上的部分 fork 没有内联。其他策略早已对已完成的阶段返回一个已完成的副本（[0.11.0](#flux-and-done-stages)）；从 1.4.0 起，没有 classifier 的重试也这样做，因此不再依赖 JIT。关闭逃逸分析时，stack 测得 160 B，而不是 240 B。
 
@@ -737,22 +737,37 @@ CI 的内存分配门禁有时会在 `AsyncBenchmark.resilience4cataStack` 上�
 | `FluxBenchmark` retry | 154.2 ± 6.5 (392 B) | 158.9 ± 8.5 (**288 B**) |
 | `FluxBenchmark` stack | 473.9 ± 130.8 (512 B) | 448.9 ± 7.4 (**408 B**) |
 
-- 当第一次尝试已经成功时，**重试在单线程下快了一倍**，并且只分配一个 future 而不是两个。
-- **stack 以及 `Mono` 和 `Flux` 方法**每次调用少分配 40-104 B；耗时都在误差范围内。`Mono` 和 `Flux` 的预算取每台机器上测得的最高 fork，在 AWS Graviton3 和 CI runner 上重新测量之前保持不变。
+用 `infra/bench.sh` 在 12 台 `c7g.xlarge` 机器（AWS Graviton3，JDK 21；校准基准测试在它们之间的离散度为 0.3%）上重新测量，`f481e81`（改动之前的 `main`）对比 `d283054`（包含改动的 `main`；它还包含之后合并的十二个 pull request，#218 到 #228；其中只有 #218 修改了 `RetryPolicy`，把 backoff 的计算移到一个共享方法中，而第一次尝试就成功的调用不会执行它，也没有任何一个修改 `reactor` 模块），3 个 fork，1 / 4 线程的 ns/op（每次调用的字节数）：
+
+| Benchmark | Base | New |
+|---|---:|---:|
+| `AsyncBenchmark` retry | 25.2 / 26.0 (48 B) | **8.8 / 9.2** (24 B) |
+| `AsyncBenchmark` stack | 88.9 / 384.4 ± 63.5 (152 B) | **68.2** / 351.2 ± 40.6 (**128 B**) |
+| `ReactorBenchmark` retry | 129.4 / 126.2 ± 6.4 (200 B) | **112.1 / 113.1** (**176 B**) |
+| `ReactorBenchmark` stack | 199.1 / 503.5 ± 49.5 (339–376 B) | **172.4 ± 5.9** / 529.1 ± 13.0 (280–296 B) |
+| `FluxBenchmark` retry | 260.3 ± 15.5 / 226.8 ± 42.1 (328–392 B) | **222.4 / 190.2 ± 9.9** (275–288 B) |
+| `FluxBenchmark` stack | 758.6 ± 9.1 / 872.9 ± 23.5 (483–512 B) | **703.8** / 851.2 ± 17.7 (395–408 B) |
+
+- 当第一次尝试已经成功时，**重试在 Graviton3 上的速度约为原来的三倍**（在 M1 上为两倍），并且只分配一个 future 而不是两个。
+- **stack 以及 `Mono` 和 `Flux` 方法**每次调用少分配 24-104 B，在 Graviton3 上单线程耗时减少 7-15%。四线程时，各 stack 的耗时都在误差范围内。
+- `Mono` 和 `Flux` 的 retry 与 stack 的**内存分配预算**降到了在 Graviton3、M1 以及 CI 门禁 12 次运行（36 个 fork）中测得的最高 fork：`ReactorBenchmark` retry 280 → 200 B，stack 424 → 296 B；`FluxBenchmark` retry 392 → 312 B，stack 512 → 432 B。
 - 仍在等待中的第一次尝试，或带 classifier 的重试，走原来的路径。
 
-## 事件历史，1.4.0（2026-12-06，Apple M1） :id=event-history
+## 事件历史，1.4.0（2026-12-06 Apple M1，2026-12-07 AWS Graviton3） :id=event-history
 
-`EventHistoryBenchmark`：一个第一次尝试失败的重试，每次调用发布一个 `Retry.Retrying` 事件，分别在没有监听器、有一个什么都不做的监听器，以及每个实例 100 个事件的 [`EventHistory`](guides/observability.md#history) 下测量。注册表是共享的，因此每个线程都写入同一个实例的环：4 个线程时它们争用其计数器，这是最坏情况。Apple M1（JDK 21），3 个 fork，`-prof gc`，ns/op：
+`EventHistoryBenchmark`：一个第一次尝试失败的重试，每次调用发布一个 `Retry.Retrying` 事件，分别在没有监听器、有一个什么都不做的监听器，以及每个实例 100 个事件的 [`EventHistory`](guides/observability.md#history) 下测量。注册表是共享的，因此每个线程都写入同一个实例的环：4 个线程时它们争用其计数器，这是最坏情况。Resilience4j 2.4.0 运行同样的重试（3 次尝试，无等待，由所有线程共享），分别在没有 consumer 和有一个 100 个事件的 `CircularEventConsumer` 下测量，后者是其 Spring Boot starter 为 actuator 的事件端点附加到每个实例上的缓冲区；在这里它每次调用发布两个事件（重试以及随后的成功），并且它在两次尝试之间的 `Thread.sleep(0)` 被替换为空操作，与[重试](#retry-single-thread-2026-10-23)一节相同。3 个 fork，`-prof gc`，ns/op。AWS Graviton3：10 台 `c7g.xlarge` 机器（Linux，JDK 21，`infra/bench.sh`，`c5ffd55`；校准基准在机器间的差异为 0.6%）。Apple M1：macOS，JDK 21，仅 resilience4cata：
 
-| 监听器 | 1 线程 | 4 线程 | 分配 |
-|---|---:|---:|---:|
-| 无 | 7.0 ± 0.4 | 13.1 ± 2.4 | 0 B |
-| 空 | 27.6 ± 0.6 | 174.9 ± 4.2 | 0 B |
-| `EventHistory` | 43.0 ± 2.3 | 250.9 ± 5.2 | 40 B |
+| 监听器 | Graviton3，1 线程 | Graviton3，4 线程 | M1，1 线程 | M1，4 线程 | 分配 |
+|---|---:|---:|---:|---:|---:|
+| resilience4cata，无 | 6.9 ± 0.3 | 6.8 ± 0.2 | 7.0 ± 0.4 | 13.1 ± 2.4 | 0 B |
+| resilience4cata，空 | 40.0 ± 0.1 | 40.8 ± 1.0 | 27.6 ± 0.6 | 174.9 ± 4.2 | 0 B |
+| resilience4cata，`EventHistory` | **79.6 ± 0.4** | **217.4 ± 26.2** | 43.0 ± 2.3 | 250.9 ± 5.2 | **40 B** |
+| Resilience4j，无 | 62.5 ± 0.4 | 100.4 ± 39.1 | — | — | 16 B |
+| Resilience4j，`CircularEventConsumer` | 422.9 ± 8.1 | 2,479.8 ± 214.6 | — | — | 408–447 B |
 
-- **任何监听器**都要付出事件和一次时钟读取的代价，且仅在失败路径上；对于空监听器，JIT 会消除事件本身。四线程时，这一行的大部分是时钟读取：在 macOS 上 `System.nanoTime()` 会让调用者串行化（[基于时间的窗口](#circuit-breaker-time-based-window-2026-10-23)）。一个只调用 `nanoTime` 的简单循环在这台 M1 上单线程 21 ns、四线程 161 ns，而在同一台机器的 Linux 上（Docker，Temurin 21，4 个 CPU）为 32 和 34 ns，那里这个调用没有共享状态。因此在 Linux 上四线程的各行应该会低得多；尚未用这个基准测试测量。
-- **历史额外增加**单线程 15 ns、同一实例上四线程 76 ns，以及它保留的事件（`Retrying` 为 40 B）。成功的调用不发布任何东西，也不付出任何代价。
+- **任何监听器**都要付出事件和一次时钟读取的代价，且仅在失败路径上；对于空监听器，JIT 会消除事件本身。在 Linux 上，四线程时的这一代价与单线程时相同。在 macOS 上则不然，因为那里 `System.nanoTime()` 会让调用者串行化（[基于时间的窗口](#circuit-breaker-time-based-window-2026-10-23)）：一个只调用 `nanoTime` 的简单循环在这台 M1 上单线程 21 ns、四线程 161 ns，而在同一台机器的 Linux 上（Docker，Temurin 21，4 个 CPU）为 32 和 34 ns。
+- **历史额外增加**：在 Graviton3 上，单线程 40 ns，四个线程同时在同一实例上失败时 155 到 177 ns，此时它们争用该实例环的计数器（三次运行测得整个调用为 196.2、207.9 和 217.4 ns）；以及它保留的事件（`Retrying` 为 40 B）。在不同实例上失败的线程写入不同的环。成功的调用不发布任何东西，也不付出任何代价。
+- **与 Resilience4j 的缓冲区相比**，一次失败并重试的调用在开启历史时，单线程下耗时约为其五分之一（79.6 对 422.9 ns），四个线程在一个实例上时约为其十分之一（217.4 对 2,479.8 ns），字节数为其十分之一。Resilience4j 的事件带有一个 `ZonedDateTime`，其缓冲区是一个位于 `StampedLock` 之后的队列。
 
 ## 内存分配门禁 :id=allocation-gate
 
