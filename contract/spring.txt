@@ -9,6 +9,8 @@ auto-configuration dev.resilience4cata.spring.autoconfigure.ResilienceMetricsAut
 bean resilience4cataHealthIndicator
 bean resilienceConfig
 bean resilienceEndpoint
+bean resilienceEventHistory
+bean resilienceEventsEndpoint
 bean resilienceInstanceVerifier
 bean resilienceMetricsBinder
 bean resilienceMetricsCustomizer
@@ -19,11 +21,14 @@ bean resilientBeansPostProcessor
 bean resilientClassesPostProcessor
 endpoint read instance({instance})
 endpoint read snapshot()
+endpoint resilience4cataevents read events()
+endpoint resilience4cataevents read instance({instance})
 endpoint write circuitBreaker circuitBreaker value=force-open
 endpoint write circuitBreaker circuitBreaker value=reset
 endpoint write circuitBreaker({instance},circuitBreaker)
 property resilience4cata.spring.allow-missing-processor
 property resilience4cata.spring.allow-retry-inside-transaction
+property resilience4cata.spring.events.buffer-size
 property resilience4cata.spring.exclude
 property resilience4cata.spring.health.down-when-open
 property resilience4cata.spring.metrics.enabled

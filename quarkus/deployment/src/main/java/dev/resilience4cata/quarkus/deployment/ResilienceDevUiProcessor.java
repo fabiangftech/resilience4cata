@@ -11,7 +11,9 @@ import io.quarkus.devui.spi.page.Page;
  * The resilience4cata card of the Dev UI ({@code /q/dev-ui}), in dev mode only: both build steps run only under
  * {@link IsLocalDevelopment}, so a production build has neither the card nor the JsonRPC bean. The page
  * ({@code dev-ui/qwc-resilience4cata-policies.js}) shows the registry's snapshot, refreshed every two seconds
- * while it is visible, and lets the developer force open, disable or reset a circuit breaker.
+ * while it is visible, and lets the developer force open, disable or reset a circuit breaker. The events page
+ * ({@code dev-ui/qwc-resilience4cata-events.js}) shows the last events of each instance, kept with
+ * {@code quarkus.resilience4cata.events.buffer-size} above 0.
  */
 public class ResilienceDevUiProcessor {
 
@@ -30,6 +32,10 @@ public class ResilienceDevUiProcessor {
                 .icon("font-awesome-solid:shield-halved")
                 .componentLink("qwc-resilience4cata-policies.js")
                 .dynamicLabelJsonRPCMethodName("getInstanceCount"));
+        card.addPage(Page.webComponentPageBuilder()
+                .title("Events")
+                .icon("font-awesome-solid:list")
+                .componentLink("qwc-resilience4cata-events.js"));
         card.addPage(Page.externalPageBuilder("Guide")
                 .icon("font-awesome-solid:book")
                 .url(GUIDE, GUIDE)

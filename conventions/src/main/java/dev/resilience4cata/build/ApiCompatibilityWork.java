@@ -107,8 +107,14 @@ public abstract class ApiCompatibilityWork implements WorkAction<ApiCompatibilit
         options.setOldArchives(oldArchives);
         options.setNewArchives(newArchives);
 
+        // Micronaut's compile-time bean definitions ($Type$Definition, $Factory$Bean1$Definition…) are public classes
+        // that only Micronaut loads, through its service files. Their names follow the source (a factory's methods
+        // are numbered in declaration order), so adding a bean renames them: not API.
         List<JApiClass> classes = new JarArchiveComparator(JarArchiveComparatorOptions.of(options))
-                .compare(oldArchives, newArchives);
+                .compare(oldArchives, newArchives).stream()
+                .filter(type -> !type.getFullyQualifiedName().substring(
+                        type.getFullyQualifiedName().lastIndexOf('.') + 1).startsWith("$"))
+                .collect(java.util.stream.Collectors.toCollection(java.util.ArrayList::new)); // japicmp sorts it
         List<String> binary = names(classes.stream().filter(c -> !c.isBinaryCompatible()).toList());
         List<String> source = names(classes.stream().filter(c -> c.isBinaryCompatible() && sourceIncompatible(c)).toList());
 

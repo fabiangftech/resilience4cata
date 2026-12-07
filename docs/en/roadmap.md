@@ -109,6 +109,9 @@ Resilience4j's Actuator endpoints list recent events (`/actuator/circuitbreakere
   thing that makes them allocate. Off by default.
 - **Done when:** the endpoints' contract files have the new paths, and the guides say what it costs to turn it on.
 
+**Done** in #219, for 1.4.0: `EventHistory`, the `resilience4cataevents` endpoint of Spring Boot and Micronaut, the
+Quarkus Dev UI's *Events* page ([observability](guides/observability.md#history), [design](design.md#event-history)).
+
 ## Beyond Resilience4j :id=beyond
 
 The annotation processor sees every policy of a method, its order and its values before the code runs. Resilience4j

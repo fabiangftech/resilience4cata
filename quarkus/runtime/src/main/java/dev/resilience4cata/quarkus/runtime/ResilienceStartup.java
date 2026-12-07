@@ -3,6 +3,7 @@ package dev.resilience4cata.quarkus.runtime;
 import dev.resilience4cata.ResilienceRegistry;
 import dev.resilience4cata.config.ConfigException;
 import dev.resilience4cata.config.ResilienceConfig;
+import dev.resilience4cata.event.EventHistory;
 import dev.resilience4cata.quarkus.runtime.ResilienceRuntimeConfig.VerifyInstances;
 import io.quarkus.runtime.StartupEvent;
 import jakarta.annotation.Priority;
@@ -30,9 +31,17 @@ public class ResilienceStartup {
      *
      * @param event the startup
      * @param registry the registry, created by this injection
+     * @param events the event history, which the registry should call
      */
-    void create(@Observes @Priority(1000) StartupEvent event, ResilienceRegistry registry) {
+    void create(@Observes @Priority(1000) StartupEvent event, ResilienceRegistry registry, ResilienceEvents events) {
         LOG.debugf("resilience4cata registry ready: %s", registry);
+        EventHistory history = events.history();
+        if (history != null && !registry.hasListener(history)) {
+            LOG.warn("quarkus.resilience4cata.events.buffer-size keeps an EventHistory that the ResilienceRegistry bean"
+                    + " does not call: that registry was built without it, so it stays empty. The integration registers it"
+                    + " when it builds the registry; an application that builds its own must register it:"
+                    + " builder.listen(ResilienceEvent.class, history).");
+        }
     }
 
     /**

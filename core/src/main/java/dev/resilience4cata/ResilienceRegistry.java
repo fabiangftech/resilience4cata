@@ -709,6 +709,18 @@ public final class ResilienceRegistry {
         return () -> listeners.remove(registered);
     }
 
+    /**
+     * Whether {@code listener} was registered on the builder of this registry, for any event type or instance: the
+     * framework integrations check that their event history is, since an application may build the registry itself.
+     *
+     * @param listener the listener, compared by identity
+     * @return {@code true} if this registry calls it
+     */
+    @dev.resilience4cata.annotation.Internal // public for the framework integrations
+    public boolean hasListener(EventListener<?> listener) {
+        return environment.events().contains(Objects.requireNonNull(listener, "listener"));
+    }
+
     /** A registration made with {@link #onInstanceCreated(Runnable)}, {@link #addInstanceListener} or a {@link Ticker}. */
     @FunctionalInterface
     public interface Registration extends AutoCloseable {

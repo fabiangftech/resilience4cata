@@ -18,6 +18,7 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 - **受保护方法的清单，需显式开启。** 使用 `-Ar4c.manifest=true` 时，处理器为每个受保护类型写出 `META-INF/resilience4cata/manifest/<类型>.json`：它的方法、由外到内的策略以及注解设置的属性。复制到仓库后，策略变更会出现在 pull request 的 diff 中（[配置](guides/configuration.md#manifest)、[设计](design.md#manifest)）。
 
 - **时间预算。** 方法、类型或 bundle 上的 `@TimeBudget("3s")` 声明一次调用（包括策略在内）最多可以耗时多久。处理器根据尝试次数、退避等待、超时、对冲请求和等待时间累加出一次调用最长可能的耗时，超过预算时编译失败，并逐项列出求和过程（[R4C-BUD-001](errors.md#r4c-bud-001)），或指出没有任何超时限制该方法（[R4C-BUD-002](errors.md#r4c-bud-002)）。生成的构造函数会用配置后的值再次检查（[R4C-REG-010](errors.md#r4c-reg-010)）；不会给调用增加任何东西。清单新增 `worstCase` 和 `timeBudget`（[时间预算](policies/README.md#time-budget)、[设计](design.md#time-budgets)）。
+- **事件历史，按需启用。** `EventHistory` 是一个监听器，它为每个实例 id 保留最近的事件（最早的在前），并将它们写成 JSON（`toMap`）。`resilience4cata.spring.events.buffer-size` 和 `resilience4cata.micronaut.events.buffer-size` 大于 0 时会注册一个历史，并添加只读的 `resilience4cataevents` 端点（`/` 和 `/{instance}`）；`quarkus.resilience4cata.events.buffer-size` 会在 Dev UI 卡片中添加一个 *Events* 页面。默认关闭：开启历史后，每次拒绝、重试、超时和降级都会分配其事件，并保留事件携带的失败（[可观测性](guides/observability.md#history)、[设计](design.md#event-history)）。Spring Boot 中为负数的大小会以 [R4C-SPR-007](errors.md#r4c-spr-007) 失败。
 
 ### 变更 :id=changed-unreleased
 

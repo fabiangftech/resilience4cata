@@ -215,7 +215,7 @@ Additive, so not blocking the freeze. Roughly in order of value. Items marked *(
   - [x] Phase 1 (1.4.0): [Retrofit and Vert.x](roadmap.md#retrofit-vertx), tested and documented (#208).
   - [x] Phase 2 (1.4.0): [automatic transition to half-open](roadmap.md#auto-half-open), opt-in (#213).
   - [x] Phase 2 (1.4.0): [growing wait in the open state](roadmap.md#open-backoff) (#214).
-  - [ ] Phase 2 (1.4.0): [event history endpoints](roadmap.md#event-endpoints), opt-in.
+  - [x] Phase 2 (1.4.0): [event history endpoints](roadmap.md#event-endpoints), opt-in (#219).
   - [x] Phase 2 (1.4.0): [a manifest of the protected methods](roadmap.md#manifest), written at compile time (#216).
   - [x] Phase 2 (1.4.0): [time budgets](roadmap.md#time-budgets), checked at compile time and at startup (#218).
   - [ ] Phase 3 (1.5.0): [deadlines across calls](roadmap.md#deadlines).

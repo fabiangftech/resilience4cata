@@ -416,6 +416,33 @@ Done in #218.
   processor's fuzz test, which adds budgets to methods with a timeout, three invalid cases, and checks the manifest
   against the generated check (mutation-checked).
 
+## Event history (1.4.0) :id=event-history
+
+Resilience4j keeps a buffer of recent events per instance and serves it from Actuator endpoints, on by default.
+resilience4cata publishes events only when someone listens ([what events cost](guides/observability.md#cost)), so a
+history that is always on would make every rejection, retry and fallback allocate. `EventHistory` is therefore a
+plain listener, and the integrations register it only when a buffer size is set.
+
+- **Events are stored as published**, records and their failures, not as strings: converting on the call path would
+  cost more than the store. `toMap` converts when someone reads, with one branch per record type and no reflection,
+  so it works in a native image. The price is memory: a kept failure keeps its stack trace, said in every guide.
+- **One ring per instance id**, created at its first event with `computeIfAbsent`, so a noisy instance does not push
+  out a quiet one's events. A ring is an `AtomicReferenceArray` and a counter: a writer takes a slot with
+  `getAndIncrement` and stores its event with a release write. No lock, no allocation beyond the event itself, and two
+  writers never share a slot until the ring has wrapped around.
+- **Reads are best effort.** A reader copies the slots and sorts them by `nanoTime`; an event written during the copy
+  may be missing, and an overwritten slot may show a newer event. That is enough for a page that shows what happened
+  recently, and it never blocks a call. jcstress checks the first events of a ring, an overwrite and a read during a
+  write (`EventHistoryStress`).
+- **The integrations check that the registry calls the history.** An application may build its own registry, which
+  the integration cannot add a listener to: the endpoint (and Quarkus at startup) logs a warning when the registry
+  in use does not call it, through `ResilienceRegistry.hasListener`, `@Internal`.
+- **No time of day is stored.** Events carry the registry clock's `nanoTime`; the time is computed when read, so a
+  manual clock moves it in tests.
+- **A separate endpoint, `resilience4cataevents`,** not a new path of `resilience4cata`: it exists only with a
+  history, and its JSON has its own contract (`contract/event-json.txt`). Quarkus has no HTTP endpoint for the
+  snapshot either, so its events are a Dev UI page.
+
 ## Open questions
 
 None open. New questions are added here.

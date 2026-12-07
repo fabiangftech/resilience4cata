@@ -69,6 +69,54 @@ Cada política resuelve sus listeners una sola vez, cuando se crea la instancia,
 
 **No hay contadores por llamada** (ni "llamadas exitosas" ni totales de latencia), por diseño: un contador actualizado en cada llamada sería una escritura compartida en el hot path. Si necesitas conteos de llamadas o latencia, mídelos en tu propio código alrededor de la llamada, o con las métricas de tu cliente HTTP o de tu framework.
 
+### Historial de eventos :id=history
+
+`EventHistory` (desde 1.4.0) es un listener que guarda los últimos eventos de cada id de instancia, para una página o
+un endpoint que muestre lo que pasó hace poco. Está apagado salvo que lo registres; las integraciones de
+[Spring Boot](spring.md#events), [Micronaut](micronaut.md#events) y [Quarkus](quarkus.md#dev-ui) registran uno cuando
+se fija un tamaño de buffer.
+
+<!-- snippet: observability-history -->
+```java
+EventHistory history = EventHistory.create(50); // the last 50 events of each instance id
+ResilienceRegistry registry = ResilienceRegistry.builder()
+        .listen(ResilienceEvent.class, history)
+        .build();
+```
+
+<!-- snippet: observability-history-read -->
+```java
+List<ResilienceEvent> recent = history.events("payments"); // oldest first
+Map<String, Object> json = history.toMap("payments"); // {"events": [{"id": ..., "type": ..., "time": ...}]}
+```
+
+- **Lecturas**: `ids()`, `events(id)` y `events()` (todas las instancias) devuelven los records tal como se
+  publicaron, del más antiguo al más reciente. `toMap()` y `toMap(id)` devuelven `{"events": [...]}`, el JSON de los
+  endpoints: cada evento tiene su `id`, su `type` (`Retry.Retrying`, `CircuitBreaker.StateTransition`, …), su `time`
+  (ISO-8601) y sus campos, las duraciones como strings ISO-8601 y una falla como
+  `{"type": <class name>, "message": ...}` (`contract/event-json.txt` lista todas las rutas). Leer nunca bloquea una
+  llamada; un evento publicado mientras lees puede faltar en esa lectura.
+- **Hora del día**: los eventos llevan solo el `nanoTime` del reloj del registry, así que `time` se calcula al leer:
+  ahora, menos cuánto hace que ocurrió el evento. Sigue al [reloj manual](testing.md) en los tests
+  (`EventHistory.create(capacity, ticker, clock)`).
+- **Cada instancia tiene su propio anillo** de `capacity` eventos, creado con su primer evento: una instancia con
+  mucho tráfico no desplaza los eventos de una tranquila. Los anillos nunca se eliminan, así que con ids creados en
+  tiempo de ejecución (un `Pipeline` por tenant, por ejemplo) el historial crece con cada id nuevo: úsalo donde tu
+  código nombra las instancias.
+
+> [!WARNING]
+> **Encender el historial hace que cada evento asigne memoria.** Sin listener, una política no crea ningún evento
+> ([lo que cuestan los eventos](#cost)); el historial escucha todos los tipos, así que cada rechazo, retry, timeout y
+> fallback asigna su record y lee el reloj. Un éxito sigue sin publicar nada. El historial además **conserva las
+> fallas** de los eventos `Retrying`, `GaveUp`, `Failed` y `Applied`, con sus stack traces y todo lo que referencian,
+> hasta que eventos más nuevos las reemplazan: hasta `capacity` por instancia. Mantén el tamaño pequeño (decenas, no
+> miles).
+
+> [!MEASURED]
+> Un retry que falla una vez cuesta 7 ns sin listener y 43 ns con el historial en un hilo; con cuatro hilos fallando
+> a la vez sobre una instancia, 13 y 251 ns, de los que 175 ns los cuesta cualquier listener
+> ([benchmarks](../benchmarks.md#event-history)).
+
 ## Snapshots :id=snapshots
 
 `registry.snapshot()` devuelve un `ResilienceSnapshot` con una lista por política, cada una ordenada por id de instancia. Se construye cuando lo llamas, nunca en el camino de la llamada, y puede asignar memoria y recorrer las ventanas de los breakers: llámalo en el momento del scrape o del health check, no por cada request.

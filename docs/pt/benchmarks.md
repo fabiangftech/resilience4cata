@@ -741,6 +741,25 @@ Medido num Apple M1 (JDK 21), base → novo, ns/op com 1 / 4 threads (3 forks; 5
 - **O stack e os métodos `Mono` e `Flux`** alocam 40-104 B a menos por chamada; seus tempos ficam dentro do erro. Os orçamentos de `Mono` e `Flux`, o fork mais alto medido em cada máquina, não mudam até serem medidos de novo no AWS Graviton3 e no runner do CI.
 - Uma primeira tentativa ainda pendente, ou um retry com classifier, segue o caminho de antes.
 
+## Histórico de eventos, 1.4.0 (2026-12-06, Apple M1) :id=event-history
+
+`EventHistoryBenchmark`: um retry cuja primeira tentativa falha, o que publica um evento `Retry.Retrying` por chamada,
+sem listener, com um listener que não faz nada e com um [`EventHistory`](guides/observability.md#history) de 100
+eventos por instância. O registry é compartilhado, então toda thread escreve no anel da mesma instância: com 4 threads
+elas disputam o seu contador, o pior caso. Apple M1 (JDK 21), 3 forks, `-prof gc`, ns/op:
+
+| Listener | 1 thread | 4 threads | Alocado |
+|---|---:|---:|---:|
+| nenhum | 7.0 ± 0.4 | 13.1 ± 2.4 | 0 B |
+| vazio | 27.6 ± 0.6 | 174.9 ± 4.2 | 0 B |
+| `EventHistory` | 43.0 ± 2.3 | 250.9 ± 5.2 | 40 B |
+
+- **Qualquer listener** custa o evento e uma leitura do relógio, só nos caminhos de falha; com um listener vazio o JIT
+  remove o próprio evento. Esse custo vem de antes da 1.4.0 e, com quatro threads falhando ao mesmo tempo numa
+  instância, é a maior parte do total.
+- **O histórico acrescenta** 15 ns numa thread e 76 ns com quatro na mesma instância, e o evento que ele guarda (40 B
+  para um `Retrying`). Uma chamada com sucesso não publica nada e não paga nada.
+
 ## Gate de alocação :id=allocation-gate
 
 O tempo em runners de CI compartilhados é ruído, mas os bytes alocados por operação não são, então o CI usa um gate sobre eles. `./gradlew :benchmark:allocationCheck` executa todo benchmark listado em `benchmark/allocation-budgets.properties` com ajustes curtos em três forks (`-f 3 -wi 3 -w 200ms -i 3 -r 200ms -t 1 -prof gc`) e falha se o fork que menos aloca alcança o seu orçamento + 1 B/op, ou se falta um benchmark nos resultados. Três forks porque o C2 decide uma vez por JVM se faz scalar replacement de um objeto: um fork mantém os mesmos bytes em toda iteração, e o seguinte pode alocar um ou dois objetos a mais. No runner de CI (x86), 21 execuções do gate de um fork mediram `FluxBenchmark.resilience4cataPipelineStack` em 696, 728, 752 e 776 B e `resilience4cataTimeout` de 384 a 440 B, então o gate falhava de vez em quando em mudanças que não alocam nada; um aquecimento mais longo, em vez disso, colocou todo fork no valor mais alto (Apple M1). Uma alocação que o código passa a fazer aparece em todo fork, então o fork mais baixo ainda a pega. A tabela mostra os bytes de todo fork. Ele imprime uma tabela e escreve `benchmark/build/jmh/allocation-report.md`; o workflow `alloc-gate` o executa em todo PR. Acrescentar um benchmark é uma linha: `<BenchmarkClass>.<method> = <bytes per op>`.

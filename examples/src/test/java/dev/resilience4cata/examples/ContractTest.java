@@ -114,7 +114,7 @@ class ContractTest {
         Contract.check("snapshot-json.txt", lines);
     }
 
-    private static void flatten(String path, Object value, Set<String> lines) {
+    static void flatten(String path, Object value, Set<String> lines) {
         if (value instanceof Map<?, ?> map) {
             lines.add((path.isEmpty() ? "$" : path) + " object");
             map.forEach((key, child) -> flatten(path.isEmpty() ? key.toString() : path + "." + key, child, lines));

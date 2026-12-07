@@ -27,6 +27,7 @@ API 是指已发布模块所导出的包中的每个 public 和 protected 成员
 - 各集成的属性名：`resilience4cata.spring.*`、`resilience4cata.micronaut.*` 和 `quarkus.resilience4cata.*`。
 - 指标名称和标签，在 Micrometer 和 OpenTelemetry 模块中相同（[指标名称](../guides/observability.md#metric-names)）。名称保持点分形式，每个 meter 都保留其 `name` 标签，熔断器的比率保持为百分比。
 - Spring Boot 和 Micronaut 端点的 JSON，即 `ResilienceSnapshot.toMap()`（[快照](../guides/observability.md#snapshots)），以及它们的操作：路径、写操作请求体的键及其接受的值。
+- `resilience4cataevents` 端点和 Quarkus Dev UI 中每个事件的 JSON，即 `EventHistory.toMap`（[事件历史](../guides/observability.md#history)），从 1.4.0 起。可能会出现新的事件类型和新的字段。
 - 注解处理器在 `-Ar4c.manifest=true` 时写出的清单（[清单](../guides/configuration.md#manifest)）：它的字段以及 `kind` 的取值。它的 `format` 保持为 `1`。
 - 诸如 `R4C-ATR-001` 的错误码。错误码从不重新编号或重复使用，已停用的错误码在[错误参考](../errors.md)中保留其章节。消息文本可能在任何版本中改进，所以请按错误码匹配，而不是按文本匹配。
 

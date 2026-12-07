@@ -427,6 +427,34 @@ Hecho en #218.
   y el fuzz test del procesador, que agrega presupuestos a métodos con timeout, tres casos inválidos, y compara el
   manifiesto con la comprobación generada (verificado con mutaciones).
 
+## Historial de eventos (1.4.0) :id=event-history
+
+Resilience4j guarda un buffer de eventos recientes por instancia y lo sirve desde endpoints de Actuator, encendido por
+defecto. resilience4cata publica eventos solo cuando alguien escucha ([lo que cuestan los eventos](guides/observability.md#cost)),
+así que un historial siempre encendido haría que cada rechazo, retry y fallback asignara memoria. Por eso
+`EventHistory` es un listener común, y las integraciones lo registran solo cuando se fija un tamaño de buffer.
+
+- **Los eventos se guardan tal como se publican**, records y sus fallas, no como strings: convertirlos en el camino de
+  la llamada costaría más que guardarlos. `toMap` convierte cuando alguien lee, con una rama por tipo de record y sin
+  reflexión, así que funciona en una imagen nativa. El precio es la memoria: una falla guardada conserva su stack
+  trace, y cada guía lo dice.
+- **Un anillo por id de instancia**, creado con su primer evento mediante `computeIfAbsent`, para que una instancia
+  ruidosa no desplace los eventos de una tranquila. Un anillo es un `AtomicReferenceArray` y un contador: un escritor
+  toma un slot con `getAndIncrement` y guarda su evento con una escritura release. Sin locks, sin asignaciones más allá
+  del evento mismo, y dos escritores nunca comparten un slot hasta que el anillo da la vuelta.
+- **Las lecturas son de mejor esfuerzo.** Un lector copia los slots y los ordena por `nanoTime`; un evento escrito
+  durante la copia puede faltar, y un slot sobrescrito puede mostrar un evento más nuevo. Alcanza para una página que
+  muestra lo que pasó hace poco, y nunca bloquea una llamada. jcstress comprueba los primeros eventos de un anillo,
+  una sobrescritura y una lectura durante una escritura (`EventHistoryStress`).
+- **Las integraciones comprueban que el registry llame al historial.** Una aplicación puede construir su propio
+  registry, al que la integración no puede agregarle un listener: el endpoint (y Quarkus al arrancar) registra una
+  advertencia cuando el registry en uso no lo llama, mediante `ResilienceRegistry.hasListener`, `@Internal`.
+- **No se guarda la hora del día.** Los eventos llevan el `nanoTime` del reloj del registry; la hora se calcula al
+  leer, así que un reloj manual la mueve en los tests.
+- **Un endpoint aparte, `resilience4cataevents`,** no una ruta nueva de `resilience4cata`: existe solo con un
+  historial, y su JSON tiene su propio contrato (`contract/event-json.txt`). Quarkus tampoco tiene endpoint HTTP para
+  el snapshot, así que sus eventos son una página de la Dev UI.
+
 ## Preguntas abiertas
 
 Ninguna abierta. Las preguntas nuevas se agregan aquí.

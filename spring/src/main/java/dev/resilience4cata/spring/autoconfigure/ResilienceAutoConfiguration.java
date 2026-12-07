@@ -4,10 +4,12 @@ import dev.resilience4cata.ContextPropagator;
 import dev.resilience4cata.ResilienceRegistry;
 import dev.resilience4cata.Ticker;
 import dev.resilience4cata.config.ResilienceConfig;
+import dev.resilience4cata.event.EventHistory;
 import dev.resilience4cata.event.EventListener;
 import dev.resilience4cata.event.ResilienceEvent;
 import dev.resilience4cata.spring.ResilienceRegistryCustomizer;
 import dev.resilience4cata.spring.autoconfigure.ResilienceSpringProperties.VerifyInstances;
+import java.time.InstantSource;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -16,6 +18,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.context.properties.bind.Binder;
@@ -33,7 +36,7 @@ import org.springframework.core.io.ResourceLoader;
  * of annotated classes instantiated in their place, and beans of annotated interfaces wrapped.
  */
 @AutoConfiguration
-@EnableConfigurationProperties(ResilienceSpringProperties.class)
+@EnableConfigurationProperties({ResilienceSpringProperties.class, ResilienceEventsProperties.class})
 public final class ResilienceAutoConfiguration {
 
     /** Created by Spring. */
@@ -82,6 +85,29 @@ public final class ResilienceAutoConfiguration {
     @ConditionalOnMissingBean
     ResilienceConfig resilienceConfig(ConfigurableEnvironment environment, ResourceLoader resourceLoader) {
         return SpringEnvironmentConfig.read(environment, resourceLoader.getClassLoader());
+    }
+
+    /**
+     * The history of the last events of each instance, with {@code resilience4cata.spring.events.buffer-size} above
+     * 0: a listener, registered on the registry like any {@link EventListener} bean, which the
+     * {@code resilience4cataevents} endpoint serves.
+     *
+     * @param events the properties
+     * @param ticker the registry's clock, when a test sets one
+     * @return the history
+     */
+    @Bean
+    @ConditionalOnExpression("${resilience4cata.spring.events.buffer-size:0} != 0")
+    @ConditionalOnMissingBean
+    EventHistory resilienceEventHistory(ResilienceEventsProperties events, ObjectProvider<Ticker> ticker) {
+        if (events.bufferSize() < 0) {
+            throw new IllegalStateException(ErrorCode.INVALID_SETTING.message("Invalid value " + events.bufferSize()
+                    + " for " + ResilienceEventsProperties.PREFIX + ".buffer-size. Use 0 (no history, the default) or the"
+                    + " number of events to keep per instance."));
+        }
+        Ticker clock = ticker.getIfUnique();
+        return clock == null ? EventHistory.create(events.bufferSize())
+                : EventHistory.create(events.bufferSize(), clock, InstantSource.system());
     }
 
     /**

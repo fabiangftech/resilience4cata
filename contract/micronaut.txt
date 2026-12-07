@@ -4,12 +4,15 @@
 # ContractTest.
 endpoint read instance({instance})
 endpoint read snapshot()
+endpoint resilience4cataevents read events()
+endpoint resilience4cataevents read instance({instance})
 endpoint write circuitBreaker circuitBreaker value=force-open
 endpoint write circuitBreaker circuitBreaker value=reset
 endpoint write circuitBreaker({instance},circuitBreaker)
 property endpoints.resilience4cata.write-sensitive
 property resilience4cata.micronaut.allow-missing-processor
 property resilience4cata.micronaut.allow-retry-inside-transaction
+property resilience4cata.micronaut.events.buffer-size
 property resilience4cata.micronaut.exclude
 property resilience4cata.micronaut.health.down-when-open
 property resilience4cata.micronaut.health.enabled

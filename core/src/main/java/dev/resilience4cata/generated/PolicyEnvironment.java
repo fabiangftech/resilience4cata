@@ -70,6 +70,15 @@ public final class PolicyEnvironment {
     }
 
     /**
+     * Returns the event listeners.
+     *
+     * @return the listeners, {@link EventDispatcher#NONE} if there are none
+     */
+    public EventDispatcher events() {
+        return events;
+    }
+
+    /**
      * Returns a copy of this environment with these event listeners.
      *
      * @param events the listeners

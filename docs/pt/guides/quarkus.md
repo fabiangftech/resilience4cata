@@ -726,7 +726,7 @@ bean `ResilienceConfig` continua lá para construí-lo com `config.applyTo(build
   o estado e a taxa de falhas de cada circuit breaker. Ele fica **UP** com breakers abertos: um breaker aberto é a
   aplicação se protegendo de uma dependência com falhas, não um motivo para tirá-la do balanceamento de carga. Liste os
   breakers que devem deixá-lo DOWN em `quarkus.resilience4cata.health.down-when-open` (`*` para todos).
-- Não há endpoint HTTP (no dev mode há o [card do Dev UI](#dev-ui)): `registry.snapshot().toMap()` tem tudo, se você quiser expô-lo.
+- Não há endpoint HTTP (no dev mode há o [card do Dev UI](#dev-ui)): `registry.snapshot().toMap()` tem tudo, se você quiser expô-lo, e `ResilienceEvents` o [histórico de eventos](#dev-ui).
 
 ## Dev UI :id=dev-ui
 
@@ -749,6 +749,21 @@ mostrado como um traço.
 
 A página também pode forçar um circuit breaker a abrir, desabilitá-lo ou reiniciá-lo, como faz `registry.circuitBreaker(id)`: útil
 para ver como a aplicação se comporta com uma dependência fora do ar. O link *Guide* do card abre esta seção.
+
+Com `quarkus.resilience4cata.events.buffer-size` acima de 0 (a partir da 1.4.0), a página *Events* do card lista os
+últimos eventos de cada instância, do mais recente ao mais antigo: hora, instância, tipo de evento (`Retry.Retrying`,
+`CircuitBreaker.StateTransition`, …), os seus campos e a sua falha. O padrão, 0, não guarda nenhum, porque o histórico
+faz toda rejeição, retry e fallback alocar o seu evento e guarda as falhas que ele contém
+([custo e memória](observability.md#history)); defina-o só para o dev mode:
+
+```properties
+%dev.quarkus.resilience4cata.events.buffer-size=50
+```
+
+O histórico é um bean, `ResilienceEvents`, cujo `history()` é o [`EventHistory`](observability.md#history), ou
+`null` quando o tamanho é 0: injete-o para servir os eventos a partir do seu próprio endpoint em outros modos. Com um
+producer seu de `ResilienceRegistry`, registre `history()` nele (`.listen(ResilienceEvent.class, history)`): senão a
+página fica vazia, e a inicialização registra um aviso.
 
 Nada disso existe fora do dev mode: as build steps que adicionam o card e seu serviço JsonRPC rodam apenas em
 desenvolvimento local, então um build de teste ou de produção não tem nenhum dos dois.

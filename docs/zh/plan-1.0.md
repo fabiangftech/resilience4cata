@@ -215,7 +215,7 @@
   - [x] 第 1 阶段（1.4.0）：[Retrofit 和 Vert.x](roadmap.md#retrofit-vertx)，经过测试并有文档（#208）。
   - [x] 第 2 阶段（1.4.0）：[自动转换为半开](roadmap.md#auto-half-open)，可选开启（#213）。
   - [x] 第 2 阶段（1.4.0）：[打开状态下逐渐增长的等待](roadmap.md#open-backoff)（#214）。
-  - [ ] 第 2 阶段（1.4.0）：[事件历史端点](roadmap.md#event-endpoints)，可选开启。
+  - [x] 第 2 阶段（1.4.0）：[事件历史端点](roadmap.md#event-endpoints)，可选开启（#219）。
   - [x] 第 2 阶段（1.4.0）：[受保护方法的清单](roadmap.md#manifest)，在编译时写出（#216）。
   - [x] 第 2 阶段（1.4.0）：[时间预算](roadmap.md#time-budgets)，在编译时和启动时检查（#218）。
   - [ ] 第 3 阶段（1.5.0）：[跨调用的截止时间](roadmap.md#deadlines)。

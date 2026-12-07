@@ -2624,7 +2624,7 @@ exports com.acme to dev.resilience4cata.core;
 
 ### R4C-REG-001
 
-**触发条件：** 某个 `*Config` 构建器拒绝了一个值（`build()` 抛出 `IllegalArgumentException`），例如 `maxAttempts` 小于 1、负的时长、超过约 292 年（`Long.MAX_VALUE` 纳秒）的时长、`maxDelay` 短于 `delay`、`maxWaitInOpen` 短于 `waitInOpen`，或者比率阈值不在 `(0, 100]` 之内。消息会给出属性名和值。
+**触发条件：** 某个 `*Config` 构建器拒绝了一个值（`build()` 抛出 `IllegalArgumentException`），例如 `maxAttempts` 小于 1、负的时长、超过约 292 年（`Long.MAX_VALUE` 纳秒）的时长、`maxDelay` 短于 `delay`、`maxWaitInOpen` 短于 `waitInOpen`，或者比率阈值不在 `(0, 100]` 之内。消息会给出属性名和值。从 1.4.0 起，还包括容量小于 1 的 `EventHistory.create`（`[R4C-REG-001] Invalid event history config: capacity must be at least 1, was 0`），因此也包括为负数的 `quarkus.resilience4cata.events.buffer-size`，它会导致启动失败。
 
 **错误示例：** `RetryConfig.builder().maxAttempts(0).build()`
 
@@ -2936,6 +2936,16 @@ instances."com.acme.Api#get(java.lang.String)".retry.max-attempts=5
 
 **修复：** 把 `resilience4cata-processor` 添加到注解处理器路径，然后执行 clean 后重新构建（[安装](start/installation.md)）：Gradle 中使用 `annotationProcessor`（测试源码使用 `testAnnotationProcessor`），Maven 中使用 `maven-compiler-plugin` 的 `annotationProcessorPaths`，其中还必须列出所有其他注解处理器。若有意在没有策略的情况下启动，设置 `resilience4cata.spring.allow-missing-processor=true`，或者把该 bean 列入 `resilience4cata.spring.exclude`。
 
+### R4C-SPR-007
+
+**触发条件：** Spring Boot 集成的某个设置具有无效值：从 1.4.0 起，为负数的 `resilience4cata.spring.events.buffer-size`。上下文启动失败。
+
+```text
+[R4C-SPR-007] Invalid value -1 for resilience4cata.spring.events.buffer-size. Use 0 (no history, the default) or the number of events to keep per instance.
+```
+
+**修复：** 使用 0 表示不保留历史，或者使用每个实例要保留的事件数（[事件历史](guides/spring.md#events)）。
+
 ## 运行时：Micronaut 集成（R4C-MN） :id=runtime-micronaut-integration-r4c-mn
 
 `resilience4cata-micronaut` 检查 bean，当某个 bean 会悄无声息地失去保护时，以这些错误码失败。`@ResilientBean` 相关的错误（001 到 003）会中止启动：每一个标注了 `@ResilientBean` 的 bean 定义都会在上下文启动时、在任何 bean 创建之前被检查。其他错误在 bean 创建时报告——对于 `@Context` bean 是在启动时，对于其他 bean 是在首次使用时（Micronaut 以延迟方式创建 bean）—— 作为 Micronaut 的 `BeanInstantiationException` 内部的 `ResilienceBeanException` 抛出。参见 [Micronaut 指南](guides/micronaut.md)。
@@ -2986,7 +2996,7 @@ instances."com.acme.Api#get(java.lang.String)".retry.max-attempts=5
 
 ### R4C-MN-006
 
-**触发条件：** Micronaut 集成的某个开关具有无效值，例如 `resilience4cata.micronaut.verify-instances: strict`。上下文启动失败。
+**触发条件：** Micronaut 集成的某个开关具有无效值，例如 `resilience4cata.micronaut.verify-instances: strict`，或者（从 1.4.0 起）不是 0 或更大数字的 `resilience4cata.micronaut.events.buffer-size`。上下文启动失败。
 
 ```text
 [R4C-MN-006] Invalid value 'strict' for resilience4cata.micronaut.verify-instances. Use fail, warn or off.

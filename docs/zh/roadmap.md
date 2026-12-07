@@ -89,6 +89,8 @@ Resilience4j 的 Actuator 端点会列出最近的事件（`/actuator/circuitbre
 - **做法：** 缓冲区就是一个监听器：事件只在有人监听时才会创建，因此这一项设置是唯一会让它们分配内存的东西。默认关闭。
 - **完成标准：** 端点的契约文件包含新路径，指南说明开启它的代价。
 
+**已完成**，见 #219，用于 1.4.0：`EventHistory`、Spring Boot 和 Micronaut 的 `resilience4cataevents` 端点、Quarkus Dev UI 的 *Events* 页面（[可观测性](guides/observability.md#history)、[设计](design.md#event-history)）。
+
 ## 超越 Resilience4j :id=beyond
 
 注解处理器在代码运行之前就能看到一个方法的全部策略、它们的顺序和取值。Resilience4j 在运行时分别配置每个策略，因此无法把它们加在一起。下面各项正是利用了这一点。

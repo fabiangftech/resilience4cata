@@ -736,7 +736,7 @@ métricas); el bean `ResilienceConfig` sigue ahí para construirlo con `config.a
   breaker abierto es la aplicación protegiéndose de una dependencia que falla, no un motivo para sacarla del
   balanceo de carga. Lista los breakers que deben ponerla en DOWN en
   `quarkus.resilience4cata.health.down-when-open` (`*` para todos).
-- No hay endpoint HTTP (en modo dev está la [tarjeta de la Dev UI](#dev-ui)): `registry.snapshot().toMap()` lo tiene todo, si quieres exponerlo.
+- No hay endpoint HTTP (en modo dev está la [tarjeta de la Dev UI](#dev-ui)): `registry.snapshot().toMap()` lo tiene todo, si quieres exponerlo, y `ResilienceEvents` el [historial de eventos](#dev-ui).
 
 ## Dev UI :id=dev-ui
 
@@ -760,6 +760,21 @@ antes de `minimumCalls`, se muestra como un guion.
 La página también puede forzar la apertura de un circuit breaker, deshabilitarlo o reiniciarlo, como hace
 `registry.circuitBreaker(id)`: útil para ver cómo se comporta la aplicación con una dependencia caída. El enlace
 *Guide* de la tarjeta abre esta sección.
+
+Con `quarkus.resilience4cata.events.buffer-size` mayor que 0 (desde 1.4.0), la página *Events* de la tarjeta lista
+los últimos eventos de cada instancia, del más reciente al más antiguo: hora, instancia, tipo de evento
+(`Retry.Retrying`, `CircuitBreaker.StateTransition`, …), sus campos y su falla. El valor por defecto, 0, no guarda
+ninguno, porque el historial hace que cada rechazo, retry y fallback asigne su evento y conserva las fallas que
+contiene ([costo y memoria](observability.md#history)); fíjalo solo para el modo dev:
+
+```properties
+%dev.quarkus.resilience4cata.events.buffer-size=50
+```
+
+El historial es un bean, `ResilienceEvents`, cuyo `history()` es el [`EventHistory`](observability.md#history), o
+`null` cuando el tamaño es 0: inyéctalo para servir los eventos desde tu propio endpoint en los demás modos. Con un
+productor propio de `ResilienceRegistry`, registra `history()` en él (`.listen(ResilienceEvent.class, history)`): si no,
+la página queda vacía, y el arranque registra una advertencia.
 
 Nada de esto existe fuera del modo dev: los build steps que agregan la tarjeta y su servicio JsonRPC corren solo en
 desarrollo local, así que un build de tests o de producción no tiene ninguno de los dos.

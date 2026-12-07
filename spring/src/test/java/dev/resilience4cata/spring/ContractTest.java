@@ -70,16 +70,18 @@ class ContractTest {
         for (ResilienceSpringProperties.VerifyInstances value : ResilienceSpringProperties.VerifyInstances.values()) {
             lines.add("property resilience4cata.spring.verify-instances value=" + value.name().toLowerCase(Locale.ROOT));
         }
-        endpointOperations(lines);
+        endpointOperations(lines, ResilienceEndpoint.class, "endpoint ");
+        endpointOperations(lines, ResilienceEventsEndpoint.class, "endpoint resilience4cataevents ");
         Contract.check("spring.txt", lines);
     }
 
     /**
      * The actuator endpoint's operations: kind, method (the operation's name), parameters (the {@code @Selector} is
      * the path, the others the JSON body's keys) and the values an enum parameter accepts, as written in a request.
+     * The lines of the {@code resilience4cata} endpoint have no endpoint id, as before the second endpoint.
      */
-    private static void endpointOperations(Set<String> lines) {
-        for (Method method : ResilienceEndpoint.class.getDeclaredMethods()) {
+    private static void endpointOperations(Set<String> lines, Class<?> endpoint, String prefix) {
+        for (Method method : endpoint.getDeclaredMethods()) {
             String kind = method.isAnnotationPresent(ReadOperation.class) ? "read"
                     : method.isAnnotationPresent(WriteOperation.class) ? "write"
                     : method.isAnnotationPresent(DeleteOperation.class) ? "delete" : null;
@@ -92,12 +94,12 @@ class ContractTest {
                         : parameter.getName()));
                 if (parameter.getType().isEnum()) {
                     for (Object value : parameter.getType().getEnumConstants()) {
-                        lines.add("endpoint " + kind + " " + method.getName() + " " + parameter.getName() + " value="
+                        lines.add(prefix + kind + " " + method.getName() + " " + parameter.getName() + " value="
                                 + ((Enum<?>) value).name().toLowerCase(Locale.ROOT).replace('_', '-'));
                     }
                 }
             }
-            lines.add("endpoint " + kind + " " + method.getName() + parameters);
+            lines.add(prefix + kind + " " + method.getName() + parameters);
         }
     }
 }
