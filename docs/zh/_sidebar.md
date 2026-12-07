@@ -2,6 +2,7 @@
   - [安装](/zh/start/installation.md)
   - [快速入门](/zh/start/quickstart.md)
   - [工作原理](/zh/start/how-it-works.md)
+  - [从 Resilience4j 迁移](/zh/migrate/from-resilience4j.md)
 - **策略**
   - [概览](/zh/policies/README.md)
   - [重试 (Retry)](/zh/policies/retry.md)
@@ -35,13 +36,13 @@
   - [错误码](/zh/errors.md)
   - [Javadoc](https://javadoc.io/doc/dev.resilience4cata)
   - [更新日志](/zh/changelog.md)
-- [性能](/zh/performance.md)
-- [如何测试](/zh/verification.md)
-- [从 Resilience4j 迁移](/zh/migrate/from-resilience4j.md)
-- [常见问题](/zh/faq.md)
-- [博客](/zh/blog/README.md)
-- [关于](/zh/about.md)
-- **项目（面向贡献者）**
+  - [常见问题](/zh/faq.md)
+- **项目**
+  - [性能](/zh/performance.md)
+  - [如何测试](/zh/verification.md)
+  - [博客](/zh/blog/README.md)
+  - [关于](/zh/about.md)
+- **面向贡献者**
   - [设计决策](/zh/design.md)
   - [架构](/zh/architecture.md)
   - [基准测试详解](/zh/benchmarks.md)

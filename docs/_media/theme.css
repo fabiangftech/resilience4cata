@@ -561,6 +561,15 @@ section.content {
 /* hero */
 .r4c-home .hero { padding-block: var(--s8) var(--s7); }
 .r4c-home .hero-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: var(--s7); align-items: end; }
+/* Wide screens: the headline spans the hero, and the install box sits next to the text under it, top-aligned with
+   it, instead of floating low on the right beside the headline. */
+@media (min-width: 861px) {
+  .r4c-home .hero-top { row-gap: 0; align-items: start; }
+  .r4c-home .hero-top > div:first-child { display: contents; }
+  .r4c-home .hero-top > div:first-child > * { grid-column: 1; }
+  .r4c-home .hero-top > div:first-child > h1 { grid-column: 1 / -1; }
+  .r4c-home .hero-top > div:last-child { grid-column: 2; grid-row: 2 / span 3; margin-top: var(--s5); }
+}
 .r4c-home .hero h1 { font-size: clamp(48px, 7.2vw, 96px); font-weight: 700; line-height: 0.95; letter-spacing: -0.02em; }
 .r4c-home .hero .sub { font-size: 19px; line-height: 1.55; color: var(--ink-2); max-width: 46ch; margin: var(--s5) 0; }
 .r4c-home .ctas { display: flex; flex-wrap: wrap; gap: var(--s3); }
