@@ -284,6 +284,7 @@ manifest shows what the code decides:
   "methods": [
     {
       "method": "charge(java.lang.String,long)",
+      "worstCase": null,
       "policies": [
         {
           "kind": "Retry",
@@ -303,6 +304,10 @@ manifest shows what the code decides:
   ]
 }
 ```
+
+`worstCase` is the longest a call can take with the annotations' values and the built-in defaults, for example
+`"3.6s"`, or `null` when no timeout bounds the method, as here. A method with a
+[`@TimeBudget`](../policies/README.md#time-budget) also has `timeBudget`.
 
 The option is off by default, and the manifest costs nothing at run time: nothing reads it. It shows the annotations,
 not the result: unless an annotation sets `locked = true`, external configuration can still change a value at

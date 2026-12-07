@@ -105,4 +105,12 @@ public abstract class RegistryAccess {
      * @return the exception, to throw
      */
     public abstract IllegalStateException runtimeTooOld(String component, Class<?> generated, int level, int supported);
+
+    /**
+     * The {@code R4C-REG-010} exception: a method's worst case, as configured, is above its {@code @TimeBudget}.
+     *
+     * @param detail the method, its budget and the sum, term by term
+     * @return the exception, to throw
+     */
+    public abstract IllegalStateException overTimeBudget(String detail);
 }

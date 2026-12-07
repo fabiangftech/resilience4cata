@@ -4,3 +4,7 @@
 # Empty the list when r4c.apiBaseline moves past the release that added that API.
 dev/resilience4cata/examples/docs/async/MdcPropagator.java
 dev/resilience4cata/examples/docs/async/ContextPropagationTest.java
+dev/resilience4cata/examples/TimeBudgetClient.java
+dev/resilience4cata/examples/TimeBudgetEndToEndTest.java
+dev/resilience4cata/examples/docs/policies/QuoteApi.java
+dev/resilience4cata/examples/docs/policies/TimeBudgetPageTest.java

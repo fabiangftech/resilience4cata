@@ -85,6 +85,53 @@ public interface ReportApi {
 - **放在哪里：** 方法上、类型上（对所有方法生效）或[组合注解](../guides/bundles.md)里；方法上的优先于类型上的，直接注解优先于组合注解中的。同一层列出两次会报 [`R4C-ORD-001`](../errors.md#r4c-ord-001)。
 - **它在编译时决定**，和其余生成的代码一样，所以不能来自配置。[`Pipeline`](../guides/pipeline.md) 总是使用默认顺序。
 
+## 时间预算 :id=time-budget
+
+一个三次尝试、每次超时一秒的重试，加上退避可能耗时 3.6 秒，比只等三秒的调用方更久。`@TimeBudget` 声明一次调用（包括它的全部策略）最多可以耗时多久，处理器根据策略的取值累加出一次调用最长可能的耗时：
+
+<!-- snippet: policies-time-budget -->
+```java
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.TimeBudget;
+import dev.resilience4cata.annotation.Timeout;
+
+public interface QuoteApi {
+
+    @TimeBudget("3s")                             // 3 × 800ms + waits 200ms + 400ms = 3s: fits
+    @Retry(maxAttempts = 3, delay = "200ms")
+    @Timeout("800ms")
+    String quote(String symbol);
+}
+```
+
+改成 `@Timeout("1s")` 后，同一个方法无法编译，错误会从方法向外逐项列出求和过程：
+
+```text
+error: [R4C-BUD-001] quote has @TimeBudget("3s"), but with the annotations' values (and the built-in defaults for those left unset) a call can take 3.6s:
+    the method: no bound of its own
+    Timeout: at most 1s = 1s
+    Retry: 3 attempts × 1s + waits 200ms + 400ms = 3.6s
+  Lower the attempts, delays, timeouts or waits in the annotations, or raise the budget. The check runs again with the configured values when the instance is created.
+```
+
+从方法向外，每一层的计算方式：
+
+| 层 | 增加 |
+|---|---|
+| 方法本身 | 没有上限：只有超时能限制它。 |
+| `@Timeout` | 限制其内部的一切：默认按每次尝试，使用 `@PolicyOrder({TIMEOUT, RETRY})` 时限制整个重试。 |
+| `@Bulkhead`、`@RateLimiter` | 它们的 `maxWait`。 |
+| `@CircuitBreaker`、`@AdaptiveLimit` | 不增加：它们立即拒绝。 |
+| `@Retry` | 每次尝试，以及它们之间抖动之前的退避等待，抖动只会缩短等待（`maxDelay` 限制每次等待）。设置了 `maxDuration` 时，最多为 `maxDuration` 加一次尝试。 |
+| `@Hedge` | 最后一次尝试开始之前的等待，加上那次尝试。 |
+
+被禁用的策略不增加任何东西，被禁用的超时也不限制任何东西。
+
+- **检查两次。** 编译时使用注解的值，未设置的属性使用内置默认值（命名配置或外部配置可能设置其他值）。创建实例时使用从配置中解析出的值：最坏情况超过预算时，`Resilient.of` 或 `Resilient.create` 会在任何调用之前以 [`R4C-REG-010`](../errors.md#r4c-reg-010) 失败。不会给调用增加任何东西。
+- **没有任何超时限制的方法**不能有预算（[`R4C-BUD-002`](../errors.md#r4c-bud-002)），返回 `Flux` 的方法也不能有，因为它的超时在每个元素上重新开始（[`R4C-BUD-003`](../errors.md#r4c-bud-003)）。
+- **不计入：**降级本身的耗时、超时延迟触发（最多约为超时定时器的两个 tick），以及忽略超时中断的同步代码。
+- **放在哪里：** 方法上、类型上（对每个受保护的方法生效）或[组合注解](../guides/bundles.md)里；方法上的优先于类型上的。使用 `-Ar4c.manifest=true` 时，[清单](../guides/configuration.md#manifest)会显示每个方法的预算和最坏情况。
+
 ## 组合使用 :id=combining-them
 
 <!-- compare:start -->

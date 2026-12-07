@@ -19,4 +19,7 @@ methods[].policies[].kind=Hedge
 methods[].policies[].kind=RateLimiter
 methods[].policies[].kind=Retry
 methods[].policies[].kind=Timeout
+methods[].timeBudget string
+methods[].worstCase null
+methods[].worstCase string
 type string

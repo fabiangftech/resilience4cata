@@ -361,7 +361,7 @@ With Maven, in the maven-compiler-plugin's <annotationProcessorPaths>:
 
 **IntelliJ IDEA。** Gradle 项目默认使用 Gradle 构建（*Settings → Build, Execution, Deployment → Build Tools → Gradle → Build and run using: Gradle*），所以生成的类来自 Gradle，无需其他设置。如果你把该设置切换为 *IntelliJ IDEA*，或者对于 Maven 项目，请勾选 *Settings → Build, Execution, Deployment → Compiler → Annotation Processors → Enable annotation processing*，重新加载 Maven 或 Gradle 项目以导入处理器路径，然后重新构建。
 
-**Eclipse。** 对于 Maven 项目，m2e 通过 m2e-apt 配置注解处理：启用 *Preferences → Maven → Annotation Processing → Automatically configure JDT APT*，或在 POM 中设置属性 `<m2e.apt.activation>jdt_apt</m2e.apt.activation>`。对于 Gradle 项目（Buildship），请检查 *Project → Properties → Java Compiler → Annotation Processing* 及其 *Factory Path*，其中必须列出 `resilience4cata-processor`（以及它的依赖 `resilience4cata-annotations`）。
+**Eclipse。** 对于 Maven 项目，m2e 通过 m2e-apt 配置注解处理：启用 *Preferences → Maven → Annotation Processing → Automatically configure JDT APT*，或在 POM 中设置属性 `<m2e.apt.activation>jdt_apt</m2e.apt.activation>`。对于 Gradle 项目（Buildship），请检查 *Project → Properties → Java Compiler → Annotation Processing* 及其 *Factory Path*，其中必须列出 `resilience4cata-processor`（以及它的依赖 `resilience4cata-annotations` 和 `resilience4cata-core`）。
 
 处理器在 Eclipse 编译器 (ECJ) 下生成的代码与在 `javac` 下完全相同：Eclipse、VS Code 以及设置为使用 Eclipse 编译的 IntelliJ IDEA 都使用它。项目的测试会用两者编译数千个随机生成的带注解源文件，并比较处理器写出的内容。
 

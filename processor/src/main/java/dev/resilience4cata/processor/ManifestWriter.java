@@ -27,8 +27,12 @@ final class ManifestWriter {
     record Policy(TypeElement annotation, Map<String, AnnotationValue> values) {
     }
 
-    /** {@code signature}: the name and the erased parameter types, {@code call(java.lang.String,int)}. */
-    record Method(String signature, List<Policy> policies) {
+    /**
+     * {@code signature}: the name and the erased parameter types, {@code call(java.lang.String,int)}.
+     * {@code timeBudget}: the {@code @TimeBudget} as written, or null. {@code worstCase}: the longest a call can take
+     * with the annotations' values and the built-in defaults ({@code "9.4s"}), or null when nothing bounds it.
+     */
+    record Method(String signature, List<Policy> policies, String timeBudget, String worstCase) {
     }
 
     private final Types types;
@@ -53,6 +57,11 @@ final class ManifestWriter {
             out.append(m == 0 ? "\n" : ",\n");
             out.append("    {\n");
             out.append("      \"method\": ").append(string(method.signature())).append(",\n");
+            if (method.timeBudget() != null) {
+                out.append("      \"timeBudget\": ").append(string(method.timeBudget())).append(",\n");
+            }
+            out.append("      \"worstCase\": ").append(method.worstCase() == null ? "null" : string(method.worstCase()))
+                    .append(",\n");
             out.append("      \"policies\": [");
             for (int p = 0; p < method.policies().size(); p++) {
                 out.append(p == 0 ? "\n" : ",\n");

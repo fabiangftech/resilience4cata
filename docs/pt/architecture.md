@@ -187,7 +187,7 @@ Regras, garantidas pelos descritores de módulo (`module-info.java`) e pelas dep
 - As interfaces a que as anotações se referem (`FallbackHandler<T>`, `Classifier<T>`) ficam no `core`, não em `annotations`, para que `annotations` possa continuar `compileOnly`. Os atributos das anotações têm tipo `Class<?>`, e o processor verifica em tempo de compilação que a classe implementa a interface certa.
 
 - `core` e `annotations` não têm dependências, exceto JSpecify (`api`, só anotações) no `core`.
-- `processor` nunca é uma dependência de tempo de execução; só aparece em `annotationProcessor`.
+- `processor` nunca é uma dependência de tempo de execução; só aparece em `annotationProcessor`. Depende de `annotations`, e de `core` para a aritmética de `@TimeBudget` (`WorstCase`), que o construtor gerado executa de novo.
 - O código gerado usa apenas a API exportada do `core`.
 - As integrações dependem do `core`, nunca umas das outras.
 - A divisão é por fronteira de dependência, nunca por padrão. A divisão do Resilience4j em um artefato por padrão é uma reclamação comum.

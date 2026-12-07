@@ -381,6 +381,41 @@ Status: **approved** by the owner on 2026-12-06: off by default ([roadmap](roadm
   compiles with the option and checks that every manifest parses, names its generated class and lists only policies
   that class holds (mutation-checked). ECJ writes the same manifests as javac.
 
+## Time budgets (1.4.0) :id=time-budgets
+
+Status: **approved** by the owner on 2026-12-06, with the strict check at compile time ([roadmap](roadmap.md#time-budgets)).
+Done in #218.
+
+- **`@TimeBudget("3s")`** on a method, a type or a bundle, read like `@PolicyOrder`: the method's wins over the
+  type's. On a type it applies to the protected methods only. It has no configuration key: it states a requirement,
+  and the configured values are what it checks.
+- **The worst case** is folded from the method outwards over `model.layers()`, so `@PolicyOrder` counts: the method is
+  unbounded; a timeout bounds everything inside it; a bulkhead or a rate limiter adds its `maxWait`; a circuit breaker
+  or an adaptive limit adds nothing; a retry adds `maxAttempts` attempts and the backoff delays between them before
+  jitter, capped by `maxDuration` plus one attempt; a hedge adds `(maxAttempts - 1) × delay`. A disabled layer adds
+  nothing. Sums that overflow have no bound.
+- **One class does the arithmetic,** `dev.resilience4cata.generated.WorstCase` in core, and the retry waits the delays
+  that same class computes. The processor depends on core for it (on the processor path only), so the two checks
+  cannot disagree.
+- **Compile time is strict:** the annotations' values, with the built-in defaults for the rest. A named config or
+  external configuration may set other values, which the processor cannot see; a budget that only holds with them is
+  not one the code states. Above the budget is [R4C-BUD-001](errors.md#r4c-bud-001), unbounded is
+  [R4C-BUD-002](errors.md#r4c-bud-002), a `Flux` is [R4C-BUD-003](errors.md#r4c-bud-003): its timeout restarts on
+  every element.
+- **At creation,** the generated constructor calls `WorstCase.check` with the method's policies, after it has built
+  them, and fails with [R4C-REG-010](errors.md#r4c-reg-010). It is in core rather than in the configuration module
+  because the values may come from the registry builder too. Nothing is added to a call. Generated-code level 3, the
+  level of 1.4.0, already covers the new call.
+- **Not counted,** and said so: the fallback's own time, the timeout timer's lateness (at most about two ticks), and
+  synchronous code that ignores the interrupt.
+- **Manifest:** `worstCase` for every method (`null` when unbounded), `timeBudget` for a method with one. New fields,
+  `format` stays `1`.
+- **Tests:** the processor's errors and their messages, type, bundle, class and `@PolicyOrder` cases; the arithmetic
+  layer by layer in core; generated code on a `ManualClock` over 400 random retries and timeouts, never longer than
+  the worst case and equal to it when nothing shortens the waits (mutation-checked); the creation check; and the
+  processor's fuzz test, which adds budgets to methods with a timeout, three invalid cases, and checks the manifest
+  against the generated check (mutation-checked).
+
 ## Open questions
 
 None open. New questions are added here.

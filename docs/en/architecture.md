@@ -187,7 +187,7 @@ Rules, enforced by the module descriptors (`module-info.java`) and the Gradle de
 - Interfaces that annotations refer to (`FallbackHandler<T>`, `Classifier<T>`) live in `core`, not in `annotations`, so `annotations` can stay `compileOnly`. The annotation attributes are typed `Class<?>`, and the processor checks at compile time that the class implements the right interface.
 
 - `core` and `annotations` have no dependencies, except JSpecify (`api`, annotations only) in `core`.
-- `processor` is never a runtime dependency; it only appears on `annotationProcessor`.
+- `processor` is never a runtime dependency; it only appears on `annotationProcessor`. It depends on `annotations`, and on `core` for the arithmetic of `@TimeBudget` (`WorstCase`), which the generated constructor runs again.
 - Generated code uses only `core`'s exported API.
 - Integrations depend on `core`, never on each other.
 - The split is by dependency boundary, never by pattern. Resilience4j's one-artifact-per-pattern split is a common complaint.

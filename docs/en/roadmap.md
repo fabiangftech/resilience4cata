@@ -51,7 +51,7 @@ Not in Resilience4j:
 | Feature | Decision |
 |---|---|
 | A manifest of every protected method, written at compile time | Done in 1.4.0, opt-in ([configuration](guides/configuration.md#manifest)) |
-| Time budgets checked at compile time and at startup | [Phase 2](#time-budgets) |
+| Time budgets checked at compile time and at startup | Done in 1.4.0 ([time budget](policies/README.md#time-budget)) |
 | A deadline that flows into nested protected calls | [Phase 3](#deadlines) |
 
 ## Phase 1: what someone migrating misses first (1.4.0) :id=phase-1
@@ -120,21 +120,7 @@ configures each policy apart, at run time, so it cannot add them up. These items
 
 ### Time budgets (phase 2, 1.4.0) :id=time-budgets
 
-A retry of 4 attempts with a 2-second timeout and exponential backoff can take far longer than the caller waits, and
-nothing says so until production. The policies' values are enough to compute the longest a call can take.
-
-- **What:** the processor computes each method's worst case from its policies: the attempts, the longest backoff
-  delays (capped by `maxDelay` and `maxDuration`), the hedges, the waits of the rate limiter and the bulkhead, and the
-  timeout of each attempt. A method with no timeout has no bound, and that is what the check reports. An annotation
-  (for example `@Budget("3s")`) on a method, or on its type, declares how long a call may take; a worst case above it
-  is a compile error with its own `R4C-` code, which shows the sum term by term.
-- **At startup:** external configuration can change the values, so the same sum is checked when the instance is
-  created, with an `R4C-CFG` error.
-- **How:** the arithmetic is shared by the processor and the runtime; nothing is added to a call. The manifest carries
-  each method's worst case.
-- **Done when:** the sum is tested against the policies' model tests (a `ManualClock` run never exceeds it), with a fuzz
-  test over attribute combinations, a section in [errors](errors.md) for each new code, and the attribute in the
-  configuration reference.
+**Done** in #218, for 1.4.0: `@TimeBudget("3s")`, checked at compile time against the annotations' values and when the instance is created against the configured ones ([time budget](policies/README.md#time-budget), [design](design.md#time-budgets)).
 
 ### Deadlines across calls (phase 3, 1.5.0) :id=deadlines
 

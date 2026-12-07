@@ -205,6 +205,17 @@ class ProcessorFuzzTest {
                         if (policies.isEmpty()) {
                             problems.add("the manifest " + file.getFileName() + " lists " + method.get("method") + " without policies");
                         }
+                        Object budget = method.get("timeBudget");
+                        Object worst = method.get("worstCase");
+                        if (budget != null && (worst == null || nanos((String) worst) > nanos((String) budget))) {
+                            problems.add("the manifest " + file.getFileName() + " has " + method.get("method")
+                                    + " within its budget, with a worst case above it:\n" + text);
+                        }
+                        if ((budget != null) != source.contains("WorstCase.check(\"" + binaryName.replace('$', '.') + "#"
+                                + method.get("method") + "\"")) {
+                            problems.add(generatedName + " checks the budget of " + method.get("method")
+                                    + " when the manifest says " + budget + ":\n" + text);
+                        }
                         for (Map<String, Object> policy : policies) {
                             if (!source.contains("dev.resilience4cata.generated." + policy.get("kind") + "Policy ")) {
                                 problems.add("the manifest " + file.getFileName() + " lists a " + policy.get("kind")
@@ -219,6 +230,21 @@ class ProcessorFuzzTest {
             problems.add("generated classes " + generated + ", manifests for " + described);
         }
         return problems;
+    }
+
+    /** A duration as the manifest writes it ({@code 1.5s}, {@code 200ms}, {@code 1.5us}, {@code 30ns}), in nanoseconds. */
+    private static long nanos(String text) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("([0-9.]+)(ns|us|ms|s)").matcher(text);
+        if (!m.matches()) {
+            throw new IllegalArgumentException("not a manifest duration: " + text);
+        }
+        long unit = switch (m.group(2)) {
+            case "ns" -> 1L;
+            case "us" -> 1_000L;
+            case "ms" -> 1_000_000L;
+            default -> 1_000_000_000L;
+        };
+        return new java.math.BigDecimal(m.group(1)).multiply(java.math.BigDecimal.valueOf(unit)).longValueExact();
     }
 
     private static String where(Diagnostic<? extends JavaFileObject> d) {
@@ -481,6 +507,18 @@ class ProcessorFuzzTest {
     private static final class Site {
         final Set<Kind> kinds = EnumSet.noneOf(Kind.class);
         boolean classifier;
+        /** A {@code @Timeout(enabled = false)} here: a {@code @TimeBudget} would then have nothing to bound. */
+        boolean timeoutOff;
+
+        void add(Kind kind, String annotation) {
+            kinds.add(kind);
+            timeoutOff |= kind == Kind.TIMEOUT && annotation.contains("enabled = false");
+        }
+
+        void addAll(Site other) {
+            kinds.addAll(other.kinds);
+            timeoutOff |= other.timeoutOff;
+        }
     }
 
     static final class Generator {
@@ -604,8 +642,10 @@ class ProcessorFuzzTest {
             StringBuilder annotations = new StringBuilder();
             for (int i = 0, n = between(1, 3); i < n; i++) {
                 Kind kind = pick(candidates);
-                if (site.kinds.add(kind)) {
-                    annotations.append("    ").append(annotation(kind, false, null)).append('\n');
+                if (!site.kinds.contains(kind)) {
+                    String text = annotation(kind, false, null);
+                    site.add(kind, text);
+                    annotations.append("    ").append(text).append('\n');
                 }
             }
             String name = "Bundle" + bundles.size();
@@ -882,14 +922,16 @@ class ProcessorFuzzTest {
                     for (int i = 0, n = between(1, 2); i < n; i++) {
                         Kind kind = pick(Kind.RETRY, Kind.CIRCUIT_BREAKER, Kind.RATE_LIMITER, Kind.ADAPTIVE_LIMIT,
                                 Kind.TIMEOUT, Kind.BULKHEAD);
-                        if (typeSite.kinds.add(kind)) {
-                            typeAnnotations.add(annotation(kind, false, null));
+                        if (!typeSite.kinds.contains(kind)) {
+                            String text = annotation(kind, false, null);
+                            typeSite.add(kind, text);
+                            typeAnnotations.add(text);
                         }
                     }
                 }
                 if (!bundles.isEmpty() && chance(0.2)) {
                     int b = random.nextInt(bundles.size());
-                    typeSite.kinds.addAll(bundles.get(b).kinds);
+                    typeSite.addAll(bundles.get(b));
                     typeAnnotations.add("@Handlers." + bundleNames.get(b));
                 }
                 if (invalid != null && !invalid.applies(this)) {
@@ -962,7 +1004,7 @@ class ProcessorFuzzTest {
                 List<String> annotations = new ArrayList<>();
                 if (!bundles.isEmpty() && chance(0.25)) {
                     int b = random.nextInt(bundles.size());
-                    site.kinds.addAll(bundles.get(b).kinds);
+                    site.addAll(bundles.get(b));
                     annotations.add("@Handlers." + bundleNames.get(b));
                 }
                 boolean flux = ret.shape == Shape.FLUX;
@@ -1006,6 +1048,13 @@ class ProcessorFuzzTest {
                         order = new ArrayList<>(new LinkedHashSet<>(order));
                     }
                     annotations.add("@PolicyOrder({" + order.stream().map(Generator::layer).collect(Collectors.joining(", ")) + "})");
+                }
+                // every generated value adds up to minutes at most: a day bounds any method that a timeout bounds;
+                boolean timeoutOff = typeSite.timeoutOff || site.timeoutOff
+                        || annotations.stream().anyMatch(a -> a.startsWith("@Timeout(") && a.contains("enabled = false"));
+                // the method's own timeout: a type's does not reach the wrapper of an interface its class implements
+                if (!flux && site.kinds.contains(Kind.TIMEOUT) && !timeoutOff && chance(0.25)) {
+                    annotations.add("@TimeBudget(\"1d\")");
                 }
                 anyFlux |= flux;
                 anyPolicy |= !annotations.isEmpty();
@@ -1296,6 +1345,10 @@ class ProcessorFuzzTest {
         ASY_002("R4C-ASY-002", "@Timeout(\"1s\")", "java.util.concurrent.Flow.Publisher<String>", m -> true),
         CMP_001("R4C-CMP-001", "", "String", m -> true),
         CMP_002("R4C-CMP-002", "@Handlers.Fast @Handlers.Slow", "String", m -> true),
+        BUD_001("R4C-BUD-001", "@TimeBudget(\"1ms\") @Timeout(\"1s\")", "String", m -> !m.typeSite.timeoutOff),
+        BUD_002("R4C-BUD-002", "@TimeBudget(\"1s\") @Retry", "String", m -> !m.typeSite.kinds.contains(Kind.TIMEOUT)),
+        BUD_003("R4C-BUD-003", "@TimeBudget(\"1d\") @Timeout(\"1s\")", "reactor.core.publisher.Flux<String>",
+                m -> !m.typeSite.kinds.contains(Kind.HEDGE)),
         APT_001("R4C-APT-001", "", "String", m -> true);
 
         final String code;

@@ -389,11 +389,7 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
     }
 
     long baseDelay(int attempts) {
-        if (!exponential) {
-            return delayNanos;
-        }
-        double delay = delayNanos * Math.pow(multiplier, attempts - 1.0);
-        return delay >= maxDelayNanos ? maxDelayNanos : (long) delay;
+        return WorstCase.baseDelay(exponential, delayNanos, multiplier, maxDelayNanos, attempts);
     }
 
     private long withJitter(long delay) {

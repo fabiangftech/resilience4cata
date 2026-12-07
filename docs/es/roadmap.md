@@ -53,7 +53,7 @@ Fuera de Resilience4j:
 | Función | Decisión |
 |---|---|
 | Un manifiesto de cada método protegido, escrito al compilar | Hecho en la 1.4.0, opcional ([configuración](guides/configuration.md#manifest)) |
-| Presupuestos de tiempo comprobados al compilar y al arrancar | [Fase 2](#time-budgets) |
+| Presupuestos de tiempo comprobados al compilar y al arrancar | Hecho en la 1.4.0 ([presupuesto de tiempo](policies/README.md#time-budget)) |
 | Un deadline que pasa a las llamadas protegidas anidadas | [Fase 3](#deadlines) |
 
 ## Fase 1: lo que primero echa de menos quien migra (1.4.0) :id=phase-1
@@ -127,23 +127,7 @@ aprovechan eso.
 
 ### Presupuestos de tiempo (fase 2, 1.4.0) :id=time-budgets
 
-Un reintento de 4 intentos con un timeout de 2 segundos y backoff exponencial puede tardar mucho más de lo que espera
-quien llama, y nada lo dice hasta producción. Los valores de las políticas bastan para calcular lo máximo que puede
-tardar una llamada.
-
-- **Qué:** el procesador calcula el peor caso de cada método a partir de sus políticas: los intentos, las esperas de
-  backoff más largas (limitadas por `maxDelay` y `maxDuration`), los hedges, las esperas del rate limiter y del
-  bulkhead, y el timeout de cada intento. Un método sin timeout no tiene cota, y eso es lo que informa la
-  comprobación. Una anotación (por ejemplo `@Budget("3s")`) en un método, o en su tipo, declara cuánto puede tardar
-  una llamada; un peor caso por encima es un error de compilación con su propio código `R4C-`, que muestra la suma
-  término a término.
-- **Al arrancar:** la configuración externa puede cambiar los valores, así que la misma suma se comprueba al crear la
-  instancia, con un error `R4C-CFG`.
-- **Cómo:** el procesador y el runtime comparten la aritmética; no se añade nada a una llamada. El manifiesto lleva
-  el peor caso de cada método.
-- **Hecho cuando:** la suma se prueba contra los tests de modelo de las políticas (una ejecución con `ManualClock`
-  nunca la supera), con un test de fuzzing sobre combinaciones de atributos, una sección en [errores](errors.md) para
-  cada código nuevo, y el atributo en la referencia de configuración.
+**Hecho** en #218, para la 1.4.0: `@TimeBudget("3s")`, comprobado al compilar contra los valores de las anotaciones y al crear la instancia contra los configurados ([presupuesto de tiempo](policies/README.md#time-budget), [diseño](design.md#time-budgets)).
 
 ### Deadlines entre llamadas (fase 3, 1.5.0) :id=deadlines
 

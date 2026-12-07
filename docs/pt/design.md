@@ -389,6 +389,41 @@ Status: **aprovado** pelo dono em 2026-12-06: desligado por padrão ([roadmap](r
   do processador compila com a opção e verifica que cada manifesto é JSON válido, nomeia sua classe gerada e só lista
   policies que essa classe tem (verificado com mutações). O ECJ escreve os mesmos manifestos que o javac.
 
+## Orçamentos de tempo (1.4.0) :id=time-budgets
+
+Status: **aprovado** pelo dono em 2026-12-06, com a verificação estrita em tempo de compilação
+([roadmap](roadmap.md#time-budgets)). Feito em #218.
+
+- **`@TimeBudget("3s")`** num método, num tipo ou num bundle, lido como `@PolicyOrder`: o do método vence o do tipo.
+  Num tipo, vale só para os métodos protegidos. Não tem chave de configuração: declara um requisito, e os valores
+  configurados são o que ele verifica.
+- **O pior caso** é acumulado do método para fora sobre `model.layers()`, então `@PolicyOrder` conta: o método não tem
+  limite; um timeout limita tudo o que está dentro dele; um bulkhead ou um rate limiter soma seu `maxWait`; um circuit
+  breaker ou um adaptive limit não soma nada; um retry soma `maxAttempts` tentativas e as esperas de backoff entre
+  elas antes do jitter, limitado a `maxDuration` mais uma tentativa; um hedge soma `(maxAttempts - 1) × delay`. Uma
+  camada desabilitada não soma nada. Somas que estouram não têm limite.
+- **Uma classe faz a aritmética,** `dev.resilience4cata.generated.WorstCase` no core, e o retry espera os atrasos que
+  essa mesma classe calcula. O processador depende do core para isso (só no processor path), então as duas
+  verificações não podem discordar.
+- **Em tempo de compilação é estrito:** os valores das anotações, com os padrões embutidos para o resto. Uma config
+  nomeada ou a configuração externa podem definir outros valores, que o processador não vê; um orçamento que só vale
+  com eles não é um que o código declara. Acima do orçamento é [R4C-BUD-001](errors.md#r4c-bud-001), sem limite é
+  [R4C-BUD-002](errors.md#r4c-bud-002), um `Flux` é [R4C-BUD-003](errors.md#r4c-bud-003): seu timeout recomeça a
+  cada elemento.
+- **Na criação,** o construtor gerado chama `WorstCase.check` com as policies do método, depois de construí-las, e
+  falha com [R4C-REG-010](errors.md#r4c-reg-010). Fica no core e não no módulo de configuração porque os valores
+  também podem vir do builder do registry. Nada é acrescentado a uma chamada. O nível 3 do código gerado, o nível da
+  1.4.0, já cobre a nova chamada.
+- **Não contados,** e isso é dito: o tempo do próprio fallback, o atraso do timer do timeout (no máximo cerca de dois
+  ticks) e o código síncrono que ignora a interrupção.
+- **Manifesto:** `worstCase` para todo método (`null` quando não tem limite), `timeBudget` para um método que tem um.
+  Campos novos, `format` continua `1`.
+- **Testes:** os erros do processador e suas mensagens, casos de tipo, bundle, classe e `@PolicyOrder`; a aritmética
+  camada por camada no core; código gerado num `ManualClock` sobre 400 retries e timeouts aleatórios, nunca mais longo
+  que o pior caso e igual a ele quando nada encurta as esperas (verificado com mutações); a verificação na criação; e
+  o fuzz test do processador, que acrescenta orçamentos a métodos com timeout, três casos inválidos, e compara o
+  manifesto com a verificação gerada (verificado com mutações).
+
 ## Questões em aberto :id=open-questions
 
 Nenhuma em aberto. Novas questões são adicionadas aqui.

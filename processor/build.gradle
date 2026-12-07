@@ -14,7 +14,8 @@ configurations {
 
 dependencies {
     implementation project(':annotations')
-    testImplementation project(':core')
+    // @TimeBudget: the processor sums the worst case with core's WorstCase and configs, as the runtime does.
+    implementation project(':core')
     // Mono methods: the generated code calls resilience4cata-reactor (and through it reactor-core).
     testImplementation project(':reactor')
     // EclipseCompilerTest: the processor run by the Eclipse compiler must generate what javac's run generates.

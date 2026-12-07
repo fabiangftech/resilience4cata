@@ -24,6 +24,7 @@ Each table lists the `defaults.<policy>.<attribute>` form. The same `<policy>.<a
 - Every key may start with `r4c.` or `resilience4cata.`. In **system properties the prefix is required**; other system properties are ignored.
 - A key with the short prefix (`r4c.`, or `R4C_` in the environment) whose first segment is not `defaults`, `configs`, `instances` or `profiles`, nor close to one, belongs to another tool and is ignored: `-Dr4c.debug=true` or `R4C_TOKEN` do not stop the application. A key that looks like ours (`r4c.defualts.…`) is still an error ([R4C-CFG-001](../errors.md#r4c-cfg-001)), and so is any unknown key with the long prefix or none.
 - Some attributes exist only on annotations and have no key: `name`, `config`, `locked`, `classifier`, `onExhaustedResult`, and everything on `@Fallback`.
+- `@PolicyOrder` and `@TimeBudget` have no keys either: they are decided at compile time. The configured values are checked against a method's `@TimeBudget` when its instance is created ([R4C-REG-010](../errors.md#r4c-reg-010), [time budget](../policies/README.md#time-budget)).
 
 ## Environment variables :id=environment-variables
 

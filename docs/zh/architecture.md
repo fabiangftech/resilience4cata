@@ -187,7 +187,7 @@ graph TD
 - 注解所引用的接口（`FallbackHandler<T>`、`Classifier<T>`）位于 `core` 而不是 `annotations` 中，这样 `annotations` 可以保持为 `compileOnly`。注解属性的类型是 `Class<?>`，由注解处理器在编译期检查该类是否实现了正确的接口。
 
 - `core` 和 `annotations` 没有依赖，只有 `core` 中的 JSpecify（`api`，仅注解）除外。
-- `processor` 从不是运行时依赖；它只出现在 `annotationProcessor` 上。
+- `processor` 从不是运行时依赖；它只出现在 `annotationProcessor` 上。它依赖 `annotations`，并为 `@TimeBudget` 的计算（`WorstCase`）依赖 `core`，生成的构造函数会再次运行这一计算。
 - 生成的代码只使用 `core` 导出的 API。
 - 集成模块依赖 `core`，从不相互依赖。
 - 按依赖边界拆分，而不是按模式拆分。Resilience4j 每种模式一个构件的拆分方式是一个常见的抱怨点。

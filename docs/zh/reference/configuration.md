@@ -24,6 +24,7 @@
 - 每个键都可以以 `r4c.` 或 `resilience4cata.` 开头。在**系统属性中前缀是必需的**；其他系统属性会被忽略。
 - 使用短前缀（`r4c.`，或环境变量中的 `R4C_`）的键，如果其第一段不是 `defaults`、`configs`、`instances` 或 `profiles`，也与它们都不相近，则属于其他工具并被忽略：`-Dr4c.debug=true` 或 `R4C_TOKEN` 不会让应用停止。看起来像是我们的键（`r4c.defualts.…`）仍然是错误（[R4C-CFG-001](../errors.md#r4c-cfg-001)），任何使用长前缀或不带前缀的未知键也是如此。
 - 有些属性只存在于注解上，没有对应的键：`name`、`config`、`locked`、`classifier`、`onExhaustedResult`，以及 `@Fallback` 上的一切。
+- `@PolicyOrder` 和 `@TimeBudget` 也没有键：它们在编译时决定。创建实例时，会用配置后的值检查方法的 `@TimeBudget`（[R4C-REG-010](../errors.md#r4c-reg-010)、[时间预算](../policies/README.md#time-budget)）。
 
 ## 环境变量 :id=environment-variables
 

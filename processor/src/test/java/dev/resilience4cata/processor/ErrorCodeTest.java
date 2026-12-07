@@ -49,7 +49,7 @@ class ErrorCodeTest {
     private static final Pattern TOP_LEVEL_TYPE = Pattern.compile(
             "(?m)^(?:(?:public|final|abstract|sealed|non-sealed)\\s+)*(?:@interface|interface|class|record|enum)\\s+(\\w+)");
     /** Areas of the processor's codes; the other areas on the pages belong to core (RT) and config (CFG). */
-    private static final Set<String> AREAS = Set.of("APT", "ATR", "CMP", "ASY", "HDG", "ORD", "CLS", "FB", "SUB");
+    private static final Set<String> AREAS = Set.of("APT", "ATR", "CMP", "ASY", "HDG", "ORD", "CLS", "FB", "SUB", "BUD");
     /** Codes no longer reported: their sections say so and have no example. */
     private static final Set<ProcessorError> RETIRED = Set.of(ProcessorError.INVALID_ENABLED);
 

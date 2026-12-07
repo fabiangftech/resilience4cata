@@ -21,6 +21,7 @@ error: [R4C-FB-002] @Fallback(method = "findFallbak") on find: no method named f
 | `R4C-FB` | 注解处理器 | `@Fallback` |
 | `R4C-SUB` | 注解处理器 | 带注解的类（生成的子类） |
 | `R4C-ORD` | 注解处理器 | `@PolicyOrder` |
+| `R4C-BUD` | 注解处理器 | `@TimeBudget` |
 | `R4C-RT` | 运行时的 `resilience4cata-core` | `Resilient.of`、`Resilient.create`、`Pipeline.Builder` |
 | `R4C-REG` | 运行时的 `resilience4cata-core` | `*Config` 构建器、`ResilienceRegistry` 及其构建器：命名配置、实例 |
 | `R4C-CFG` | 运行时的 `resilience4cata-config` | 外部配置（`ResilienceConfig`） |
@@ -867,6 +868,118 @@ public interface ReportClient {
     @Timeout("2s")
     @PolicyOrder({Layer.TIMEOUT, Layer.RETRY})
     String report(String id);
+}
+```
+
+## 注解处理器：时间预算（R4C-BUD） :id=annotation-processor-time-budgets-r4c-bud
+
+`@TimeBudget` 会与方法的策略下一次调用最长可能的耗时进行比较（[时间预算](policies/README.md#time-budget)）。消息会从方法向外逐项列出求和过程。
+
+### R4C-BUD-001
+
+**触发条件：** 使用注解的值，以及注解未设置的属性的内置默认值，一次调用可能超过方法的 `@TimeBudget`。这里三次最长一秒的尝试，加上它们之间 200 ms 和 400 ms 的等待，合计 3.6 s。
+
+**错误示例：**
+
+```java
+package com.acme;
+
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.TimeBudget;
+import dev.resilience4cata.annotation.Timeout;
+
+public interface QuoteClient {
+    @TimeBudget("3s")
+    @Retry(maxAttempts = 3, delay = "200ms")
+    @Timeout("1s")
+    String quote(String symbol);
+}
+```
+
+**修复：** 降低尝试次数、等待时间、超时或排队等待，直到合计不超过预算，或者提高预算。这里改用更短的超时：3 × 800 ms + 200 ms + 400 ms = 3 s。
+
+```java
+package com.acme;
+
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.TimeBudget;
+import dev.resilience4cata.annotation.Timeout;
+
+public interface QuoteClient {
+    @TimeBudget("3s")
+    @Retry(maxAttempts = 3, delay = "200ms")
+    @Timeout("800ms")
+    String quote(String symbol);
+}
+```
+
+### R4C-BUD-002
+
+**触发条件：** 带 `@TimeBudget` 的方法没有任何超时限制：它没有 `@Timeout`、其超时被禁用，或者它根本没有策略。这样一次调用的耗时可以与方法本身一样长，因此任何预算都无法成立。
+
+**错误示例：**
+
+```java
+package com.acme;
+
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.TimeBudget;
+
+public interface QuoteClient {
+    @TimeBudget("3s")
+    @Retry(maxAttempts = 3, delay = "200ms")
+    String quote(String symbol);
+}
+```
+
+**修复：** 添加 `@Timeout`：按每次尝试（默认顺序），或用 `@PolicyOrder({TIMEOUT, RETRY})` 包住整个重试。或者移除预算。
+
+```java
+package com.acme;
+
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.TimeBudget;
+import dev.resilience4cata.annotation.Timeout;
+
+public interface QuoteClient {
+    @TimeBudget("3s")
+    @Retry(maxAttempts = 3, delay = "200ms")
+    @Timeout("800ms")
+    String quote(String symbol);
+}
+```
+
+### R4C-BUD-003
+
+**触发条件：** 在直接或通过其类型返回 `Flux` 的方法上使用 `@TimeBudget`。流的超时在每个元素上重新开始，因此没有任何东西限制整个流的耗时。
+
+**错误示例：**
+
+```java
+package com.acme;
+
+import dev.resilience4cata.annotation.TimeBudget;
+import dev.resilience4cata.annotation.Timeout;
+import reactor.core.publisher.Flux;
+
+public interface PriceFeed {
+    @TimeBudget("3s")
+    @Timeout("1s")
+    Flux<String> prices(String symbol);
+}
+```
+
+**修复：** 从方法（或其类型）上移除 `@TimeBudget`，或者返回 `Mono` 或 `CompletionStage`。
+
+```java
+package com.acme;
+
+import dev.resilience4cata.annotation.Timeout;
+import reactor.core.publisher.Flux;
+
+public interface PriceFeed {
+    @Timeout("1s")
+    Flux<String> prices(String symbol);
 }
 ```
 
@@ -2601,6 +2714,20 @@ interface Inventory {
 **触发条件：** 以该注册表中没有任何实例拥有的 id 调用 `registry.circuitBreaker(id)`、`registry.rateLimiter(id)` 或 `registry.bulkhead(id)`（`IllegalArgumentException`）。消息会列出已知的 id，并给出最接近的一个。实例在其接口被包装（`Resilient.of`）、其类被创建（`Resilient.create`）或其 pipeline 被构建时才创建，因此更早地查找也会失败。
 
 **修复：** 使用注解中设置的 `name`（或 pipeline id），或者派生 id `<type>#<method>(<parameter types>)`，并在服务或 pipeline 创建之后再查找。
+
+### R4C-REG-010
+
+**触发条件：** `Resilient.of` 或 `Resilient.create`（或创建 bean 的框架集成）构建一个带 `@TimeBudget` 的类，而按配置后的策略取值，一次调用可能超过预算，或者没有任何超时限制它（`IllegalStateException`）。处理器检查的是注解的值，其余属性使用内置默认值；之后命名配置、外部配置或注册表的 builder 修改了它们。消息会逐项列出求和过程：
+
+```text
+[R4C-REG-010] com.acme.QuoteClient#quote(java.lang.String) has @TimeBudget("3s"), but with its policies as configured a call can take 4.6s:
+  the method: no bound of its own
+  Timeout: at most 800ms = 800ms
+  Retry: 4 attempts × 800ms + waits 200ms + 400ms + 800ms = 4.6s
+Lower the policies' values (attempts, delays, timeouts, waits) in the annotations or in the configuration, or raise the budget.
+```
+
+**修复：** 降低配置的值（这里是 `instances."com.acme.QuoteClient#quote(java.lang.String)".retry.maxAttempts`），或者提高预算。参见[时间预算](policies/README.md#time-budget)。
 
 ## 运行时：外部配置（R4C-CFG） :id=runtime-external-configuration-r4c-cfg
 

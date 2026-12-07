@@ -217,7 +217,7 @@ Additive, so not blocking the freeze. Roughly in order of value. Items marked *(
   - [x] Phase 2 (1.4.0): [growing wait in the open state](roadmap.md#open-backoff) (#214).
   - [ ] Phase 2 (1.4.0): [event history endpoints](roadmap.md#event-endpoints), opt-in.
   - [x] Phase 2 (1.4.0): [a manifest of the protected methods](roadmap.md#manifest), written at compile time (#216).
-  - [ ] Phase 2 (1.4.0): [time budgets](roadmap.md#time-budgets), checked at compile time and at startup.
+  - [x] Phase 2 (1.4.0): [time budgets](roadmap.md#time-budgets), checked at compile time and at startup (#218).
   - [ ] Phase 3 (1.5.0): [deadlines across calls](roadmap.md#deadlines).
 - Reassess adoption signals in about six months, as the adopting reviewer would: activity, maintainers, issues closed. A pilot on one high-traffic plain Java service is what they would recommend first. Until one exists, `pilot/` runs Spring Boot, Micronaut and Quarkus services on the latest release from Central under 10 minutes of k6 load with the backend down and slow, on one AWS machine: every check passed on 2026-11-13 (see `pilot/README.md`). It is not a pilot with real traffic.
 - From the third review: the missing-processor check in a Spring or Micronaut native image (Spring could run it in its AOT step, on the JVM); `Ticker.onAdvance` returning a way to unregister; `onInstanceCreated` passing the new instance; a way to stop the shared daemon threads, or documentation that `core` belongs on the server's class path in a reloadable web application; the watchdog's tick growing again when no short timeout is left; the three integrations' switch names written down as deliberate in [design](design.md#api-decisions).

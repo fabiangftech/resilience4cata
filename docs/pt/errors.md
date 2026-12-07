@@ -23,6 +23,7 @@ A página é longa: procure nela pelo código (a busca do site, ou a busca do na
 | `R4C-FB` | annotation processor | `@Fallback` |
 | `R4C-SUB` | annotation processor | classes anotadas (subclasses geradas) |
 | `R4C-ORD` | annotation processor | `@PolicyOrder` |
+| `R4C-BUD` | annotation processor | `@TimeBudget` |
 | `R4C-RT` | `resilience4cata-core` em tempo de execução | `Resilient.of`, `Resilient.create`, `Pipeline.Builder` |
 | `R4C-REG` | `resilience4cata-core` em tempo de execução | builders `*Config`, `ResilienceRegistry` e seu builder: configurações nomeadas, instâncias |
 | `R4C-CFG` | `resilience4cata-config` em tempo de execução | configuração externa (`ResilienceConfig`) |
@@ -939,6 +940,125 @@ public interface ReportClient {
     @Timeout("2s")
     @PolicyOrder({Layer.TIMEOUT, Layer.RETRY})
     String report(String id);
+}
+```
+
+## Annotation processor: orçamentos de tempo (R4C-BUD) :id=annotation-processor-time-budgets-r4c-bud
+
+`@TimeBudget` é verificado contra o máximo que uma chamada pode levar com as policies do método
+([orçamento de tempo](policies/README.md#time-budget)). A mensagem mostra a soma termo a termo, do método para fora.
+
+### R4C-BUD-001
+
+**Causa:** com os valores das anotações, e os padrões embutidos para os atributos que elas deixam sem definir, uma
+chamada pode levar mais do que o `@TimeBudget` do método. Aqui três tentativas de até um segundo, e as esperas de
+200 ms e 400 ms entre elas, somam 3,6 s.
+
+**Errado:**
+
+```java
+package com.acme;
+
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.TimeBudget;
+import dev.resilience4cata.annotation.Timeout;
+
+public interface QuoteClient {
+    @TimeBudget("3s")
+    @Retry(maxAttempts = 3, delay = "200ms")
+    @Timeout("1s")
+    String quote(String symbol);
+}
+```
+
+**Correção:** reduza as tentativas, os atrasos, o timeout ou as esperas até a soma caber, ou aumente o orçamento. Aqui
+um timeout mais curto: 3 × 800 ms + 200 ms + 400 ms = 3 s.
+
+```java
+package com.acme;
+
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.TimeBudget;
+import dev.resilience4cata.annotation.Timeout;
+
+public interface QuoteClient {
+    @TimeBudget("3s")
+    @Retry(maxAttempts = 3, delay = "200ms")
+    @Timeout("800ms")
+    String quote(String symbol);
+}
+```
+
+### R4C-BUD-002
+
+**Causa:** um método com `@TimeBudget` que nenhum timeout limita: não tem `@Timeout`, seu timeout está desabilitado,
+ou não tem nenhuma policy. Uma chamada pode então levar tanto quanto o método, então nenhum orçamento vale.
+
+**Errado:**
+
+```java
+package com.acme;
+
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.TimeBudget;
+
+public interface QuoteClient {
+    @TimeBudget("3s")
+    @Retry(maxAttempts = 3, delay = "200ms")
+    String quote(String symbol);
+}
+```
+
+**Correção:** acrescente `@Timeout`: por tentativa (a ordem padrão), ou em volta do retry inteiro com
+`@PolicyOrder({TIMEOUT, RETRY})`. Ou remova o orçamento.
+
+```java
+package com.acme;
+
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.TimeBudget;
+import dev.resilience4cata.annotation.Timeout;
+
+public interface QuoteClient {
+    @TimeBudget("3s")
+    @Retry(maxAttempts = 3, delay = "200ms")
+    @Timeout("800ms")
+    String quote(String symbol);
+}
+```
+
+### R4C-BUD-003
+
+**Causa:** `@TimeBudget` num método que retorna um `Flux`, diretamente ou através do seu tipo. O timeout de um stream
+recomeça a cada elemento, então nada limita quanto o stream inteiro leva.
+
+**Errado:**
+
+```java
+package com.acme;
+
+import dev.resilience4cata.annotation.TimeBudget;
+import dev.resilience4cata.annotation.Timeout;
+import reactor.core.publisher.Flux;
+
+public interface PriceFeed {
+    @TimeBudget("3s")
+    @Timeout("1s")
+    Flux<String> prices(String symbol);
+}
+```
+
+**Correção:** remova `@TimeBudget` do método (ou do seu tipo), ou retorne um `Mono` ou um `CompletionStage`.
+
+```java
+package com.acme;
+
+import dev.resilience4cata.annotation.Timeout;
+import reactor.core.publisher.Flux;
+
+public interface PriceFeed {
+    @Timeout("1s")
+    Flux<String> prices(String symbol);
 }
 ```
 
@@ -2787,6 +2907,25 @@ sugere o mais próximo. As instâncias são criadas quando sua interface é envo
 
 **Correção:** use o `name` definido na anotação (ou o id da pipeline), ou o id derivado
 `<type>#<method>(<parameter types>)`, e procure-o depois que o serviço ou a pipeline tiver sido criado.
+
+### R4C-REG-010
+
+**Causa:** `Resilient.of` ou `Resilient.create` (ou a integração com o framework ao criar o bean) constrói uma classe
+com um `@TimeBudget`, e com os valores das policies como configurados uma chamada pode levar mais do que o orçamento,
+ou nenhum timeout a limita (`IllegalStateException`). O processador verificou os valores das anotações, com os padrões
+embutidos para o resto; uma config nomeada, a configuração externa ou o builder do registry os mudou desde então. A
+mensagem mostra a soma termo a termo:
+
+```text
+[R4C-REG-010] com.acme.QuoteClient#quote(java.lang.String) has @TimeBudget("3s"), but with its policies as configured a call can take 4.6s:
+  the method: no bound of its own
+  Timeout: at most 800ms = 800ms
+  Retry: 4 attempts × 800ms + waits 200ms + 400ms + 800ms = 4.6s
+Lower the policies' values (attempts, delays, timeouts, waits) in the annotations or in the configuration, or raise the budget.
+```
+
+**Correção:** reduza os valores configurados (aqui `instances."com.acme.QuoteClient#quote(java.lang.String)".retry.maxAttempts`),
+ou aumente o orçamento. Veja [orçamento de tempo](policies/README.md#time-budget).
 
 ## Tempo de execução: configuração externa (R4C-CFG) :id=runtime-external-configuration-r4c-cfg
 
