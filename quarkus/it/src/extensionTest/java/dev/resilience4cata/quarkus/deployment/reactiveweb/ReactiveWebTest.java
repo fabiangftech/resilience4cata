@@ -198,7 +198,11 @@ class ReactiveWebTest {
     @Test
     void aStreamThatBreaksAfterItsFirstTicksIsNotRetried() throws Exception {
         backend.breakAfterTwo = true;
-        assertThat(events("/ticks/b")).containsExactly("b tick 1", "b tick 2");
+        // The stream fails right after its second tick, and the server then closes the connection: the second tick
+        // reaches the client only if it was flushed first, which the framework does not promise (Micronaut 4.10.0 on
+        // CI lost it once). What resilience4cata promises is that a stream is not retried once it has emitted.
+        assertThat(events("/ticks/b")).as("the ticks of one call, with no retry after them")
+                .isIn(List.of("b tick 1"), List.of("b tick 1", "b tick 2"));
         assertThat(backend.calls).as("committed by the first tick: no retry").hasValue(1);
     }
 
