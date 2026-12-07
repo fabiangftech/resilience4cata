@@ -15,7 +15,7 @@ Each check is one Gradle command that also runs locally. The workflow files in `
 | [native](#native) | Four applications compiled to GraalVM native images, with their tests run inside the images | PRs that touch the runtime, every merge, nightly |
 | [stress](#stress) | The lock-free policies under jcstress, on x86 and ARM | Every merge, nightly; longer runs weekly |
 | [fuzz](#fuzz) | The seeded model and fuzz tests, with new seeds | Nightly |
-| [platforms](#platforms) | The whole build on Windows, macOS, the latest JDK and the next early-access JDK | Weekly |
+| [platforms](#platforms) | The whole build on Windows (and macOS by hand), the latest JDK and the next early-access JDK | Weekly |
 | [mutation](#mutation) | Whether core's tests detect changes PIT makes to core's code | Weekly |
 | [soak](#soak) | Two hours of load, looking for anything that grows | Weekly |
 | [AWS benchmarks](#aws) | Time and allocation per call against Resilience4j, tails under contention, services under a CPU limit | Before a release, or when a change touches a hot path |
@@ -120,7 +120,7 @@ A failure names its seed and the command that replays it. A seed that finds a bu
 
 ### platforms :id=platforms
 
-The whole build on Windows and macOS, on the latest JDK (27), and on the next early-access build (28-ea). Paths, line ends, environment variables, the clock and thread scheduling differ there. The JDK 28-ea job shows its result without failing the workflow. Its failures come from test tools that do not support it yet (BlockHound, Spring's CGLIB proxies, Quarkus's dev mode), while the library's own tests pass.
+The whole build on Windows, on the latest JDK (27), and on the next early-access build (28-ea), and on macOS when run by hand with *Include macOS*. Paths, line ends, environment variables, the clock and thread scheduling differ there. macOS is not in the weekly run: GitHub starts scheduled runs hours late, and its macOS runners then often never pick the job up (cancelled after 15 minutes on 2026-11-23 and 2026-12-07). The maintainers build on macOS on Apple silicon, like the `macos-15` runner, and it is run by hand before a release. The JDK 28-ea job shows its result without failing the workflow. Its failures come from test tools that do not support it yet (BlockHound, Spring's CGLIB proxies, Quarkus's dev mode), while the library's own tests pass.
 
 ### mutation :id=mutation
 
