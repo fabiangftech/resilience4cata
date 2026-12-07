@@ -131,17 +131,26 @@ public final class RateLimiterPolicy implements RateLimiterHandle {
         if (!enabled) {
             return true;
         }
-        // tat first, then the clock: the decision is then right for the moment the clock was read, as long as
-        // tat has not moved by the CAS (it only grows, so no ABA). The other order let another thread's permit,
-        // taken after this clock read, be judged with this older time: a wait too long by the delay between
-        // the two reads (a needless rejection with maxWait = 0). Found by RateLimiterLincheckTest (stress).
+        // The clock first, then tat, so that nothing slow sits between reading tat and the CAS: with the clock
+        // read in between, four threads lost the CAS (and parked) far more often, 184 -> 592 ns per call on
+        // Graviton3 (docs/en/benchmarks.md#rate-limiter-clock-first). In this order a permit another thread took
+        // after the clock read is judged with an older time, which can only make the wait look longer (it falls as
+        // the time grows, and tat only grows, so no ABA). So a permit that is free is taken at once, and a wait or
+        // a rejection is decided only with the clock read again after tat (fresh): the stale time gave a wait too
+        // long, a needless rejection with maxWait = 0. Found by RateLimiterLincheckTest (stress).
         PaddedTat cell = tat;
-        long current = cell.getOpaque();
         long now = ticker.getAsLong();
+        long current = cell.getOpaque();
+        boolean fresh = false;
         while (true) {
             // Compared by subtraction: nanoTime values may be negative and are only meaningful as differences.
             long next = (current - now > 0 ? current : now) + interval;
             long wait = next - now - tolerance;
+            if (wait > 0 && !fresh) {
+                now = ticker.getAsLong();
+                fresh = true;
+                continue;
+            }
             if (wait > maxWaitNanos) {
                 return rejected(now); // nothing was written
             }
@@ -154,9 +163,10 @@ public final class RateLimiterPolicy implements RateLimiterHandle {
             LockSupport.parkNanos(1);
             // The park may have lasted tens of microseconds: compute the next try from the time now, not from
             // the time before the race, or the wait is too long (a needless rejection with maxWait = 0) and a
-            // permit can be dated before its time.
-            current = cell.getOpaque();
+            // permit can be dated before its time. The clock first again, as above.
             now = ticker.getAsLong();
+            current = cell.getOpaque();
+            fresh = false;
         }
     }
 
@@ -339,11 +349,17 @@ public final class RateLimiterPolicy implements RateLimiterHandle {
             return 0;
         }
         PaddedTat cell = tat;
+        long now = ticker.getAsLong(); // the clock first, then tat, as in tryAcquire
         long current = cell.getOpaque();
-        long now = ticker.getAsLong(); // after tat, as in tryAcquire
+        boolean fresh = false;
         while (true) {
             long next = (current - now > 0 ? current : now) + interval;
             long wait = next - now - tolerance;
+            if (wait > 0 && !fresh) { // a wait or a rejection is decided with the clock read after tat
+                now = ticker.getAsLong();
+                fresh = true;
+                continue;
+            }
             if (wait > maxWaitNanos) {
                 rejected(now);
                 return -1;
@@ -355,8 +371,9 @@ public final class RateLimiterPolicy implements RateLimiterHandle {
             // thread (Netty, Reactor's parallel scheduler), which must never park or busy-wait (BlockHound reports
             // both: MonoBlockHoundTest in examples). This costs more under heavy contention (docs/en/benchmarks.md).
             // The clock is read again too: a permit taken meanwhile may be dated after the first reading.
-            current = cell.getOpaque();
             now = ticker.getAsLong();
+            current = cell.getOpaque();
+            fresh = false;
         }
     }
 }
