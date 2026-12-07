@@ -18,33 +18,33 @@ Baixo overhead é a razão de o resilience4cata existir: o processador de anota�
 ## Resultados principais :id=headline
 
 > [!MEASURED]
-> AWS `c7g.xlarge` (Graviton3), JDK 21, contra Resilience4j 2.4.0, nanossegundos e bytes alocados por chamada. O retry cuja primeira tentativa tem sucesso, o breaker em que toda chamada tem sucesso e o timeout síncrono são o código da 1.0.0-RC1, de [a release candidate (2026-11-02)](benchmarks.md#release-candidate); o breaker com chamadas que falham, de [taxas de falha realistas (2026-11-02)](benchmarks.md#failure-rates); o bulkhead com vagas livres, o código depois da 0.13.0, de [vagas devolvidas com um add volatile (2026-11-01)](benchmarks.md#release-counters), onde o Resilience4j mediu 20.4 ns em uma thread e de 348 a 450 ns com quatro; o rate limiter, o código da 1.4.0, de [o rate limiter sob contenção (2026-12-07)](benchmarks.md#rate-limiter-clock-first); todas as outras linhas, resilience4cata 0.1.0, de [conclusão do MVP (2026-10-24, AWS Graviton3)](benchmarks.md#mvp-completion-classifier-pipeline-events-testkit-2026-10-24-aws-graviton3).
+> AWS `c7g.xlarge` (Graviton3), JDK 21, contra Resilience4j 2.4.0, nanossegundos e bytes alocados por chamada, o código da 1.4.0, todas as linhas de uma única execução: [1.4.0 contra Resilience4j (2026-12-07)](benchmarks.md#release-1-4), exceto as linhas do rate limiter, medidas de novo depois da correção em [o rate limiter sob contenção (2026-12-07)](benchmarks.md#rate-limiter-clock-first). O breaker do Resilience4j no modo `SYNCHRONIZED`, o mais rápido nestas execuções.
 
 | Cenário | Threads | resilience4cata | Resilience4j 2.4.0 |
 |---|---:|---:|---:|
-| Retry, a primeira tentativa tem sucesso | 1 | **1.4 ns**, 0 B | 22.9 ns, 0 B |
-| Retry, falha uma vez e depois tem sucesso (Resilience4j sem seu `sleep(0)`) | 1 | **6.5 ns**, 0 B | 61.6 ns, 16 B |
-| Circuit breaker, toda chamada tem sucesso | 1 | **1.9 ns**, 0 B | 89.9 ns, 0 B |
-| Circuit breaker, toda chamada tem sucesso | 4 | **1.9 ns**, 0 B | 850 ns, 2 B |
-| Circuit breaker, uma chamada em 1 000 falha | 4 | **11.2 ns**, 0 B | 1025 ns, 26 B |
-| Circuit breaker, uma chamada em 100 falha | 4 | **65.4 ns**, 0 B | 1006 ns, 22–26 B |
-| Circuit breaker, uma chamada em dez falha | 4 | **278 ns**, 0 B | 940 ns, 2 B |
+| Retry, a primeira tentativa tem sucesso | 1 | **1.3 ns**, 0 B | 22.9 ns, 0 B |
+| Retry, falha uma vez e depois tem sucesso (Resilience4j sem seu `sleep(0)`) | 1 | **6.7 ns**, 0 B | 62.7 ns, 16 B |
+| Circuit breaker, toda chamada tem sucesso | 1 | **1.9 ns**, 0 B | 90.5 ns, 0 B |
+| Circuit breaker, toda chamada tem sucesso | 4 | **1.9 ns**, 0 B | 841 ns, 2 B |
+| Circuit breaker, uma chamada em 1 000 falha | 4 | **10.8 ns**, 0 B | 992 ns, 18 B |
+| Circuit breaker, uma chamada em 100 falha | 4 | **71.7 ns**, 0 B | 1052 ns, 26 B |
+| Circuit breaker, uma chamada em dez falha | 4 | **239 ns**, 0 B | 881 ns, 2 B |
 | Rate limiter, permissões livres | 4 | **184 ns**, 0 B | 268 ns, 40 B |
 | Rate limiter, esgotado (toda chamada rejeitada) | 4 | **68.1 ns**, 0 B | 1623 ns, 497 B |
-| Bulkhead, vagas livres | 1 | **17.3 ns**, 0 B | 20.4 ns, 0 B |
-| Bulkhead, vagas livres | 4 | **195.5 ns**, 0 B | 348–450 ns, 0 B |
-| Bulkhead, cheio (toda chamada rejeitada) | 1 | **2.3 ns**, 0 B | 139 ns, 416 B |
-| Timeout, chamada síncrona que termina a tempo (Resilience4j: `TimeLimiter` + executor) | 1 | **23.6 ns**, 0 B | 8908 ns, 183 B |
-| Timeout async, stage ainda pendente | 1 | **152 ns**, 192 B | 598 ns, 240 B |
-| Timeout async, stage ainda pendente | 4 | **369 ns**, 192 B | 1563 ns, 234 B |
+| Bulkhead, vagas livres | 1 | **17.3 ns**, 0 B | 20.0 ns, 0 B |
+| Bulkhead, vagas livres | 4 | **194 ns**, 0 B | 379 ns, 0 B |
+| Bulkhead, cheio (toda chamada rejeitada) | 1 | **2.3 ns**, 0 B | 136 ns, 416 B |
+| Timeout, chamada síncrona que termina a tempo (Resilience4j: `TimeLimiter` + executor) | 1 | **22.6 ns**, 0 B | 8463 ns, 176 B |
+| Timeout async, stage ainda pendente | 1 | **155 ns**, 176 B | 602 ns, 239 B |
+| Timeout async, stage ainda pendente | 4 | **461 ns**, 192 B | 1586 ns, 234 B |
 
 Lendo a tabela com honestidade:
 
-- **Os 1.9 ns do circuit breaker valem enquanto sua janela não tem nenhuma falha.** Nesse caso uma chamada só lê um campo. Quando as últimas `windowSize` chamadas incluem uma falha ou uma chamada lenta, cada chamada escreve o cursor compartilhado da janela. Com quatro threads isso custa 11.2 ns a 0.1 % de falhas, 65.4 ns a 1 % e 278 ns a 10 %, contra cerca de 1 000 ns do Resilience4j em qualquer taxa: 91×, 15× e 3.4× em vez de 450× ([taxas de falha realistas](benchmarks.md#failure-rates)).
+- **Os 1.9 ns do circuit breaker valem enquanto sua janela não tem nenhuma falha.** Nesse caso uma chamada só lê um campo. Quando as últimas `windowSize` chamadas incluem uma falha ou uma chamada lenta, cada chamada escreve o cursor compartilhado da janela. Com quatro threads isso custa 10.8 ns a 0.1 % de falhas, 71.7 ns a 1 % e 239 ns a 10 %, contra cerca de 1 000 ns do Resilience4j em qualquer taxa: 92×, 15× e 3.7× em vez de 440× ([taxas de falha realistas](benchmarks.md#failure-rates)).
 - **O Resilience4j faz trabalho por chamada que o resilience4cata não faz**: seu retry conta cada chamada em suas métricas embutidas (contadores `LongAdder`), e seu breaker sempre mede o tempo das chamadas. O resilience4cata não mantém nenhum contador por chamada fora da janela do breaker ([por que não há métricas de sucesso](faq.md#success-metrics)).
 - **O bulkhead com vagas livres em uma thread era um empate** (20.5 contra 20.4 ns, ambos um atômico para pegar e outro para devolver) até que a vaga passou a ser devolvida com um add volatile, que mediu mais rápido que um só com release no Graviton3: 17.3 ns.
-- **Caminhos com contenção custam centenas de nanossegundos nas duas bibliotecas.** O caso misto do breaker com quatro threads (278 ns) é dominado por um único cursor de janela compartilhado que cada chamada avança; o bulkhead e o rate limiter com quatro threads pagam por um contador compartilhado, e o rate limiter estaciona as threads que perdem uma corrida nele.
-- **O timeout síncrono é a política síncrona mais cara** (23.6 ns em uma thread; o resultado principal da 0.1.0 mediu 22.2 ns, que não foi visto desde então, veja [a release candidate](benchmarks.md#release-candidate)). A comparação do Resilience4j não é equivalente: seu `TimeLimiter` entrega a chamada a outra thread, que é onde vai a maior parte dos seus 8.9 µs.
+- **Caminhos com contenção custam centenas de nanossegundos nas duas bibliotecas.** O caso misto do breaker com quatro threads (239 ns) é dominado por um único cursor de janela compartilhado que cada chamada avança; o bulkhead e o rate limiter com quatro threads pagam por um contador compartilhado, e o rate limiter estaciona as threads que perdem uma corrida nele.
+- **O timeout síncrono é a política síncrona mais cara** (22.6 ns em uma thread). A comparação do Resilience4j não é equivalente: seu `TimeLimiter` entrega a chamada a outra thread, que é onde vai a maior parte dos seus 8.5 µs.
 - **Chamadas async alocam nas duas bibliotecas**: cada camada devolve um novo future. Os caminhos async do resilience4cata não são livres de alocação; só os síncronos são.
 - **O rate limiter lê o relógio uma vez por chamada admitida**, nas duas bibliotecas, e o resilience4cata duas vezes por rejeição; essa leitura é a maior parte do seu custo (no Apple Silicon, `System.nanoTime()` sozinho custa cerca de 21 ns em uma thread e 163 ns com quatro; veja [Rate limiter, 1 e 4 threads](benchmarks.md#rate-limiter-1-and-4-threads-2026-10-24)).
 
@@ -67,33 +67,33 @@ Lendo a tabela com honestidade:
 ### Métodos Mono e Flux (Project Reactor) :id=reactor
 
 > [!MEASURED]
-> AWS `c7g.xlarge` (Graviton3), JDK 21, contra os operadores do resilience4j-reactor 2.4.0 com a mesma configuração, toda chamada tem sucesso. De [métodos Flux e stages já concluídos (2026-10-29, AWS Graviton3)](benchmarks.md#flux-and-done-stages).
+> AWS `c7g.xlarge` (Graviton3), JDK 21, contra os operadores do resilience4j-reactor 2.4.0 com a mesma configuração, toda chamada tem sucesso. De [1.4.0 contra Resilience4j (2026-12-07)](benchmarks.md#release-1-4).
 
 Métodos `Mono`, com o valor já disponível na assinatura, salvo indicação:
 
 | Cenário | Threads | resilience4cata | Resilience4j 2.4.0 |
 |---|---:|---:|---:|
-| Circuit breaker | 1 | **106 ns**, 176 B | 243 ns, 248 B |
-| Circuit breaker | 4 | **105 ns**, 176 B | 1291 ns, 240 B |
-| Retry, a primeira tentativa tem sucesso | 1 | **135 ns**, 227 B | 725 ns, 1000 B |
-| Timeout | 1 | **105 ns**, 176 B | 3184 ns, 1344 B |
-| Timeout, o valor chega depois | 1 | **430 ns**, 480 B | 3686 ns, 1797 B |
-| Bulkhead | 1 | **126 ns**, 176 B | 157 ns, 200 B |
-| Retry + breaker + timeout + bulkhead | 1 | **201 ns**, 376 B | 4319 ns, 2624 B |
+| Circuit breaker | 1 | **106 ns**, 176 B | 244 ns, 248 B |
+| Circuit breaker | 4 | **107 ns**, 176 B | 1399 ns, 234 B |
+| Retry, a primeira tentativa tem sucesso | 1 | **112 ns**, 176 B | 726 ns, 1000 B |
+| Timeout | 1 | **105 ns**, 176 B | 3154 ns, 1344 B |
+| Timeout, o valor chega depois | 1 | **442 ns**, 488 B | 3746 ns, 1800 B |
+| Bulkhead | 1 | **124 ns**, 176 B | 158 ns, 200 B |
+| Retry + breaker + timeout + bulkhead | 1 | **172 ns**, 280 B | 4339 ns, 2624 B |
 
 Métodos `Flux`, um stream inteiro de dez elementos, salvo indicação:
 
 | Cenário | Threads | resilience4cata | Resilience4j 2.4.0 |
 |---|---:|---:|---:|
-| Circuit breaker | 1 | **195 ns**, 283 B | 272 ns, 216 B |
-| Circuit breaker | 4 | **189 ns**, 317 B | 1322 ns, 218 B |
-| Retry, a primeira tentativa tem sucesso | 1 | **270 ns**, 392 B | 1197 ns, 1024 B |
-| Timeout (reiniciado a cada elemento) | 1 | **681 ns**, 384 B | 28896 ns, 3983 B |
-| Timeout, mil elementos | 1 | **45 µs**, 384 B | 2632 µs, 241529 B |
-| Retry + breaker + timeout + bulkhead | 1 | **789 ns**, 616 B | 30583 ns, 5104 B |
+| Circuit breaker | 1 | **188 ns**, 264 B | 272 ns, 216 B |
+| Circuit breaker | 4 | **186 ns**, 272 B | 1356 ns, 218 B |
+| Retry, a primeira tentativa tem sucesso | 1 | **227 ns**, 288 B | 1199 ns, 1024 B |
+| Timeout (reiniciado a cada elemento) | 1 | **669 ns**, 360 B | 28988 ns, 3964 B |
+| Timeout, mil elementos | 1 | **45 µs**, 360 B | 2656 µs, 241594 B |
+| Retry + breaker + timeout + bulkhead | 1 | **704 ns**, 408 B | 31692 ns, 5104 B |
 
 - Assinar sem nenhuma política custa 52 ns e 88 B para um `Mono.just`, 56 ns e 96 B para dez elementos, nesta máquina; todas as linhas o incluem.
-- Os casos mais próximos: um bulkhead em volta de um `Mono` com quatro threads, e em volta de um `Flux` com quatro threads (755 vs 697 ns) ou um rate limiter em uma (240 vs 234 ns), dentro do erro. Um timeout de `Flux` custa cerca de 44 ns por elemento, sem timer por elemento; o do Resilience4j agenda um por elemento. Métodos reativos alocam, como todo caminho async; o gate de alocação acompanha seus bytes.
+- O caso mais próximo: um rate limiter em volta de um `Flux` em uma thread (228 vs 233 ns). Com quatro threads, o rate limiter em volta de um `Flux` mediu 977 contra 869 ns antes da [correção](benchmarks.md#rate-limiter-clock-first) e não foi medido de novo; em volta de um `Mono`, 398 contra 689 ns depois dela. Um timeout de `Flux` custa cerca de 45 ns por elemento, sem timer por elemento; o do Resilience4j agenda um por elemento. Métodos reativos alocam, como todo caminho async; o gate de alocação acompanha seus bytes.
 
 ### Muitos serviços em uma aplicação :id=many-services
 

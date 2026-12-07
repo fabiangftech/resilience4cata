@@ -789,6 +789,57 @@ Apple M1: macOS, JDK 21, solo resilience4cata:
   instancia (217.4 contra 2,479.8 ns), y una décima parte de los bytes. Los eventos de Resilience4j llevan un
   `ZonedDateTime`, y su buffer es una cola detrás de un `StampedLock`.
 
+## 1.4.0 frente a 1.3.0 y Resilience4j 2.4.0 (2026-12-07, AWS Graviton3) :id=release-1-4
+
+Todos los benchmarks, ejecutados con `infra/bench.sh v1.3.0 1a27ffe` en 19 máquinas `c7g.xlarge` (JDK 21; el benchmark de calibración varió un 0.5 % entre ellas): 488 unidades de benchmark y número de threads, 3 forks cada una, las dos versiones en la misma máquina. `1a27ffe` es `main` tras #229 más `ContextPropagationBenchmark`. Las dos regresiones que encontró se corrigieron antes de la release y se midieron de nuevo (abajo).
+
+**Frente a 1.3.0**, lo que cambió más allá del error y en un 5 % o más:
+
+| | Threads | 1.3.0 | 1.4.0 |
+|---|---:|---:|---:|
+| Retry async, primer intento ya terminado | 1 | 24.9 ns, 48 B | **8.8 ns**, 24 B |
+| Retry async + breaker + timeout + bulkhead | 1 | 88.0 ns, 152 B | **68.0 ns**, 128 B |
+| Retry de `Mono` | 1 | 128.9 ns, 216 B | **111.8 ns**, 176 B |
+| `Mono` con retry + breaker + timeout + bulkhead | 1 | 197.6 ns, 357 B | **172.3 ns**, 280 B |
+| Retry de `Flux` | 1 | 259.1 ns, 392 B | **226.5 ns**, 288 B |
+| `Flux` con retry + breaker + timeout + bulkhead | 1 | 756.2 ns, 512 B | **703.7 ns**, 408 B |
+| Bulkhead de `Flux` | 4 | 605.8 ns | **487.2 ns** |
+
+- **Un retry con budget, 3.5 → 4.0 ns** con uno y cuatro threads: desde los contadores de llamadas, su inicio leía dos campos más. Corregido en #230 (4.1 → 3.5 ns frente a `main`, 8 máquinas).
+- **El rate limiter con cuatro threads, más lento desde 1.1.0** (1.3.0 también lo tenía): corregido y medido en [el rate limiter con contención](#rate-limiter-clock-first).
+- **El breaker que falla una llamada de cada 100, cuatro threads, 62.5 → 71.7 ns**: medido de nuevo con 10 forks cada uno, 67.4 ± 1.8 frente a 69.4 ± 2.0 ns, dentro del error; el cursor compartido de la ventana hace ruidosa esta fila (forks de 63 a 79 ns).
+- Los cambios de menos de 0.2 ns (`Pipeline` con una lambda que captura, el breaker abierto de Micronaut, +6 %) son ruido: los métodos `baseline`, que no tocan la librería, se movieron entre −12 % y +19 % a esa escala.
+
+**Frente a Resilience4j 2.4.0**: de 152 pares (el mismo escenario y número de threads en ambas librerías), resilience4cata fue más rápido en 147. Los otros cinco eran el rate limiter con cuatro threads (síncrono, async, `Mono`, `Flux`, Quarkus), la regresión de arriba; medidos de nuevo tras su corrección, síncrono 184 frente a 268 ns, async 275 frente a 352 ns, `Mono` 398 frente a 689 ns. `Flux` y Quarkus no se midieron de nuevo. Algunas filas, ns y bytes por llamada:
+
+| Escenario | Threads | resilience4cata | Resilience4j 2.4.0 |
+|---|---:|---:|---:|
+| Retry, el primer intento funciona | 1 | **1.3 ns**, 0 B | 22.9 ns, 0 B |
+| Retry, falla una vez (Resilience4j sin su `sleep(0)`) | 1 | **6.7 ns**, 0 B | 62.7 ns, 16 B |
+| Circuit breaker, todas las llamadas funcionan (`SYNCHRONIZED`) | 4 | **1.9 ns**, 0 B | 840.9 ns, 2 B |
+| Circuit breaker, abierto | 1 | **2.2 ns**, 0 B | 299.2 ns, 568 B |
+| Bulkhead, lleno | 1 | **2.3 ns**, 0 B | 136.4 ns, 416 B |
+| Timeout síncrono (Resilience4j: `TimeLimiter` + executor) | 1 | **22.6 ns**, 0 B | 8463.1 ns, 176 B |
+| Timeout async, stage ya terminado | 1 | **8.7 ns**, 24 B | 589.9 ns, 163 B |
+| Hedge, el primer intento llega a tiempo | 1 | **183.3 ns**, 224 B | 3573.6 ns, 1537 B |
+| Bean de Spring, retry + breaker + rate limiter + bulkhead | 1 | **59.3 ns**, 0 B | 6086.9 ns, 6270 B |
+| Bean de Micronaut, las mismas cuatro | 1 | **59.5 ns**, 0 B | 1079.2 ns, 1243 B |
+
+- Lo más ajustado: un bulkhead con slots libres en un thread (17.3 frente a 20.0 ns), un rate limiter alrededor de un `Flux` en un thread (228.2 frente a 232.9 ns) y un hedge que se dispara (1059.6 frente a 1066.9 µs, donde la espera del hedge es casi todo el tiempo).
+- Los caminos reactivos y async asignan memoria en ambas librerías; alrededor de un `Flux`, el bulkhead, el breaker y el rate limiter de resilience4cata asignan entre 16 y 77 B más por stream que los de Resilience4j.
+
+**Propagación de contexto** (`ContextPropagationBenchmark`): un valor thread-local llevado a otro thread, sin y con un context propagator. Cada librería mueve el trabajo donde lo hace: resilience4cata empieza el segundo intento de un retry async en un virtual thread nuevo, Resilience4j ejecuta el supplier en un `ThreadPoolBulkhead` de cuatro threads, la política a la que se aplica su `ContextPropagator`. Los totales no son comparables; lo que añade el propagator sí.
+
+| | Threads | resilience4cata | Resilience4j 2.4.0 |
+|---|---:|---:|---:|
+| Sin propagator | 1 | 6846 ± 526 ns, 1531 B | 8896 ± 123 ns, 472 B |
+| Con un propagator | 1 | 7184 ± 613 ns, 1614 B | 8917 ± 160 ns, 632 B |
+| Sin propagator | 4 | 8423 ± 240 ns, 1501 B | 10069 ± 118 ns, 449 B |
+| Con un propagator | 4 | 8813 ± 224 ns, 1581 B | 10683 ± 88 ns, 617 B |
+
+- **Lo que añade el propagator**: con un thread, dentro del error en ambas (+338 ± 1139 ns, +21 ± 283 ns); con cuatro, 390 ns en resilience4cata y 614 ns en Resilience4j. En bytes, 80 a 83 B frente a 160 a 168 B.
+- El paso a otro thread domina en ambas librerías: el propagator no es donde se va el tiempo.
+
 ## El rate limiter con contención, 1.4.0 (2026-12-07, AWS Graviton3) :id=rate-limiter-clock-first
 
 La ejecución completa 1.3.0 → 1.4 midió el rate limiter con cuatro threads entre 470 y 550 ns por llamada, con forks dispersos, donde [las correcciones de la revisión](#review-fixes) habían medido 183.6 ns. Dos ejecuciones con `infra/bench.sh` en 4 máquinas `c7g.xlarge` (dispersión de la calibración 0.2 % y 0.4 %), 10 forks, cuatro threads, ns/op.
