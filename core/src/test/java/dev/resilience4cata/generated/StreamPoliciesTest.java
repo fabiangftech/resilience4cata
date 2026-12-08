@@ -280,6 +280,37 @@ class StreamPoliciesTest {
         assertThat(policy.snapshot().slowCalls()).isOne();
     }
 
+    @Test
+    void aBreakerThatCountsCountsEveryWayAStreamEnds() {
+        CircuitBreakerPolicy policy = new CircuitBreakerPolicy("cb", CircuitBreakerConfig.builder().windowSize(10)
+                .minimumCalls(10).slowCallDuration(Duration.ofSeconds(5)).ignoreOn(List.of(IllegalStateException.class))
+                .recordLatency(true).build(), environment);
+
+        policy.executeStreamAsync(() -> CompletableFuture.<Void>completedFuture(null), stream); // during subscription
+        CompletableFuture<Void> later = new CompletableFuture<>();
+        policy.executeStreamAsync(() -> later, stream);
+        ticker.advance(2 * SECOND);
+        later.complete(null);
+        CompletableFuture<Void> read = policy.executeStreamAsync(CompletableFuture::new, stream);
+        ticker.advance(SECOND);
+        stream.element();
+        read.cancel(true);
+        policy.executeStreamAsync(CompletableFuture::new, new FakeStream()).cancel(true); // before its first element
+        CompletableFuture<Void> failing = new CompletableFuture<>();
+        policy.executeStreamAsync(() -> failing, stream);
+        CompletableFuture<Void> ignored = new CompletableFuture<>();
+        policy.executeStreamAsync(() -> ignored, stream);
+        ticker.advance(3 * SECOND);
+        failing.completeExceptionally(new IOException("down"));
+        ignored.completeExceptionally(new IllegalStateException("ignored"));
+
+        assertThat(policy.callStats().count("success")).isEqualTo(3);
+        assertThat(policy.callStats().totalNanos("success")).isEqualTo(3 * SECOND);
+        assertThat(policy.callStats().count("failure")).isOne();
+        assertThat(policy.callStats().totalNanos("failure")).isEqualTo(3 * SECOND);
+        assertThat(policy.callStats().count("ignored")).isOne();
+    }
+
     private CircuitBreakerPolicy openedThenHalfOpen() {
         CircuitBreakerPolicy policy = new CircuitBreakerPolicy("cb", CircuitBreakerConfig.builder().windowSize(2)
                 .minimumCalls(2).failureRateThreshold(50).waitInOpen(Duration.ofSeconds(1)).halfOpenCalls(1).build(),

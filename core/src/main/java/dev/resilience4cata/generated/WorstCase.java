@@ -195,10 +195,7 @@ public final class WorstCase {
         return a == UNBOUNDED || b == UNBOUNDED || sum < 0 ? UNBOUNDED : sum; // non-negative terms: overflow wraps
     }
 
-    private static long multiply(long a, long b) {
-        if (a == UNBOUNDED || b == UNBOUNDED) {
-            return a == 0 || b == 0 ? 0 : UNBOUNDED;
-        }
+    private static long multiply(long a, long b) { // non-negative terms: UNBOUNDED times one stays UNBOUNDED
         long high = Math.multiplyHigh(a, b);
         long product = a * b;
         return high != 0 || product < 0 ? UNBOUNDED : product;

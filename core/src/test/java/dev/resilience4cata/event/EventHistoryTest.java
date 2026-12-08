@@ -48,6 +48,18 @@ class EventHistoryTest {
     }
 
     @Test
+    void eventsWrittenOutOfTimeOrderAreReadInTimeOrder() {
+        // Two threads: the one that stamped its event first can write it second.
+        EventHistory history = EventHistory.create(3);
+        history.onEvent(retrying("a", 20));
+        history.onEvent(retrying("a", 10));
+        history.onEvent(retrying("a", 30));
+
+        assertThat(history.events("a")).extracting(ResilienceEvent::nanoTime).containsExactly(10L, 20L, 30L);
+        assertThat(history).hasToString("EventHistory[capacity=3, instances=1]");
+    }
+
+    @Test
     void eventsAtTheSameTimeKeepTheirOrder() {
         EventHistory history = EventHistory.create(3);
         List<ResilienceEvent> published = new ArrayList<>();

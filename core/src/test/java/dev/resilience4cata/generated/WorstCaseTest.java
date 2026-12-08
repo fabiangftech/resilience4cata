@@ -35,6 +35,7 @@ class WorstCaseTest {
         assertThat(worst.bounded()).isFalse();
         assertThat(worst.nanos()).isEqualTo(WorstCase.UNBOUNDED);
         assertThat(worst.explain()).isEqualTo("  the method: no bound of its own");
+        assertThat(worst).hasToString("no bound\n  the method: no bound of its own");
     }
 
     @Test
@@ -126,6 +127,34 @@ class WorstCaseTest {
     }
 
     @Test
+    void fiveWaitsAreAllListed() {
+        RetryConfig retry = RetryConfig.builder().maxAttempts(6).delay(Duration.ofMillis(100))
+                .backoff(RetryConfig.Backoff.FIXED).build();
+
+        assertThat(WorstCase.of(List.of(retry, timeout(S))).explain()).endsWith("Retry: 6 attempts × 1s + waits 100ms"
+                + " + 100ms + 100ms + 100ms + 100ms = 6.5s");
+    }
+
+    @Test
+    void aRetryWithoutDelaysIsItsAttempts() {
+        RetryConfig retry = RetryConfig.builder().maxAttempts(3).delay(Duration.ZERO)
+                .backoff(RetryConfig.Backoff.FIXED).build();
+
+        assertThat(WorstCase.of(List.of(retry, timeout(S))).nanos()).isEqualTo(3 * S);
+    }
+
+    @Test
+    void maxDurationThatCapsTheRetryAtItsOwnLengthIsNotMentioned() {
+        RetryConfig retry = RetryConfig.builder().maxAttempts(2).delay(Duration.ofMillis(200))
+                .backoff(RetryConfig.Backoff.FIXED).maxDuration(Duration.ofMillis(1_200)).build();
+
+        WorstCase worst = WorstCase.of(List.of(retry, timeout(S)));
+
+        assertThat(worst.nanos()).isEqualTo(2_200 * MS);
+        assertThat(worst.explain()).doesNotContain("maxDuration");
+    }
+
+    @Test
     void maxDurationCapsTheRetryAtItPlusOneAttempt() {
         RetryConfig retry = RetryConfig.builder().maxAttempts(5).maxDuration(Duration.ofSeconds(2)).build();
 
@@ -163,6 +192,22 @@ class WorstCaseTest {
     }
 
     @Test
+    void aHedgeWithoutDelayStartsEveryAttemptAtOnce() {
+        HedgeConfig hedge = HedgeConfig.builder().maxAttempts(3).delay(Duration.ZERO).build();
+
+        assertThat(WorstCase.of(List.of(hedge, timeout(S))).nanos()).isEqualTo(S);
+    }
+
+    @Test
+    void productsThatOverflowHaveNoBound() {
+        HedgeConfig hedge = HedgeConfig.builder().maxAttempts(3).delay(Duration.ofNanos(1L << 62)).build();
+
+        // 2 × 2^62 fits in the high word as zero but wraps the low one to a negative number
+        assertThat(WorstCase.of(List.of(hedge, timeout(S))).bounded()).isFalse();
+        assertThat(WorstCase.of(List.of(RetryConfig.builder().maxAttempts(3).build())).bounded()).isFalse();
+    }
+
+    @Test
     void sumsThatOverflowHaveNoBound() {
         RetryConfig retry = RetryConfig.builder().maxAttempts(Integer.MAX_VALUE).delay(Duration.ofDays(365))
                 .backoff(RetryConfig.Backoff.FIXED).maxDelay(Duration.ofDays(365)).build();
@@ -176,7 +221,9 @@ class WorstCaseTest {
     void durationsReadWell() {
         assertThat(WorstCase.format(0)).isEqualTo("0ns");
         assertThat(WorstCase.format(999)).isEqualTo("999ns");
+        assertThat(WorstCase.format(1_000)).isEqualTo("1us");
         assertThat(WorstCase.format(1_500)).isEqualTo("1.5us");
+        assertThat(WorstCase.format(MS)).isEqualTo("1ms");
         assertThat(WorstCase.format(200 * MS)).isEqualTo("200ms");
         assertThat(WorstCase.format(9_400 * MS)).isEqualTo("9.4s");
         assertThat(WorstCase.format(120 * S)).isEqualTo("120s");
