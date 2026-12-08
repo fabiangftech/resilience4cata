@@ -5,6 +5,7 @@ catch it, put the code back, and report whether the mutant was caught.
     stress/mutants.py list                              # the mutant ids, one per line
     stress/mutants.py json [id]                         # the same as a JSON array (for a CI matrix)
     stress/mutants.py run <id> [mode] [--clean] [args]  # apply, run, restore; mode defaults to quick
+    stress/mutants.py check                             # every mutant still applies and names existing tests
 
 A mutant is caught when jcstress reports at least one FAILED test in its group (jcstress then exits
 non-zero, which fails the Gradle task); the failed tests are read from its console output.
@@ -204,8 +205,36 @@ def run(mutant_id, mode, clean, gradle_args):
     return {"caught": 0, "survived": 2, "inconclusive": 3}[verdict]
 
 
+def check():
+    """Every mutant's text is in its file exactly once, and its jcstress groups name existing test classes.
+
+    The build runs it: code changes move the text a mutant weakens, and stress-mutants, run by hand, would only
+    find out then (two mutants had gone stale for weeks that way)."""
+    sources = {p.stem: p.read_text() for p in Path("stress/src").rglob("*.java")}
+    problems = []
+    for mutant_id, (_, file, old, _, tests, _) in MUTANTS.items():
+        count = Path(file).read_text().count(old)
+        if count != 1:
+            problems.append(f"{mutant_id}: its text is in {file} {count} times, expected once:\n    {old}")
+        for group in tests.split("|"):
+            outer, _, inner = group.partition(".")
+            if outer not in sources:
+                problems.append(f"{mutant_id}: no jcstress class {outer} under stress/src")
+            elif inner and not re.search(r"\bclass " + re.escape(inner) + r"\b", sources[outer]):
+                problems.append(f"{mutant_id}: no class {inner} in {outer}")
+    for problem in problems:
+        print(f"error: {problem}", file=sys.stderr)
+    if problems:
+        print("Update the mutant in stress/mutants.py to the code as it is now.", file=sys.stderr)
+        return 1
+    print(f"{len(MUTANTS)} mutants apply, and their tests exist")
+    return 0
+
+
 def main():
     args = sys.argv[1:]
+    if args and args[0] == "check":
+        return check()
     if not args or args[0] not in ("list", "json", "run"):
         print(__doc__)
         return 1

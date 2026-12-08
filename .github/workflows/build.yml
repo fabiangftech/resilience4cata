@@ -55,6 +55,11 @@ jobs:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
           cache-overwrite-existing: true
 
+      # Every jcstress mutant (stress/mutants.py) must still find the code it weakens: stress-mutants runs by hand.
+      - name: Check the jcstress mutants
+        if: matrix.java == 21
+        run: python3 stress/mutants.py check
+
       - name: Build
         run: >-
           ./gradlew build -PtestJdk=${{ matrix.java }}
