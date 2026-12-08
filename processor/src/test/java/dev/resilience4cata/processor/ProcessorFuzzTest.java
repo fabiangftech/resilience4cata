@@ -965,7 +965,9 @@ class ProcessorFuzzTest {
                 if (invalid != null) {
                     invalid(invalid);
                 }
-                if (!anyFlux && chance(0.15)) {
+                // a Flux method cannot take @PolicyOrder (R4C-ASY-004), the invalid one included: it would hide its code
+                boolean fluxInvalid = invalid != null && invalid.result.contains("Flux");
+                if (!anyFlux && !fluxInvalid && chance(0.15)) {
                     List<Kind> order = new ArrayList<>(EnumSet.complementOf(EnumSet.of(Kind.HEDGE)));
                     java.util.Collections.shuffle(order, new java.util.Random(random.nextLong()));
                     typeAnnotations.add("@PolicyOrder({" + order.subList(0, between(2, order.size())).stream()
