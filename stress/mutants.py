@@ -48,8 +48,8 @@ MUTANTS = {
     ),
     "timeout-watchdog-opaque": (
         "ordering", CORE + "TimeoutPolicy.java",
-        "expireIfOverdue(now, (long) STATE.getAcquire(this));",
-        "expireIfOverdue(now, (long) STATE.getOpaque(this));",
+        "long seen = (long) STATE.getAcquire(this);",
+        "long seen = (long) STATE.getOpaque(this);",
         "TimeoutStress.TickSeesWholeCall",
         "The watchdog reads the stamp without acquire: start and limit may be read before it.",
     ),
@@ -76,8 +76,8 @@ MUTANTS = {
     ),
     "breaker-quiet-release": (
         "store-buffering", CORE + "CircuitBreakerPolicy.java",
-        "QUIET.setVolatile(this, token);",
-        "QUIET.setRelease(this, token);",
+        "QUIET.setVolatile(this, quiet);",
+        "QUIET.setRelease(this, quiet);",
         "CircuitBreakerQuietStress",
         "publishQuiet sets quiet with release only: its re-check of the window can pass a failure's write.",
     ),
