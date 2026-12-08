@@ -48,8 +48,8 @@ MUTANTS = {
     ),
     "timeout-watchdog-opaque": (
         "ordering", CORE + "TimeoutPolicy.java",
-        "expireIfOverdue(now, (long) STATE.getAcquire(this));",
-        "expireIfOverdue(now, (long) STATE.getOpaque(this));",
+        "long seen = (long) STATE.getAcquire(this);",
+        "long seen = (long) STATE.getOpaque(this);",
         "TimeoutStress.TickSeesWholeCall",
         "The watchdog reads the stamp without acquire: start and limit may be read before it.",
     ),
@@ -76,8 +76,8 @@ MUTANTS = {
     ),
     "breaker-quiet-release": (
         "store-buffering", CORE + "CircuitBreakerPolicy.java",
-        "QUIET.setVolatile(this, token);",
-        "QUIET.setRelease(this, token);",
+        "QUIET.setVolatile(this, quiet);",
+        "QUIET.setRelease(this, quiet);",
         "CircuitBreakerQuietStress",
         "publishQuiet sets quiet with release only: its re-check of the window can pass a failure's write.",
     ),
@@ -94,6 +94,38 @@ MUTANTS = {
         "if (PHASE.getVolatile(this) == from && PHASE.getAndSet(this, to) != null) {",
         "EventStress|CircuitBreakerStress.ConcurrentFailuresOpenOnce",
         "Control: a check-then-set transition; two threads can both make it. Every machine must catch it.",
+    ),
+    "breaker-auto-task-stale-check": (
+        "atomicity", CORE + "CircuitBreakerPolicy.java",
+        "transition(current, new HalfOpen(current.generation + 1, halfOpenCalls, ticker.getAsLong(),",
+        "transition(phase(), new HalfOpen(current.generation + 1, halfOpenCalls, ticker.getAsLong(),",
+        "CircuitBreakerAutoHalfOpenStress.TaskRacesACall",
+        "The autoHalfOpen task swaps whatever phase it finds, not the opening it checked: when a call has already"
+        " moved the breaker to half-open, the task moves it again and gives out a second probe.",
+    ),
+    "breaker-waiting-swap-not-atomic": (
+        "atomicity", CORE + "CircuitBreakerPolicy.java",
+        "PHASE.compareAndSet(this, current, started);",
+        "PHASE.setVolatile(this, started);",
+        "CircuitBreakerAutoHalfOpenStress.TwoCallsStartTheProbes",
+        "The first calls after autoHalfOpen replace the waiting half-open phase without a compare-and-set: two calls"
+        " can each install a started phase with its own permits, and both are let through.",
+    ),
+    "history-index-not-atomic": (
+        "atomicity", CORE[:-len("generated/")] + "event/EventHistory.java",
+        "long index = next.getAndIncrement();",
+        "long index = next.get();\n            next.set(index + 1);",
+        "EventHistoryStress.FirstEventsShareABuffer",
+        "Two publishers take the next slot with a read then a write: both can write the same slot, and one event"
+        " that fits in the buffer is lost.",
+    ),
+    "history-ring-created-twice": (
+        "atomicity", CORE[:-len("generated/")] + "event/EventHistory.java",
+        "return rings.computeIfAbsent(id, k -> new Ring(capacity));",
+        "Ring created = new Ring(capacity);\n        rings.put(id, created);\n        return created;",
+        "EventHistoryStress.FirstEventsShareABuffer",
+        "The first two events of an instance each create its buffer: the second replaces the first, and the event"
+        " written to the first is lost.",
     ),
     "otel-bind-after-close": (
         "atomicity", OPENTELEMETRY + "OpenTelemetryMetrics.java",
