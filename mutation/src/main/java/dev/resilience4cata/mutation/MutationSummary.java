@@ -29,6 +29,7 @@ public final class MutationSummary {
     public static void main(String[] args) throws Exception {
         Path xml = Path.of(args[0]);
         Path out = Path.of(args[1]);
+        String module = args.length > 2 ? args[2] : "core";
         var factory = DocumentBuilderFactory.newInstance();
         factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
         NodeList nodes = factory.newDocumentBuilder().parse(xml.toFile()).getElementsByTagName("mutation");
@@ -38,20 +39,20 @@ public final class MutationSummary {
             mutants.add(new Mutant(node.getAttribute("status"), text(node, "mutatedClass"), text(node, "mutatedMethod"),
                     Integer.parseInt(text(node, "lineNumber")), text(node, "description")));
         }
-        String report = report(mutants);
+        String report = report(mutants, module);
         Files.createDirectories(out.toAbsolutePath().getParent());
         Files.writeString(out, report);
         System.out.print(report);
     }
 
-    static String report(List<Mutant> mutants) {
+    static String report(List<Mutant> mutants, String module) {
         Map<String, Integer> totals = new TreeMap<>();
         Map<String, Map<String, Integer>> byClass = new TreeMap<>();
         for (Mutant mutant : mutants) {
             totals.merge(mutant.status(), 1, Integer::sum);
             byClass.computeIfAbsent(mutant.outerClass(), c -> new TreeMap<>()).merge(mutant.status(), 1, Integer::sum);
         }
-        StringBuilder out = new StringBuilder("# Mutation testing of core (PIT)\n\n");
+        StringBuilder out = new StringBuilder("# Mutation testing of " + module + " (PIT)\n\n");
         int killed = totals.getOrDefault("KILLED", 0) + totals.getOrDefault("TIMED_OUT", 0)
                 + totals.getOrDefault("MEMORY_ERROR", 0);
         int noCoverage = totals.getOrDefault("NO_COVERAGE", 0);

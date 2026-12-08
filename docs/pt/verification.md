@@ -16,7 +16,7 @@ Cada verificação é um comando do Gradle que também roda localmente. Os arqui
 | [stress](#stress) | As políticas lock-free sob jcstress, em x86 e ARM | Cada merge, toda noite; execuções mais longas toda semana |
 | [fuzz](#fuzz) | Os testes de modelo e de fuzz com seed, com seeds novas | Toda noite |
 | [platforms](#platforms) | O build completo no Windows (e no macOS à mão), no JDK mais recente e no próximo JDK early-access | Toda semana |
-| [mutation](#mutation) | Se os testes do core detectam as mudanças que o PIT faz no código do core | Toda semana |
+| [mutation](#mutation) | Se os testes do core e do processor detectam as mudanças que o PIT faz no código deles | Toda semana |
 | [soak](#soak) | Duas horas de carga, procurando qualquer coisa que cresça | Toda semana |
 | [Benchmarks na AWS](#aws) | Tempo e alocação por chamada contra o Resilience4j, caudas sob contenção, serviços com limite de CPU | Antes de uma versão, ou quando uma mudança toca um caminho quente |
 
@@ -135,6 +135,8 @@ O PIT muda o código compilado do core com uma pequena mudança por vez (uma con
 | Detectados entre os mutantes que os testes alcançam (test strength) | 84,9 % |
 | Cobertura de linhas das classes mutadas | 92 % (3 719 de 4 038) |
 | Testes executados | 12 017 |
+
+Um segundo job faz o mesmo com o processor, contra seus testes exceto os de fuzz, do compilador Eclipse e do Lombok, que compilam demais para rodar uma vez por mudança (`-Pmutation.module=processor`).
 
 É um relatório, não um gate. Testes novos de condições de corrida também são verificados à mão contra mutantes do código que protegem, como as regras do projeto exigem.
 

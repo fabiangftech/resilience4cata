@@ -163,6 +163,27 @@ class ErrorCodeTest {
         assertThat(result.errors().get(0)).contains("Could not write demo.Client$Resilient: disk full.");
     }
 
+    @Test
+    void reportsResourcesThatCannotBeWritten() {
+        Compilation result = Compilation.compile(workDir, Map.of("demo.Client", """
+                package demo;
+                import dev.resilience4cata.annotation.Retry;
+                public interface Client {
+                    @Retry
+                    String call();
+                }
+                """), new FailingFiler(new ResilienceProcessor(), "createResource"), List.of(),
+                List.of("-Ar4c.manifest=true"));
+        // the manifest and the native-image metadata
+        assertThat(result.errorCodes()).containsExactly(ProcessorError.WRITE_FAILED.code(),
+                ProcessorError.WRITE_FAILED.code());
+        assertThat(result.errors()).anySatisfy(error -> assertThat(error).contains(
+                "Could not write META-INF/resilience4cata/manifest/demo.Client.json, the manifest of demo.Client: disk full."));
+        assertThat(result.errors()).anySatisfy(error -> assertThat(error).contains(
+                "Could not write META-INF/native-image/dev.resilience4cata.generated/demo.Client$Resilient/"
+                        + "reachability-metadata.json, the native-image metadata of demo.Client$Resilient: disk full."));
+    }
+
     private static String area(String code) {
         return code.split("-")[1];
     }
@@ -216,13 +237,19 @@ class ErrorCodeTest {
         return units;
     }
 
-    /** Runs a processor with a {@link Filer} whose {@code createSourceFile} always fails. */
+    /** Runs a processor with a {@link Filer} whose {@code createSourceFile}, or another method, always fails. */
     private static final class FailingFiler implements Processor {
 
         private final Processor delegate;
+        private final String failing;
 
         FailingFiler(Processor delegate) {
+            this(delegate, "createSourceFile");
+        }
+
+        FailingFiler(Processor delegate, String failing) {
             this.delegate = delegate;
+            this.failing = failing;
         }
 
         @Override
@@ -242,7 +269,7 @@ class ErrorCodeTest {
 
         @Override
         public void init(ProcessingEnvironment environment) {
-            Filer filer = proxy(Filer.class, environment.getFiler(), "createSourceFile");
+            Filer filer = proxy(Filer.class, environment.getFiler(), failing);
             InvocationHandler handler = (p, method, args) -> method.getName().equals("getFiler") ? filer
                     : invoke(method, environment, args);
             delegate.init((ProcessingEnvironment) Proxy.newProxyInstance(getClass().getClassLoader(),

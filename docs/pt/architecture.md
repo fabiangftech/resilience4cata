@@ -162,7 +162,7 @@ Diretórios com nomes de uma palavra. Publicados sob o groupId `dev.resilience4c
 | `bom` | sim | Alinhamento de versões (`resilience4cata-bom`) | — |
 | `benchmark` | não | JMH contra Resilience4j | `core`, `processor`, Resilience4j |
 | `stress` | não | jcstress para estruturas lock-free | `core` |
-| `mutation` | não | Testes de mutação PIT do `core` contra seus testes unitários, semanais | `core` |
+| `mutation` | não | Testes de mutação PIT do `core` e do `processor` contra seus testes unitários, semanais | `core`, `processor` |
 | `examples` | não | Exemplos executáveis, também testes end-to-end do código gerado | `annotations`, `core`, `config`, `testkit`, `junit`, `micrometer`, `opentelemetry`, `processor` |
 | `docs` | não | Documentação. Não é um projeto Gradle | — |
 
@@ -212,7 +212,7 @@ Com base em [05 §2–§4](research/05-project-architecture.md), como está conf
 - **Nada de Kotlin.** Gradle 9 (wrapper 9.6) com a Groovy DSL, mantida mínima e declarativa (`settings.gradle`, um `build.gradle` curto por módulo). Toda a lógica de build fica em convention plugins **escritos em Java**, no included build `conventions`. As versões estão em `gradle/libs.versions.toml`.
 - Toolchain Java 21 com `--release 21`, `-Xlint:all -Werror`; matriz de CI com JDK 21 e 25 (GitHub Actions, ainda não executado no GitHub). Configuration cache e build cache ativados.
 - `module-info.java` em todos os módulos publicados; pacotes internos não são exportados.
-- Testes: JUnit, AssertJ, jcstress, JMH (com um gate de alocação) e PIT (testes de mutação do `core`, um relatório semanal). Os testes do processor compilam fontes em memória com um pequeno helper `Compilation` sobre `javax.tools` puro, e não com a biblioteca compile-testing. ArchUnit e jqwik (em modo de manutenção) são ideias, não estão em uso.
+- Testes: JUnit, AssertJ, jcstress, JMH (com um gate de alocação) e PIT (testes de mutação do `core` e do `processor`, um relatório semanal). Os testes do processor compilam fontes em memória com um pequeno helper `Compilation` sobre `javax.tools` puro, e não com a biblioteca compile-testing. ArchUnit e jqwik (em modo de manutenção) são ideias, não estão em uso.
 - Análise estática: `javac -Xlint:all -Werror` e anotações de nulidade JSpecify. Error Prone + NullAway, Spotless e JaCoCo são ideias, não estão configurados.
 - Publicação: no Maven Central Portal (o OSSRH fechou em junho de 2025) com os plugins próprios do Gradle `maven-publish` e `signing`, sem plugin de terceiros. O convention plugin `r4c.publish` escreve os POMs e assina; `r4c.central`, na raiz, constrói um zip de bundle verificado e o envia pela Publisher API como um deployment que é liberado à mão no portal. O namespace `dev.resilience4cata` é verificado no Central Portal por meio de um registro DNS TXT em `resilience4cata.dev`. Passos: [Releasing](releasing.md).
 - Versionamento: SemVer, `0.x` durante a incubação. `apiCompatibility` (japicmp, no `check` e na CI) compara cada módulo publicado com a última release: um aviso antes da `1.0`, uma falha de build a partir da `1.0` a menos que a versão major mude ([Releasing](releasing.md)). O que uma versão major mantém compatível, para os usuários: [Compatibilidade](reference/compatibility.md).

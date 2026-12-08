@@ -97,6 +97,32 @@ class TimeBudgetProcessorTest {
     }
 
     @Test
+    void aFixedBackoffWaitsTheSameDelayEachTime() {
+        // 3 attempts × 1s + waits 200ms + 200ms = 3.4s (exponential would be 3.6s)
+        Compilation result = compile("""
+                @TimeBudget("3400ms")
+                @Retry(backoff = Backoff.FIXED)
+                @Timeout("1s")
+                String call();
+                """);
+
+        assertThat(result.errors()).isEmpty();
+    }
+
+    @Test
+    void aHedgeIsSummedWithItsAttributes() {
+        Compilation result = compile("""
+                @TimeBudget("1500ms")
+                @Hedge(maxAttempts = 3, delay = "300ms")
+                @Timeout("1s")
+                java.util.concurrent.CompletableFuture<String> call();
+                """);
+
+        assertThat(result.errorCodes()).containsExactly("R4C-BUD-001");
+        assertThat(result.errors().get(0)).contains("Hedge: the last of 3 attempts starts after 2 × 300ms + 1s = 1.6s");
+    }
+
+    @Test
     void maxDurationCapsTheRetry() {
         // 5 × 1s + waits 200ms + 400ms + 800ms + 1.6s = 8s, capped at maxDuration 2s + one attempt = 3s
         Compilation result = compile("""

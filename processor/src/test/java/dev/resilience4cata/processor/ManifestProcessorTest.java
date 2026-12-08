@@ -251,6 +251,21 @@ class ManifestProcessorTest {
     void stringsAreEscaped() {
         assertThat(ManifestWriter.string("a\"b\\c\nd\u0001")).isEqualTo("\"a\\\"b\\\\c\\nd\\u0001\"");
         assertThat(Json.parse(ManifestWriter.string("a\"b\\c\nd\u0001"))).isEqualTo("a\"b\\c\nd\u0001");
+        assertThat(ManifestWriter.string("m(int, String)")).as("a space is printable").isEqualTo("\"m(int, String)\"");
+    }
+
+    @Test
+    void emptyListsAreStillJson() {
+        // The processor never writes them (a manifest lists only methods with policies), but the format allows them.
+        ManifestWriter writer = new ManifestWriter(null);
+
+        String none = writer.json("a.A", "a.A$Resilient", List.of());
+        String method = writer.json("a.A", "a.A$Resilient", List.of(new ManifestWriter.Method("m()", List.of(), null, null)));
+
+        assertThat(none).contains("  \"methods\": []\n");
+        assertThat(Json.parse(none)).isInstanceOf(Map.class);
+        assertThat(method).contains("      \"policies\": []\n");
+        assertThat(Json.parse(method)).isInstanceOf(Map.class);
     }
 
     @Test
