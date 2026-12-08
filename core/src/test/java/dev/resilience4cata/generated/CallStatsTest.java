@@ -148,6 +148,18 @@ class CallStatsTest {
         assertThat(clockReads.get()).as("no slow-call detection, no recordCalls: no clock read").isEqualTo(before);
     }
 
+    @Test
+    void aBreakerWithoutRecordCallsGoesQuietWithoutTheCountingMark() {
+        CircuitBreakerPolicy cb = breaker(CircuitBreakerConfig.builder().windowSize(10).minimumCalls(10));
+        for (int i = 0; i < 50; i++) {
+            call(cb, 0, null);
+        }
+
+        long token = cb.acquire();
+        assertThat(cb.quietForTest()).as("the token itself, which onSuccess's fast path matches").isEqualTo(token);
+        cb.onSuccess(token, cb.startTimer());
+    }
+
     // Retry
 
     private RetryPolicy retry(RetryConfig.Builder config) {
