@@ -1,10 +1,11 @@
-// PIT mutation testing of core: every mutant PIT makes of core's classes, run against core's own unit tests. A report,
-// not a gate (mutation.yml, weekly and by hand). PIT runs through its official command line, as JMH and jcstress do in
+// PIT mutation testing of core, or of the processor: every mutant PIT makes of the module's classes, run against its
+// own unit tests. A report, not a gate (mutation.yml, weekly and by hand). PIT runs through its official command line, as JMH and jcstress do in
 // this build, so no Gradle plugin is involved, and nothing here touches the library's build.
 //
 //   ./gradlew :mutation:pitest                                          # every class of core
 //   ./gradlew :mutation:pitest -Pmutation.targets='dev.resilience4cata.generated.RetryPolicy*'
 //   ./gradlew :mutation:pitest -Pmutation.threads=8
+//   ./gradlew :mutation:pitest -Pmutation.module=processor -Pmutation.targets='dev.resilience4cata.processor.ManifestWriter*'
 //
 // Report: mutation/build/reports/pitest/index.html; mutations.xml summarised in mutation/build/reports/mutation-summary.md.
 plugins {
@@ -12,9 +13,14 @@ plugins {
     id 'r4c.java-library'
 }
 
-description = 'PIT mutation testing of core against its unit tests. Not published.'
+description = 'PIT mutation testing of core or the processor against their unit tests. Not published.'
 
-evaluationDependsOn(':core')
+// core (default) or processor
+def moduleName = providers.gradleProperty('mutation.module').orElse('core').get()
+if (!(moduleName in ['core', 'processor'])) {
+    throw new GradleException("mutation.module must be core or processor, was $moduleName")
+}
+evaluationDependsOn(":$moduleName")
 
 configurations {
     pitest {
@@ -24,6 +30,17 @@ configurations {
     // r4c.java-library gives every module (another project's configurations cannot be resolved from here).
     testedLibraries {
         canBeConsumed = false
+    }
+    // The processor's tests also compile code against the annotations, core and reactor, and run ecj.
+    processorLibraries {
+        canBeConsumed = false
+        extendsFrom testedLibraries
+        attributes {
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME))
+            attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category, Category.LIBRARY))
+            attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements, LibraryElements.JAR))
+            attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling, Bundling.EXTERNAL))
+        }
     }
 }
 
@@ -35,24 +52,33 @@ dependencies {
     testedLibraries libs.junit.jupiter
     testedLibraries libs.assertj
     testedLibraries libs.junit.launcher
+    processorLibraries project(':annotations')
+    processorLibraries project(':core')
+    processorLibraries project(':reactor')
+    processorLibraries libs.ecj
 }
 
-def core = project(':core')
+def tested = project(":$moduleName")
+// Too slow to run once per mutant (hundreds of compilations each), or needing the build's own setup (Lombok's path).
+def slowTests = moduleName == 'processor'
+        ? 'dev.resilience4cata.processor.ProcessorFuzzTest,dev.resilience4cata.processor.EclipseCompilerTest,dev.resilience4cata.processor.LombokProcessorTest'
+        : ''
 
 tasks.register('pitest', JavaExec) {
-    description = 'Runs PIT on core: mutants of its classes against its unit tests.'
+    description = 'Runs PIT on core or the processor (-Pmutation.module): mutants of its classes against its unit tests.'
     group = 'verification'
     classpath = configurations.pitest
     mainClass = 'org.pitest.mutationtest.commandline.MutationCoverageReport'
-    // Core's tests read ../docs, relative to core, as they do under :core:test.
-    workingDir = core.projectDir
-    // The mutated classes (core's class directory: PIT mutates directories, not jars), core's tests, their libraries.
-    def tested = files(core.sourceSets.main.output, core.sourceSets.test.output, configurations.testedLibraries)
-    inputs.files(tested).withPropertyName('tested').withNormalizer(ClasspathNormalizer)
-    // Core's tests and test fixtures share core's packages, so dev.resilience4cata.* would mutate them too: every
-    // class compiled from core's test sources is excluded, by name (X and its nested X$*).
-    def testClasses = core.sourceSets.test.output.classesDirs
-    def sources = core.layout.projectDirectory.dir('src/main/java')
+    // The tests read ../docs and ../contract, relative to the module, as they do under its test task.
+    workingDir = tested.projectDir
+    // The mutated classes (the module's class directory: PIT mutates directories, not jars), its tests, their libraries.
+    def classPath = files(tested.sourceSets.main.output, tested.sourceSets.test.output,
+            moduleName == 'processor' ? configurations.processorLibraries : configurations.testedLibraries)
+    inputs.files(classPath).withPropertyName('tested').withNormalizer(ClasspathNormalizer)
+    // The tests and test fixtures share the module's packages, so dev.resilience4cata.* would mutate them too: every
+    // class compiled from its test sources is excluded, by name (X and its nested X$*).
+    def testClasses = tested.sourceSets.test.output.classesDirs
+    def sources = tested.layout.projectDirectory.dir('src/main/java')
     def report = layout.buildDirectory.dir('reports/pitest')
     def targets = providers.gradleProperty('mutation.targets').orElse('dev.resilience4cata.*')
     def threads = providers.gradleProperty('mutation.threads').orElse(
@@ -74,7 +100,7 @@ tasks.register('pitest', JavaExec) {
                 '--reportDir', report.get().asFile.path,
                 '--targetClasses', targets.get(),
                 '--targetTests', 'dev.resilience4cata.*',
-                '--classPath', tested.files.collect { it.path }.join(','),
+                '--classPath', classPath.files.collect { it.path }.join(','),
                 '--sourceDirs', sources.asFile.path,
                 '--excludedClasses', excluded.join(','),
                 '--threads', threads.get(),
@@ -83,7 +109,7 @@ tasks.register('pitest', JavaExec) {
                 '--mutators', 'DEFAULTS',
                 '--timeoutConst', '8000',
                 '--verbosity', 'QUIET_WITH_PROGRESS',
-        ]
+        ] + (slowTests ? ['--excludedTestClasses', slowTests] : [])
     } as CommandLineArgumentProvider)
     outputs.dir(report)
     outputs.upToDateWhen { false }
@@ -99,6 +125,6 @@ tasks.register('mutationSummary', JavaExec) {
     def summary = layout.buildDirectory.file('reports/mutation-summary.md')
     inputs.files(xml).withPropertyName('mutations').withPathSensitivity(PathSensitivity.NONE)
     onlyIf { xml.get().asFile.exists() }
-    argumentProviders.add({ [xml.get().asFile.path, summary.get().asFile.path] } as CommandLineArgumentProvider)
+    argumentProviders.add({ [xml.get().asFile.path, summary.get().asFile.path, moduleName] } as CommandLineArgumentProvider)
     outputs.file(summary)
 }

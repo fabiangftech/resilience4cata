@@ -230,6 +230,23 @@ class AsyncCancellationTest {
         assertThat(breaker.state()).isEqualTo(CircuitBreakerState.CLOSED);
     }
 
+    @Test
+    void withAClassifierAFailureOpensTheBreakerAndACancelledProbeGivesItsPermitBack() {
+        CircuitBreakerPolicy breaker = breaker(1);
+        Classifier<Object> classifier = (value, failure) -> failure == null ? Classifier.Outcome.SUCCESS
+                : Classifier.Outcome.FAILURE;
+        breaker.executeAsync(() -> CompletableFuture.<String>failedFuture(new IOException("down")), classifier, false);
+        assertThat(breaker.state()).isEqualTo(CircuitBreakerState.OPEN);
+        ticker.advance(Duration.ofSeconds(2).toNanos());
+
+        breaker.executeAsync(CompletableFuture<String>::new, classifier, false).cancel(true);
+
+        CompletableFuture<String> next = breaker.executeAsync(() -> CompletableFuture.completedFuture("ok"),
+                classifier, false);
+        assertThat(next).as("the permit came back").isCompletedWithValue("ok");
+        assertThat(breaker.state()).isEqualTo(CircuitBreakerState.CLOSED);
+    }
+
     private CircuitBreakerPolicy breaker(int window) {
         return new CircuitBreakerPolicy("cb", CircuitBreakerConfig.builder().windowSize(window).minimumCalls(window)
                 .failureRateThreshold(50).waitInOpen(Duration.ofSeconds(1)).halfOpenCalls(1).build(), environment);

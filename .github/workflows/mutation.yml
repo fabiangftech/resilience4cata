@@ -1,9 +1,11 @@
-# PIT mutation testing of core (the unpublished mutation project, PIT's own command line): every mutant PIT makes of
-# core's classes, run against core's unit tests. A report, not a gate: the job summary lists the totals, a table per
+# PIT mutation testing of core and of the processor (the unpublished mutation project, PIT's own command line): every
+# mutant PIT makes of the module's classes, run against its unit tests (the processor's without its fuzz, Eclipse and
+# Lombok tests, too slow to run once per mutant). A report, not a gate: the job summary lists the totals, a table per
 # class and every mutant no test detected; the HTML report is an artifact. Weekly and by hand (a class pattern narrows
 # it); on a PR that changes the mutation project, a narrow run checks that it still works.
 # Locally:
 #   ./gradlew :mutation:pitest [-Pmutation.targets='dev.resilience4cata.generated.RetryPolicy*']
+#   ./gradlew :mutation:pitest -Pmutation.module=processor [-Pmutation.targets='dev.resilience4cata.processor.ManifestWriter*']
 #   (report in mutation/build/reports/pitest/index.html, summary in mutation/build/reports/mutation-summary.md)
 name: mutation
 
@@ -12,10 +14,15 @@ on:
     - cron: '17 2 * * 0'
   workflow_dispatch:
     inputs:
+      module:
+        description: 'Module whose classes are mutated'
+        type: choice
+        options: [both, core, processor]
+        default: both
       targets:
-        description: 'Classes to mutate (PIT pattern)'
+        description: 'Classes to mutate (PIT pattern; empty: every class of the module)'
         required: false
-        default: 'dev.resilience4cata.*'
+        default: ''
   pull_request:
     paths:
       - 'mutation/**'
@@ -30,6 +37,12 @@ concurrency:
 
 jobs:
   pitest:
+    name: pitest (${{ matrix.module }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Both, unless a run by hand picks one.
+        module: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.module != 'both' && format('["{0}"]', inputs.module) || '["core", "processor"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -52,9 +65,17 @@ jobs:
 
       - name: Mutation testing
         env:
-          # A PR runs one small group of classes; the weekly run every class.
-          TARGETS: ${{ github.event_name == 'pull_request' && 'dev.resilience4cata.generated.Retry*' || inputs.targets || 'dev.resilience4cata.*' }}
-        run: ./gradlew :mutation:pitest "-Pmutation.targets=$TARGETS"
+          MODULE: ${{ matrix.module }}
+          EVENT: ${{ github.event_name }}
+          TARGETS: ${{ inputs.targets }}
+        run: |
+          # A PR runs one small group of classes; the weekly run every class of the module.
+          case "$MODULE" in
+            core) all='dev.resilience4cata.*'; narrow='dev.resilience4cata.generated.Retry*' ;;
+            processor) all='dev.resilience4cata.processor.*'; narrow='dev.resilience4cata.processor.ManifestWriter*' ;;
+          esac
+          if [ "$EVENT" = pull_request ]; then TARGETS="$narrow"; fi
+          ./gradlew :mutation:pitest "-Pmutation.module=$MODULE" "-Pmutation.targets=${TARGETS:-$all}"
 
       - name: Summary
         if: always()
@@ -67,7 +88,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: pitest-report
+          name: pitest-report-${{ matrix.module }}
           path: |
             mutation/build/reports/pitest/
             mutation/build/reports/mutation-summary.md

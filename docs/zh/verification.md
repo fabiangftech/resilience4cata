@@ -16,7 +16,7 @@
 | [stress](#stress) | 在 x86 和 ARM 上用 jcstress 测试无锁策略 | 每次合并、每晚；每周运行更长的版本 |
 | [fuzz](#fuzz) | 用新的种子运行带种子的模型测试和模糊测试 | 每晚 |
 | [platforms](#platforms) | 在 Windows（以及手动触发时的 macOS）、最新 JDK 和下一个 early-access JDK 上运行完整构建 | 每周 |
-| [mutation](#mutation) | core 的测试能否发现 PIT 对 core 代码所做的改动 | 每周 |
+| [mutation](#mutation) | core 和注解处理器的测试能否发现 PIT 对其代码所做的改动 | 每周 |
 | [soak](#soak) | 两小时负载，寻找任何会增长的东西 | 每周 |
 | [AWS 基准测试](#aws) | 与 Resilience4j 对比的每次调用时间和内存分配、竞争下的长尾、CPU 受限的服务 | 发布之前，或改动涉及热路径时 |
 
@@ -135,6 +135,8 @@ PIT 每次对 core 编译后的代码做一处小改动（反转一个条件、�
 | 在测试触及的变异体中被发现的比例（test strength） | 84.9 % |
 | 被变异类的行覆盖率 | 92 %（4 038 行中的 3 719 行） |
 | 运行的测试数 | 12 017 |
+
+第二个 job 对注解处理器做同样的事，使用它的测试，但不包括 fuzz、Eclipse 编译器和 Lombok 的测试：它们编译的代码太多，无法对每处改动都运行一次（`-Pmutation.module=processor`）。
 
 这是一份报告，不是门禁。按照项目规则，新的竞态测试还会针对其所保护代码的变异体手动检查。
 

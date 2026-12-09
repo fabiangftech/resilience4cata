@@ -3,6 +3,7 @@ package dev.resilience4cata.generated;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.resilience4cata.AdaptiveLimitConfig;
+import dev.resilience4cata.CallNotPermittedException;
 import dev.resilience4cata.CallTimeoutException;
 import dev.resilience4cata.CircuitBreakerConfig;
 import dev.resilience4cata.CircuitBreakerState;
@@ -312,15 +313,109 @@ class StreamPoliciesTest {
     }
 
     private CircuitBreakerPolicy openedThenHalfOpen() {
-        CircuitBreakerPolicy policy = new CircuitBreakerPolicy("cb", CircuitBreakerConfig.builder().windowSize(2)
-                .minimumCalls(2).failureRateThreshold(50).waitInOpen(Duration.ofSeconds(1)).halfOpenCalls(1).build(),
-                environment);
+        return openedThenHalfOpen(CircuitBreakerConfig.builder());
+    }
+
+    /** Half-open with one probe: {@code config} adds to a window of two calls that opens at one failure. */
+    private CircuitBreakerPolicy openedThenHalfOpen(CircuitBreakerConfig.Builder config) {
+        CircuitBreakerPolicy policy = new CircuitBreakerPolicy("cb", config.windowSize(2).minimumCalls(2)
+                .failureRateThreshold(50).waitInOpen(Duration.ofSeconds(1)).halfOpenCalls(1).build(), environment);
         for (int i = 0; i < 2; i++) {
             policy.executeStreamAsync(() -> CompletableFuture.<Void>failedFuture(new IOException("x")), stream);
         }
         assertThat(policy.state()).isEqualTo(CircuitBreakerState.OPEN);
         ticker.advance(SECOND);
         return policy;
+    }
+
+    @Test
+    void anOpenBreakerRejectsAStreamWithoutStartingIt() {
+        for (CircuitBreakerPolicy policy : List.of(breaker(),
+                new CircuitBreakerPolicy("untimed", CircuitBreakerConfig.builder().build(), environment))) {
+            policy.forceOpen();
+            List<String> started = new ArrayList<>();
+
+            CompletableFuture<Void> result = policy.executeStreamAsync(() -> {
+                started.add("started");
+                return CompletableFuture.completedFuture(null);
+            }, stream);
+
+            assertThat(result.exceptionNow()).isInstanceOf(CallNotPermittedException.class);
+            assertThat(started).isEmpty();
+        }
+    }
+
+    @Test
+    void aStreamThatEndsDuringItsSubscriptionIsTimedToItsFirstElement() {
+        CircuitBreakerPolicy policy = breaker();
+        ticker.advance(5 * SECOND); // a clock that does not start at zero
+
+        policy.executeStreamAsync(() -> {
+            ticker.advance(SECOND); // exactly slowCallDuration: slow
+            stream.element();
+            ticker.advance(5 * SECOND);
+            return CompletableFuture.<Void>completedFuture(null);
+        }, stream);
+        policy.executeStreamAsync(() -> {
+            ticker.advance(SECOND - 1);
+            stream.element();
+            ticker.advance(5 * SECOND);
+            return CompletableFuture.<Void>completedFuture(null);
+        }, stream);
+
+        assertThat(policy.snapshot().bufferedCalls()).isEqualTo(2);
+        assertThat(policy.snapshot().slowCalls()).isOne();
+    }
+
+    @Test
+    void aStreamThatEndsLaterIsTimedToItsFirstElement() {
+        CircuitBreakerPolicy policy = breaker();
+        ticker.advance(5 * SECOND);
+        CompletableFuture<Void> slow = new CompletableFuture<>();
+        CompletableFuture<Void> fast = new CompletableFuture<>();
+
+        policy.executeStreamAsync(() -> slow, stream);
+        ticker.advance(SECOND); // exactly slowCallDuration: slow
+        stream.element();
+        policy.executeStreamAsync(() -> fast, stream);
+        ticker.advance(SECOND - 1);
+        stream.element();
+        slow.complete(null);
+        fast.complete(null);
+
+        assertThat(policy.snapshot().bufferedCalls()).isEqualTo(2);
+        assertThat(policy.snapshot().slowCalls()).isOne();
+    }
+
+    @Test
+    void aTimedProbeCancelledBeforeItsFirstElementOrIgnoredGivesItsPermitBack() {
+        CircuitBreakerPolicy policy = openedThenHalfOpen(CircuitBreakerConfig.builder()
+                .slowCallDuration(Duration.ofSeconds(5)).ignoreOn(List.of(IllegalStateException.class)));
+
+        policy.executeStreamAsync(CompletableFuture<Void>::new, stream).cancel(true);
+        assertThat(policy.state()).isEqualTo(CircuitBreakerState.HALF_OPEN);
+        CompletableFuture<Void> ignored = new CompletableFuture<>();
+        policy.executeStreamAsync(() -> ignored, stream);
+        ignored.completeExceptionally(new IllegalStateException("ignored"));
+        assertThat(policy.state()).isEqualTo(CircuitBreakerState.HALF_OPEN);
+
+        CompletableFuture<Void> next = policy.executeStreamAsync(() -> CompletableFuture.<Void>completedFuture(null),
+                stream);
+
+        assertThat(next).as("both permits came back").isCompleted();
+        assertThat(policy.state()).isEqualTo(CircuitBreakerState.CLOSED);
+    }
+
+    @Test
+    void aStreamThatFailsWithAnExceptionNotRecordedIsASuccess() {
+        CircuitBreakerPolicy policy = openedThenHalfOpen(CircuitBreakerConfig.builder()
+                .slowCallDuration(Duration.ofSeconds(5)).recordOn(List.of(IOException.class)));
+        CompletableFuture<Void> probe = new CompletableFuture<>();
+        policy.executeStreamAsync(() -> probe, stream);
+
+        probe.completeExceptionally(new IllegalStateException("not recorded"));
+
+        assertThat(policy.state()).isEqualTo(CircuitBreakerState.CLOSED);
     }
 
     @Test
