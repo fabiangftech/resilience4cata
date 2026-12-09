@@ -162,7 +162,7 @@ private String r4c$timeout0(String p0) throws IOException {
 | `bom` | 是 | 版本对齐（`resilience4cata-bom`） | — |
 | `benchmark` | 否 | 与 Resilience4j 对比的 JMH | `core`、`processor`、Resilience4j |
 | `stress` | 否 | 针对无锁结构的 jcstress | `core` |
-| `mutation` | 否 | 针对 `core` 和 `processor` 单元测试的 PIT 变异测试，每周一次 | `core`、`processor` |
+| `mutation` | 否 | 针对 `core`、`processor`、`config` 和 `reactor` 单元测试的 PIT 变异测试，每周一次 | `core`、`processor`、`config`、`reactor` |
 | `examples` | 否 | 可运行的示例，同时也是生成代码的端到端测试 | `annotations`、`core`、`config`、`testkit`、`junit`、`micrometer`、`opentelemetry`、`processor` |
 | `docs` | 否 | 文档。不是 Gradle 项目 | — |
 
@@ -212,7 +212,7 @@ dependencies {
 - **任何地方都不使用 Kotlin。** Gradle 9（wrapper 9.6），使用 Groovy DSL，保持精简和声明式（`settings.gradle`，每个模块一个简短的 `build.gradle`）。所有构建逻辑都放在 **用 Java 编写** 的约定插件中，位于 `conventions` included build。版本在 `gradle/libs.versions.toml` 中。
 - Java 工具链 21，使用 `--release 21`、`-Xlint:all -Werror`；CI 矩阵为 JDK 21 和 25（GitHub Actions，尚未在 GitHub 上运行）。开启配置缓存和构建缓存。
 - 每个发布的模块都有 `module-info.java`；内部包不导出。
-- 测试：JUnit、AssertJ、jcstress、JMH（带内存分配门禁）和 PIT（对 `core` 和 `processor` 的变异测试，每周一份报告）。注解处理器测试使用一个基于纯 `javax.tools` 的小型 `Compilation` 辅助类在内存中编译源码，而不是 compile-testing 库。ArchUnit 和 jqwik（处于维护模式）只是想法，未被使用。
+- 测试：JUnit、AssertJ、jcstress、JMH（带内存分配门禁）和 PIT（对 `core`、`processor`、`config` 和 `reactor` 的变异测试，每周一份报告）。注解处理器测试使用一个基于纯 `javax.tools` 的小型 `Compilation` 辅助类在内存中编译源码，而不是 compile-testing 库。ArchUnit 和 jqwik（处于维护模式）只是想法，未被使用。
 - 静态分析：`javac -Xlint:all -Werror` 和 JSpecify 空值注解。Error Prone + NullAway、Spotless 和 JaCoCo 只是想法，尚未配置。
 - 发布：发布到 Maven Central Portal（OSSRH 已于 2025 年 6 月关闭），使用 Gradle 自带的 `maven-publish` 和 `signing` 插件，没有第三方插件。`r4c.publish` 约定插件编写 POM 并签名；位于根目录的 `r4c.central` 构建一个经过检查的 bundle zip，并通过 Publisher API 将其作为一个部署上传，然后在门户中手动发布。`dev.resilience4cata` 命名空间通过 `resilience4cata.dev` 上的 DNS TXT 记录在 Central Portal 上完成了验证。步骤：[发布](releasing.md)。
 - 版本管理：SemVer，孵化期间为 `0.x`。`apiCompatibility`（japicmp，在 `check` 和 CI 中）将每个发布的模块与上一次发布比较：`1.0` 之前是警告，从 `1.0` 开始除非主版本号变化否则构建失败（[发布](releasing.md)）。对用户而言，一个主版本保持哪些兼容性：[兼容性](reference/compatibility.md)。

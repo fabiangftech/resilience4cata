@@ -69,7 +69,26 @@ class PropertiesReaderTest {
             "a=x\r\nb=y\rc=z",
             "a=é ü",
             "a\\:b:c",
-            "a=1\\"})
+            "a=1\\",
+            // edge cases: an even number of trailing backslashes does not continue the line, an odd one does
+            "a=x\\\\\nb=y",
+            "a=x\\\\\\\n  y",
+            // line ends at the very end of the text
+            "a=1\r\n",
+            "a=1\r",
+            "a=1\n",
+            "",
+            "\n\n",
+            // a key followed only by whitespace or a separator
+            "a   ",
+            "a =",
+            "a :",
+            "a\t",
+            // escapes at the very end of the value or the key
+            "a=\\u0041",
+            "a=x\\u0041",
+            "a\\",
+            "a\\ =1"})
     void matchesJavaUtilProperties(String text) throws IOException {
         Properties expected = new Properties();
         expected.load(new StringReader(text));

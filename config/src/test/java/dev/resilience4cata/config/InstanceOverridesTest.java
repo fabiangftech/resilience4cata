@@ -356,4 +356,18 @@ class InstanceOverridesTest {
         Policies.retry(registry, "A#m()", "payments", "", r -> r.maxAttempts(5), true);
         assertThatCode(() -> config.verifyInstances(registry)).doesNotThrowAnyException();
     }
+
+    @Test
+    void anEnvironmentProfileCannotBeNamedActive() {
+        assertThat(failure(ResilienceConfig.builder().environment(Map.of(
+                "R4C_PROFILES_ACTIVE_DEFAULTS_RETRY_DELAY", "1s"))).problems().get(0))
+                .startsWith("[R4C-CFG-001] unknown environment variable 'R4C_PROFILES_ACTIVE_DEFAULTS_RETRY_DELAY'");
+    }
+
+    @Test
+    void aMisspelledAttributeInAnEnvironmentProfileGetsASuggestion() {
+        assertThat(failure(ResilienceConfig.builder().environment(Map.of(
+                "R4C_PROFILES_EU_DEFAULTS_RETRY_MAXATEMPTS", "5"))).problems().get(0))
+                .contains("Did you mean 'R4C_PROFILES_EU_DEFAULTS_RETRY_MAXATTEMPTS'?");
+    }
 }

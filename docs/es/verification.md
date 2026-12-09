@@ -16,7 +16,7 @@ Cada comprobación es un comando de Gradle que también se ejecuta en local. Los
 | [stress](#stress) | Las políticas lock-free bajo jcstress, en x86 y ARM | Cada merge, cada noche; corridas más largas cada semana |
 | [fuzz](#fuzz) | Los tests de modelo y de fuzz con semilla, con semillas nuevas | Cada noche |
 | [platforms](#platforms) | El build completo en Windows (y macOS a mano), el JDK más reciente y el siguiente JDK early-access | Cada semana |
-| [mutation](#mutation) | Si los tests de core y del procesador detectan los cambios que PIT hace a su código | Cada semana |
+| [mutation](#mutation) | Si los tests de core, del procesador, de config y de reactor detectan los cambios que PIT hace a su código | Cada semana |
 | [soak](#soak) | Dos horas de carga, buscando cualquier cosa que crezca | Cada semana |
 | [Benchmarks en AWS](#aws) | Tiempo y allocations por llamada frente a Resilience4j, colas con contención, servicios con un límite de CPU | Antes de una versión, o cuando un cambio toca un camino caliente |
 
@@ -136,7 +136,7 @@ PIT cambia el código compilado de core con un cambio pequeño cada vez (una con
 | Cobertura de líneas de las clases mutadas | 92 % (3 719 de 4 038) |
 | Tests ejecutados | 12 017 |
 
-Un segundo job hace lo mismo con el procesador, contra sus tests salvo los de fuzz, el compilador de Eclipse y Lombok, que compilan demasiado para ejecutarse una vez por cambio (`-Pmutation.module=processor`).
+Un segundo job hace lo mismo con el procesador, contra sus tests salvo los de fuzz, el compilador de Eclipse y Lombok, que compilan demasiado para ejecutarse una vez por cambio (`-Pmutation.module=processor`). Dos más lo hacen con `config` (sin su test de actualización, que necesita la última versión de Maven Central) y `reactor`. El código de reactor que solo se ejecuta cuando compiten hilos lo comprueba jcstress, que PIT no ve.
 
 Es un informe, no un gate. Los tests nuevos de carreras también se comprueban a mano contra mutantes del código que protegen, como piden las reglas del proyecto.
 

@@ -550,6 +550,24 @@ class FluxesTest {
     }
 
     @Test
+    void twoBreakersBothTimeTheFirstElement() {
+        CircuitBreakerPolicy outer = Policies.circuitBreaker(registry, "outer", "", "", b -> b.windowSize(2)
+                .minimumCalls(2).slowCallDuration(Duration.ofSeconds(1)), false);
+        CircuitBreakerPolicy inner = Policies.circuitBreaker(registry, "inner", "", "", b -> b.windowSize(2)
+                .minimumCalls(2).slowCallDuration(Duration.ofSeconds(1)), false);
+        attempts.add(timed("a@200", "b@5000", ".@6000"));
+        Flux<String> flux = Fluxes.<String>defer(stream -> stream.attempt(attempt -> outer.executeStreamAsync(
+                () -> inner.executeStreamAsync(() -> attempt.subscribe(delegate()), attempt), attempt)));
+
+        StepVerifier.create(flux).then(() -> clock.advance(Duration.ofSeconds(6)))
+                .expectNext("a", "b").expectComplete().verify(VERIFY);
+
+        assertThat(outer.snapshot().slowCalls()).as("the first listener").isZero();
+        assertThat(inner.snapshot().slowCalls()).as("the second listener").isZero();
+        assertThat(inner.snapshot().bufferedCalls()).isOne();
+    }
+
+    @Test
     void theAdaptiveLimitSamplesTheFirstElementAndHoldsItsSlotForTheStream() {
         AdaptiveLimitPolicy limit = Policies.adaptiveLimit(registry, "limit", "", "", l -> l.initialLimit(1)
                 .minWindowSamples(1).window(Duration.ofSeconds(1)), false);
@@ -598,5 +616,33 @@ class FluxesTest {
                 .expectError(CallTimeoutException.class).verify(VERIFY);
         clock.advanceUntilIdle();
         assertThat(cancellations).hasValue(1);
+    }
+
+    // ---- gaps found by PIT
+
+    @Test
+    void aSubscriberThatCancelsInOnSubscribeNeverStartsTheCall() {
+        attempts.add(() -> Flux.just("a"));
+        Flux<String> flux = Fluxes.<String>defer(stream -> stream.single(attempt -> attempt.subscribe(delegate())));
+
+        flux.subscribe(new BaseSubscriber<>() {
+            @Override
+            protected void hookOnSubscribe(Subscription subscription) {
+                subscription.cancel();
+            }
+        });
+
+        assertThat(calls).hasValue(0);
+    }
+
+    @Test
+    void aFallbackValueOfNullIsAnEmptyStream() {
+        attempts.add(() -> Flux.error(new IOException("x")));
+        FallbackPolicy fallback = Policies.fallback(registry, "null-fallback", List.of(Throwable.class), List.of(), null);
+        Flux<String> flux = Fluxes.<String>defer(stream -> fallback.executeAsync(
+                () -> stream.attempt(attempt -> attempt.subscribe(delegate())),
+                (failure, attempts) -> stream.recoverValue(null)));
+
+        StepVerifier.create(flux).expectComplete().verify(VERIFY);
     }
 }

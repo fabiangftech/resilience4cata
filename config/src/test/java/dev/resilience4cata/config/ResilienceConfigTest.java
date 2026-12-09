@@ -383,6 +383,37 @@ class ResilienceConfigTest {
     }
 
     @Test
+    void propertiesAndMapsRankLikeAFileAboveTheClasspath() {
+        String resource = "/dev/resilience4cata/config/test-resilience4cata.properties"; // a leading '/' is allowed
+        Properties properties = new Properties();
+        properties.setProperty("configs.external.retry.maxAttempts", "5");
+
+        // added before the classpath resource, which would win if they ranked the same or lower
+        assertThat(ResilienceConfig.builder().properties(properties).classpath(resource).build().toRegistry()
+                .retryConfig("external").maxAttempts()).isEqualTo(5);
+        assertThat(ResilienceConfig.builder().properties("app", Map.of("configs.external.retry.maxAttempts", "6"),
+                key -> null).classpath(resource).build().toRegistry().retryConfig("external").maxAttempts())
+                .isEqualTo(6);
+    }
+
+    @Test
+    void problemsNameTheirSource() {
+        Properties properties = new Properties();
+        properties.setProperty("defaults.retry.delay", "soon");
+        Properties system = new Properties();
+        system.setProperty("r4c.defaults.timeout.value", "later");
+
+        ConfigException e = failure(ResilienceConfig.builder().properties("app.properties", properties)
+                .systemProperties(system));
+
+        assertThat(e.problems()).anySatisfy(p -> assertThat(p).contains("'defaults.retry.delay' (app.properties)"))
+                .anySatisfy(p -> assertThat(p).contains("system property 'r4c.defaults.timeout.value'"));
+        assertThat(e).hasMessageStartingWith("Invalid resilience4cata configuration (2 problems):");
+        assertThat(failure(ResilienceConfig.builder().properties("app.properties", properties)))
+                .hasMessageStartingWith("Invalid resilience4cata configuration (1 problem):");
+    }
+
+    @Test
     void laterSourceOfTheSameKindWins() {
         Properties first = new Properties();
         first.setProperty("defaults.retry.maxAttempts", "2");
