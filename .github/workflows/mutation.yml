@@ -38,17 +38,11 @@ concurrency:
 jobs:
   pitest:
     name: pitest (${{ matrix.module }})
-    if: github.event_name != 'workflow_dispatch' || inputs.module == 'both' || inputs.module == matrix.module
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - module: core
-            all: 'dev.resilience4cata.*'
-            narrow: 'dev.resilience4cata.generated.Retry*'
-          - module: processor
-            all: 'dev.resilience4cata.processor.*'
-            narrow: 'dev.resilience4cata.processor.ManifestWriter*'
+        # Both, unless a run by hand picks one.
+        module: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.module != 'both' && format('["{0}"]', inputs.module) || '["core", "processor"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -71,9 +65,17 @@ jobs:
 
       - name: Mutation testing
         env:
-          # A PR runs one small group of classes; the weekly run every class.
-          TARGETS: ${{ github.event_name == 'pull_request' && matrix.narrow || inputs.targets || matrix.all }}
-        run: ./gradlew :mutation:pitest "-Pmutation.module=${{ matrix.module }}" "-Pmutation.targets=$TARGETS"
+          MODULE: ${{ matrix.module }}
+          EVENT: ${{ github.event_name }}
+          TARGETS: ${{ inputs.targets }}
+        run: |
+          # A PR runs one small group of classes; the weekly run every class of the module.
+          case "$MODULE" in
+            core) all='dev.resilience4cata.*'; narrow='dev.resilience4cata.generated.Retry*' ;;
+            processor) all='dev.resilience4cata.processor.*'; narrow='dev.resilience4cata.processor.ManifestWriter*' ;;
+          esac
+          if [ "$EVENT" = pull_request ]; then TARGETS="$narrow"; fi
+          ./gradlew :mutation:pitest "-Pmutation.module=$MODULE" "-Pmutation.targets=${TARGETS:-$all}"
 
       - name: Summary
         if: always()
