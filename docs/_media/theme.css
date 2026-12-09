@@ -568,6 +568,9 @@ section.content {
 .r4c-home .wrap { max-width: var(--wrap); margin: 0 auto; padding-inline: var(--s5); }
 .r4c-home section { padding-block: var(--s8); }
 .r4c-home section + section { border-top: 1px solid var(--rule); }
+/* Every other section on a darker band, so the page reads as a sequence of panels rather than one long sheet. */
+.r4c-home section:nth-of-type(even) { background: var(--surface-2); }
+.r4c-home section:nth-of-type(even) .why pre { background: var(--bg); }
 .r4c-home h1, .r4c-home h2, .r4c-home h3 { margin: 0; }
 .r4c-home .h2 { font-size: clamp(30px, 3.4vw, 42px); max-width: 24ch; }
 .r4c-home .lead { font-size: 18px; color: var(--ink-2); max-width: 62ch; margin: var(--s3) 0 0; }
@@ -597,10 +600,46 @@ section.content {
   .r4c-home .hero-top { row-gap: 0; align-items: start; }
   .r4c-home .hero-top > div:first-child { display: contents; }
   .r4c-home .hero-top > div:first-child > * { grid-column: 1; }
-  .r4c-home .hero-top > div:first-child > h1 { grid-column: 1 / -1; }
+  .r4c-home .hero-top > div:first-child > h1 { grid-column: 1; grid-row: 1; }
+  .r4c-home .hero-top > .r4c-circuit { grid-column: 2; grid-row: 1; align-self: end; }
   .r4c-home .hero-top > div:last-child { grid-column: 2; grid-row: 2 / span 3; margin-top: var(--s5); }
 }
+
+/* The hero's call path: a call wired through three breakers to the real client. One sequence on load: the
+   breakers close one after another, then the current runs to the client. The base styles are the final state,
+   so without animation (reduced motion) the circuit is simply closed. */
+.r4c-circuit { margin: 0; }
+.r4c-circuit svg { display: block; width: 100%; height: auto; overflow: visible; }
+.r4c-circuit .box { fill: var(--surface); stroke: var(--rule-strong); stroke-width: 1.5; }
+.r4c-circuit .wire { stroke: var(--rule-strong); stroke-width: 3.5; fill: none; }
+.r4c-circuit .lit { stroke: var(--signal); stroke-width: 3.5; fill: none; stroke-dasharray: 544; stroke-dashoffset: 0; }
+.r4c-circuit .src { fill: var(--ink); }
+.r4c-circuit .pin { fill: var(--surface); stroke: var(--ink); stroke-width: 2.5; }
+.r4c-circuit .lever { stroke: var(--signal); stroke-width: 6; stroke-linecap: round; }
+.r4c-circuit .lbl { font: 600 16px var(--font-mono); fill: var(--code-annot); }
+.r4c-circuit .ns { font: 500 13px var(--font-mono); fill: var(--ink-2); }
+.r4c-circuit .end { font: 500 12px var(--font-mono); fill: var(--ink-3); }
+.r4c-circuit .dst { fill: var(--surface); stroke: var(--ink-2); stroke-width: 2; }
+.r4c-circuit .ok { fill: none; stroke: var(--closed); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.r4c-circuit .pulse { fill: var(--signal); opacity: 0; filter: drop-shadow(0 0 6px var(--signal)); }
+.r4c-circuit figcaption { margin-top: var(--s3); font-size: 13px; color: var(--ink-3); text-align: right; }
+/* On a phone the labels would shrink below legibility; the same figures are in the benchmark chart further down. */
+@media (max-width: 520px) { .r4c-circuit { display: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  .r4c-circuit .lever { animation: r4c-close .45s cubic-bezier(.3, 1.6, .5, 1) calc(.35s + var(--i) * .3s) backwards; }
+  .r4c-circuit .lit { animation: r4c-flow 1.2s linear 1.5s backwards; }
+  .r4c-circuit .pulse { animation: r4c-pulse 1.2s linear 1.5s; }
+  .r4c-circuit .ok { stroke-dasharray: 40; animation: r4c-ok .3s ease-out 2.7s backwards; }
+  .r4c-circuit .dst { animation: r4c-dst .3s ease-out 2.7s backwards; }
+}
+@keyframes r4c-close { from { transform: rotate(-38deg); stroke: var(--ink-3); } }
+@keyframes r4c-flow { from { stroke-dashoffset: 544; } }
+@keyframes r4c-pulse { 0% { opacity: 0; transform: none; } 6%, 94% { opacity: 1; } 100% { opacity: 0; transform: translateX(544px); } }
+@keyframes r4c-ok { from { stroke-dashoffset: 40; } }
+@keyframes r4c-dst { from { stroke: var(--rule-strong); } }
 .r4c-home .hero h1 { font-size: clamp(48px, 7.2vw, 96px); font-weight: 700; line-height: 0.95; letter-spacing: -0.02em; }
+/* Chinese has no spaces to break at: a size at which each line of the headline fits its half of the hero. */
+.r4c-home .hero h1:lang(zh) { font-size: clamp(40px, 5.2vw, 76px); line-height: 1.1; word-break: keep-all; }
 .r4c-home .hero .sub { font-size: 19px; line-height: 1.55; color: var(--ink-2); max-width: 46ch; margin: var(--s5) 0; }
 .r4c-home .ctas { display: flex; flex-wrap: wrap; gap: var(--s3); }
 .r4c-home .facts { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); margin: var(--s5) 0 0; padding: 0; list-style: none;
