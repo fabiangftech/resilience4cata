@@ -16,7 +16,7 @@ Each check is one Gradle command that also runs locally. The workflow files in `
 | [stress](#stress) | The lock-free policies under jcstress, on x86 and ARM | Every merge, nightly; longer runs weekly |
 | [fuzz](#fuzz) | The seeded model and fuzz tests, with new seeds | Nightly |
 | [platforms](#platforms) | The whole build on Windows (and macOS by hand), the latest JDK and the next early-access JDK | Weekly |
-| [mutation](#mutation) | Whether the tests of core and the processor detect changes PIT makes to their code | Weekly |
+| [mutation](#mutation) | Whether the tests of core, the processor, config and reactor detect changes PIT makes to their code | Weekly |
 | [soak](#soak) | Two hours of load, looking for anything that grows | Weekly |
 | [AWS benchmarks](#aws) | Time and allocation per call against Resilience4j, tails under contention, services under a CPU limit | Before a release, or when a change touches a hot path |
 
@@ -136,7 +136,7 @@ PIT changes core's compiled code one small change at a time (a condition reverse
 | Line coverage of the mutated classes | 92 % (3 719 of 4 038) |
 | Tests run | 12 017 |
 
-A second job does the same for the processor, against its tests except the fuzz, Eclipse compiler and Lombok tests, which compile too much to run once per change (`-Pmutation.module=processor`).
+A second job does the same for the processor, against its tests except the fuzz, Eclipse compiler and Lombok tests, which compile too much to run once per change (`-Pmutation.module=processor`). Two more do it for `config` (without its upgrade test, which needs the last release from Maven Central) and `reactor`. Reactor's code that only runs when threads race is checked by jcstress instead, which PIT does not see.
 
 It is a report, not a gate. New race tests are also checked by hand against mutants of the code they guard, as the project's rules require.
 

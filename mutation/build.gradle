@@ -1,5 +1,5 @@
-// PIT mutation testing of core, or of the processor: every mutant PIT makes of the module's classes, run against its
-// own unit tests. A report, not a gate (mutation.yml, weekly and by hand). PIT runs through its official command line, as JMH and jcstress do in
+// PIT mutation testing of core, the processor, config or reactor: every mutant PIT makes of the module's classes, run
+// against its own unit tests. A report, not a gate (mutation.yml, weekly and by hand). PIT runs through its official command line, as JMH and jcstress do in
 // this build, so no Gradle plugin is involved, and nothing here touches the library's build.
 //
 //   ./gradlew :mutation:pitest                                          # every class of core
@@ -13,12 +13,12 @@ plugins {
     id 'r4c.java-library'
 }
 
-description = 'PIT mutation testing of core or the processor against their unit tests. Not published.'
+description = 'PIT mutation testing of core, the processor, config or reactor against their unit tests. Not published.'
 
-// core (default) or processor
+// core (default), processor, config or reactor
 def moduleName = providers.gradleProperty('mutation.module').orElse('core').get()
-if (!(moduleName in ['core', 'processor'])) {
-    throw new GradleException("mutation.module must be core or processor, was $moduleName")
+if (!(moduleName in ['core', 'processor', 'config', 'reactor'])) {
+    throw new GradleException("mutation.module must be core, processor, config or reactor, was $moduleName")
 }
 evaluationDependsOn(":$moduleName")
 
@@ -31,15 +31,22 @@ configurations {
     testedLibraries {
         canBeConsumed = false
     }
-    // The processor's tests also compile code against the annotations, core and reactor, and run ecj.
-    processorLibraries {
-        canBeConsumed = false
-        extendsFrom testedLibraries
-        attributes {
-            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME))
-            attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category, Category.LIBRARY))
-            attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements, LibraryElements.JAR))
-            attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling, Bundling.EXTERNAL))
+    // The other modules' tests also need other projects' jars: the processor's compile code against the annotations,
+    // core and reactor and run ecj; config's and reactor's need core, reactor's Reactor and the testkit.
+    ['processorLibraries', 'configLibraries', 'reactorLibraries', 'processorJar'].each { name ->
+        create(name) {
+            canBeConsumed = false
+            if (name != 'processorJar') {
+                extendsFrom testedLibraries
+            } else {
+                transitive = false
+            }
+            attributes {
+                attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME))
+                attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category, Category.LIBRARY))
+                attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements, LibraryElements.JAR))
+                attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling, Bundling.EXTERNAL))
+            }
         }
     }
 }
@@ -56,24 +63,40 @@ dependencies {
     processorLibraries project(':core')
     processorLibraries project(':reactor')
     processorLibraries libs.ecj
+    configLibraries project(':core')
+    reactorLibraries project(':core')
+    reactorLibraries platform(libs.reactor.bom)
+    reactorLibraries libs.reactor.core
+    reactorLibraries libs.reactor.test
+    reactorLibraries project(':testkit')
+    // config's DurationsAgreementTest compares its duration parser with the processor's
+    processorJar project(':processor')
 }
 
 def tested = project(":$moduleName")
-// Too slow to run once per mutant (hundreds of compilations each), or needing the build's own setup (Lombok's path).
-def slowTests = moduleName == 'processor'
-        ? 'dev.resilience4cata.processor.ProcessorFuzzTest,dev.resilience4cata.processor.EclipseCompilerTest,dev.resilience4cata.processor.LombokProcessorTest'
-        : ''
+def libraries = configurations.named(moduleName == 'core' ? 'testedLibraries' : "${moduleName}Libraries")
+// Tests left out: too slow to run once per mutant (hundreds of compilations each), or needing the build's own setup
+// (Lombok's path, the last release's jar from Maven Central).
+def slowTests = [
+        processor: 'dev.resilience4cata.processor.ProcessorFuzzTest,dev.resilience4cata.processor.EclipseCompilerTest,dev.resilience4cata.processor.LombokProcessorTest',
+        config   : 'dev.resilience4cata.config.UpgradeTest',
+][moduleName] ?: ''
+// config's fuzz test with fewer cases than in its own build: it runs once per mutant that the other tests miss.
+def testJvmArgs = moduleName == 'config' ? ['-Dtest.fuzz.count=100'] : []
+def processorJar = configurations.processorJar
 
 tasks.register('pitest', JavaExec) {
-    description = 'Runs PIT on core or the processor (-Pmutation.module): mutants of its classes against its unit tests.'
+    description = 'Runs PIT on core, the processor, config or reactor (-Pmutation.module): mutants of its classes against its unit tests.'
     group = 'verification'
     classpath = configurations.pitest
     mainClass = 'org.pitest.mutationtest.commandline.MutationCoverageReport'
     // The tests read ../docs and ../contract, relative to the module, as they do under its test task.
     workingDir = tested.projectDir
     // The mutated classes (the module's class directory: PIT mutates directories, not jars), its tests, their libraries.
-    def classPath = files(tested.sourceSets.main.output, tested.sourceSets.test.output,
-            moduleName == 'processor' ? configurations.processorLibraries : configurations.testedLibraries)
+    def classPath = files(tested.sourceSets.main.output, tested.sourceSets.test.output, libraries)
+    if (moduleName == 'config') {
+        inputs.files(processorJar).withPropertyName('processorJar').withNormalizer(ClasspathNormalizer)
+    }
     inputs.files(classPath).withPropertyName('tested').withNormalizer(ClasspathNormalizer)
     // The tests and test fixtures share the module's packages, so dev.resilience4cata.* would mutate them too: every
     // class compiled from its test sources is excluded, by name (X and its nested X$*).
@@ -85,6 +108,7 @@ tasks.register('pitest', JavaExec) {
             Integer.toString(Runtime.runtime.availableProcessors()))
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
     argumentProviders.add({
+        def jvm = testJvmArgs + (moduleName == 'config' ? ["-Dtest.processorJar=${processorJar.asPath}".toString()] : [])
         def excluded = new TreeSet<String>()
         testClasses.files.findAll { it.directory }.each { root ->
             root.eachFileRecurse(groovy.io.FileType.FILES) { file ->
@@ -109,7 +133,7 @@ tasks.register('pitest', JavaExec) {
                 '--mutators', 'DEFAULTS',
                 '--timeoutConst', '8000',
                 '--verbosity', 'QUIET_WITH_PROGRESS',
-        ] + (slowTests ? ['--excludedTestClasses', slowTests] : [])
+        ] + (slowTests ? ['--excludedTestClasses', slowTests] : []) + (jvm ? ['--jvmArgs', jvm.join(',')] : [])
     } as CommandLineArgumentProvider)
     outputs.dir(report)
     outputs.upToDateWhen { false }

@@ -1,6 +1,6 @@
-# PIT mutation testing of core and of the processor (the unpublished mutation project, PIT's own command line): every
-# mutant PIT makes of the module's classes, run against its unit tests (the processor's without its fuzz, Eclipse and
-# Lombok tests, too slow to run once per mutant). A report, not a gate: the job summary lists the totals, a table per
+# PIT mutation testing of core, the processor, config and reactor (the unpublished mutation project, PIT's own command
+# line): every mutant PIT makes of the module's classes, run against its unit tests (the processor's without its fuzz,
+# Eclipse and Lombok tests, too slow to run once per mutant; config's without its upgrade test). A report, not a gate: the job summary lists the totals, a table per
 # class and every mutant no test detected; the HTML report is an artifact. Weekly and by hand (a class pattern narrows
 # it); on a PR that changes the mutation project, a narrow run checks that it still works.
 # Locally:
@@ -17,8 +17,8 @@ on:
       module:
         description: 'Module whose classes are mutated'
         type: choice
-        options: [both, core, processor]
-        default: both
+        options: [all, core, processor, config, reactor]
+        default: all
       targets:
         description: 'Classes to mutate (PIT pattern; empty: every class of the module)'
         required: false
@@ -41,8 +41,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Both, unless a run by hand picks one.
-        module: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.module != 'both' && format('["{0}"]', inputs.module) || '["core", "processor"]') }}
+        # All four, unless a run by hand picks one.
+        module: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.module != 'all' && format('["{0}"]', inputs.module) || '["core", "processor", "config", "reactor"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -73,6 +73,8 @@ jobs:
           case "$MODULE" in
             core) all='dev.resilience4cata.*'; narrow='dev.resilience4cata.generated.Retry*' ;;
             processor) all='dev.resilience4cata.processor.*'; narrow='dev.resilience4cata.processor.ManifestWriter*' ;;
+            config) all='dev.resilience4cata.config.*'; narrow='dev.resilience4cata.config.PropertiesReader*' ;;
+            reactor) all='dev.resilience4cata.reactor.*'; narrow='dev.resilience4cata.reactor.generated.Monos*' ;;
           esac
           if [ "$EVENT" = pull_request ]; then TARGETS="$narrow"; fi
           ./gradlew :mutation:pitest "-Pmutation.module=$MODULE" "-Pmutation.targets=${TARGETS:-$all}"
