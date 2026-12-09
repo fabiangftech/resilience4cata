@@ -144,6 +144,30 @@ MUTANTS = {
         "bindTo relies on its unlocked first check alone: two threads binding one registry both register a callback,"
         " and every gauge point is reported twice.",
     ),
+    "flux-missed-request-lost": (
+        "atomicity", REACTOR + "FluxCall.java",
+        "long more = (long) MISSED_REQUESTED.getAndSet(this, 0L);",
+        "long more = 0L;\n            MISSED_REQUESTED.getAndSet(this, 0L);",
+        "FluxCallStress.RequestVsNewAttempt",
+        "The drain drops the demand that a request left while another thread drained: the new attempt is asked for"
+        " the 2 requested before, not the 3 requested meanwhile, and the stream stalls.",
+    ),
+    "flux-missed-attempt-lost": (
+        "atomicity", REACTOR + "FluxCall.java",
+        "AttemptSubscriber<T> next = (AttemptSubscriber<T>) MISSED_SUBSCRIBER.getAndSet(this, null);",
+        "AttemptSubscriber<T> next = null;\n            MISSED_SUBSCRIBER.getAndSet(this, null);",
+        "FluxCallStress.RequestVsNewAttempt|FluxCallStress.LateAttemptVsNewAttempt",
+        "The drain drops an attempt that subscribed while another thread drained: the retry's new attempt is never"
+        " asked for elements.",
+    ),
+    "flux-late-attempt-wins": (
+        "atomicity", REACTOR + "FluxCall.java",
+        "boolean newer = now == null || next.number > now.number;",
+        "boolean newer = true;",
+        "FluxCallStress.LateAttemptVsNewAttempt",
+        "An attempt that subscribes late replaces a newer one: the late attempt, which the retry has moved on from,"
+        " gets the demand.",
+    ),
 }
 
 FAILED = re.compile(r"\[FAILED\]\s+(\S+)")
