@@ -564,4 +564,34 @@ class CircuitBreakerPolicyTest {
         assertThat(counts[1]).as("failures").isEqualTo(counts[4]);
         assertThat(counts[2]).as("slow").isZero().isEqualTo(counts[5]);
     }
+
+    /**
+     * A call that finds the breaker open with its wait over, while another call, between its read of the phase and
+     * its move to half-open, probes and closes it: the late call's move fails, it reads the phase again, finds it
+     * closed and takes that phase's generation as its token. The clock read in the slow path is the seam where the
+     * other call runs.
+     */
+    @Test
+    void aCallThatLosesTheMoveToHalfOpenToAProbeThatClosedTheBreakerRunsInTheClosedPhase() {
+        Runnable[] between = {null};
+        CircuitBreakerPolicy cb = new CircuitBreakerPolicy("test", window(1).halfOpenCalls(1).build(), () -> {
+            Runnable other = between[0];
+            between[0] = null;
+            if (other != null) {
+                other.run();
+            }
+            return now.get();
+        });
+        fail(cb);
+        assertThat(cb.state()).isEqualTo(CircuitBreakerState.OPEN);
+        now.addAndGet(Duration.ofSeconds(10).toNanos());
+        between[0] = () -> succeed(cb); // the probe: half-open (generation 2), then closed (generation 3)
+
+        long token = cb.acquire();
+
+        assertThat(cb.state()).isEqualTo(CircuitBreakerState.CLOSED);
+        assertThat(token).as("the closed phase's generation").isEqualTo(3);
+        cb.onFailure(token, cb.startTimer(), new IOException("boom"));
+        assertThat(cb.state()).as("its failure counts in the closed window").isEqualTo(CircuitBreakerState.OPEN);
+    }
 }
