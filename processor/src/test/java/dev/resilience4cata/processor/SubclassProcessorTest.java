@@ -769,4 +769,87 @@ class SubclassProcessorTest {
         assertThat(start).as(instanceId).isNotNegative();
         return generated.substring(start, generated.indexOf("}, ", start));
     }
+
+    @Test
+    void genericClassesMethodsAndConstructorsKeepTheirTypeVariablesAndBounds() {
+        Compilation result = compile("demo.Repo", """
+                package demo;
+                import dev.resilience4cata.annotation.Retry;
+                public class Repo<T extends Number & Comparable<T>, U, V extends java.util.List<U>> {
+                    public <X extends Number & Comparable<X>, Y> Repo(X seed, java.util.List<Y> more) { }
+                    @Retry public T first(U key, V values) { return null; }
+                    @Retry public <R extends Comparable<R> & java.io.Serializable, S, W extends java.util.List<S>> R max(
+                            java.util.List<R> items, S seed, W more) { return null; }
+                }
+                """);
+
+        assertThat(result.errors()).isEmpty();
+        assertThat(result.generatedSource("demo.Repo$Resilient")).contains("public class Repo$Resilient<T extends"
+                + " java.lang.Number & java.lang.Comparable<T>, U, V extends java.util.List<U>> extends demo.Repo<T, U, V> {");
+        assertThat(result.generatedSource("demo.Repo$Resilient")).contains("public <R extends java.lang.Comparable<R>"
+                + " & java.io.Serializable, S, W extends java.util.List<S>> R max(");
+        // a generic constructor is mirrored with its own type variables
+        assertThat(result.generatedSource("demo.Repo$Resilient"))
+                .contains("public <X extends java.lang.Number & java.lang.Comparable<X>, Y> Repo$Resilient(");
+    }
+
+    @Test
+    void publicAndDefaultMethodsInheritedFromAnotherPackageAreOverridden() {
+        Compilation result = Compilation.compile(workDir, Map.of(
+                "other.Greeter", """
+                        package other;
+                        public interface Greeter { @dev.resilience4cata.annotation.Retry default String greet() { return "hi"; } }
+                        """,
+                "other.Base", """
+                        package other;
+                        public class Base {
+                            @dev.resilience4cata.annotation.Retry public String open() { return ""; }
+                            @dev.resilience4cata.annotation.Retry protected String guarded() { return ""; }
+                        }
+                        """,
+                "demo.Service", """
+                        package demo;
+                        @dev.resilience4cata.annotation.Timeout("1s")
+                        public class Service extends other.Base implements other.Greeter { }
+                        """));
+
+        assertThat(result.errors()).isEmpty();
+        String generated = result.generatedSource("demo.Service$Resilient");
+        assertThat(generated).contains("public java.lang.String open() {").contains("public java.lang.String greet() {")
+                .contains("public java.lang.String guarded() {"); // widened, as for every override
+    }
+
+    @Test
+    void inheritedMethodsAreFoundThroughEveryPath() {
+        Compilation result = Compilation.compile(workDir, Map.of(
+                "demo.Shape", "package demo; public abstract class Shape { public abstract String name(); }",
+                "demo.Root", "package demo; public interface Root { @dev.resilience4cata.annotation.Retry(maxAttempts = 5) String name(); }",
+                "demo.Titled", "package demo; public interface Titled extends Root { }",
+                "demo.Named", "package demo; public interface Named extends Root, Titled { }",
+                "demo.Base", """
+                        package demo;
+                        import dev.resilience4cata.annotation.Retry;
+                        public class Base extends Shape implements Named {
+                            @Retry String local() { return "base"; }
+                            public String name() { return "base"; }
+                        }
+                        """,
+                "demo.Service", """
+                        package demo;
+                        @dev.resilience4cata.annotation.Retry(maxDelay = "1s")
+                        public class Service extends Base implements Titled {
+                            @Override public String name() { return "service"; }
+                        }
+                        """));
+
+        assertThat(result.errors()).isEmpty();
+        String generated = result.generatedSource("demo.Service$Resilient");
+        // a package-private method of a superclass in the same package can be overridden
+        assertThat(section(generated, "demo.Service#local()")).contains("r4c$b.maxDelay(");
+        assertThat(generated).contains("public java.lang.String local() {");
+        // name(): declared abstract by Shape, implemented by Base and Service, annotated by Root, which the class
+        // reaches through Named and Titled: one method, with Root's attribute
+        assertThat(section(generated, "demo.Service#name()")).contains("r4c$b.maxAttempts(5);");
+        assertThat(generated.split("public java.lang.String name\\(\\) \\{", -1)).hasSize(2);
+    }
 }
