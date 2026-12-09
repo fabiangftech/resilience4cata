@@ -1119,4 +1119,32 @@ class ResilienceProcessorTest {
                 public @interface %s {}
                 """.formatted(attributes, name);
     }
+
+    @Test
+    void aSentinelWrittenOnTheMethodDoesNotOverrideTheTypesValue() {
+        // -1 (int and double), "", {}, INHERIT and void.class mean "not set", even when written
+        Compilation result = compile("demo.Api", """
+                package demo;
+                import dev.resilience4cata.annotation.*;
+                @Retry(maxAttempts = 3, delay = "2s", backoff = Backoff.FIXED, retryOn = java.io.IOException.class)
+                @CircuitBreaker(failureRateThreshold = 30, classifier = Api.Always.class)
+                public interface Api {
+                    final class Always implements dev.resilience4cata.Classifier<Object> {
+                        public Outcome classify(Object value, Throwable failure) { return Outcome.SUCCESS; }
+                    }
+                    @Retry(maxAttempts = -1, delay = "", backoff = Backoff.INHERIT, retryOn = {})
+                    @CircuitBreaker(failureRateThreshold = -1, classifier = void.class)
+                    String call();
+                }
+                """);
+
+        assertThat(result.errors()).isEmpty();
+        assertThat(result.generatedSource("demo.Api$Resilient"))
+                .contains("r4c$b.maxAttempts(3);")
+                .contains("r4c$b.delay(java.time.Duration.ofNanos(2000000000L));")
+                .contains("r4c$b.backoff(dev.resilience4cata.RetryConfig.Backoff.FIXED);")
+                .contains("r4c$b.retryOn(java.util.List.of(java.io.IOException.class));")
+                .contains("r4c$b.failureRateThreshold(30.0);")
+                .contains("this.circuitBreakerClassifier0 = new demo.Api.Always();");
+    }
 }
