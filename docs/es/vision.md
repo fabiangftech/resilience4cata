@@ -52,9 +52,10 @@ El contrato es la herramienta del arquitecto: un límite que se revisa en un pul
 - **Comprobado, no sintetizado.** El equipo elige las políticas y sus números; el compilador los comprueba contra el
   contrato y deriva solo lo que se sigue de él por aritmética, impreso en el plan como si estuviera escrito. Nunca elige
   un número que necesite datos que no tiene: la latencia, la tasa de error o la capacidad del servicio de detrás.
-- **La adaptación solo quita.** En ejecución, una política puede renunciar a trabajo que el plan permite, como un
-  intento que no puede terminar antes del deadline, y nunca añade, así que el peor caso del plan sigue siendo cierto.
-  Cada una de esas decisiones es un evento y una métrica.
+- **La adaptación se queda dentro del plan.** En ejecución, una política puede bajar un límite y devolverlo hasta el
+  techo del contrato, o renunciar a trabajo que el plan permite, como un intento que no puede terminar antes del
+  deadline, pero nunca sobrepasa el peor caso del plan. Cada una de esas decisiones es un evento y una métrica, y se
+  puede observar antes de aplicarla.
 - **Medido, no prometido.** No se afirma un coste ni una velocidad antes de medirlos ([benchmarks](benchmarks.md)).
 - **La librería termina en la telemetría.** Emite métricas; los dashboards y las alertas son de Grafana y similares.
 - **Lo que ve un procesador de anotaciones.** Un procesador que corre en javac y en ecj, como se prueba este, ve
@@ -139,7 +140,10 @@ cláusula y un incumplimiento hace fallar el build; sin contrato, la comprobaci�
 | R3-ANALYSIS-3 | **Semántica.** El plan dice qué observa cada política según su lugar: un breaker que registra cada intento o toda la operación, un fallback que oculta un rechazo | Documentación de librerías, ningún estudio de incidentes: un lint, no una función estrella | Los valores cambian con `@PolicyOrder` |
 | R3-ANALYSIS-4 | **Entre métodos, en ejecución.** Con los deadlines de 1.5.0, una llamada protegida hecha dentro de otra se ve cuando ocurre: su profundidad y las llamadas que multiplica se informan como métrica. El plan también se puede exportar como grafo de llamadas para herramientas que ven la red y el mesh, que el plan no ve | Los reintentos en capas entre servicios son el caso más caro de arriba; el procesador no puede ver qué método llama a cuál | Un ejemplo con dos tipos protegidos informa un retry anidado en ejecución |
 | R3-DERIVE-1 | **Valores derivados.** Con un contrato, un valor no escrito que se sigue de él por aritmética se deriva y se imprime en el plan como si estuviera escrito: con `maxLatency = "300ms"`, dos intentos con una espera de 50 ms dan a un `@Timeout` sin valor (300 − 50) / 2 = 125 ms cada uno. Un valor que necesita datos, como el retraso de un hedge a partir de la latencia o los intentos a partir de un objetivo de disponibilidad, no se deriva | Los buenos timeouts salen de percentiles medidos, como el p99.9 del servicio (Brooker), que un compilador no ve; la aritmética sí la puede hacer | El plan muestra un valor derivado, y un cambio del contrato lo cambia |
-| R3-ADAPT-1 | **Adaptación dentro del contrato.** En ejecución, una política renuncia a trabajo que el plan permite y no añade ninguno: salta un intento que no puede terminar antes del deadline y deja de reintentar cuando se agota su presupuesto. Cada decisión es un evento y una métrica | gRPC detiene los intentos en el deadline y limita los reintentos con tokens, como Finagle y los SDK de AWS; los modos adaptativos que reorganizan el trabajo están marcados como experimentales (el modo adaptativo de los SDK de AWS, la concurrencia adaptativa de Envoy), y los breakers pueden oscilar (Brooker) | El peor caso del plan acota cada ejecución de R3-SIM-1 |
+| R3-ADAPT-1 | **Adaptación dentro del contrato.** En ejecución, una política se mueve solo dentro de lo que el plan permite: salta un intento que no puede terminar antes del deadline, deja de reintentar cuando se agota su presupuesto, y un adaptive limit se mueve entre su `minLimit` y el techo del contrato con los algoritmos que ya tiene (Gradient2, con su promedio exponencial, y AIMD). Cada decisión es un evento y una métrica | gRPC detiene los intentos en el deadline y limita los reintentos con tokens, como Finagle y los SDK de AWS; los modos adaptativos que reorganizan el trabajo están marcados como experimentales (el modo adaptativo de los SDK de AWS, la concurrencia adaptativa de Envoy), y los breakers pueden oscilar (Brooker) | El peor caso del plan acota cada ejecución de R3-SIM-1 |
+| R3-ADAPT-2 | **Modo sombra.** Un adaptive limit calcula su límite y lo informa sin aplicarlo: «habría bajado el límite a 60» es un evento y una métrica, mientras las llamadas siguen con la política activa | La concurrencia adaptativa está marcada como experimental donde se ofrece (Envoy); un equipo ve qué haría un controlador antes de que rechace una llamada | Un test muestra el límite sombra bajando bajo carga sin que se rechace ninguna llamada |
+| R3-ADAPT-3 | **Replay.** `testkit` ejecuta un algoritmo de límite sobre una serie grabada de observaciones por ventana (latencia media, llamadas en curso, caídas), con un `ManualClock`, y lista cada decisión y si se quedó dentro del contrato. Grabar cuesta un evento por ventana, opt-in. Qué haría un cambio con la latencia sigue necesitando una prueba controlada | La reacción de un controlador depende de la secuencia que ve; una secuencia grabada la hace reproducible | Un replay reproduce las decisiones de una ejecución grabada, una por una |
+| R3-ADAPT-4 | **Algoritmos propios de un equipo.** Una interfaz pública para algoritmos de límite (`ResilienceAlgorithm`; el nombre se decide en su pull request), `@Experimental`, llamada una vez por ventana y nunca en una llamada. La librería sigue acotando su resultado entre `minLimit` y el techo del contrato, así que un equipo puede probar un PID u otro controlador sin que la librería lo prometa | concurrency-limits de Netflix expone sus algoritmos mediante una interfaz `Limit` | Un algoritmo escrito en un test corre en modo sombra y en un replay, y un resultado por encima del techo se acota |
 | R3-SIM-1 | **El peor caso, reproducido.** `testkit` ejecuta el código generado de un tipo contra una implementación que falla, escrita por el test, con un `ManualClock`, y lista la línea de tiempo: cada intento, espera y corte. Enumera el peor caso; no simula carga ni caídas, que dependen de un tráfico que el plan no tiene | Los fallos metaestables dependen de la carga, del número de clientes y de ciclos entre servicios | La línea de tiempo coincide con el peor caso del plan, por test |
 | R3-TRACE-1 | **Trazabilidad.** Para una operación de `examples`: la política declarada, lo que comprobó el compilador, el plan, el código generado, el test y las métricas, unidos por su clave en el registro | — | Un test cruza los seis pasos |
 | R3-TRACE-2 | **Conformidad.** Una aserción de `testkit` de que los intentos y la latencia observados quedan dentro de lo que el plan permite; en producción, la misma comparación encuentra amplificación que ningún presupuesto limita | — | Un límite superado hace fallar el test con los números del plan |
@@ -180,6 +184,12 @@ necesita una ruptura.
 - Una adaptación que añade trabajo o se ajusta sola hacia un objetivo, como la probabilidad estimada de que un intento
   salga bien.
 - Elegir un conjunto de políticas en ejecución: las capas están compiladas, y la configuración solo cambia sus valores.
+- Controladores incorporados sin evidencia publicada para límites de concurrencia, como PID o el control predictivo
+  por modelo: MPC necesita un modelo del sistema que la librería no tiene. Un equipo puede conectar el suyo
+  (R3-ADAPT-4).
+- Un solver de restricciones: las cláusulas del contrato se comprueban con aritmética.
+- Monte Carlo sobre distribuciones de latencia y de fallos: sus resultados son las distribuciones que alguien supuso.
+  R3-SIM-1 enumera el peor caso en su lugar.
 
 ## Fuentes :id=sources
 
@@ -205,6 +215,7 @@ necesita una ruptura.
   https://docs.aws.amazon.com/general/latest/gr/api-retries.html
 - El filtro de concurrencia adaptativa de Envoy:
   https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/adaptive_concurrency_filter
+- concurrency-limits de Netflix, Gradient2, AIMD y la interfaz `Limit`: https://github.com/Netflix/concurrency-limits
 - Finagle, presupuestos de reintentos y timeouts: https://twitter.github.io/finagle/guide/Clients.html
 - Convenciones semánticas HTTP de OpenTelemetry (`http.request.resend_count`):
   https://opentelemetry.io/docs/specs/semconv/http/http-spans/

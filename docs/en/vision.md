@@ -51,9 +51,9 @@ policies. The contract is the architect's tool: a limit reviewed in a pull reque
 - **Checked, not synthesized.** The team picks the policies and their numbers; the compiler checks them against the
   contract, and derives only what follows from it by arithmetic, printed in the plan as if written. It never picks a
   number that needs data it does not have: the latency, error rate or capacity of the service behind.
-- **Adaptation only takes away.** At run time a policy may give up work the plan allows, such as an attempt that
-  cannot finish before the deadline, and never adds any, so the plan's worst case stays true. Each such decision is an
-  event and a metric.
+- **Adaptation stays inside the plan.** At run time a policy may lower a limit and raise it back up to the contract's
+  ceiling, or give up work the plan allows, such as an attempt that cannot finish before the deadline, but never goes
+  beyond the plan's worst case. Each such decision is an event and a metric, and can be watched before it is enforced.
 - **Measured, not promised.** No cost or speed is claimed before it is measured ([benchmarks](benchmarks.md)).
 - **The library ends at telemetry.** It emits metrics; dashboards and alerts belong to Grafana and the like.
 - **What an annotation processor can see.** A processor that runs on javac and on ecj, as this one is tested to, sees
@@ -136,7 +136,10 @@ fails the build; without one, the check is a note.
 | R3-ANALYSIS-3 | **Semantics.** The plan says what each policy observes given its place: a breaker that records each attempt or the whole operation, a fallback that hides a rejection | Library documentation, no incident study: a lint, not a headline | The values change with `@PolicyOrder` |
 | R3-ANALYSIS-4 | **Across methods, at run time.** With the deadlines of 1.5.0, a protected call made inside another one is seen when it happens: its depth and the calls it multiplies are reported as a metric. The plan can also be exported as a call graph for tools that see the network and the mesh, which the plan does not | Retries layered across services are the costliest case above; the processor cannot see which method calls which | An example with two protected types reports a nested retry at run time |
 | R3-DERIVE-1 | **Derived values.** With a contract, a value left unwritten that follows from it by arithmetic is derived and printed in the plan as if written: under `maxLatency = "300ms"`, two attempts with one wait of 50 ms give a `@Timeout` with no value (300 − 50) / 2 = 125 ms each. A value that needs data, such as a hedge delay from the latency or attempts from an availability target, is not derived | Good timeouts come from measured percentiles, such as the service's p99.9 (Brooker), which a compiler does not see; arithmetic it can do | The plan shows a derived value, and a change to the contract changes it |
-| R3-ADAPT-1 | **Adaptation within the contract.** At run time a policy gives up work the plan allows and adds none: it skips an attempt that cannot finish before the deadline, and stops retrying when its budget is spent. Each decision is an event and a metric | gRPC stops attempts at the deadline and throttles retries with tokens, as Finagle and the AWS SDKs do; the adaptive modes that reshape work are marked experimental (the AWS SDKs' adaptive mode, Envoy's adaptive concurrency), and breakers can oscillate (Brooker) | The plan's worst case bounds every run of R3-SIM-1 |
+| R3-ADAPT-1 | **Adaptation within the contract.** At run time a policy moves only inside what the plan allows: it skips an attempt that cannot finish before the deadline, stops retrying when its budget is spent, and an adaptive limit moves between its `minLimit` and the contract's ceiling with the algorithms it already has (Gradient2, with its exponential average, and AIMD). Each decision is an event and a metric | gRPC stops attempts at the deadline and throttles retries with tokens, as Finagle and the AWS SDKs do; the adaptive modes that reshape work are marked experimental (the AWS SDKs' adaptive mode, Envoy's adaptive concurrency), and breakers can oscillate (Brooker) | The plan's worst case bounds every run of R3-SIM-1 |
+| R3-ADAPT-2 | **Shadow mode.** An adaptive limit computes its limit and reports it without enforcing it: "would have lowered the limit to 60" is an event and a metric, while the calls keep the active policy | Adaptive concurrency is marked experimental where it is offered (Envoy); a team sees what a controller would do before it rejects a call | A test shows the shadow limit falling under load while no call is rejected |
+| R3-ADAPT-3 | **Replay.** `testkit` plays a limit algorithm over a recorded series of window observations (average latency, calls in flight, drops), with a `ManualClock`, and lists each decision and whether it stayed within the contract. Recording takes one event per window, opt-in. What a change would do to latency still needs a controlled test | A controller's reaction depends on the sequence it sees; a recorded sequence makes it reproducible | A replay reproduces the decisions of a recorded run, one by one |
+| R3-ADAPT-4 | **Algorithms of a team's own.** A public interface for limit algorithms (`ResilienceAlgorithm`; the name is decided in its pull request), `@Experimental`, called once per window and never on a call. The library still clamps its result between `minLimit` and the contract's ceiling, so a team can try a PID or another controller without the library promising it | Netflix's concurrency-limits exposes its algorithms through a `Limit` interface | An algorithm written in a test runs in shadow mode and in a replay, and a result above the ceiling is clamped |
 | R3-SIM-1 | **Worst case, played.** `testkit` runs the generated code of a type against a failing implementation the test writes, with a `ManualClock`, and lists the timeline: each attempt, wait and cut. It enumerates the worst case; it does not simulate load or outages, which depend on traffic the plan does not have | Metastable failures depend on load, the number of clients and cycles between services | The timeline matches the plan's worst case, by test |
 | R3-TRACE-1 | **Traceability.** For one operation of `examples`: the declared policy, what the compiler checked, the plan, the generated code, the test and the metrics, joined by its registry key | — | One test crosses the six steps |
 | R3-TRACE-2 | **Conformance.** A `testkit` assertion that observed attempts and latency stay within what the plan allows; in production, the same comparison finds amplification that no budget bounds | — | A bound exceeded fails the test with the plan's numbers |
@@ -176,6 +179,11 @@ within 500 ms.
   numbers go in [bundles](guides/bundles.md).
 - Adaptation that adds work or tunes itself toward an objective, such as the estimated chance that an attempt succeeds.
 - Choosing a set of policies at run time: the layers are compiled, and configuration changes only their values.
+- Built-in controllers without published evidence for concurrency limits, such as PID or model-predictive control: MPC
+  needs a model of the system that the library does not have. A team can plug in its own (R3-ADAPT-4).
+- A constraint solver: the contract's clauses are checked with arithmetic.
+- Monte Carlo over latency and failure distributions: its results are the distributions someone assumed. R3-SIM-1
+  enumerates the worst case instead.
 
 ## Sources :id=sources
 
@@ -201,6 +209,7 @@ within 500 ms.
   https://docs.aws.amazon.com/general/latest/gr/api-retries.html
 - Envoy's adaptive concurrency filter:
   https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/adaptive_concurrency_filter
+- Netflix concurrency-limits, Gradient2, AIMD and the `Limit` interface: https://github.com/Netflix/concurrency-limits
 - Finagle, retry budgets and timeouts: https://twitter.github.io/finagle/guide/Clients.html
 - OpenTelemetry HTTP semantic conventions (`http.request.resend_count`):
   https://opentelemetry.io/docs/specs/semconv/http/http-spans/
