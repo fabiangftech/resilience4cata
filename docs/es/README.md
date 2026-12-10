@@ -195,7 +195,7 @@ at CheckoutService.pay</pre>
         <dt>Comparado con</dt><dd>Resilience4j 2.4.0</dd>
         <dt>Fecha</dt><dd>2026-12-10</dd>
       </dl>
-      <p class="bench-score"><b>150 de 156</b> comparaciones ganadas en la <a href="/es/benchmarks?id=frameworks">corrida completa de 0.13.0</a>. Las otras seis están ahí, con el porqué.</p>
+      <p class="bench-score"><b>147 de 152</b> comparaciones ganadas en la <a href="/es/benchmarks?id=release-1-4">corrida completa de 1.4.0</a>. Las otras cinco, el rate limiter con cuatro threads, están ahí con su corrección.</p>
       <a href="/es/benchmarks?id=landing-threads">Método, todos los resultados y notas de equidad</a>
     </div>
     <figure class="r4c-chart">

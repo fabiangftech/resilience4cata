@@ -195,7 +195,7 @@ at CheckoutService.pay</pre>
         <dt>对比对象</dt><dd>Resilience4j 2.4.0</dd>
         <dt>日期</dt><dd>2026-12-10</dd>
       </dl>
-      <p class="bench-score">在 <a href="/zh/benchmarks?id=frameworks">0.13.0 的完整运行</a>中，<b>156 项中胜出 150 项</b>。其余 6 项及其原因都列在那里。</p>
+      <p class="bench-score">在 <a href="/zh/benchmarks?id=release-1-4">1.4.0 的完整运行</a>中，<b>152 项中胜出 147 项</b>。其余 5 项是四个线程下的限流器，连同其修复都列在那里。</p>
       <a href="/zh/benchmarks?id=landing-threads">方法、全部结果和公平性说明</a>
     </div>
     <figure class="r4c-chart">
