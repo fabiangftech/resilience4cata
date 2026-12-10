@@ -723,7 +723,9 @@ section.content {
 .r4c-chart .threads input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
 .r4c-chart .threads label:has(input:checked) { background: var(--surface-2); color: var(--ink); font-weight: 600; }
 .r4c-chart .threads label:has(input:focus-visible) { outline: 2px solid var(--series-r4c); outline-offset: -2px; }
-.r4c-chart:has(input[value="4"]:checked) .rows.t1, .r4c-chart:has(input[value="1"]:checked) .rows.t4 { display: none; }
+.r4c-chart .rows { display: none; }
+.r4c-chart:has(input[value="1"]:checked) .rows.t1, .r4c-chart:has(input[value="4"]:checked) .rows.t4,
+.r4c-chart:has(input[value="8"]:checked) .rows.t8, .r4c-chart:has(input[value="16"]:checked) .rows.t16 { display: block; }
 .r4c-chart .row { display: grid; grid-template-columns: 170px minmax(0, 1fr) 64px; gap: var(--s4); align-items: center; padding-block: var(--s3); }
 .r4c-chart .row + .row { border-top: 1px solid var(--rule); }
 .r4c-chart .ratio { text-align: right; line-height: 1.15; }

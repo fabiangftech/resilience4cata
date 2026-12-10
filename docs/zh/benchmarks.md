@@ -643,6 +643,39 @@ resilience4cata 在每一行都分配 0 B；Resilience4j 为 0 到 26 B（`SYNCH
 - 同步超时测得 23.6 ns，与 [MVP 之后的那次运行](#annotated-classes-generics-config-overrides-ticker-bulkhead-2026-10-24-aws-graviton3)（23.7 ns）一致；0.1.0 标题数字中的 22.2 ns 此后再未出现。
 - 四线程时，舱壁隔离（192.3 ns）和 Resilience4j 的（fork 从 361 到 528 ns）都带有通常的竞争离散。
 
+## 首页数据行在 1、4、8 和 16 个线程下的结果（2026-12-10，AWS Graviton3） :id=landing-threads
+
+首页上的四项对比在 1、4、8 和 16 个线程下的结果，基于 1.4.0 发布之前 `main` 的代码（`3e20f0e`），对比 Resilience4j 2.4.0。测试运行在 `c7g.4xlarge` 机器上：16 个不带 SMT 的 Graviton3 核心，时钟频率固定，与其他小节使用的 `c7g.xlarge` 相同，因此 16 个线程能用上 16 个真实核心（在 4 个核心上，8 和 16 个线程测到的会是操作系统的调度器）。每个基准测试都作为其机器的两半各运行一次（7 台机器，`-f 6`，预热和测量各 5 × 1 s，`-prof gc`）；表中给出两半的平均值，单位为每次调用的纳秒数和字节数。校准（`BulkheadBenchmark.resilience4cataFree`，1 个线程）：7 台机器上为 17.30 到 17.34 ns（离散度 0.2%）。
+
+```bash
+TF_VAR_instance_type=c7g.4xlarge MACHINES=7 SPOT_MACHINES=3 THREADS=1,4,8,16 JMH_OPTIONS="-prof gc -f 6" \
+  infra/bench.sh 3e20f0e 3e20f0e '^(RetryBenchmark[.]resilience4(cata|j)Success|CircuitBreakerBenchmark[.]resilience4(cataSuccess|jSynchronizedSuccess|jLockFreeSuccess)|TimeoutBenchmark[.]resilience4(cata|j)|BulkheadBenchmark[.]resilience4(cata|j)Free)$'
+```
+
+| 场景 | 线程数 | resilience4cata | Resilience4j 2.4.0 |
+|---|---:|---:|---:|
+| 重试，第一次尝试即成功 | 1 | **1.3 ns**, 0 B | 22.9 ns, 0 B |
+| 重试，第一次尝试即成功 | 4 | **1.3 ns**, 0 B | 22.9 ns, 0 B |
+| 重试，第一次尝试即成功 | 8 | **1.3 ns**, 0 B | 22.9 ns, 0 B |
+| 重试，第一次尝试即成功 | 16 | **1.3 ns**, 0 B | 23.0 ns, 0 B |
+| 熔断器，每次调用都成功（Resilience4j 使用 `SYNCHRONIZED`） | 1 | **1.9 ns**, 0 B | 89.7 ns, 0 B |
+| 熔断器，每次调用都成功（Resilience4j 使用 `SYNCHRONIZED`） | 4 | **1.9 ns**, 0 B | 872.7 ns, 2 B |
+| 熔断器，每次调用都成功（Resilience4j 使用 `SYNCHRONIZED`） | 8 | **1.9 ns**, 0 B | 1768.0 ns, 2 B |
+| 熔断器，每次调用都成功（Resilience4j 使用 `SYNCHRONIZED`） | 16 | **1.9 ns**, 0 B | 3428.7 ns, 2 B |
+| 同步超时（Resilience4j：`TimeLimiter` + executor） | 1 | **22.5 ns**, 0 B | 9008.7 ns, 196 B |
+| 同步超时（Resilience4j：`TimeLimiter` + executor） | 4 | **22.7 ns**, 0 B | 6984.9 ns, 183 B |
+| 同步超时（Resilience4j：`TimeLimiter` + executor） | 8 | **22.7 ns**, 0 B | 7343.3 ns, 178 B |
+| 同步超时（Resilience4j：`TimeLimiter` + executor） | 16 | **22.7 ns**, 0 B | 15626.8 ns, 181 B |
+| 舱壁隔离，有空闲槽位 | 1 | **17.3 ns**, 0 B | 20.1 ns, 0 B |
+| 舱壁隔离，有空闲槽位 | 4 | **199.5 ns**, 0 B | 437.8 ns, 0 B |
+| 舱壁隔离，有空闲槽位 | 8 | **503.1 ns**, 0 B | 1672.5 ns, 0 B |
+| 舱壁隔离，有空闲槽位 | 16 | **1051.3 ns**, 0 B | 6365.0 ns, 0 B |
+
+- resilience4cata 的重试、熔断器和超时从 1 到 16 个线程耗时不变：分别为 1.3 ns、1.9 ns 和 22.5 到 22.7 ns。
+- 两个舱壁都在线程之间共享一个计数器，因此耗时都随线程数增长。Resilience4j 在 16 个线程下各 fork 的结果从 1.9 到 8.3 µs 不等（两半分别为 5684.6 和 7045.5 ns）：那里的平均值是这次运行中最不稳定的数字。
+- 作为参考，Resilience4j 熔断器在其默认的无锁模式下：1 个线程 134.8 ns、208 B；4 个线程 1695.4 ns、754 B；8 个线程 4412.3 ns、958 B；16 个线程 18574.5 ns、957 B。首页对比的是 `SYNCHRONIZED`，在这里无论线程数多少，它都是 Resilience4j 更快的模式。
+- 这些数字不能与 `c7g.xlarge` 的小节相比较：在四个线程下，Resilience4j 的 `TimeLimiter` 在这里耗时 7.0 µs，而在[候选版本的那次运行](#release-candidate)中为 10.0 µs，可能是因为那里它的 executor 线程要和基准测试的线程争用 4 个核心（未经测量）。
+
 ## 竞争下的百分位数（2026-11-12，AWS Graviton3） :id=percentiles
 
 其他各节给出的是每次调用的平均时间，这会掩盖尾部。这里同样的 `RateLimiterBenchmark` 和 `BulkheadBenchmark` 在 JMH 的 `SampleTime` 模式下运行，该模式为单个调用计时：在 `580a090` 上执行 `MACHINES=6 JMH_OPTIONS="-bm sample" infra/bench.sh HEAD HEAD '^(RateLimiterBenchmark|BulkheadBenchmark)[.]'`，6 台 `c7g.xlarge`，每个基准测试和线程数 3 forks，每次运行都作为其机器的两半（表格给出两半的平均值；四线程时每行有 120 万到 220 万次计时调用）。

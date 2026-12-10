@@ -190,55 +190,91 @@ at CheckoutService.pay</pre>
       <h2 class="h2" id="bench-h">每个数字都经过测量</h2>
       <p class="lead" style="font-size:17px">本站的每个数字都来自仓库中的一次 JMH 运行，与配置等价的 Resilience4j 对比。我们没有胜出的地方，完整结果中都有说明。</p>
       <dl>
-        <dt>机器</dt><dd>AWS c7g.xlarge，4 个 Graviton3 核心</dd>
+        <dt>机器</dt><dd>AWS c7g.4xlarge，16 个 Graviton3 核心</dd>
         <dt>JMH</dt><dd>6 forks × 5 × 1 s, <code>-prof gc</code></dd>
         <dt>对比对象</dt><dd>Resilience4j 2.4.0</dd>
-        <dt>日期</dt><dd>2026-11-02</dd>
+        <dt>日期</dt><dd>2026-12-10</dd>
       </dl>
       <p class="bench-score">在 <a href="/zh/benchmarks?id=frameworks">0.13.0 的完整运行</a>中，<b>156 项中胜出 150 项</b>。其余 6 项及其原因都列在那里。</p>
-      <a href="/zh/benchmarks?id=release-candidate">方法、全部结果和公平性说明</a>
+      <a href="/zh/benchmarks?id=landing-threads">方法、全部结果和公平性说明</a>
     </div>
     <figure class="r4c-chart">
       <figcaption class="legend">
-        <span><i style="background:var(--series-r4c)"></i>resilience4cata 1.0.0-RC1</span>
+        <span><i style="background:var(--series-r4c)"></i>resilience4cata 1.4.0-SNAPSHOT</span>
         <span><i style="background:var(--series-r4j)"></i>Resilience4j 2.4.0</span>
-        <span class="threads" role="radiogroup" aria-label="线程数"><label><input type="radio" name="bench-threads" value="1" checked>1 个线程</label><label><input type="radio" name="bench-threads" value="4">4 个线程</label></span>
+        <span class="threads" role="radiogroup" aria-label="线程数"><label><input type="radio" name="bench-threads" value="1" checked>1 个线程</label><label><input type="radio" name="bench-threads" value="4">4 个线程</label><label><input type="radio" name="bench-threads" value="8">8 个线程</label><label><input type="radio" name="bench-threads" value="16">16 个线程</label></span>
       </figcaption>
       <div class="rows t1">
         <div class="row"><div class="row-label">重试，第一次尝试即成功</div>
-          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 1.4 ns，分配 0 B"><i style="width:2.9%"></i><b>1.4 ns<span class="bytes"> · 0 B</span></b></span>
+          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 1.3 ns，分配 0 B"><i style="width:2.1%"></i><b>1.3 ns<span class="bytes"> · 0 B</span></b></span>
             <span class="bar r4j" tabindex="0" data-tip="Resilience4j：每次调用 22.9 ns，分配 0 B"><i style="width:27.2%"></i><b>22.9 ns<span class="bytes"> · 0 B</span></b></span></div>
-          <div class="ratio"><b>16×</b><small>更快</small></div></div>
+          <div class="ratio"><b>18×</b><small>更快</small></div></div>
         <div class="row"><div class="row-label">熔断器，每次调用都成功<small>Resilience4j 使用 SYNCHRONIZED 模式</small></div>
-          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 1.9 ns，分配 0 B"><i style="width:5.6%"></i><b>1.9 ns<span class="bytes"> · 0 B</span></b></span>
-            <span class="bar r4j" tabindex="0" data-tip="Resilience4j：每次调用 89.9 ns，分配 0 B"><i style="width:39.1%"></i><b>89.9 ns<span class="bytes"> · 0 B</span></b></span></div>
-          <div class="ratio"><b>47×</b><small>更快</small></div></div>
+          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 1.9 ns，分配 0 B"><i style="width:5.5%"></i><b>1.9 ns<span class="bytes"> · 0 B</span></b></span>
+            <span class="bar r4j" tabindex="0" data-tip="Resilience4j：每次调用 89.7 ns，分配 0 B"><i style="width:39.1%"></i><b>89.7 ns<span class="bytes"> · 0 B</span></b></span></div>
+          <div class="ratio"><b>48×</b><small>更快</small></div></div>
         <div class="row"><div class="row-label">同步超时，调用按时完成<small>Resilience4j：在 executor 上运行的 TimeLimiter</small></div>
-          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 23.6 ns，分配 0 B"><i style="width:27.5%"></i><b>23.6 ns<span class="bytes"> · 0 B</span></b></span>
-            <span class="bar r4j" tabindex="0" data-tip="在 executor 上运行的 Resilience4j TimeLimiter：每次调用 8907.6 ns，分配 183 B"><i style="width:79.0%"></i><b>8&nbsp;908 ns<span class="bytes"> · 183 B</span></b></span></div>
-          <div class="ratio"><b>377×</b><small>更快</small></div></div>
+          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 22.5 ns，分配 0 B"><i style="width:27.1%"></i><b>22.5 ns<span class="bytes"> · 0 B</span></b></span>
+            <span class="bar r4j" tabindex="0" data-tip="在 executor 上运行的 Resilience4j TimeLimiter：每次调用 9008.7 ns，分配 196 B"><i style="width:79.1%"></i><b>9&nbsp;009 ns<span class="bytes"> · 196 B</span></b></span></div>
+          <div class="ratio"><b>400×</b><small>更快</small></div></div>
         <div class="row"><div class="row-label">有空闲槽位的舱壁隔离</div>
           <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 17.3 ns，分配 0 B"><i style="width:24.8%"></i><b>17.3 ns<span class="bytes"> · 0 B</span></b></span>
-            <span class="bar r4j" tabindex="0" data-tip="Resilience4j：每次调用 20.1 ns，分配 0 B"><i style="width:26.1%"></i><b>20.1 ns<span class="bytes"> · 0 B</span></b></span></div>
+            <span class="bar r4j" tabindex="0" data-tip="Resilience4j：每次调用 20.1 ns，分配 0 B"><i style="width:26.0%"></i><b>20.1 ns<span class="bytes"> · 0 B</span></b></span></div>
           <div class="ratio"><b>1.2×</b><small>更快</small></div></div>
       </div>
       <div class="rows t4">
         <div class="row"><div class="row-label">重试，第一次尝试即成功</div>
           <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 1.3 ns，分配 0 B"><i style="width:2.3%"></i><b>1.3 ns<span class="bytes"> · 0 B</span></b></span>
-            <span class="bar r4j" tabindex="0" data-tip="Resilience4j：每次调用 23.0 ns，分配 0 B"><i style="width:27.2%"></i><b>23.0 ns<span class="bytes"> · 0 B</span></b></span></div>
+            <span class="bar r4j" tabindex="0" data-tip="Resilience4j：每次调用 22.9 ns，分配 0 B"><i style="width:27.2%"></i><b>22.9 ns<span class="bytes"> · 0 B</span></b></span></div>
           <div class="ratio"><b>18×</b><small>更快</small></div></div>
         <div class="row"><div class="row-label">熔断器，每次调用都成功<small>四个线程共享一个熔断器</small></div>
-          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 1.9 ns，分配 0 B"><i style="width:5.6%"></i><b>1.9 ns<span class="bytes"> · 0 B</span></b></span>
-            <span class="bar r4j" tabindex="0" data-tip="Resilience4j：每次调用 849.5 ns，分配 2 B"><i style="width:58.6%"></i><b>850 ns<span class="bytes"> · 2 B</span></b></span></div>
-          <div class="ratio"><b>447×</b><small>更快</small></div></div>
+          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 1.9 ns，分配 0 B"><i style="width:5.5%"></i><b>1.9 ns<span class="bytes"> · 0 B</span></b></span>
+            <span class="bar r4j" tabindex="0" data-tip="Resilience4j：每次调用 872.7 ns，分配 2 B"><i style="width:58.8%"></i><b>873 ns<span class="bytes"> · 2 B</span></b></span></div>
+          <div class="ratio"><b>465×</b><small>更快</small></div></div>
         <div class="row"><div class="row-label">同步超时，调用按时完成<small>Resilience4j：在 executor 上运行的 TimeLimiter</small></div>
-          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 23.6 ns，分配 0 B"><i style="width:27.5%"></i><b>23.6 ns<span class="bytes"> · 0 B</span></b></span>
-            <span class="bar r4j" tabindex="0" data-tip="在 executor 上运行的 Resilience4j TimeLimiter：每次调用 9976.8 ns，分配 151 B"><i style="width:80.0%"></i><b>9&nbsp;977 ns<span class="bytes"> · 151 B</span></b></span></div>
-          <div class="ratio"><b>423×</b><small>更快</small></div></div>
+          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 22.7 ns，分配 0 B"><i style="width:27.1%"></i><b>22.7 ns<span class="bytes"> · 0 B</span></b></span>
+            <span class="bar r4j" tabindex="0" data-tip="在 executor 上运行的 Resilience4j TimeLimiter：每次调用 6984.9 ns，分配 183 B"><i style="width:76.9%"></i><b>6&nbsp;985 ns<span class="bytes"> · 183 B</span></b></span></div>
+          <div class="ratio"><b>308×</b><small>更快</small></div></div>
         <div class="row"><div class="row-label">有空闲槽位的舱壁隔离<small>四个线程共享一个舱壁</small></div>
-          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 192.3 ns，分配 0 B"><i style="width:45.7%"></i><b>192 ns<span class="bytes"> · 0 B</span></b></span>
-            <span class="bar r4j" tabindex="0" data-tip="Resilience4j：每次调用 410.8 ns，分配 0 B"><i style="width:52.3%"></i><b>411 ns<span class="bytes"> · 0 B</span></b></span></div>
-          <div class="ratio"><b>2.1×</b><small>更快</small></div></div>
+          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 199.5 ns，分配 0 B"><i style="width:46.0%"></i><b>200 ns<span class="bytes"> · 0 B</span></b></span>
+            <span class="bar r4j" tabindex="0" data-tip="Resilience4j：每次调用 437.8 ns，分配 0 B"><i style="width:52.8%"></i><b>438 ns<span class="bytes"> · 0 B</span></b></span></div>
+          <div class="ratio"><b>2.2×</b><small>更快</small></div></div>
+      </div>
+      <div class="rows t8">
+        <div class="row"><div class="row-label">重试，第一次尝试即成功</div>
+          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 1.3 ns，分配 0 B"><i style="width:2.4%"></i><b>1.3 ns<span class="bytes"> · 0 B</span></b></span>
+            <span class="bar r4j" tabindex="0" data-tip="Resilience4j：每次调用 22.9 ns，分配 0 B"><i style="width:27.2%"></i><b>22.9 ns<span class="bytes"> · 0 B</span></b></span></div>
+          <div class="ratio"><b>17×</b><small>更快</small></div></div>
+        <div class="row"><div class="row-label">熔断器，每次调用都成功<small>八个线程共享一个熔断器</small></div>
+          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 1.9 ns，分配 0 B"><i style="width:5.5%"></i><b>1.9 ns<span class="bytes"> · 0 B</span></b></span>
+            <span class="bar r4j" tabindex="0" data-tip="Resilience4j：每次调用 1768.0 ns，分配 2 B"><i style="width:64.9%"></i><b>1&nbsp;768 ns<span class="bytes"> · 2 B</span></b></span></div>
+          <div class="ratio"><b>936×</b><small>更快</small></div></div>
+        <div class="row"><div class="row-label">同步超时，调用按时完成<small>Resilience4j：在 executor 上运行的 TimeLimiter</small></div>
+          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 22.7 ns，分配 0 B"><i style="width:27.1%"></i><b>22.7 ns<span class="bytes"> · 0 B</span></b></span>
+            <span class="bar r4j" tabindex="0" data-tip="在 executor 上运行的 Resilience4j TimeLimiter：每次调用 7343.3 ns，分配 178 B"><i style="width:77.3%"></i><b>7&nbsp;343 ns<span class="bytes"> · 178 B</span></b></span></div>
+          <div class="ratio"><b>324×</b><small>更快</small></div></div>
+        <div class="row"><div class="row-label">有空闲槽位的舱壁隔离<small>八个线程共享一个舱壁</small></div>
+          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 503.1 ns，分配 0 B"><i style="width:54.0%"></i><b>503 ns<span class="bytes"> · 0 B</span></b></span>
+            <span class="bar r4j" tabindex="0" data-tip="Resilience4j：每次调用 1672.5 ns，分配 0 B"><i style="width:64.5%"></i><b>1&nbsp;672 ns<span class="bytes"> · 0 B</span></b></span></div>
+          <div class="ratio"><b>3.3×</b><small>更快</small></div></div>
+      </div>
+      <div class="rows t16">
+        <div class="row"><div class="row-label">重试，第一次尝试即成功</div>
+          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 1.3 ns，分配 0 B"><i style="width:2.4%"></i><b>1.3 ns<span class="bytes"> · 0 B</span></b></span>
+            <span class="bar r4j" tabindex="0" data-tip="Resilience4j：每次调用 23.0 ns，分配 0 B"><i style="width:27.2%"></i><b>23.0 ns<span class="bytes"> · 0 B</span></b></span></div>
+          <div class="ratio"><b>17×</b><small>更快</small></div></div>
+        <div class="row"><div class="row-label">熔断器，每次调用都成功<small>十六个线程共享一个熔断器</small></div>
+          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 1.9 ns，分配 0 B"><i style="width:5.7%"></i><b>1.9 ns<span class="bytes"> · 0 B</span></b></span>
+            <span class="bar r4j" tabindex="0" data-tip="Resilience4j：每次调用 3428.7 ns，分配 2 B"><i style="width:70.7%"></i><b>3&nbsp;429 ns<span class="bytes"> · 2 B</span></b></span></div>
+          <div class="ratio"><b>1789×</b><small>更快</small></div></div>
+        <div class="row"><div class="row-label">同步超时，调用按时完成<small>Resilience4j：在 executor 上运行的 TimeLimiter</small></div>
+          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 22.7 ns，分配 0 B"><i style="width:27.1%"></i><b>22.7 ns<span class="bytes"> · 0 B</span></b></span>
+            <span class="bar r4j" tabindex="0" data-tip="在 executor 上运行的 Resilience4j TimeLimiter：每次调用 15626.8 ns，分配 181 B"><i style="width:83.9%"></i><b>15&nbsp;627 ns<span class="bytes"> · 181 B</span></b></span></div>
+          <div class="ratio"><b>689×</b><small>更快</small></div></div>
+        <div class="row"><div class="row-label">有空闲槽位的舱壁隔离<small>十六个线程共享一个舱壁</small></div>
+          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 1051.3 ns，分配 0 B"><i style="width:60.4%"></i><b>1&nbsp;051 ns<span class="bytes"> · 0 B</span></b></span>
+            <span class="bar r4j" tabindex="0" data-tip="Resilience4j：每次调用 6365.0 ns，分配 0 B"><i style="width:76.1%"></i><b>6&nbsp;365 ns<span class="bytes"> · 0 B</span></b></span></div>
+          <div class="ratio"><b>6.1×</b><small>更快</small></div></div>
       </div>
       <div class="axis"><span></span><div><span style="left:0%">1 ns</span><span style="left:20%">10 ns</span><span style="left:40%">100 ns</span><span style="left:60%">1 µs</span><span style="left:80%">10 µs</span><span style="left:100%">100 µs</span></div><span></span></div>
       <p class="axis-note">每次调用的耗时，对数刻度；右侧比值为 Resilience4j 的平均值除以我们的平均值。越低越好。平均值仅在 ARM (Graviton3) 上测得。熔断器这几行是每次调用都成功的情形；一旦有调用失败，差距会缩小（四个线程、每 10 次调用失败 1 次时为 3.4×），参见<a href="/zh/performance">性能</a>。</p>
@@ -246,14 +282,22 @@ at CheckoutService.pay</pre>
         <div class="tablewrap"><table>
           <thead><tr><th>场景</th><th class="num">线程数</th><th class="num">resilience4cata</th><th class="num">Resilience4j</th><th class="num">比值</th></tr></thead>
           <tbody>
-            <tr><td>重试，第一次尝试即成功</td><td class="num">1</td><td class="num">1.4 ns, 0 B</td><td class="num">22.9 ns, 0 B</td><td class="num">16×</td></tr>
-            <tr><td>重试，第一次尝试即成功</td><td class="num">4</td><td class="num">1.3 ns, 0 B</td><td class="num">23.0 ns, 0 B</td><td class="num">18×</td></tr>
-            <tr><td>熔断器，每次调用都成功</td><td class="num">1</td><td class="num">1.9 ns, 0 B</td><td class="num">89.9 ns, 0 B</td><td class="num">47×</td></tr>
-            <tr><td>熔断器，每次调用都成功</td><td class="num">4</td><td class="num">1.9 ns, 0 B</td><td class="num">849.5 ns, 2 B</td><td class="num">447×</td></tr>
-            <tr><td>同步超时，调用按时完成</td><td class="num">1</td><td class="num">23.6 ns, 0 B</td><td class="num">8&nbsp;907.6 ns, 183 B</td><td class="num">377×</td></tr>
-            <tr><td>同步超时，调用按时完成</td><td class="num">4</td><td class="num">23.6 ns, 0 B</td><td class="num">9&nbsp;976.8 ns, 151 B</td><td class="num">423×</td></tr>
+            <tr><td>重试，第一次尝试即成功</td><td class="num">1</td><td class="num">1.3 ns, 0 B</td><td class="num">22.9 ns, 0 B</td><td class="num">18×</td></tr>
+            <tr><td>重试，第一次尝试即成功</td><td class="num">4</td><td class="num">1.3 ns, 0 B</td><td class="num">22.9 ns, 0 B</td><td class="num">18×</td></tr>
+            <tr><td>重试，第一次尝试即成功</td><td class="num">8</td><td class="num">1.3 ns, 0 B</td><td class="num">22.9 ns, 0 B</td><td class="num">17×</td></tr>
+            <tr><td>重试，第一次尝试即成功</td><td class="num">16</td><td class="num">1.3 ns, 0 B</td><td class="num">23.0 ns, 0 B</td><td class="num">17×</td></tr>
+            <tr><td>熔断器，每次调用都成功</td><td class="num">1</td><td class="num">1.9 ns, 0 B</td><td class="num">89.7 ns, 0 B</td><td class="num">48×</td></tr>
+            <tr><td>熔断器，每次调用都成功</td><td class="num">4</td><td class="num">1.9 ns, 0 B</td><td class="num">872.7 ns, 2 B</td><td class="num">465×</td></tr>
+            <tr><td>熔断器，每次调用都成功</td><td class="num">8</td><td class="num">1.9 ns, 0 B</td><td class="num">1&nbsp;768.0 ns, 2 B</td><td class="num">936×</td></tr>
+            <tr><td>熔断器，每次调用都成功</td><td class="num">16</td><td class="num">1.9 ns, 0 B</td><td class="num">3&nbsp;428.7 ns, 2 B</td><td class="num">1789×</td></tr>
+            <tr><td>同步超时，调用按时完成</td><td class="num">1</td><td class="num">22.5 ns, 0 B</td><td class="num">9&nbsp;008.7 ns, 196 B</td><td class="num">400×</td></tr>
+            <tr><td>同步超时，调用按时完成</td><td class="num">4</td><td class="num">22.7 ns, 0 B</td><td class="num">6&nbsp;984.9 ns, 183 B</td><td class="num">308×</td></tr>
+            <tr><td>同步超时，调用按时完成</td><td class="num">8</td><td class="num">22.7 ns, 0 B</td><td class="num">7&nbsp;343.3 ns, 178 B</td><td class="num">324×</td></tr>
+            <tr><td>同步超时，调用按时完成</td><td class="num">16</td><td class="num">22.7 ns, 0 B</td><td class="num">15&nbsp;626.8 ns, 181 B</td><td class="num">689×</td></tr>
             <tr><td>有空闲槽位的舱壁隔离</td><td class="num">1</td><td class="num">17.3 ns, 0 B</td><td class="num">20.1 ns, 0 B</td><td class="num">1.2×</td></tr>
-            <tr><td>有空闲槽位的舱壁隔离</td><td class="num">4</td><td class="num">192.3 ns, 0 B</td><td class="num">410.8 ns, 0 B</td><td class="num">2.1×</td></tr>
+            <tr><td>有空闲槽位的舱壁隔离</td><td class="num">4</td><td class="num">199.5 ns, 0 B</td><td class="num">437.8 ns, 0 B</td><td class="num">2.2×</td></tr>
+            <tr><td>有空闲槽位的舱壁隔离</td><td class="num">8</td><td class="num">503.1 ns, 0 B</td><td class="num">1&nbsp;672.5 ns, 0 B</td><td class="num">3.3×</td></tr>
+            <tr><td>有空闲槽位的舱壁隔离</td><td class="num">16</td><td class="num">1&nbsp;051.3 ns, 0 B</td><td class="num">6&nbsp;365.0 ns, 0 B</td><td class="num">6.1×</td></tr>
           </tbody></table></div>
       </details>
       <div class="r4c-chart-tip" hidden></div>

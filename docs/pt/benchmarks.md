@@ -643,6 +643,39 @@ As quatro comparações da página inicial, medidas de novo sobre o código da 1
 - O timeout síncrono mede 23.6 ns, como na [execução depois do MVP](#annotated-classes-generics-config-overrides-ticker-bulkhead-2026-10-24-aws-graviton3) (23.7 ns); os 22.2 ns do destaque da 0.1.0 não foram vistos desde então.
 - Com quatro threads, o bulkhead (192.3 ns) e o do Resilience4j (forks de 361 a 528 ns) têm a dispersão habitual da contenção.
 
+## As linhas da página inicial com 1, 4, 8 e 16 threads (2026-12-10, AWS Graviton3) :id=landing-threads
+
+As quatro comparações da página inicial com 1, 4, 8 e 16 threads, no código da `main` antes da 1.4.0 (`3e20f0e`), contra o Resilience4j 2.4.0. Rodaram em máquinas `c7g.4xlarge`: 16 núcleos Graviton3 sem SMT, com o mesmo clock fixo das `c7g.xlarge` das outras seções, para que 16 threads tenham 16 núcleos reais (em 4 núcleos, 8 e 16 threads mediriam o escalonador do sistema operacional). Cada benchmark rodou como as duas metades da sua máquina (7 máquinas, `-f 6`, 5 × 1 s de aquecimento e de medição, `-prof gc`); a tabela dá a média das metades, em nanossegundos e bytes por chamada. Calibração (`BulkheadBenchmark.resilience4cataFree`, 1 thread): de 17.30 a 17.34 ns nas 7 máquinas (0.2% de dispersão).
+
+```bash
+TF_VAR_instance_type=c7g.4xlarge MACHINES=7 SPOT_MACHINES=3 THREADS=1,4,8,16 JMH_OPTIONS="-prof gc -f 6" \
+  infra/bench.sh 3e20f0e 3e20f0e '^(RetryBenchmark[.]resilience4(cata|j)Success|CircuitBreakerBenchmark[.]resilience4(cataSuccess|jSynchronizedSuccess|jLockFreeSuccess)|TimeoutBenchmark[.]resilience4(cata|j)|BulkheadBenchmark[.]resilience4(cata|j)Free)$'
+```
+
+| Cenário | Threads | resilience4cata | Resilience4j 2.4.0 |
+|---|---:|---:|---:|
+| Retry, a primeira tentativa tem sucesso | 1 | **1.3 ns**, 0 B | 22.9 ns, 0 B |
+| Retry, a primeira tentativa tem sucesso | 4 | **1.3 ns**, 0 B | 22.9 ns, 0 B |
+| Retry, a primeira tentativa tem sucesso | 8 | **1.3 ns**, 0 B | 22.9 ns, 0 B |
+| Retry, a primeira tentativa tem sucesso | 16 | **1.3 ns**, 0 B | 23.0 ns, 0 B |
+| Circuit breaker, toda chamada tem sucesso (`SYNCHRONIZED` no Resilience4j) | 1 | **1.9 ns**, 0 B | 89.7 ns, 0 B |
+| Circuit breaker, toda chamada tem sucesso (`SYNCHRONIZED` no Resilience4j) | 4 | **1.9 ns**, 0 B | 872.7 ns, 2 B |
+| Circuit breaker, toda chamada tem sucesso (`SYNCHRONIZED` no Resilience4j) | 8 | **1.9 ns**, 0 B | 1768.0 ns, 2 B |
+| Circuit breaker, toda chamada tem sucesso (`SYNCHRONIZED` no Resilience4j) | 16 | **1.9 ns**, 0 B | 3428.7 ns, 2 B |
+| Timeout síncrono (Resilience4j: `TimeLimiter` + executor) | 1 | **22.5 ns**, 0 B | 9008.7 ns, 196 B |
+| Timeout síncrono (Resilience4j: `TimeLimiter` + executor) | 4 | **22.7 ns**, 0 B | 6984.9 ns, 183 B |
+| Timeout síncrono (Resilience4j: `TimeLimiter` + executor) | 8 | **22.7 ns**, 0 B | 7343.3 ns, 178 B |
+| Timeout síncrono (Resilience4j: `TimeLimiter` + executor) | 16 | **22.7 ns**, 0 B | 15626.8 ns, 181 B |
+| Bulkhead, vagas livres | 1 | **17.3 ns**, 0 B | 20.1 ns, 0 B |
+| Bulkhead, vagas livres | 4 | **199.5 ns**, 0 B | 437.8 ns, 0 B |
+| Bulkhead, vagas livres | 8 | **503.1 ns**, 0 B | 1672.5 ns, 0 B |
+| Bulkhead, vagas livres | 16 | **1051.3 ns**, 0 B | 6365.0 ns, 0 B |
+
+- O retry, o breaker e o timeout do resilience4cata levam o mesmo tempo de 1 a 16 threads: 1.3 ns, 1.9 ns e de 22.5 a 22.7 ns.
+- Os dois bulkheads compartilham um contador entre as threads, então ambos crescem com elas. Os forks do Resilience4j com 16 threads foram de 1.9 a 8.3 µs (metades de 5684.6 e 7045.5 ns): sua média ali é o número menos estável da execução.
+- O breaker do Resilience4j no seu modo lock-free padrão, como referência: 134.8 ns, 208 B com 1 thread; 1695.4 ns, 754 B com 4; 4412.3 ns, 958 B com 8; 18574.5 ns, 957 B com 16. A página inicial compara com `SYNCHRONIZED`, o modo mais rápido do Resilience4j aqui com qualquer número de threads.
+- Estes números não são comparáveis com as seções de `c7g.xlarge`: com quatro threads, o `TimeLimiter` do Resilience4j leva 7.0 µs aqui e 10.0 µs na [execução do release candidate](#release-candidate), provavelmente porque ali as threads do seu executor competem com as do benchmark por 4 núcleos (não medido).
+
 ## Percentis sob contenção (2026-11-12, AWS Graviton3) :id=percentiles
 
 As outras seções dão o tempo médio por chamada, o que esconde as caudas. Aqui os mesmos `RateLimiterBenchmark` e `BulkheadBenchmark` rodaram no modo `SampleTime` do JMH, que cronometra chamadas individuais: `MACHINES=6 JMH_OPTIONS="-bm sample" infra/bench.sh HEAD HEAD '^(RateLimiterBenchmark|BulkheadBenchmark)[.]'` sobre `580a090`, 6 `c7g.xlarge`, 3 forks por benchmark e número de threads, cada execução como as duas metades da sua máquina (a tabela dá a média das metades; de 1.2 a 2.2 milhões de chamadas cronometradas por linha com quatro threads).
