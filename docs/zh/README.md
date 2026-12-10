@@ -1,27 +1,137 @@
 <div class="r4c-home">
 <section class="hero" aria-labelledby="r4c-hero-title">
   <div class="wrap">
-    <div class="hero-top">
-      <div>
-        <h1 id="r4c-hero-title">韧性，<br>在编译时生成。</h1>
+    <div class="hero-head">
+      <h1 id="r4c-hero-title">韧性，<br>在编译时生成。</h1>
+      <div class="hero-side">
         <p class="sub">在 Java 接口上标注重试、熔断器、超时等注解。编译时，注解处理器会生成实现这些策略的普通 Java 代码。没有代理，没有反射，不依赖框架。</p>
         <div class="ctas">
           <a class="btn btn-primary" href="/zh/start/quickstart">开始使用</a>
           <a class="btn btn-quiet" href="/zh/?id=benchmarks">查看基准测试</a>
         </div>
-        <ul class="facts">
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Java 21+</li>
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>无需 Spring、CDI 或 AspectJ</li>
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>同步、<code>CompletionStage</code>、<code>Mono</code> 和 <code>Flux</code></li>
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Apache 2.0</li>
-        </ul>
       </div>
-      <figure class="r4c-circuit">
-        <svg viewBox="0 0 640 176" role="img" aria-label="一次调用依次经过 Retry、CircuitBreaker 和 Timeout，然后到达 HttpPaymentClient"><g class="sw" style="--i:0"><rect class="box" x="154" y="94" width="84" height="52" rx="7"/><text class="lbl" x="196" y="80" text-anchor="middle">@Retry</text><text class="ns" x="196" y="168" text-anchor="middle">1.4 ns</text></g><g class="sw" style="--i:1"><rect class="box" x="288" y="94" width="84" height="52" rx="7"/><text class="lbl" x="330" y="80" text-anchor="middle">@CircuitBreaker</text><text class="ns" x="330" y="168" text-anchor="middle">1.9 ns</text></g><g class="sw" style="--i:2"><rect class="box" x="422" y="94" width="84" height="52" rx="7"/><text class="lbl" x="464" y="80" text-anchor="middle">@Timeout</text><text class="ns" x="464" y="168" text-anchor="middle">23.6 ns</text></g><path class="wire" d="M16 120H176M216 120H310M350 120H444M484 120H560"/><path class="lit" d="M16 120H560"/><circle class="pin" cx="176" cy="120" r="5"/><circle class="pin" cx="216" cy="120" r="5"/><line class="lever" x1="176" y1="120" x2="216" y2="120" style="--i:0;transform-origin:176px 120px"/><circle class="pin" cx="310" cy="120" r="5"/><circle class="pin" cx="350" cy="120" r="5"/><line class="lever" x1="310" y1="120" x2="350" y2="120" style="--i:1;transform-origin:310px 120px"/><circle class="pin" cx="444" cy="120" r="5"/><circle class="pin" cx="484" cy="120" r="5"/><line class="lever" x1="444" y1="120" x2="484" y2="120" style="--i:2;transform-origin:444px 120px"/><circle class="src" cx="16" cy="120" r="7"/><text class="end" x="4" y="168">client.charge(order)</text><rect class="dst" x="560" y="98" width="72" height="44" rx="7"/><path class="ok" d="M582 120l9 9 18-19"/><text class="end" x="632" y="168" text-anchor="end">HttpPaymentClient</text><circle class="pulse" cx="16" cy="120" r="7"/></svg>
-        <figcaption>每个策略单独的开销，在成功路径上以单线程测得。 <a href="/zh/benchmarks?id=release-candidate">测量方法</a></figcaption>
-      </figure>
-      <div>
-        <div class="r4c-install">
+    </div>
+    <ul class="facts">
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Java 21+</li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>无需 Spring、CDI 或 AspectJ</li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>同步、<code>CompletionStage</code>、<code>Mono</code> 和 <code>Flux</code></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Apache 2.0</li>
+    </ul>
+    <div class="r4c-board">
+      <div class="r4c-rail" role="group" aria-labelledby="r4c-rail-cap">
+        <p class="r4c-rail-cap" id="r4c-rail-cap">打开或关闭各项策略。从左到右是调用依次经过它们的顺序，右侧的类就是处理器为这组策略生成的代码。</p>
+        <div class="r4c-modules">
+          <button type="button" class="mcb" role="switch" aria-checked="false" data-layer="fallback" aria-label="@Fallback"><span class="mcb-name" aria-hidden="true">@Fallback</span><span class="mcb-case" aria-hidden="true"><span class="mcb-mark">I</span><span class="mcb-slot"><span class="mcb-lever"></span></span><span class="mcb-mark">O</span></span></button>
+          <button type="button" class="mcb" role="switch" aria-checked="true" data-layer="retry" aria-label="@Retry"><span class="mcb-name" aria-hidden="true">@Retry</span><span class="mcb-case" aria-hidden="true"><span class="mcb-mark">I</span><span class="mcb-slot"><span class="mcb-lever"></span></span><span class="mcb-mark">O</span></span></button>
+          <span class="mcb" aria-disabled="true" data-layer="hedge"><span class="mcb-name">@Hedge</span><span class="mcb-case" aria-hidden="true"><span class="mcb-mark">I</span><span class="mcb-slot"><span class="mcb-lever"></span></span><span class="mcb-mark">O</span></span><span class="mcb-note">仅限异步方法</span></span>
+          <button type="button" class="mcb" role="switch" aria-checked="true" data-layer="cb" aria-label="@CircuitBreaker"><span class="mcb-name" aria-hidden="true">@Circuit<wbr>Breaker</span><span class="mcb-case" aria-hidden="true"><span class="mcb-mark">I</span><span class="mcb-slot"><span class="mcb-lever"></span></span><span class="mcb-mark">O</span></span></button>
+          <button type="button" class="mcb" role="switch" aria-checked="false" data-layer="rateLimiter" aria-label="@RateLimiter"><span class="mcb-name" aria-hidden="true">@Rate<wbr>Limiter</span><span class="mcb-case" aria-hidden="true"><span class="mcb-mark">I</span><span class="mcb-slot"><span class="mcb-lever"></span></span><span class="mcb-mark">O</span></span></button>
+          <button type="button" class="mcb" role="switch" aria-checked="false" data-layer="adaptive" aria-label="@AdaptiveLimit"><span class="mcb-name" aria-hidden="true">@Adaptive<wbr>Limit</span><span class="mcb-case" aria-hidden="true"><span class="mcb-mark">I</span><span class="mcb-slot"><span class="mcb-lever"></span></span><span class="mcb-mark">O</span></span></button>
+          <button type="button" class="mcb" role="switch" aria-checked="true" data-layer="timeout" aria-label="@Timeout"><span class="mcb-name" aria-hidden="true">@Timeout</span><span class="mcb-case" aria-hidden="true"><span class="mcb-mark">I</span><span class="mcb-slot"><span class="mcb-lever"></span></span><span class="mcb-mark">O</span></span></button>
+          <button type="button" class="mcb" role="switch" aria-checked="false" data-layer="bulkhead" aria-label="@Bulkhead"><span class="mcb-name" aria-hidden="true">@Bulkhead</span><span class="mcb-case" aria-hidden="true"><span class="mcb-mark">I</span><span class="mcb-slot"><span class="mcb-lever"></span></span><span class="mcb-mark">O</span></span></button>
+        </div>
+        <p class="r4c-flow" aria-hidden="true"><code>client.charge(order)</code><span class="r4c-flow-line"></span><code>HttpPaymentClient.charge</code></p>
+      </div>
+      <div class="r4c-compile" aria-label="带注解的接口，以及处理器据此生成的类" data-on="retry cb timeout">
+        <div class="r4c-pane r4c-pane-src">
+          <div class="r4c-pane-head"><strong>你编写</strong><code>PaymentClient.java</code></div>
+<pre><span class="k">public interface</span> <span class="t">PaymentClient</span> {
+<span></span>
+    <span class="hot" tabindex="0" data-layer="retry"><span class="a">@Retry</span>(maxAttempts = <span class="n">3</span>, delay = <span class="s">"200ms"</span>)</span>
+    <span class="hot" tabindex="0" data-layer="cb"><span class="a">@CircuitBreaker</span></span>
+    <span class="hot" tabindex="0" data-layer="timeout"><span class="a">@Timeout</span>(<span class="s">"2s"</span>)</span>
+    <span class="t">Receipt</span> charge(<span class="t">Order</span> order);
+}
+<span></span>
+<span class="c">// once, at startup</span>
+<span class="t">ResilienceRegistry</span> registry =
+        <span class="t">ResilienceRegistry</span>.builder().build();
+<span class="t">PaymentClient</span> client = <span class="t">Resilient</span>.of(
+        <span class="t">PaymentClient</span>.<span class="k">class</span>, <span class="k">new</span> <span class="t">HttpPaymentClient</span>(), registry);
+<span></span>
+client.charge(order);</pre>
+        </div>
+        <div class="r4c-gutter" aria-hidden="true">
+          <svg viewBox="0 0 64 120" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 60h18"/><circle cx="24" cy="60" r="2.5" fill="currentColor"/><path d="M26 58 L40 46"/><circle cx="42" cy="60" r="2.5"/><path d="M45 60h15"/><path d="M54 54l6 6-6 6"/></svg>
+          <span><b>javac</b><br>+ 处理器</span>
+        </div>
+        <div class="r4c-pane r4c-pane-gen">
+          <div class="r4c-pane-head"><strong>处理器生成</strong><code>PaymentClient$Resilient.java</code></div>
+<pre aria-live="polite"><span class="c">// Generated by the resilience4cata annotation processor. Do not edit.</span>
+<span class="k">public</span> <span class="k">final</span> <span class="k">class</span> <span class="t">PaymentClient$Resilient</span> <span class="k">implements</span> <span class="t">PaymentClient</span> {
+<span></span>
+    <span class="k">private</span> <span class="k">final</span> <span class="t">PaymentClient</span> delegate;
+    <span class="k">private</span> <span class="k">final</span> <span class="t">RetryPolicy</span> retry0;
+    <span class="k">private</span> <span class="k">final</span> <span class="t">CircuitBreakerPolicy</span> circuitBreaker0;
+    <span class="k">private</span> <span class="k">final</span> <span class="t">TimeoutPolicy</span> timeout0;
+    <span class="c">// … constructor: each policy resolved once from the registry</span>
+<span></span>
+<span class="blk" data-layer="retry">    <span class="a">@Override</span>
+    <span class="k">public</span> <span class="t">Receipt</span> charge(<span class="t">Order</span> p0) {
+        <span class="k">final</span> <span class="t">RetryPolicy</span> r4c$retry = <span class="k">this</span>.retry0;
+        <span class="k">final</span> <span class="k">long</span> r4c$start = r4c$retry.start();
+        <span class="k">int</span> r4c$attempts = <span class="n">0</span>;
+        <span class="k">while</span> (<span class="k">true</span>) {
+            <span class="k">try</span> {
+                <span class="k">final</span> <span class="t">Receipt</span> r4c$value = <span class="k">this</span>.r4c$circuitBreaker0(p0);
+                <span class="k">if</span> (r4c$start != <span class="n">0L</span>) {
+                    r4c$retry.onSuccess(r4c$attempts, r4c$start);
+                }
+                <span class="k">return</span> r4c$value;
+            } <span class="k">catch</span> (<span class="t">Throwable</span> r4c$e) {
+                <span class="k">final</span> <span class="k">long</span> r4c$delay = r4c$retry.onFailure(++r4c$attempts, r4c$e, r4c$start);
+                <span class="k">if</span> (r4c$delay &lt; <span class="n">0</span> || !r4c$retry.pause(r4c$delay, r4c$attempts, r4c$start)) {
+                    <span class="k">throw</span> r4c$e;
+                }
+            }
+        }
+    }
+</span>
+<span class="blk" data-layer="cb">    <span class="k">private</span> <span class="t">Receipt</span> r4c$circuitBreaker0(<span class="t">Order</span> p0) {
+        <span class="k">final</span> <span class="t">CircuitBreakerPolicy</span> r4c$cb = <span class="k">this</span>.circuitBreaker0;
+        <span class="k">final</span> <span class="k">long</span> r4c$token = r4c$cb.acquire();
+        <span class="k">if</span> (r4c$token &lt; <span class="n">0</span>) {
+            <span class="k">throw</span> r4c$cb.rejection();
+        }
+        <span class="k">final</span> <span class="k">long</span> r4c$started = r4c$cb.startTimer();
+        <span class="k">try</span> {
+            <span class="k">final</span> <span class="t">Receipt</span> r4c$result = <span class="k">this</span>.r4c$timeout0(p0);
+            r4c$cb.onSuccess(r4c$token, r4c$started);
+            <span class="k">return</span> r4c$result;
+        } <span class="k">catch</span> (<span class="t">Throwable</span> r4c$e) {
+            r4c$cb.onFailure(r4c$token, r4c$started, r4c$e);
+            <span class="k">throw</span> r4c$e;
+        }
+    }
+</span>
+<span class="blk" data-layer="timeout">    <span class="k">private</span> <span class="t">Receipt</span> r4c$timeout0(<span class="t">Order</span> p0) {
+        <span class="k">final</span> <span class="t">TimeoutPolicy</span> r4c$timeout = <span class="k">this</span>.timeout0;
+        <span class="k">final</span> <span class="t">TimeoutPolicy.Scope</span> r4c$scope = r4c$timeout.enter();
+        <span class="k">final</span> <span class="t">Receipt</span> r4c$result;
+        <span class="k">try</span> {
+            r4c$result = <span class="k">this</span>.delegate.charge(p0);
+        } <span class="k">catch</span> (<span class="t">Throwable</span> r4c$e) {
+            r4c$timeout.failed(r4c$scope, r4c$e);
+            <span class="k">throw</span> r4c$e;
+        }
+        r4c$timeout.succeeded(r4c$scope);
+        <span class="k">return</span> r4c$result;
+    }
+</span>}</pre>
+          <p class="r4c-empty" hidden>没有任何策略时，处理器不会为这个接口生成任何代码。</p>
+        </div>
+        <p class="r4c-compile-note">有删节：实际文件使用全限定名。</p>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="install-band" aria-labelledby="r4c-install-h">
+  <div class="wrap install-grid">
+    <div>
+      <h2 class="h2" id="r4c-install-h">加入你的构建</h2>
+      <p class="install-note">Maven Central 上的 1.3.0 版本，自 1.0.0 起为稳定版本：在 1.x 内保持<a href="/zh/reference/compatibility">兼容</a>。<code>resilience4cata-all</code> 包含 core、注解和配置；处理器只放在注解处理器路径上。<a href="/zh/start/installation">安装指南</a></p>
+    </div>
+    <div class="r4c-install">
           <div class="r4c-install-head">
             <div role="tablist" aria-label="构建工具">
               <button role="tab" id="r4c-t-g" data-tab="gradle" aria-controls="r4c-p-g" aria-selected="true">Gradle</button>
@@ -53,99 +163,6 @@
   &lt;/<span class="k">path</span>&gt;
 &lt;/<span class="k">annotationProcessorPaths</span>&gt;</pre></div>
         </div>
-        <p class="install-note">Maven Central 上的 1.3.0 版本，自 1.0.0 起为稳定版本：在 1.x 内保持<a href="/zh/reference/compatibility">兼容</a>。<code>resilience4cata-all</code> 包含 core、注解和配置；处理器只放在注解处理器路径上。<a href="/zh/start/installation">安装指南</a></p>
-      </div>
-    </div>
-    <div class="r4c-compile" aria-label="带注解的接口，以及处理器据此生成的类">
-      <div class="r4c-pane r4c-pane-src">
-        <div class="r4c-pane-head"><strong>你编写</strong><code>PaymentClient.java</code></div>
-<pre><span class="k">public interface</span> <span class="t">PaymentClient</span> {
-<span></span>
-    <span class="hot" tabindex="0" data-layer="retry"><span class="a">@Retry</span>(maxAttempts = <span class="n">3</span>, delay = <span class="s">"200ms"</span>)</span>
-    <span class="hot" tabindex="0" data-layer="cb"><span class="a">@CircuitBreaker</span></span>
-    <span class="hot" tabindex="0" data-layer="timeout"><span class="a">@Timeout</span>(<span class="s">"2s"</span>)</span>
-    <span class="t">Receipt</span> charge(<span class="t">Order</span> order);
-}
-<span></span>
-<span class="c">// once, at startup</span>
-<span class="t">ResilienceRegistry</span> registry =
-        <span class="t">ResilienceRegistry</span>.builder().build();
-<span class="t">PaymentClient</span> client = <span class="t">Resilient</span>.of(
-        <span class="t">PaymentClient</span>.<span class="k">class</span>, <span class="k">new</span> <span class="t">HttpPaymentClient</span>(), registry);
-<span></span>
-client.charge(order); <span class="c">// retried, guarded, timed out</span></pre>
-      </div>
-      <div class="r4c-gutter" aria-hidden="true">
-        <svg viewBox="0 0 64 120" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 60h18"/><circle cx="24" cy="60" r="2.5" fill="currentColor"/><path d="M26 58 L40 46"/><circle cx="42" cy="60" r="2.5"/><path d="M45 60h15"/><path d="M54 54l6 6-6 6"/></svg>
-        <span><b>javac</b><br>+ 处理器</span>
-      </div>
-      <div class="r4c-pane r4c-pane-gen">
-        <div class="r4c-pane-head"><strong>处理器生成</strong><code>PaymentClient$Resilient.java</code></div>
-<pre><span class="c">// Generated by the resilience4cata annotation processor. Do not edit.</span>
-<span class="k">public final class</span> <span class="t">PaymentClient$Resilient</span> <span class="k">implements</span> <span class="t">PaymentClient</span> {
-<span></span>
-    <span class="k">private final</span> <span class="t">PaymentClient</span> delegate;
-    <span class="k">private final</span> <span class="t">RetryPolicy</span> retry0;
-    <span class="k">private final</span> <span class="t">CircuitBreakerPolicy</span> circuitBreaker0;
-    <span class="k">private final</span> <span class="t">TimeoutPolicy</span> timeout0;
-    <span class="c">// … constructor: each policy resolved once from the registry</span>
-<span></span>
-<span class="blk" data-layer="retry">    <span class="a">@Override</span>
-    <span class="k">public</span> <span class="t">Receipt</span> charge(<span class="t">Order</span> p0) {
-        <span class="k">final</span> <span class="t">RetryPolicy</span> r4c$retry = <span class="k">this</span>.retry0;
-        <span class="k">final long</span> r4c$start = r4c$retry.start();
-        <span class="k">int</span> r4c$attempts = <span class="n">0</span>;
-        <span class="k">while</span> (<span class="k">true</span>) {
-            <span class="k">try</span> {
-                <span class="k">return this</span>.r4c$circuitBreaker0(p0);
-            } <span class="k">catch</span> (<span class="t">Throwable</span> r4c$e) {
-                <span class="k">final long</span> r4c$delay = r4c$retry.onFailure(++r4c$attempts, r4c$e, r4c$start);
-                <span class="k">if</span> (r4c$delay &lt; <span class="n">0</span> || !r4c$retry.pause(r4c$delay)) {
-                    <span class="k">throw</span> r4c$e;
-                }
-            }
-        }
-    }
-</span><span class="blk" data-layer="cb">    <span class="k">private</span> <span class="t">Receipt</span> r4c$circuitBreaker0(<span class="t">Order</span> p0) {
-        <span class="k">final</span> <span class="t">CircuitBreakerPolicy</span> r4c$cb = <span class="k">this</span>.circuitBreaker0;
-        <span class="k">final long</span> r4c$token = r4c$cb.acquire();
-        <span class="k">if</span> (r4c$token &lt; <span class="n">0</span>) {
-            <span class="k">throw</span> r4c$cb.rejection();
-        }
-        <span class="k">final long</span> r4c$started = r4c$cb.startTimer();
-        <span class="k">try</span> {
-            <span class="k">final</span> <span class="t">Receipt</span> r4c$result = <span class="k">this</span>.r4c$timeout0(p0);
-            r4c$cb.onSuccess(r4c$token, r4c$started);
-            <span class="k">return</span> r4c$result;
-        } <span class="k">catch</span> (<span class="t">Throwable</span> r4c$e) {
-            r4c$cb.onFailure(r4c$token, r4c$started, r4c$e);
-            <span class="k">throw</span> r4c$e;
-        }
-    }
-</span><span class="blk" data-layer="timeout">    <span class="k">private</span> <span class="t">Receipt</span> r4c$timeout0(<span class="t">Order</span> p0) {
-        <span class="k">final</span> <span class="t">TimeoutPolicy</span> r4c$timeout = <span class="k">this</span>.timeout0;
-        <span class="k">final</span> <span class="t">TimeoutPolicy.Scope</span> r4c$scope = r4c$timeout.enter();
-        <span class="k">final</span> <span class="t">Receipt</span> r4c$result;
-        <span class="k">try</span> {
-            r4c$result = <span class="k">this</span>.delegate.charge(p0);
-        } <span class="k">catch</span> (<span class="t">Throwable</span> r4c$e) {
-            r4c$timeout.failed(r4c$scope, r4c$e);
-            <span class="k">throw</span> r4c$e;
-        }
-        r4c$timeout.succeeded(r4c$scope);
-        <span class="k">return</span> r4c$result;
-    }
-</span>}</pre>
-      </div>
-      <div class="r4c-chain" role="group" aria-label="高亮某一层">
-        <span>每次调用依次经过</span>
-        <button type="button" data-layer="retry" aria-pressed="false">Retry</button><span class="wire"></span>
-        <button type="button" data-layer="cb" aria-pressed="false">CircuitBreaker</button><span class="wire"></span>
-        <button type="button" data-layer="timeout" aria-pressed="false">Timeout</button><span class="wire"></span>
-        <span><code>HttpPaymentClient.charge</code></span>
-        <span class="note">有删节：实际文件使用全限定名。</span>
-      </div>
-    </div>
   </div>
 </section>
 <section aria-labelledby="why">
@@ -202,82 +219,22 @@ at CheckoutService.pay</pre>
       <figcaption class="legend">
         <span><i style="background:var(--series-r4c)"></i>resilience4cata 1.4.0-SNAPSHOT</span>
         <span><i style="background:var(--series-r4j)"></i>Resilience4j 2.4.0</span>
-        <span class="threads" role="radiogroup" aria-label="线程数"><label><input type="radio" name="bench-threads" value="1" checked>1 个线程</label><label><input type="radio" name="bench-threads" value="4">4 个线程</label><label><input type="radio" name="bench-threads" value="8">8 个线程</label><label><input type="radio" name="bench-threads" value="16">16 个线程</label></span>
       </figcaption>
-      <div class="rows t1">
-        <div class="row"><div class="row-label">重试，第一次尝试即成功</div>
-          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 1.3 ns，分配 0 B"><i style="width:2.1%"></i><b>1.3 ns<span class="bytes"> · 0 B</span></b></span>
-            <span class="bar r4j" tabindex="0" data-tip="Resilience4j：每次调用 22.9 ns，分配 0 B"><i style="width:27.2%"></i><b>22.9 ns<span class="bytes"> · 0 B</span></b></span></div>
-          <div class="ratio"><b>18×</b><small>更快</small></div></div>
-        <div class="row"><div class="row-label">熔断器，每次调用都成功<small>Resilience4j 使用 SYNCHRONIZED 模式</small></div>
-          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 1.9 ns，分配 0 B"><i style="width:5.5%"></i><b>1.9 ns<span class="bytes"> · 0 B</span></b></span>
-            <span class="bar r4j" tabindex="0" data-tip="Resilience4j：每次调用 89.7 ns，分配 0 B"><i style="width:39.1%"></i><b>89.7 ns<span class="bytes"> · 0 B</span></b></span></div>
-          <div class="ratio"><b>48×</b><small>更快</small></div></div>
-        <div class="row"><div class="row-label">同步超时，调用按时完成<small>Resilience4j：在 executor 上运行的 TimeLimiter</small></div>
-          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 22.5 ns，分配 0 B"><i style="width:27.1%"></i><b>22.5 ns<span class="bytes"> · 0 B</span></b></span>
-            <span class="bar r4j" tabindex="0" data-tip="在 executor 上运行的 Resilience4j TimeLimiter：每次调用 9008.7 ns，分配 196 B"><i style="width:79.1%"></i><b>9&nbsp;009 ns<span class="bytes"> · 196 B</span></b></span></div>
-          <div class="ratio"><b>400×</b><small>更快</small></div></div>
-        <div class="row"><div class="row-label">有空闲槽位的舱壁隔离</div>
-          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 17.3 ns，分配 0 B"><i style="width:24.8%"></i><b>17.3 ns<span class="bytes"> · 0 B</span></b></span>
-            <span class="bar r4j" tabindex="0" data-tip="Resilience4j：每次调用 20.1 ns，分配 0 B"><i style="width:26.0%"></i><b>20.1 ns<span class="bytes"> · 0 B</span></b></span></div>
-          <div class="ratio"><b>1.2×</b><small>更快</small></div></div>
+      <div class="r4c-scaling">
+        <div class="plot"><h3>重试，第一次尝试即成功</h3>
+          <svg viewBox="0 0 320 200" role="img" aria-label="重试，第一次尝试即成功：resilience4cata 单线程 1.3 ns，16 线程 1.3 ns；Resilience4j 分别为 22.9 ns 和 23.0 ns。"><line class="grid" x1="46" x2="236" y1="168" y2="168"/><text class="tick" x="40" y="171.5" text-anchor="end">1 ns</text><line class="grid" x1="46" x2="236" y1="136.8" y2="136.8"/><text class="tick" x="40" y="140.3" text-anchor="end">10 ns</text><line class="grid" x1="46" x2="236" y1="105.6" y2="105.6"/><text class="tick" x="40" y="109.1" text-anchor="end">100 ns</text><line class="grid" x1="46" x2="236" y1="74.4" y2="74.4"/><text class="tick" x="40" y="77.9" text-anchor="end">1 µs</text><line class="grid" x1="46" x2="236" y1="43.2" y2="43.2"/><text class="tick" x="40" y="46.7" text-anchor="end">10 µs</text><line class="grid" x1="46" x2="236" y1="12" y2="12"/><text class="tick" x="40" y="15.5" text-anchor="end">100 µs</text><text class="tick" x="46" y="184" text-anchor="middle">1</text><text class="tick" x="141" y="184" text-anchor="middle">4</text><text class="tick" x="188.5" y="184" text-anchor="middle">8</text><text class="tick" x="236" y="184" text-anchor="middle">16</text><polyline class="line r4j" points="46,125.6 141,125.6 188.5,125.6 236,125.5"/><circle class="dot r4j" cx="46" cy="125.6" r="3.2"/><circle class="dot r4j" cx="141" cy="125.6" r="3.2"/><circle class="dot r4j" cx="188.5" cy="125.6" r="3.2"/><circle class="dot r4j" cx="236" cy="125.5" r="3.2"/><polyline class="line r4c" points="46,164.4 141,164.4 188.5,164.4 236,164.4"/><circle class="dot r4c" cx="46" cy="164.4" r="3.2"/><circle class="dot r4c" cx="141" cy="164.4" r="3.2"/><circle class="dot r4c" cx="188.5" cy="164.4" r="3.2"/><circle class="dot r4c" cx="236" cy="164.4" r="3.2"/><text class="end r4j" x="244" y="129.5">23.0 ns</text><text class="end r4c" x="244" y="168.4">1.3 ns</text></svg>
+          <p class="plot-x">线程</p><p class="plot-ratio">16 个线程时快 17 倍</p></div>
+        <div class="plot"><h3>熔断器，每次调用都成功<small>Resilience4j 使用 SYNCHRONIZED 模式，所有线程共享一个熔断器</small></h3>
+          <svg viewBox="0 0 320 200" role="img" aria-label="熔断器，每次调用都成功：resilience4cata 单线程 1.9 ns，16 线程 1.9 ns；Resilience4j 分别为 89.7 ns 和 3 429 ns。"><line class="grid" x1="46" x2="236" y1="168" y2="168"/><text class="tick" x="40" y="171.5" text-anchor="end">1 ns</text><line class="grid" x1="46" x2="236" y1="136.8" y2="136.8"/><text class="tick" x="40" y="140.3" text-anchor="end">10 ns</text><line class="grid" x1="46" x2="236" y1="105.6" y2="105.6"/><text class="tick" x="40" y="109.1" text-anchor="end">100 ns</text><line class="grid" x1="46" x2="236" y1="74.4" y2="74.4"/><text class="tick" x="40" y="77.9" text-anchor="end">1 µs</text><line class="grid" x1="46" x2="236" y1="43.2" y2="43.2"/><text class="tick" x="40" y="46.7" text-anchor="end">10 µs</text><line class="grid" x1="46" x2="236" y1="12" y2="12"/><text class="tick" x="40" y="15.5" text-anchor="end">100 µs</text><text class="tick" x="46" y="184" text-anchor="middle">1</text><text class="tick" x="141" y="184" text-anchor="middle">4</text><text class="tick" x="188.5" y="184" text-anchor="middle">8</text><text class="tick" x="236" y="184" text-anchor="middle">16</text><polyline class="line r4j" points="46,107.1 141,76.2 188.5,66.7 236,57.7"/><circle class="dot r4j" cx="46" cy="107.1" r="3.2"/><circle class="dot r4j" cx="141" cy="76.2" r="3.2"/><circle class="dot r4j" cx="188.5" cy="66.7" r="3.2"/><circle class="dot r4j" cx="236" cy="57.7" r="3.2"/><polyline class="line r4c" points="46,159.3 141,159.3 188.5,159.3 236,159.3"/><circle class="dot r4c" cx="46" cy="159.3" r="3.2"/><circle class="dot r4c" cx="141" cy="159.3" r="3.2"/><circle class="dot r4c" cx="188.5" cy="159.3" r="3.2"/><circle class="dot r4c" cx="236" cy="159.3" r="3.2"/><text class="end r4j" x="244" y="61.7">3 429 ns</text><text class="end r4c" x="244" y="163.3">1.9 ns</text></svg>
+          <p class="plot-x">线程</p><p class="plot-ratio">16 个线程时快 1789 倍</p></div>
+        <div class="plot"><h3>同步超时，调用按时完成<small>Resilience4j：在 executor 上运行的 TimeLimiter</small></h3>
+          <svg viewBox="0 0 320 200" role="img" aria-label="同步超时，调用按时完成：resilience4cata 单线程 22.5 ns，16 线程 22.7 ns；Resilience4j 分别为 9 009 ns 和 15 627 ns。"><line class="grid" x1="46" x2="236" y1="168" y2="168"/><text class="tick" x="40" y="171.5" text-anchor="end">1 ns</text><line class="grid" x1="46" x2="236" y1="136.8" y2="136.8"/><text class="tick" x="40" y="140.3" text-anchor="end">10 ns</text><line class="grid" x1="46" x2="236" y1="105.6" y2="105.6"/><text class="tick" x="40" y="109.1" text-anchor="end">100 ns</text><line class="grid" x1="46" x2="236" y1="74.4" y2="74.4"/><text class="tick" x="40" y="77.9" text-anchor="end">1 µs</text><line class="grid" x1="46" x2="236" y1="43.2" y2="43.2"/><text class="tick" x="40" y="46.7" text-anchor="end">10 µs</text><line class="grid" x1="46" x2="236" y1="12" y2="12"/><text class="tick" x="40" y="15.5" text-anchor="end">100 µs</text><text class="tick" x="46" y="184" text-anchor="middle">1</text><text class="tick" x="141" y="184" text-anchor="middle">4</text><text class="tick" x="188.5" y="184" text-anchor="middle">8</text><text class="tick" x="236" y="184" text-anchor="middle">16</text><polyline class="line r4j" points="46,44.6 141,48.1 188.5,47.4 236,37.2"/><circle class="dot r4j" cx="46" cy="44.6" r="3.2"/><circle class="dot r4j" cx="141" cy="48.1" r="3.2"/><circle class="dot r4j" cx="188.5" cy="47.4" r="3.2"/><circle class="dot r4j" cx="236" cy="37.2" r="3.2"/><polyline class="line r4c" points="46,125.8 141,125.7 188.5,125.7 236,125.7"/><circle class="dot r4c" cx="46" cy="125.8" r="3.2"/><circle class="dot r4c" cx="141" cy="125.7" r="3.2"/><circle class="dot r4c" cx="188.5" cy="125.7" r="3.2"/><circle class="dot r4c" cx="236" cy="125.7" r="3.2"/><text class="end r4j" x="244" y="41.2">15 627 ns</text><text class="end r4c" x="244" y="129.7">22.7 ns</text></svg>
+          <p class="plot-x">线程</p><p class="plot-ratio">16 个线程时快 689 倍</p></div>
+        <div class="plot"><h3>有空闲槽位的舱壁隔离<small>所有线程共享一个舱壁</small></h3>
+          <svg viewBox="0 0 320 200" role="img" aria-label="有空闲槽位的舱壁隔离：resilience4cata 单线程 17.3 ns，16 线程 1 051 ns；Resilience4j 分别为 20.1 ns 和 6 365 ns。"><line class="grid" x1="46" x2="236" y1="168" y2="168"/><text class="tick" x="40" y="171.5" text-anchor="end">1 ns</text><line class="grid" x1="46" x2="236" y1="136.8" y2="136.8"/><text class="tick" x="40" y="140.3" text-anchor="end">10 ns</text><line class="grid" x1="46" x2="236" y1="105.6" y2="105.6"/><text class="tick" x="40" y="109.1" text-anchor="end">100 ns</text><line class="grid" x1="46" x2="236" y1="74.4" y2="74.4"/><text class="tick" x="40" y="77.9" text-anchor="end">1 µs</text><line class="grid" x1="46" x2="236" y1="43.2" y2="43.2"/><text class="tick" x="40" y="46.7" text-anchor="end">10 µs</text><line class="grid" x1="46" x2="236" y1="12" y2="12"/><text class="tick" x="40" y="15.5" text-anchor="end">100 µs</text><text class="tick" x="46" y="184" text-anchor="middle">1</text><text class="tick" x="141" y="184" text-anchor="middle">4</text><text class="tick" x="188.5" y="184" text-anchor="middle">8</text><text class="tick" x="236" y="184" text-anchor="middle">16</text><polyline class="line r4j" points="46,127.3 141,85.6 188.5,67.4 236,49.3"/><circle class="dot r4j" cx="46" cy="127.3" r="3.2"/><circle class="dot r4j" cx="141" cy="85.6" r="3.2"/><circle class="dot r4j" cx="188.5" cy="67.4" r="3.2"/><circle class="dot r4j" cx="236" cy="49.3" r="3.2"/><polyline class="line r4c" points="46,129.4 141,96.2 188.5,83.7 236,73.7"/><circle class="dot r4c" cx="46" cy="129.4" r="3.2"/><circle class="dot r4c" cx="141" cy="96.2" r="3.2"/><circle class="dot r4c" cx="188.5" cy="83.7" r="3.2"/><circle class="dot r4c" cx="236" cy="73.7" r="3.2"/><text class="end r4j" x="244" y="53.3">6 365 ns</text><text class="end r4c" x="244" y="77.7">1 051 ns</text></svg>
+          <p class="plot-x">线程</p><p class="plot-ratio">16 个线程时快 6.1 倍</p></div>
       </div>
-      <div class="rows t4">
-        <div class="row"><div class="row-label">重试，第一次尝试即成功</div>
-          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 1.3 ns，分配 0 B"><i style="width:2.3%"></i><b>1.3 ns<span class="bytes"> · 0 B</span></b></span>
-            <span class="bar r4j" tabindex="0" data-tip="Resilience4j：每次调用 22.9 ns，分配 0 B"><i style="width:27.2%"></i><b>22.9 ns<span class="bytes"> · 0 B</span></b></span></div>
-          <div class="ratio"><b>18×</b><small>更快</small></div></div>
-        <div class="row"><div class="row-label">熔断器，每次调用都成功<small>四个线程共享一个熔断器</small></div>
-          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 1.9 ns，分配 0 B"><i style="width:5.5%"></i><b>1.9 ns<span class="bytes"> · 0 B</span></b></span>
-            <span class="bar r4j" tabindex="0" data-tip="Resilience4j：每次调用 872.7 ns，分配 2 B"><i style="width:58.8%"></i><b>873 ns<span class="bytes"> · 2 B</span></b></span></div>
-          <div class="ratio"><b>465×</b><small>更快</small></div></div>
-        <div class="row"><div class="row-label">同步超时，调用按时完成<small>Resilience4j：在 executor 上运行的 TimeLimiter</small></div>
-          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 22.7 ns，分配 0 B"><i style="width:27.1%"></i><b>22.7 ns<span class="bytes"> · 0 B</span></b></span>
-            <span class="bar r4j" tabindex="0" data-tip="在 executor 上运行的 Resilience4j TimeLimiter：每次调用 6984.9 ns，分配 183 B"><i style="width:76.9%"></i><b>6&nbsp;985 ns<span class="bytes"> · 183 B</span></b></span></div>
-          <div class="ratio"><b>308×</b><small>更快</small></div></div>
-        <div class="row"><div class="row-label">有空闲槽位的舱壁隔离<small>四个线程共享一个舱壁</small></div>
-          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 199.5 ns，分配 0 B"><i style="width:46.0%"></i><b>200 ns<span class="bytes"> · 0 B</span></b></span>
-            <span class="bar r4j" tabindex="0" data-tip="Resilience4j：每次调用 437.8 ns，分配 0 B"><i style="width:52.8%"></i><b>438 ns<span class="bytes"> · 0 B</span></b></span></div>
-          <div class="ratio"><b>2.2×</b><small>更快</small></div></div>
-      </div>
-      <div class="rows t8">
-        <div class="row"><div class="row-label">重试，第一次尝试即成功</div>
-          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 1.3 ns，分配 0 B"><i style="width:2.4%"></i><b>1.3 ns<span class="bytes"> · 0 B</span></b></span>
-            <span class="bar r4j" tabindex="0" data-tip="Resilience4j：每次调用 22.9 ns，分配 0 B"><i style="width:27.2%"></i><b>22.9 ns<span class="bytes"> · 0 B</span></b></span></div>
-          <div class="ratio"><b>17×</b><small>更快</small></div></div>
-        <div class="row"><div class="row-label">熔断器，每次调用都成功<small>八个线程共享一个熔断器</small></div>
-          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 1.9 ns，分配 0 B"><i style="width:5.5%"></i><b>1.9 ns<span class="bytes"> · 0 B</span></b></span>
-            <span class="bar r4j" tabindex="0" data-tip="Resilience4j：每次调用 1768.0 ns，分配 2 B"><i style="width:64.9%"></i><b>1&nbsp;768 ns<span class="bytes"> · 2 B</span></b></span></div>
-          <div class="ratio"><b>936×</b><small>更快</small></div></div>
-        <div class="row"><div class="row-label">同步超时，调用按时完成<small>Resilience4j：在 executor 上运行的 TimeLimiter</small></div>
-          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 22.7 ns，分配 0 B"><i style="width:27.1%"></i><b>22.7 ns<span class="bytes"> · 0 B</span></b></span>
-            <span class="bar r4j" tabindex="0" data-tip="在 executor 上运行的 Resilience4j TimeLimiter：每次调用 7343.3 ns，分配 178 B"><i style="width:77.3%"></i><b>7&nbsp;343 ns<span class="bytes"> · 178 B</span></b></span></div>
-          <div class="ratio"><b>324×</b><small>更快</small></div></div>
-        <div class="row"><div class="row-label">有空闲槽位的舱壁隔离<small>八个线程共享一个舱壁</small></div>
-          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 503.1 ns，分配 0 B"><i style="width:54.0%"></i><b>503 ns<span class="bytes"> · 0 B</span></b></span>
-            <span class="bar r4j" tabindex="0" data-tip="Resilience4j：每次调用 1672.5 ns，分配 0 B"><i style="width:64.5%"></i><b>1&nbsp;672 ns<span class="bytes"> · 0 B</span></b></span></div>
-          <div class="ratio"><b>3.3×</b><small>更快</small></div></div>
-      </div>
-      <div class="rows t16">
-        <div class="row"><div class="row-label">重试，第一次尝试即成功</div>
-          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 1.3 ns，分配 0 B"><i style="width:2.4%"></i><b>1.3 ns<span class="bytes"> · 0 B</span></b></span>
-            <span class="bar r4j" tabindex="0" data-tip="Resilience4j：每次调用 23.0 ns，分配 0 B"><i style="width:27.2%"></i><b>23.0 ns<span class="bytes"> · 0 B</span></b></span></div>
-          <div class="ratio"><b>17×</b><small>更快</small></div></div>
-        <div class="row"><div class="row-label">熔断器，每次调用都成功<small>十六个线程共享一个熔断器</small></div>
-          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 1.9 ns，分配 0 B"><i style="width:5.7%"></i><b>1.9 ns<span class="bytes"> · 0 B</span></b></span>
-            <span class="bar r4j" tabindex="0" data-tip="Resilience4j：每次调用 3428.7 ns，分配 2 B"><i style="width:70.7%"></i><b>3&nbsp;429 ns<span class="bytes"> · 2 B</span></b></span></div>
-          <div class="ratio"><b>1789×</b><small>更快</small></div></div>
-        <div class="row"><div class="row-label">同步超时，调用按时完成<small>Resilience4j：在 executor 上运行的 TimeLimiter</small></div>
-          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 22.7 ns，分配 0 B"><i style="width:27.1%"></i><b>22.7 ns<span class="bytes"> · 0 B</span></b></span>
-            <span class="bar r4j" tabindex="0" data-tip="在 executor 上运行的 Resilience4j TimeLimiter：每次调用 15626.8 ns，分配 181 B"><i style="width:83.9%"></i><b>15&nbsp;627 ns<span class="bytes"> · 181 B</span></b></span></div>
-          <div class="ratio"><b>689×</b><small>更快</small></div></div>
-        <div class="row"><div class="row-label">有空闲槽位的舱壁隔离<small>十六个线程共享一个舱壁</small></div>
-          <div class="bars"><span class="bar r4c" tabindex="0" data-tip="resilience4cata：每次调用 1051.3 ns，分配 0 B"><i style="width:60.4%"></i><b>1&nbsp;051 ns<span class="bytes"> · 0 B</span></b></span>
-            <span class="bar r4j" tabindex="0" data-tip="Resilience4j：每次调用 6365.0 ns，分配 0 B"><i style="width:76.1%"></i><b>6&nbsp;365 ns<span class="bytes"> · 0 B</span></b></span></div>
-          <div class="ratio"><b>6.1×</b><small>更快</small></div></div>
-      </div>
-      <div class="axis"><span></span><div><span style="left:0%">1 ns</span><span style="left:20%">10 ns</span><span style="left:40%">100 ns</span><span style="left:60%">1 µs</span><span style="left:80%">10 µs</span><span style="left:100%">100 µs</span></div><span></span></div>
-      <p class="axis-note">每次调用的耗时，对数刻度；右侧比值为 Resilience4j 的平均值除以我们的平均值。越低越好。平均值仅在 ARM (Graviton3) 上测得。熔断器这几行是每次调用都成功的情形；一旦有调用失败，差距会缩小（四个线程、每 10 次调用失败 1 次时为 3.4×），参见<a href="/zh/performance">性能</a>。</p>
+      <p class="axis-note">每次调用的耗时，对数刻度；越低越好。平均值仅在 ARM (Graviton3) 上测得。熔断器这张图是每次调用都成功的情形；一旦有调用失败，差距会缩小（四个线程、每 10 次调用失败 1 次时为 3.4×），参见<a href="/zh/performance">性能</a>。</p>
       <details><summary>以表格显示</summary>
         <div class="tablewrap"><table>
           <thead><tr><th>场景</th><th class="num">线程数</th><th class="num">resilience4cata</th><th class="num">Resilience4j</th><th class="num">比值</th></tr></thead>
@@ -300,7 +257,6 @@ at CheckoutService.pay</pre>
             <tr><td>有空闲槽位的舱壁隔离</td><td class="num">16</td><td class="num">1&nbsp;051.3 ns, 0 B</td><td class="num">6&nbsp;365.0 ns, 0 B</td><td class="num">6.1×</td></tr>
           </tbody></table></div>
       </details>
-      <div class="r4c-chart-tip" hidden></div>
     </figure>
   </div>
 </section>
