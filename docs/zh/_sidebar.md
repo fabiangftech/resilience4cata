@@ -49,6 +49,7 @@
   - [发布版本](/zh/releasing.md)
   - [1.0 计划](/zh/plan-1.0.md)
   - [路线图：Resilience4j 有的功能](/zh/roadmap.md)
+  - [迈向 2.0 和 3.0](/zh/vision.md)
   - [研究：生态概览](/zh/research/01-landscape.md)
   - [研究：注解机制](/zh/research/02-annotation-mechanisms.md)
   - [研究：性能内部机制](/zh/research/03-performance-internals.md)

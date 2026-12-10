@@ -49,6 +49,7 @@
   - [Releasing](/en/releasing.md)
   - [Plan to 1.0](/en/plan-1.0.md)
   - [Roadmap: what Resilience4j has](/en/roadmap.md)
+  - [Toward 2.0 and 3.0](/en/vision.md)
   - [Research: landscape](/en/research/01-landscape.md)
   - [Research: annotation mechanisms](/en/research/02-annotation-mechanisms.md)
   - [Research: performance internals](/en/research/03-performance-internals.md)
