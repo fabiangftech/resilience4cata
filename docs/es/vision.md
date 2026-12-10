@@ -17,7 +17,7 @@ mayoría existen hoy, pero el plan se queda dentro del procesador y la telemetr�
 
 | Paso | Hoy (1.4.0) | Estado |
 |---|---|---|
-| Declarar | Anotaciones de políticas, [bundles](guides/bundles.md), `@PolicyOrder` | Publicado |
+| Declarar | Anotaciones de políticas, [bundles](guides/bundles.md), `@PolicyOrder`; una expectativa, [`@TimeBudget`](policies/README.md#time-budget) | Publicado; el tiempo es la única expectativa que se puede declarar |
 | Validar | Errores `R4C-*` al compilar ([códigos de error](errors.md)) | Publicado |
 | Planificar | El orden de las capas, el peor caso de un [presupuesto de tiempo](policies/README.md#time-budget), el [manifiesto](guides/configuration.md#manifest) | Opt-in: los atributos escritos y el peor caso |
 | Generar | Código lineal por método, `<Type>$Resilient` | Publicado |
@@ -26,9 +26,14 @@ mayoría existen hoy, pero el plan se queda dentro del procesador y la telemetr�
 
 Ser más que una librería significa hacer del **plan compilado el producto**: algo que un equipo lee, compara entre
 versiones, razona y contrasta con lo que se ejecuta. Ninguna otra librería ni proxy publica un plan así a partir del
-código: Polly, en .NET, comprueba que sus estrategias sean coherentes entre sí, pero en ejecución y en un pipeline fijo,
-y los service mesh limitan los reintentos con presupuestos en ejecución sin analizarlos antes. El runtime de `core` se
-queda, como el motor que ejecuta el plan.
+código: el handler de resiliencia HTTP de .NET comprueba al arrancar que sus timeouts y la ventana de su breaker sean
+coherentes, y los service mesh limitan los reintentos con presupuestos en ejecución sin analizarlos antes. El runtime
+de `core` se queda, como el motor que ejecuta el plan.
+
+Un equipo declara dos cosas: lo que aplica, las políticas, y lo que espera de ellas, un **contrato**: cuánto puede
+tardar la operación, cuántas llamadas puede enviar al servicio de detrás, cuántas pueden correr a la vez y si es seguro
+repetirla. `@TimeBudget` es la primera cláusula de ese contrato, y el compilador ya la comprueba contra las políticas.
+El contrato es la herramienta del arquitecto: un límite que se revisa en un pull request y que cada build mantiene.
 
 ## Las reglas :id=rules
 
@@ -40,10 +45,16 @@ queda, como el motor que ejecuta el plan.
   versión menor de la línea anterior (marcado `@Experimental` mientras se asienta), para que se use antes de ser el
   valor por defecto.
 - **Primero la evidencia.** Las comprobaciones se construyen en el orden de la evidencia de que previenen incidentes, y
-  cada hallazgo se informa como una nota: un build falla por un hallazgo solo cuando el proyecto lo pide.
+  cada hallazgo se informa como una nota: un build falla por un hallazgo solo cuando el proyecto lo pide, como hace un contrato.
 - **El camino caliente sigue igual.** Sin asignaciones en el éxito, sin locks, sin leer el reloj si la función no lo
   necesita, y números de JMH antes y después de cualquier cambio a una política. El análisis ocurre al compilar y al
   crear una instancia, nunca en una llamada.
+- **Comprobado, no sintetizado.** El equipo elige las políticas y sus números; el compilador los comprueba contra el
+  contrato y deriva solo lo que se sigue de él por aritmética, impreso en el plan como si estuviera escrito. Nunca elige
+  un número que necesite datos que no tiene: la latencia, la tasa de error o la capacidad del servicio de detrás.
+- **La adaptación solo quita.** En ejecución, una política puede renunciar a trabajo que el plan permite, como un
+  intento que no puede terminar antes del deadline, y nunca añade, así que el peor caso del plan sigue siendo cierto.
+  Cada una de esas decisiones es un evento y una métrica.
 - **Medido, no prometido.** No se afirma un coste ni una velocidad antes de medirlos ([benchmarks](benchmarks.md)).
 - **La librería termina en la telemetría.** Emite métricas; los dashboards y las alertas son de Grafana y similares.
 - **Lo que ve un procesador de anotaciones.** Un procesador que corre en javac y en ecj, como se prueba este, ve
@@ -69,6 +80,9 @@ Lo que queda para 1.x, compatible con ella. Las tareas de 2.0 y 3.0 también sal
 | R2-POLICY-1 | Un timeout por intento y un límite a toda la operación en un mismo método, mediante los [deadlines](roadmap.md#deadlines) planificados para 1.5.0; un intento que no puede terminar antes del deadline no empieza | Tests con un `ManualClock`, y el peor caso del presupuesto de tiempo lo conoce |
 | R2-POLICY-2 | `Pipeline` acepta un orden, como `@PolicyOrder` | `Pipeline` y el código generado se comportan igual en cualquier orden |
 | R2-COMPILER-1 | Cada error de compilación dice cómo corregirlo, o enlaza a su sección de la referencia de errores | Un test comprueba cada código |
+| R2-COMPILER-2 | **Notas.** El procesador informa como nota, no como error, un hallazgo que el proyecto no pidió hacer cumplir; hoy solo informa errores. Una opción, con el nombre que decida su pull request, convierte las notas en errores | Un test muestra una nota con la que el build pasa, y la opción haciéndolo fallar |
+| R2-CONTRACT-1 | **El contrato.** `@ResilienceContract(maxLatency, maxAttempts, maxConcurrency, sideEffects)` dice lo que un método espera de sus políticas. Se comprueba contra ellas al compilar, con los valores escritos y los valores por defecto, y otra vez al crear una instancia, con su configuración resuelta, como los presupuestos de tiempo ([R4C-REG-010](errors.md#r4c-reg-010)). `@TimeBudget` queda como su forma corta para `maxLatency`. `maxAttempts` cuenta los intentos que pueden empezar: los del retry o el hedge del método, menos cuando su deadline los corta (R2-POLICY-1); `maxConcurrency` solo lo cumple un bulkhead o un adaptive limit que no sea mayor. Romper una cláusula hace fallar el build: el equipo lo pidió | Tests: tres intentos rompen `maxAttempts = 2` aunque el tiempo alcance; un `config` con nombre que sube los intentos falla al crear la instancia |
+| R2-CONTRACT-2 | **Efectos secundarios.** `sideEffects` es `NONE`, `IDEMPOTENT`, `NON_IDEMPOTENT` o, por defecto, `UNKNOWN`, como `idempotency_level` de protobuf. Un retry o un hedge sobre un método `NON_IDEMPOTENT` hace fallar el build; un retry sobre un método cuyo contrato lo deja en `UNKNOWN` recibe una nota (R2-COMPILER-2). Un hedge ya declara idempotente a su método | Un hedge sobre un método `NON_IDEMPOTENT` falla; un retry sobre uno `UNKNOWN` pasa con una nota |
 
 ## 2.0: el plan como producto :id=line-2
 
@@ -78,7 +92,7 @@ configuración, que solo existe en ejecución.
 
 | ID | Tarea | Sale | Hecho cuando |
 |---|---|---|---|
-| R2-PLAN-1 | **El plan compilado**, escrito para cada tipo protegido: el orden efectivo, los valores escritos, el peor caso, la clave de cada política (su tipo y su clave en el registro) y si la configuración todavía puede cambiar cada política (un `config` con nombre, claves de configuración). Sin valores por defecto: un default que cambia reescribiría todos los planes al actualizar ([diseño](design.md#manifest)) | 1.x opt-in, 2.0 por defecto | El formato del plan está documentado y lo comprueba un test de contrato |
+| R2-PLAN-1 | **El plan compilado**, escrito para cada tipo protegido: el orden efectivo, los valores escritos, el peor caso, el contrato y el margen de cada cláusula, la clave de cada política (su tipo y su clave en el registro) y si la configuración todavía puede cambiar cada política (un `config` con nombre, claves de configuración). Sin valores por defecto: un default que cambia reescribiría todos los planes al actualizar ([diseño](design.md#manifest)) | 1.x opt-in, 2.0 por defecto | El formato del plan está documentado y lo comprueba un test de contrato |
 | R2-PLAN-2 | **Una comprobación del plan** para cualquier build: una aserción de `testkit` compara los planes de un proyecto con una base guardada en el repositorio y nombra cada cambio ("`search`: peor caso 3.6s → 7.2s"). Cómo encuentra los planes se decide en su pull request, porque listar recursos en un class path no es portable | 1.x opt-in, sobre el manifiesto actual | Un cambio de política no puede llegar a una versión sin aparecer en su pull request |
 | R2-PLAN-3 | **El plan resuelto**: los valores que tiene una instancia una vez creada, sacados de su snapshot, legibles desde el registro y los endpoints, junto al plan compilado | 1.x opt-in | Un test muestra en ambos planes un valor configurado que difiere de la anotación |
 | R2-METRICS-4 | La etiqueta `name` de cada métrica es una clave del registro que está en el plan, unida por tipo y clave | 1.x | Un test une las métricas de un ejemplo en ejecución con su plan |
@@ -114,15 +128,18 @@ seis meses después de 1.4.0 (a mediados de 2027); mientras no se cumpla la mayo
 ## 3.0: razonar sobre el sistema :id=line-3
 
 El compilador explica consecuencias, no solo errores. Las comprobaciones se listan en el orden de su evidencia; cada
-una sale primero como nota opt-in en 1.x o 2.x.
+una sale primero como nota opt-in en 1.x o 2.x. Cuando un método tiene contrato, una comprobación se mide contra su
+cláusula y un incumplimiento hace fallar el build; sin contrato, la comprobación es una nota.
 
 | ID | Tarea | Evidencia | Hecho cuando |
 |---|---|---|---|
 | R3-ANALYSIS-2 | **Carga.** El plan dice cuántas llamadas puede recibir el servicio detrás de un método por cada llamada lógica: los intentos de su retry o de su hedge (nunca ambos en un método), y menos cuando un límite externo los corta | Los reintentos en varias capas se multiplican: el libro de SRE y AWS muestran 64× y 243×, y las tormentas de reintentos aparecen en más de la mitad de los incidentes metaestables estudiados | Casos conocidos dan números conocidos en los tests del plan |
 | R3-ANALYSIS-5 | **Presupuestos.** Un retry o un hedge sin presupuesto de carga se informa, antes que la falta de jitter: el backoff reparte los reintentos pero no limita su carga | La mayoría de los bugs de reintentos encontrados en sistemas open source son topes y esperas ausentes (WASABI); el backoff no limita la carga en sobrecarga (Brooker); gRPC limita los reintentos con un token bucket | Un retry sin presupuesto recibe una nota; uno con presupuesto, no |
-| R3-ANALYSIS-1 | **Tiempo.** Cada llamada remota tiene un timeout; un timeout por intento cabe dentro del límite de toda la operación; la ventana de un breaker es al menos el doble del timeout por intento, como comprueba Polly; cuando un límite externo corta lo que podrían tardar las políticas internas, el build lo dice, con la suma y el corte | El 81 % de los bugs de timeout estudiados en sistemas cloud son timeouts ausentes o mal usados (TFix) | El ejemplo de abajo informa 700 ms posibles y un corte en 500 ms |
+| R3-ANALYSIS-1 | **Tiempo.** Cada llamada remota tiene un timeout; un timeout por intento cabe dentro del límite de toda la operación; la ventana de un breaker es al menos el doble del timeout por intento, como comprueba el handler de resiliencia HTTP de .NET; cuando un límite externo corta lo que podrían tardar las políticas internas, el build lo dice, con la suma y el corte | El 81 % de los bugs de timeout estudiados en sistemas cloud son timeouts ausentes o mal usados (TFix) | El ejemplo de abajo informa 700 ms posibles y un corte en 500 ms |
 | R3-ANALYSIS-3 | **Semántica.** El plan dice qué observa cada política según su lugar: un breaker que registra cada intento o toda la operación, un fallback que oculta un rechazo | Documentación de librerías, ningún estudio de incidentes: un lint, no una función estrella | Los valores cambian con `@PolicyOrder` |
 | R3-ANALYSIS-4 | **Entre métodos, en ejecución.** Con los deadlines de 1.5.0, una llamada protegida hecha dentro de otra se ve cuando ocurre: su profundidad y las llamadas que multiplica se informan como métrica. El plan también se puede exportar como grafo de llamadas para herramientas que ven la red y el mesh, que el plan no ve | Los reintentos en capas entre servicios son el caso más caro de arriba; el procesador no puede ver qué método llama a cuál | Un ejemplo con dos tipos protegidos informa un retry anidado en ejecución |
+| R3-DERIVE-1 | **Valores derivados.** Con un contrato, un valor no escrito que se sigue de él por aritmética se deriva y se imprime en el plan como si estuviera escrito: con `maxLatency = "300ms"`, dos intentos con una espera de 50 ms dan a un `@Timeout` sin valor (300 − 50) / 2 = 125 ms cada uno. Un valor que necesita datos, como el retraso de un hedge a partir de la latencia o los intentos a partir de un objetivo de disponibilidad, no se deriva | Los buenos timeouts salen de percentiles medidos, como el p99.9 del servicio (Brooker), que un compilador no ve; la aritmética sí la puede hacer | El plan muestra un valor derivado, y un cambio del contrato lo cambia |
+| R3-ADAPT-1 | **Adaptación dentro del contrato.** En ejecución, una política renuncia a trabajo que el plan permite y no añade ninguno: salta un intento que no puede terminar antes del deadline y deja de reintentar cuando se agota su presupuesto. Cada decisión es un evento y una métrica | gRPC detiene los intentos en el deadline y limita los reintentos con tokens, como Finagle y los SDK de AWS; los modos adaptativos que reorganizan el trabajo están marcados como experimentales (el modo adaptativo de los SDK de AWS, la concurrencia adaptativa de Envoy), y los breakers pueden oscilar (Brooker) | El peor caso del plan acota cada ejecución de R3-SIM-1 |
 | R3-SIM-1 | **El peor caso, reproducido.** `testkit` ejecuta el código generado de un tipo contra una implementación que falla, escrita por el test, con un `ManualClock`, y lista la línea de tiempo: cada intento, espera y corte. Enumera el peor caso; no simula carga ni caídas, que dependen de un tráfico que el plan no tiene | Los fallos metaestables dependen de la carga, del número de clientes y de ciclos entre servicios | La línea de tiempo coincide con el peor caso del plan, por test |
 | R3-TRACE-1 | **Trazabilidad.** Para una operación de `examples`: la política declarada, lo que comprobó el compilador, el plan, el código generado, el test y las métricas, unidos por su clave en el registro | — | Un test cruza los seis pasos |
 | R3-TRACE-2 | **Conformidad.** Una aserción de `testkit` de que los intentos y la latencia observados quedan dentro de lo que el plan permite; en producción, la misma comparación encuentra amplificación que ningún presupuesto limita | — | Un límite superado hace fallar el test con los números del plan |
@@ -141,11 +158,14 @@ necesita una ruptura.
 - **Versiones 1.x posteriores, opt-in.** El deadline permite declarar la política tal como se quiere. Una nota explica
   que los intentos podrían tardar 700 ms, que el deadline los corta en 500 ms y que el tercer intento nunca empieza
   (200 + 50 + 200 + 50 = 500 ms): el servicio de detrás recibe como mucho dos llamadas por cotización. Si el retry no
-  tiene presupuesto, otra nota lo dice.
-- **2.0.** El plan se escribe por defecto, y la comprobación del plan señala el pull request que sube los intentos a
-  cinco.
+  tiene presupuesto, otra nota lo dice. Con `@ResilienceContract(maxLatency = "500ms", maxAttempts = 2)` el build pasa,
+  y un pull request posterior que baja el tiempo por intento a 100 ms lo hace fallar: 100 + 50 + 100 + 50 + 100 =
+  400 ms, así que el tercer intento cabe y el servicio podría recibir tres llamadas, aunque el tiempo todavía alcance.
+- **2.0.** El plan se escribe por defecto, con el contrato y el margen de cada cláusula, así que quien revisa ve en el
+  pull request cuánto acerca un cambio la operación a sus límites.
 - **3.0.** Cuando un llamador con su propio retry de tres llama a `quotePrice()`, la comprobación en ejecución informa
-  el anidamiento: hasta seis llamadas al servicio por una llamada del llamador. Las métricas lo confirman en producción.
+  el anidamiento: hasta seis llamadas al servicio por una llamada del llamador, el triple de lo que el contrato del
+  método permite por sí solo. Las métricas lo confirman en producción.
 
 ## Fuera de alcance :id=out-of-scope
 
@@ -154,6 +174,12 @@ necesita una ruptura.
 - Proxies, agentes, tejido de bytecode o reflexión.
 - Leer cuerpos de métodos o construir un grafo de llamadas al compilar.
 - Simular carga o caídas: las herramientas de caos y de pruebas de carga lo hacen con tráfico real.
+- Políticas sintetizadas a partir de objetivos, como uno de disponibilidad: cuando los fallos están correlacionados, los
+  reintentos añaden carga y no disponibilidad, y los buenos valores necesitan la latencia, la tasa de error y la
+  capacidad del servicio de detrás. Los números propios de un equipo van en [bundles](guides/bundles.md).
+- Una adaptación que añade trabajo o se ajusta sola hacia un objetivo, como la probabilidad estimada de que un intento
+  salga bien.
+- Elegir un conjunto de políticas en ejecución: las capas están compiladas, y la configuración solo cambia sus valores.
 
 ## Fuentes :id=sources
 
@@ -170,5 +196,15 @@ necesita una ruptura.
 - gRPC A6, reintentos del cliente y su limitación: https://github.com/grpc/proposal/blob/master/A6-client-retries.md
 - La telemetría de Polly y las comprobaciones del handler de resiliencia HTTP de .NET:
   https://www.pollydocs.org/advanced/telemetry.html y https://learn.microsoft.com/en-us/dotnet/core/resilience/http-resilience
+- Las comprobaciones del handler de resiliencia HTTP de .NET, en su código:
+  https://source.dot.net/Microsoft.Extensions.Http.Resilience/Resilience/Internal/Validators/HttpStandardResilienceOptionsCustomValidator.cs.html
+- protobuf, `MethodOptions.idempotency_level`:
+  https://protobuf.dev/reference/java/api-docs/com/google/protobuf/DescriptorProtos.MethodOptions.IdempotencyLevel.html
+- Los modos de reintento de los SDK de AWS, y el adaptativo marcado como experimental:
+  https://docs.aws.amazon.com/sdkref/latest/guide/feature-retry-behavior.html y
+  https://docs.aws.amazon.com/general/latest/gr/api-retries.html
+- El filtro de concurrencia adaptativa de Envoy:
+  https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/adaptive_concurrency_filter
+- Finagle, presupuestos de reintentos y timeouts: https://twitter.github.io/finagle/guide/Clients.html
 - Convenciones semánticas HTTP de OpenTelemetry (`http.request.resend_count`):
   https://opentelemetry.io/docs/specs/semconv/http/http-spans/
