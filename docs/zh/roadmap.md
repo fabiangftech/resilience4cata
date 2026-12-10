@@ -1,6 +1,6 @@
 # 路线图：Resilience4j 有的功能 :id=roadmap
 
-Resilience4j 提供而 resilience4cata 没有的功能、我们对每一项的决定，以及工作的顺序。[迁移页面](migrate/from-resilience4j.md#when)会链接到这里。本页也规划了 Resilience4j 做不到的事，因为它在运行时决定一切：在编译时对一个方法的全部策略进行检查（[超越 Resilience4j](#beyond)）。
+Resilience4j 提供而 resilience4cata 没有的功能、我们对每一项的决定，以及工作的顺序。[迁移页面](migrate/from-resilience4j.md#when)会链接到这里。本页也规划了 Resilience4j 做不到的事，因为它在运行时决定一切：在编译时对一个方法的全部策略进行检查（[超越 Resilience4j](#beyond)）。1.x 之后的工作规划在[迈向 2.0 和 3.0](vision.md)中。
 
 每项决定在其 pull request 开始之前都只是提议：所有者会在那里确认或修改它。实现某一项的 pull request 会在这里以及[计划](plan-1.0.md#after-10)中把它标记为已完成，并写上编号。
 

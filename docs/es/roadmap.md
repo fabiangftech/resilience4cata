@@ -3,7 +3,8 @@
 Lo que Resilience4j ofrece y resilience4cata no, qué decidimos para cada cosa y en qué orden se hace el trabajo. La
 [página de migración](migrate/from-resilience4j.md#when) apunta aquí. También planea lo que Resilience4j no puede hacer,
 porque lo decide todo en ejecución: comprobaciones sobre el conjunto de políticas de un método al compilar
-([más allá de Resilience4j](#beyond)).
+([más allá de Resilience4j](#beyond)). Lo que viene después de 1.x se planea en
+[hacia 2.0 y 3.0](vision.md).
 
 Cada decisión es una propuesta hasta que empieza su pull request: el dueño la confirma o la cambia ahí. Un punto
 construido se marca como hecho aquí, y en el [plan](plan-1.0.md#after-10), en el pull request que lo construye, con su

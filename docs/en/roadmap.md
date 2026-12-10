@@ -3,7 +3,8 @@
 What Resilience4j offers that resilience4cata does not, what we decided for each, and the order of the work. The
 [migration page](migrate/from-resilience4j.md#when) points here. It also plans what Resilience4j cannot do, because it
 decides everything at run time: checks over a method's whole set of policies at compile time
-([beyond Resilience4j](#beyond)).
+([beyond Resilience4j](#beyond)). What comes after 1.x is planned in
+[toward 2.0 and 3.0](vision.md).
 
 Each decision is a proposal until its pull request starts: the owner confirms or changes it there. A built item is
 marked done here, and in the [plan](plan-1.0.md#after-10), in the pull request that builds it, with its number.
