@@ -2,6 +2,12 @@
 
 介绍 resilience4cata 如何构建、测量了什么以及如何用好它的文章。
 
+## resilience4cata 1.4.0 将于 1 月 1 日发布：即将到来的内容 :id=resilience4cata-140-out-on-1-january-what-is-coming
+
+*2026 年 12 月 10 日*
+
+七项新功能，默认全部关闭：异步调用的上下文、调用计数与延迟、自行进入半开状态且每次等待更久的熔断器、由编译器检查的时间预算、清单和事件历史。另外还有更快的异步重试，以及修复的一个限流器性能退化。[阅读全文](coming-in-1-4.md)
+
 ## resilience4cata 1.3.0：Spring Boot 3 与 Micronaut 4 :id=resilience4cata-130-spring-boot-3-and-micronaut-4
 
 *2026 年 12 月 3 日*
