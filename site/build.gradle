@@ -7,6 +7,11 @@ description = 'The documentation site: docs/ plus a pre-rendered HTML page per M
 dependencies {
     implementation libs.commonmark
     implementation libs.commonmark.ext.gfm.tables
+    // ComposeTest: the landing page's generated class, checked against the processor's real output
+    testImplementation project(':processor')
+    testImplementation project(':annotations')
+    testImplementation project(':core')
+    testImplementation libs.rhino
 }
 
 def docs = rootProject.layout.projectDirectory.dir('docs')
