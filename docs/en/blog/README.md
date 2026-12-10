@@ -2,6 +2,12 @@
 
 Articles about how resilience4cata is built, what it measures, and how to use it well.
 
+## resilience4cata 1.4.0, out on 1 January: what is coming
+
+*10 December 2026*
+
+Seven features, all off by default: context for asynchronous calls, call counts and latency, a circuit breaker that moves to half-open on its own and waits longer each time, time budgets checked by the compiler, a manifest and an event history. Also a faster async retry and a rate limiter regression fixed. [Read the article](coming-in-1-4.md)
+
 ## resilience4cata 1.3.0: Spring Boot 3 and Micronaut 4
 
 *3 December 2026*
