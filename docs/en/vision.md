@@ -15,20 +15,21 @@ incidents ([sources](#sources)).
 A protected method goes through six steps: **declare → validate → plan → generate → prove → observe**. Most of them
 exist today, but the plan stays inside the processor and the telemetry does not know about it.
 
-| Step | Today (1.4.0) | State |
+| Step | 1.4.0 (1 January 2027) | State |
 |---|---|---|
-| Declare | Policy annotations, [bundles](guides/bundles.md), `@PolicyOrder`; one expectation, [`@TimeBudget`](policies/README.md#time-budget) | Released; time is the only expectation that can be declared |
-| Validate | `R4C-*` errors at compile time ([error codes](errors.md)) | Released |
+| Declare | Policy annotations, [bundles](guides/bundles.md), `@PolicyOrder`; one expectation, [`@TimeBudget`](policies/README.md#time-budget) | Time is the only expectation that can be declared |
+| Validate | `R4C-*` errors at compile time ([error codes](errors.md)) | Errors only: no warning or note yet |
 | Plan | The order of the layers, the worst case of a [time budget](policies/README.md#time-budget), the [manifest](guides/configuration.md#manifest) | Opt-in: the attributes as written, and the worst case |
-| Generate | Straight-line code per method, `<Type>$Resilient` | Released |
-| Prove | `testkit` and its `ManualClock` ([testing](guides/testing.md)) | Released; scenarios over generated code exist only in this repository's tests |
+| Generate | Straight-line code per method, `<Type>$Resilient` | Done |
+| Prove | `testkit` and its `ManualClock` ([testing](guides/testing.md)) | Scenarios over generated code exist only in this repository's tests |
 | Observe | [Micrometer](guides/micrometer.md) and [OpenTelemetry](guides/opentelemetry.md) metrics | Not linked to the plan |
 
 Being more than a library means making **the compiled plan the product**: something a team reads, compares between
-versions, reasons about and checks against what runs. No other library or proxy publishes such a plan from the code:
-.NET's HTTP resilience handler checks at startup that its timeouts and its breaker's window agree, and service meshes
-bound retries with budgets at run time without analysing them first. The runtime in `core` stays, as the engine that
-executes the plan.
+versions, reasons about and checks against what runs. We know of no other library or proxy that publishes such a plan
+from the code: meshes and libraries show their effective configuration only at run time (Envoy's configuration dump,
+`istioctl proxy-config`, Resilience4j's endpoints); .NET's standard HTTP resilience handler checks at startup that its
+timeouts and its breaker's window agree; and service meshes bound retries with budgets at run time without analysing
+them first. The runtime in `core` stays, as the engine that executes the plan.
 
 A team declares two things: what it applies, the policies, and what it expects of them, a **contract**: how long the
 operation may take, how many calls it may send to the service behind, how many may run at once, and whether repeating
@@ -43,17 +44,22 @@ policies. The contract is the architect's tool: a limit reviewed in a pull reque
   [its conditions](#gate-2) are met, and is not made without a break that needs it.
 - **Opt-in first, default in the major.** What a major turns on by default ships first as an opt-in in a minor version
   of the line before (marked `@Experimental` while it settles), so that it is used before it becomes the default.
-- **Evidence first.** Checks are built in the order of the evidence that they prevent incidents, and report a finding
-  as a note: a build fails on a finding only when the project asks for it, as a contract does.
+- **Evidence first.** Checks are built in the order of the evidence that they prevent incidents. An analysis finding is
+  reported as a note: a build fails on one only when the project asks for it, as a contract does. An invalid
+  declaration stays an error, as every `R4C-*` code is today.
 - **The hot path stays as it is.** No allocation on success, no lock, no clock read that a feature does not need, JMH
   numbers before and after for any change to a policy. Analysis happens at compile time and when an instance is
   created, never on a call.
 - **Checked, not synthesized.** The team picks the policies and their numbers; the compiler checks them against the
   contract, and derives only what follows from it by arithmetic, printed in the plan as if written. It never picks a
   number that needs data it does not have: the latency, error rate or capacity of the service behind.
-- **Adaptation stays inside the plan.** At run time a policy may lower a limit and raise it back up to the contract's
-  ceiling, or give up work the plan allows, such as an attempt that cannot finish before the deadline, but never goes
-  beyond the plan's worst case. Each such decision is an event and a metric, and can be watched before it is enforced.
+- **Adaptation stays inside the plan.** At run time a policy may lower a limit and raise it back up to its ceiling, or
+  give up work the plan allows, such as an attempt that cannot finish before the deadline, but never goes beyond the
+  plan's worst case. Each such decision is an event and a metric, and can be watched before it is enforced; watching
+  shows when a controller would act, not where it would settle.
+- **Per call, not per system.** The plan bounds what one call and one instance can do. Metastable failures depend on
+  rates, queues and the number of instances, so passing every check of the plan does not certify a system against
+  them.
 - **Measured, not promised.** No cost or speed is claimed before it is measured ([benchmarks](benchmarks.md)).
 - **The library ends at telemetry.** It emits metrics; dashboards and alerts belong to Grafana and the like.
 - **What an annotation processor can see.** A processor that runs on javac and on ecj, as this one is tested to, sees
@@ -66,21 +72,21 @@ Done: the eight policies, sync, async and Reactor ([policies](policies/README.md
 (what an attempt is, what is retried, a timeout per attempt or around the retry, what is cancelled, what a breaker
 records); bundles and `@PolicyOrder` (1.3.0); time budgets and the manifest (1.4.0).
 
-What is left for 1.x, compatible with it. The tasks of 2.0 and 3.0 also ship here first, as opt-ins: their *Ships*
-column says when.
+What is left for 1.x, compatible with it. The tasks of 2.0 and 3.0 also ship here first, as opt-ins: the *Ships*
+column of 2.0 and the introduction of 3.0 say when.
 
 | ID | Task | Done when |
 |---|---|---|
 | R1-TEST-1 | The docs say what the tests prove: cancelling an async call reaches the delegate (`design.md`), the timeout's layer number and the timeout around the whole retry (`policies/timeout.md`) | The pages match the tests, in every language |
 | R1-TEST-2 | One test runs the same failing operation with the breaker inside and outside the retry | It records three failures inside, one outside |
 | R2-METRICS-1 | The acceptance test in both metrics modules: an operation fails twice and succeeds on the third attempt | One logical call, three attempts and a success can be read from the metrics |
-| R2-METRICS-2 | Attempts are a metric of their own, added beside the existing metrics: the duration of each attempt with its number, apart from the logical call, as Polly reports them (OpenTelemetry has no convention for this beyond HTTP's `http.request.resend_count`). Code generated before 1.4.0 reports no attempts | The acceptance test reads three attempts without a formula; no metric changes |
+| R2-METRICS-2 | Attempts are a metric of their own, added beside the existing metrics: the duration of each attempt with its number, apart from the logical call, as Polly reports them (OpenTelemetry has no convention for this beyond HTTP's `http.request.resend_count`). Code generated before this task ships reports no attempts | The acceptance test reads three attempts without a formula; no metric changes |
 | R2-METRICS-3 | The metrics contract lists every transition and every reason a retry or a hedge gives up | `contract/metrics.txt` has them |
-| R2-POLICY-1 | A timeout per attempt and a bound on the whole operation on one method, through the [deadlines](roadmap.md#deadlines) planned for 1.5.0; an attempt that cannot finish before the deadline does not start | Tests with a `ManualClock`, and the time budget's worst case knows it |
+| R2-POLICY-1 | A timeout per attempt and a bound on the whole operation on one method, through the [deadlines](roadmap.md#deadlines) planned for 1.5.0; an attempt that cannot finish before the deadline does not start. `@Retry(maxDuration = …)` bounds the operation today, but decides before each wait and never stops an attempt it has started; its pull request says how the two relate | Tests with a `ManualClock`, and the time budget's worst case knows it |
 | R2-POLICY-2 | `Pipeline` takes an order, like `@PolicyOrder` | `Pipeline` and generated code behave the same in every order |
 | R2-COMPILER-1 | Every compile error says how to fix it, or links to its section of the error reference | A test checks every code |
 | R2-COMPILER-2 | **Notes.** The processor reports a finding the project did not ask to enforce as a note, not as an error; today it reports only errors. An option, named in its pull request, turns notes into errors | A test shows a note that leaves the build passing, and the option making it fail |
-| R2-CONTRACT-1 | **The contract.** `@ResilienceContract(maxLatency, maxAttempts, maxConcurrency, sideEffects)` states what a method expects of its policies. It is checked against them at compile time, with the values as written and the defaults, and again when an instance is created, with its resolved configuration, as time budgets are ([R4C-REG-010](errors.md#r4c-reg-010)). `@TimeBudget` stays as its short form for `maxLatency`. `maxAttempts` counts the attempts that can start: those of the method's retry or hedge, fewer when its deadline cuts them (R2-POLICY-1); `maxConcurrency` is met only by a bulkhead or an adaptive limit no larger. Breaking a clause fails the build: the team asked for it | Tests: three attempts break `maxAttempts = 2` even when the time fits; a named `config` that raises the attempts fails when the instance is created |
+| R2-CONTRACT-1 | **The contract.** `@ResilienceContract(maxLatency, maxAttempts, maxConcurrency, sideEffects)` states what a method expects of its policies. It is checked against them at compile time, with the values as written and the defaults, and again when an instance is created, with its resolved configuration, as time budgets are ([R4C-REG-010](errors.md#r4c-reg-010)): settings that govern failure handling are often never checked until a failure runs them (PCheck). `@TimeBudget` stays as its short form for `maxLatency`. `maxAttempts` counts the attempts that can start: those of the method's retry or hedge, fewer when its deadline cuts them (R2-POLICY-1); `maxConcurrency` is met only by a bulkhead or an adaptive limit no larger, and bounds one instance, not the fleet. Breaking a clause fails the build: the team asked for it | Tests: three attempts break `maxAttempts = 2` even when the time fits; a named `config` that raises the attempts fails when the instance is created |
 | R2-CONTRACT-2 | **Side effects.** `sideEffects` is `NONE`, `IDEMPOTENT`, `NON_IDEMPOTENT` or, by default, `UNKNOWN`, like protobuf's `idempotency_level`. A retry or a hedge on a `NON_IDEMPOTENT` method fails the build; a retry on a method whose contract leaves it `UNKNOWN` gets a note (R2-COMPILER-2). A hedge already declares its method idempotent | A hedge on a `NON_IDEMPOTENT` method fails; a retry on an `UNKNOWN` one passes with a note |
 
 ## 2.0: the plan as the product :id=line-2
@@ -91,8 +97,8 @@ configuration is resolved, which only exists at run time.
 
 | ID | Task | Ships | Done when |
 |---|---|---|---|
-| R2-PLAN-1 | **The compiled plan**, written for every protected type: the effective order, the values as written, the worst case, the contract and the margin of each clause, each policy's key (its kind and its registry key), and whether configuration can still change each policy (a named `config`, configuration keys). No defaults: a default that changes would rewrite every plan on an upgrade ([design](design.md#manifest)) | 1.x opt-in, 2.0 default | The plan's format is documented and checked by a contract test |
-| R2-PLAN-2 | **A plan check** for any build: a `testkit` assertion compares a project's plans with a committed baseline and names each change ("`search`: worst case 3.6s → 7.2s"). How it finds the plans is decided in its pull request, since listing resources on a class path is not portable | 1.x opt-in, on the current manifest | A policy change cannot reach a release without showing up in its pull request |
+| R2-PLAN-1 | **The compiled plan**, written for every protected type: the effective order, the values as written, the worst case, the contract and the margin of each clause, each policy's key (its kind and its registry key), and whether configuration can still change each policy (a named `config`, configuration keys). No defaults: a default that changes would rewrite every plan on an upgrade ([design](design.md#manifest)). Its format is documented so that queueing models and simulators, which study what the plan does not, can read it | 1.x opt-in, 2.0 default | The plan's format is documented and checked by a contract test |
+| R2-PLAN-2 | **A plan check** for any build: a `testkit` assertion compares a project's plans with a committed baseline and names each change ("`search`: worst case 3.6s → 7.2s"). It also runs on the resolved plans of a deployment's configuration (R2-PLAN-3), so that a change to the properties is reviewed like a change to the code: configuration changes cause failures that tests with the default configuration miss (ctest). How it finds the plans is decided in its pull request, since listing resources on a class path is not portable | 1.x opt-in, on the current manifest | A policy change, in the code or in a deployment's configuration, cannot reach a release without showing up in its pull request |
 | R2-PLAN-3 | **The resolved plan**: the values an instance has once created, from its snapshot, readable from the registry and the endpoints, next to the compiled plan | 1.x opt-in | A test shows a configured value that differs from the annotation in both plans |
 | R2-METRICS-4 | Every metric's `name` tag is a registry key found in the plan, joined by kind and key | 1.x | A test joins the metrics of a running example to its plan |
 
@@ -105,7 +111,8 @@ What 2.0 keeps, by decision:
 
 - Code generated by a 1.x processor runs on a 2.x runtime. This keeps, for the whole 2.x line, the members of
   `dev.resilience4cata.generated` and the configuration builders that generated code calls. Classes generated before
-  1.4.0 report no call or attempt counts, and a library with no plan is left out of the analysis of 3.0.
+  1.4.0 report no call counts, those generated before R2-METRICS-2 no attempt counts, and a library with no plan is
+  left out of the analysis of 3.0.
 - Metric names and tags. New metrics, such as attempts, are added in 1.x; 2.0 removes none, so dashboards and alerts
   keep working.
 - Everything else [compatibility](reference/compatibility.md) lists: the annotations, the configuration keys, the Java
@@ -120,7 +127,9 @@ after 1.4.0 (mid-2027); until most are met, the plan stays an opt-in in 1.x:
 - Ten or more issues or discussions opened by people other than the owner, some about plans or analysis.
 - A second person with merge or release rights.
 - Projects that use the plan check (R2-PLAN-2), counted from issues or code search.
-- At least one reported bug or incident that the plan or its analysis would have caught.
+- At least one reported bug or incident that the plan or its analysis would have caught, in one of the classes the
+  studies below count: a missing or misused timeout, an uncapped retry, a retry of an operation that is not safe to
+  repeat, settings that contradict each other, or a fallback that fails with what it protects.
 
 ## 3.0: reasoning about the system :id=line-3
 
@@ -130,31 +139,33 @@ fails the build; without one, the check is a note.
 
 | ID | Task | Evidence | Done when |
 |---|---|---|---|
-| R3-ANALYSIS-2 | **Load.** The plan says how many calls the service behind a method can receive for one logical call: the attempts of its retry or of its hedge (never both on one method), and fewer when an outer bound cuts them | Retries at several layers multiply: the SRE book and AWS show 64× and 243×, and retry storms are in more than half of the metastable incidents studied | Known cases give known numbers in the plan's tests |
-| R3-ANALYSIS-5 | **Budgets.** A retry or a hedge without a load budget is reported, ahead of a missing jitter: backoff spreads retries but does not bound their load | Most retry bugs found in open-source systems are missing caps and delays (WASABI); backoff does not limit load under overload (Brooker); gRPC throttles retries with a token bucket | A retry with no budget gets a note; one with a budget does not |
-| R3-ANALYSIS-1 | **Time.** Every remote call has a timeout; a timeout per attempt fits inside the bound of the whole operation; a breaker's window is at least twice the attempt timeout, as .NET's HTTP resilience handler checks; when an outer bound cuts what the inner policies could take, the build says so, with the sum and the cut | 81% of the timeout bugs studied in cloud systems are missing or misused timeouts (TFix) | The example below reports 700 ms possible and a cut at 500 ms |
-| R3-ANALYSIS-3 | **Semantics.** The plan says what each policy observes given its place: a breaker that records each attempt or the whole operation, a fallback that hides a rejection | Library documentation, no incident study: a lint, not a headline | The values change with `@PolicyOrder` |
+| R3-ANALYSIS-2 | **Load.** The plan says how many calls the service behind a method can receive for one logical call: the attempts of its retry or of its hedge (never both on one method), and fewer when an outer bound cuts them | Retries at several layers multiply: the SRE book and AWS show 64× and 243×. In the metastable incidents studied, the retry policy is the most common effect that keeps a failure going; a policy of at most two retries amplifies the work at most three times, and one with no cap leaves the system no stable region (Huang et al.) | Known cases give known numbers in the plan's tests |
+| R3-ANALYSIS-5 | **Budgets.** A retry or a hedge without a load budget is reported, ahead of a missing jitter: backoff spreads retries but does not bound their load | Retry bugs split about evenly between whether, when and how to retry; missing caps and delays are a third of them, and most of what WASABI's checkers find (Stoica et al.). Backoff stopped most of the vicious cycles reproduced, but not once its cap is reached (Qian et al.), and does not reduce load when clients are many and independent (Brooker); gRPC throttles retries with tokens | A retry with no budget gets a note; one with a budget does not |
+| R3-ANALYSIS-1 | **Time.** Every remote call has a timeout; a timeout per attempt fits inside the bound of the whole operation; when an outer bound cuts what the inner policies could take, the build says so, with the sum and the cut. Settings that must agree are a catalogue, each with an ID, a test and an error code: a breaker's window at least twice the attempt timeout, as .NET's standard HTTP resilience handler checks; a hedge delay shorter than the attempt timeout; a bulkhead's or a rate limiter's wait shorter than the timeout around it; a breaker's slow-call threshold no longer than the timeout | 78% of the timeout bugs studied in cloud systems are missing or misused timeouts (Dai et al.). Dependencies between settings are common and seldom documented (cDep); 48% of the partial failures studied leave a function stuck (Lou et al.) | The example below reports 700 ms possible and a cut at 500 ms, and each rule of the catalogue has a failing example |
+| R3-ANALYSIS-3 | **Semantics.** The plan says what each policy observes given its place: a breaker that records each attempt or the whole operation, a fallback that hides a rejection. A fallback that calls the same dependency as the method it protects is reported when its target is declared, since the processor cannot read method bodies | Most catastrophic failures come from mishandled non-fatal errors (Yuan et al.); fallbacks to the same server and misconfigured timeouts on nested calls are among the bugs that service-level fault injection reproduces (Filibuster) | The values change with `@PolicyOrder` |
 | R3-ANALYSIS-4 | **Across methods, at run time.** With the deadlines of 1.5.0, a protected call made inside another one is seen when it happens: its depth and the calls it multiplies are reported as a metric. The plan can also be exported as a call graph for tools that see the network and the mesh, which the plan does not | Retries layered across services are the costliest case above; the processor cannot see which method calls which | An example with two protected types reports a nested retry at run time |
-| R3-DERIVE-1 | **Derived values.** With a contract, a value left unwritten that follows from it by arithmetic is derived and printed in the plan as if written: under `maxLatency = "300ms"`, two attempts with one wait of 50 ms give a `@Timeout` with no value (300 − 50) / 2 = 125 ms each. A value that needs data, such as a hedge delay from the latency or attempts from an availability target, is not derived | Good timeouts come from measured percentiles, such as the service's p99.9 (Brooker), which a compiler does not see; arithmetic it can do | The plan shows a derived value, and a change to the contract changes it |
-| R3-ADAPT-1 | **Adaptation within the contract.** At run time a policy moves only inside what the plan allows: it skips an attempt that cannot finish before the deadline, stops retrying when its budget is spent, and an adaptive limit moves between its `minLimit` and the contract's ceiling with the algorithms it already has (Gradient2, with its exponential average, and AIMD). Each decision is an event and a metric | gRPC stops attempts at the deadline and throttles retries with tokens, as Finagle and the AWS SDKs do; the adaptive modes that reshape work are marked experimental (the AWS SDKs' adaptive mode, Envoy's adaptive concurrency), and breakers can oscillate (Brooker) | The plan's worst case bounds every run of R3-SIM-1 |
-| R3-ADAPT-2 | **Shadow mode.** An adaptive limit computes its limit and reports it without enforcing it: "would have lowered the limit to 60" is an event and a metric, while the calls keep the active policy | Adaptive concurrency is marked experimental where it is offered (Envoy); a team sees what a controller would do before it rejects a call | A test shows the shadow limit falling under load while no call is rejected |
-| R3-ADAPT-3 | **Replay.** `testkit` plays a limit algorithm over a recorded series of window observations (average latency, calls in flight, drops), with a `ManualClock`, and lists each decision and whether it stayed within the contract. Recording takes one event per window, opt-in. What a change would do to latency still needs a controlled test | A controller's reaction depends on the sequence it sees; a recorded sequence makes it reproducible | A replay reproduces the decisions of a recorded run, one by one |
-| R3-ADAPT-4 | **Algorithms of a team's own.** A public interface for limit algorithms (`ResilienceAlgorithm`; the name is decided in its pull request), `@Experimental`, called once per window and never on a call. The library still clamps its result between `minLimit` and the contract's ceiling, so a team can try a PID or another controller without the library promising it | Netflix's concurrency-limits exposes its algorithms through a `Limit` interface | An algorithm written in a test runs in shadow mode and in a replay, and a result above the ceiling is clamped |
-| R3-SIM-1 | **Worst case, played.** `testkit` runs the generated code of a type against a failing implementation the test writes, with a `ManualClock`, and lists the timeline: each attempt, wait and cut. It enumerates the worst case; it does not simulate load or outages, which depend on traffic the plan does not have | Metastable failures depend on load, the number of clients and cycles between services | The timeline matches the plan's worst case, by test |
+| R3-DERIVE-1 | **Derived values.** With a contract, a value left unwritten that follows from it by arithmetic is derived and printed in the plan as if written: under `maxLatency = "300ms"`, two attempts with one wait of 50 ms give a `@Timeout` with no value (300 − 50) / 2 = 125 ms each. A derived timeout comes with a note that it must stay above the service's measured tail latency: more attempts under the same `maxLatency` shorten it, and a short timeout starts the amplification sooner (Huang et al.). A value that needs data, such as a hedge delay from the latency or attempts from an availability target, is not derived | Good timeouts come from measured percentiles, such as the service's p99.9 (Brooker), which a compiler does not see; arithmetic it can do | The plan shows a derived value with its note, and a change to the contract changes it |
+| R3-ADAPT-1 | **Adaptation within the contract.** At run time a policy moves only inside what the plan allows: it skips an attempt that cannot finish before the deadline, stops retrying when its budget is spent, and an adaptive limit moves between its `minLimit` and its ceiling, the contract's `maxConcurrency` or, without one, its own `maxLimit`, with the algorithms it already has (Gradient2, with its exponential average, and AIMD). Each decision is an event and a metric. A limit bounds one instance: many instances at their limits can still overload the service behind, which only admission control at that service bounds (Breakwater), and limits driven by latency are not promised to be fair between instances (Arun et al.) | gRPC bounds all attempts by the call deadline; gRPC, Finagle and the AWS SDKs throttle retries with tokens. AWS does not recommend its adaptive retry mode as a general default, and breakers can oscillate (Brooker) | Tests with a `ManualClock`: an adaptive limit never exceeds its ceiling, and a skipped attempt is not counted as a call |
+| R3-ADAPT-2 | **Shadow mode.** An adaptive limit computes its limit and reports it without enforcing it: "would have lowered the limit to 60" is an event and a metric, while the calls keep the active policy. A shadow limit never sees the effect of its own decisions, so it shows when and in which direction the controller would act, not the limit it would settle at | A team sees what a controller would do before it rejects a call; decisions evaluated without their feedback can differ widely from the same decisions deployed (Lécuyer et al.) | A test shows the shadow limit falling under load while no call is rejected |
+| R3-ADAPT-3 | **Replay.** `testkit` plays a limit algorithm over a recorded series of window observations (average and minimum latency, throughput, calls in flight, drops), with a `ManualClock`, and lists each decision and whether it stayed within the contract. Replaying the recorded algorithm checks that it is deterministic; replaying another one is valid only up to the first window where its limit differs from the recorded one, since that limit would have changed what it observed, and the replay names that window. Recording takes one event per window, opt-in. What a change would do to latency, and the decisions after that window, still need a controlled test | Trace-driven evaluation assumes the algorithm does not change the trace, and is biased when it does (CausalSim); schemes that looked better in simulation did not beat a simple baseline when deployed (Puffer) | A replay of the recorded algorithm reproduces its decisions one by one; a replay of another one names the first window where they diverge |
+| R3-ADAPT-4 | **Algorithms of a team's own.** A public interface for limit algorithms (`ResilienceAlgorithm`; the name is decided in its pull request), `@Experimental`, called once per window and never on a call. The library still clamps its result between `minLimit` and the ceiling, and keeps the last good limit when the algorithm throws or misses its window, so a team can try a PID or another controller without the library promising it | Netflix's concurrency-limits exposes its algorithms through a `Limit` interface; learned controllers cannot be fully vetted offline, so their limits are enforced at run time (SOL) | An algorithm written in a test runs in shadow mode and in a replay, a result above the ceiling is clamped, and one that throws keeps the last good limit |
+| R3-SIM-1 | **Worst case, played.** `testkit` runs the generated code of a type against a failing implementation the test writes, with a `ManualClock`, and lists the timeline: each attempt, wait and cut. It enumerates the outcomes of each attempt (a retried failure, a failure not retried, a timeout, a rejection) and their combinations, as service-level fault injection does (Filibuster), and the worst case among them; it does not simulate load or outages, which depend on traffic the plan does not have | Metastable failures depend on load, the number of clients and cycles between services, and happen with no bug in the code (Isaacs et al.) | The timeline matches the plan's worst case, by test |
 | R3-TRACE-1 | **Traceability.** For one operation of `examples`: the declared policy, what the compiler checked, the plan, the generated code, the test and the metrics, joined by its registry key | — | One test crosses the six steps |
-| R3-TRACE-2 | **Conformance.** A `testkit` assertion that observed attempts and latency stay within what the plan allows; in production, the same comparison finds amplification that no budget bounds | — | A bound exceeded fails the test with the plan's numbers |
+| R3-TRACE-2 | **Conformance.** A `testkit` assertion that observed attempts and latency stay within what the plan allows; in production, the same comparison finds amplification that no budget bounds | What callers observe can differ from what health checks report (gray failure) | A bound exceeded fails the test with the plan's numbers |
 
 What 3.0 breaks: nothing planned yet. Its work ships in 2.x minor versions, and 3.0 is made only if one of them needs a
 break.
 
 ## One operation through the three lines :id=example
 
-`quotePrice()` makes three attempts, gives each 200 ms, waits 50 ms between them, and the whole operation must end
-within 500 ms.
+`quotePrice()` makes three attempts, gives each 200 ms, waits a fixed 50 ms between them (`backoff = FIXED`), and the
+whole operation must end within 500 ms.
 
-- **Today (1.4.0).** The two timeouts cannot be declared together. With `@TimeBudget("500ms")` instead, the build fails
-  with [R4C-BUD-001](errors.md#r4c-bud-001) and shows the sum: 3 × 200 ms + 50 ms + 50 ms = 700 ms. With
-  `@PolicyOrder({TIMEOUT, RETRY})` the worst case is the outer timeout, and the 700 ms are not shown.
+- **Today (1.4.0).** `@Retry(maxDuration = "500ms")` bounds the operation, but it decides before each wait and never
+  stops an attempt it has started: the third attempt starts at 450 + 50 = 500 ms, and the worst case is 700 ms. With
+  `@TimeBudget("500ms")` the build fails with [R4C-BUD-001](errors.md#r4c-bud-001) and shows the sum:
+  3 × 200 ms + 50 ms + 50 ms = 700 ms. With `@PolicyOrder({TIMEOUT, RETRY})` the worst case is the outer timeout, and
+  the 700 ms are not shown.
 - **Later 1.x minors, opt-in.** The deadline makes the policy declarable as meant. A note explains that the attempts
   could take 700 ms, that the deadline cuts them at 500 ms, and that the third attempt never starts
   (200 + 50 + 200 + 50 = 500 ms): the service behind receives at most two calls per quote. If the retry has no budget,
@@ -179,13 +190,18 @@ within 500 ms.
   numbers go in [bundles](guides/bundles.md).
 - Adaptation that adds work or tunes itself toward an objective, such as the estimated chance that an attempt succeeds.
 - Choosing a set of policies at run time: the layers are compiled, and configuration changes only their values.
-- Built-in controllers without published evidence for concurrency limits, such as PID or model-predictive control: MPC
-  needs a model of the system that the library does not have. A team can plug in its own (R3-ADAPT-4).
+- Built-in PID or model-predictive controllers. Feedback control of a concurrency limit is published (Diao et al.,
+  Hellerstein et al.), but each design relies on a model identified for one system, and its guarantees hold near that
+  model; the library has none, which is why overload controllers such as SEDA's chose AIMD (Welsh and Culler). A team
+  can plug in its own (R3-ADAPT-4).
 - A constraint solver: the contract's clauses are checked with arithmetic.
-- Monte Carlo over latency and failure distributions: its results are the distributions someone assumed. R3-SIM-1
-  enumerates the worst case instead.
+- Queueing models, Monte Carlo and simulation of a system. They are the tool for metastable failures (Isaacs et al.),
+  but their results depend on rates and distributions the library does not have. The plan's documented format is their
+  input (R2-PLAN-1); R3-SIM-1 enumerates the worst case of one call.
 
 ## Sources :id=sources
+
+Industry:
 
 - Google, *Site Reliability Engineering*, "Addressing Cascading Failures":
   https://sre.google/sre-book/addressing-cascading-failures/
@@ -193,23 +209,61 @@ within 500 ms.
   https://builder.aws.com/content/3EumjoZascWd1oZiEgL8ORlv3qE/timeouts-retries-and-backoff-with-jitter
 - M. Brooker, "Fixing retries with token buckets and circuit breakers" and "What is backoff for?":
   https://brooker.co.za/blog/2022/02/28/retries.html and https://brooker.co.za/blog/2022/08/11/backoff.html
-- L. Huang et al., "Metastable Failures in the Wild", OSDI 2022:
-  https://www.usenix.org/conference/osdi22/presentation/huang-lexiang
-- B. Stoica et al., retry bugs and the WASABI tool, SOSP 2024: https://github.com/bastoica/wasabi
-- T. Dai et al., TFix+ and the study of timeout bugs in cloud systems: https://arxiv.org/abs/2110.04101
 - gRPC A6, client retries and retry throttling: https://github.com/grpc/proposal/blob/master/A6-client-retries.md
-- Polly telemetry, and the checks of .NET's HTTP resilience handler: https://www.pollydocs.org/advanced/telemetry.html
+- Polly telemetry, and .NET's HTTP resilience handler: https://www.pollydocs.org/advanced/telemetry.html
   and https://learn.microsoft.com/en-us/dotnet/core/resilience/http-resilience
-- The checks of .NET's HTTP resilience handler, in its source:
+- The checks of .NET's standard HTTP resilience handler, in its source:
   https://source.dot.net/Microsoft.Extensions.Http.Resilience/Resilience/Internal/Validators/HttpStandardResilienceOptionsCustomValidator.cs.html
 - protobuf, `MethodOptions.idempotency_level`:
   https://protobuf.dev/reference/java/api-docs/com/google/protobuf/DescriptorProtos.MethodOptions.IdempotencyLevel.html
-- Retry modes of the AWS SDKs, and the adaptive one marked experimental:
+- Retry modes of the AWS SDKs, and when adaptive mode is not recommended:
   https://docs.aws.amazon.com/sdkref/latest/guide/feature-retry-behavior.html and
   https://docs.aws.amazon.com/general/latest/gr/api-retries.html
-- Envoy's adaptive concurrency filter:
-  https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/adaptive_concurrency_filter
 - Netflix concurrency-limits, Gradient2, AIMD and the `Limit` interface: https://github.com/Netflix/concurrency-limits
 - Finagle, retry budgets and timeouts: https://twitter.github.io/finagle/guide/Clients.html
 - OpenTelemetry HTTP semantic conventions (`http.request.resend_count`):
   https://opentelemetry.io/docs/specs/semconv/http/http-spans/
+
+Research:
+
+- L. Huang et al., "Metastable Failures in the Wild", OSDI 2022:
+  https://www.usenix.org/conference/osdi22/presentation/huang-lexiang
+- R. Isaacs, P. Alvaro et al., "Analyzing Metastable Failures", HotOS 2025:
+  https://doi.org/10.1145/3713082.3730380
+- B. Stoica et al., "If At First You Don't Succeed, Try, Try, Again…?" (WASABI), SOSP 2024: https://doi.org/10.1145/3694715.3695971 and
+  https://github.com/bastoica/wasabi
+- Y. Qian, W. Fan, L. Tan, Y. Zhang, "Vicious Cycles in Distributed Software Systems", ASE 2023:
+  https://www.cs.purdue.edu/homes/lintan/publications/vc-ase23.pdf
+- T. Dai, J. He, X. Gu, S. Lu, "Understanding Real-World Timeout Problems in Cloud Server Systems", IC2E 2018:
+  https://tingdai.github.io/files/understanding_IC2E18.pdf
+- J. He, T. Dai, X. Gu, TFix+, timeout bugs fixed by drill-down analysis: https://arxiv.org/abs/2110.04101
+- C. Lou, P. Huang, S. Smith, "Understanding, Detecting and Localizing Partial Failures in Large System Software",
+  NSDI 2020: https://www.usenix.org/conference/nsdi20/presentation/lou
+- P. Huang et al., "Gray Failure: The Achilles' Heel of Cloud-Scale Systems", HotOS 2017:
+  https://doi.org/10.1145/3102980.3103005
+- D. Yuan et al., "Simple Testing Can Prevent Most Critical Failures", OSDI 2014:
+  https://www.usenix.org/conference/osdi14/technical-sessions/presentation/yuan
+- T. Xu et al., "Early Detection of Configuration Errors to Reduce Failure Damage" (PCheck), OSDI 2016:
+  https://www.usenix.org/conference/osdi16/technical-sessions/presentation/xu
+- X. Sun et al., "Testing Configuration Changes in Context to Prevent Production Failures" (ctest), OSDI 2020:
+  https://www.usenix.org/conference/osdi20/presentation/sun
+- Q. Chen et al., "Understanding and Discovering Software Configuration Dependencies in Cloud and Datacenter Systems"
+  (cDep), ESEC/FSE 2020: https://tianyin.github.io/pub/cdep.pdf
+- C. S. Meiklejohn et al., "Service-Level Fault Injection Testing" (Filibuster), SoCC 2021:
+  https://doi.org/10.1145/3472883.3487005
+- I. Cho et al., "Overload Control for µs-scale RPCs with Breakwater", OSDI 2020:
+  https://www.usenix.org/conference/osdi20/presentation/cho
+- V. Arun, M. Alizadeh, H. Balakrishnan, "Starvation in End-to-End Congestion Control", SIGCOMM 2022:
+  https://people.csail.mit.edu/venkatar/cc-starvation.pdf
+- M. Welsh, D. Culler, "Adaptive Overload Control for Busy Internet Servers", USITS 2003:
+  https://www.usenix.org/legacy/event/usits03/tech/full_papers/welsh/welsh_html/usits.html
+- Y. Diao et al., "Using MIMO Feedback Control to Enforce Policies for Interrelated Metrics With Application to the
+  Apache Web Server", NOMS 2002: https://cs.uwaterloo.ca/~brecht/servers/readings-new/noms2002_MIMO.pdf
+- J. L. Hellerstein, Y. Diao, S. Parekh, D. M. Tilbury, *Feedback Control of Computing Systems*, Wiley-IEEE Press, 2004.
+- M. Lécuyer et al., "Harvesting Randomness to Optimize Distributed Systems", HotNets 2017:
+  https://sidsen.azurewebsites.net/papers/harvest-hotnets17.pdf
+- A. Alomar et al., "CausalSim: A Causal Framework for Unbiased Trace-Driven Simulation", NSDI 2023:
+  https://www.usenix.org/conference/nsdi23/presentation/alomar
+- F. Y. Yan et al., "Learning in situ: a randomized experiment in video streaming" (Puffer), NSDI 2020:
+  https://www.usenix.org/conference/nsdi20/presentation/yan
+- Y. Wang et al., "SOL: Safe On-Node Learning in Cloud Platforms", ASPLOS 2022: https://arxiv.org/abs/2201.10477
