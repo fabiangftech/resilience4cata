@@ -8,7 +8,8 @@
  * - <div class="r4c-facts"> + one-row table: the spec strip of policy pages
  * - Mermaid fences, themed from the CSS tokens, re-rendered when the theme changes
  * - breadcrumbs, policy icon in the title, lede, right-hand "On this page", prev/next, "Edit this page"
- * - landing pages (/en/, /es/, /pt/, /zh/): no sidebar, full width, interactive "compile" panel and chart
+ * - landing pages (/en/, /es/, /pt/, /zh/): no sidebar, full width, the breaker board (switches that rewrite the
+ *   generated class, COMPOSE) and install tabs
  */
 (function () {
   'use strict';
@@ -435,54 +436,210 @@
     article.appendChild(out);
   }
 
+  // <compose> The landing page's breaker panel: the class the processor writes for PaymentClient.charge with the
+  // switched-on policies. Each layer is a template copied from the processor's real output (1.4.0); the composition
+  // (outermost layer inlined in the public method, one private method per further layer, a fallback folded into a
+  // retry's give-up branch) is checked against the processor for all 127 combinations of the seven sync policies.
+  var COMPOSE = (function () {
+    var ORDER = ['fallback', 'retry', 'cb', 'rateLimiter', 'adaptive', 'timeout', 'bulkhead'];
+    var NAME = { fallback: 'fallback', retry: 'retry', cb: 'circuitBreaker', rateLimiter: 'rateLimiter',
+      adaptive: 'adaptiveLimit', timeout: 'timeout', bulkhead: 'bulkhead' };
+    var TYPE = { fallback: 'FallbackPolicy', retry: 'RetryPolicy', cb: 'CircuitBreakerPolicy', rateLimiter: 'RateLimiterPolicy',
+      adaptive: 'AdaptiveLimitPolicy', timeout: 'TimeoutPolicy', bulkhead: 'BulkheadPolicy' };
+    var ANNOTATION = { fallback: '@Fallback(method = "pending")', retry: '@Retry(maxAttempts = 3, delay = "200ms")',
+      cb: '@CircuitBreaker', rateLimiter: '@RateLimiter(permits = 100, period = "1s")', adaptive: '@AdaptiveLimit',
+      timeout: '@Timeout("2s")', bulkhead: '@Bulkhead(maxConcurrent = 20)' };
+    function ind(lines, n) { var p = new Array(n + 1).join(' '); return lines.map(function (l) { return l ? p + l : l; }); }
+    function fallbackCatch(t) {
+      return ['if (!this.fallback0.handles(r4c$e)) {', '    throw r4c$e;', '}',
+        'if (r4c$e instanceof ' + t.E + ' r4c$f0) {', '    return this.delegate.pending(p0, r4c$f0);', '}', 'throw r4c$e;'];
+    }
+    // The statements of one layer, `next` being the call to the layer inside it.
+    function body(layer, next, t, withFallback) {
+      var P = t.P, R = t.R;
+      switch (layer) {
+        case 'fallback':
+          return ['try {', '    return ' + next + ';', '} catch (' + t.T + ' r4c$e) {'].concat(ind(fallbackCatch(t), 4), ['}']);
+        case 'retry':
+          return ['final ' + P + 'RetryPolicy r4c$retry = this.retry0;', 'final long r4c$start = r4c$retry.start();',
+            'int r4c$attempts = 0;', 'while (true) {', '    try {', '        final ' + R + ' r4c$value = ' + next + ';',
+            '        if (r4c$start != 0L) {', '            r4c$retry.onSuccess(r4c$attempts, r4c$start);', '        }',
+            '        return r4c$value;', '    } catch (' + t.T + ' r4c$e) {',
+            '        final long r4c$delay = r4c$retry.onFailure(++r4c$attempts, r4c$e, r4c$start);',
+            '        if (r4c$delay < 0 || !r4c$retry.pause(r4c$delay, r4c$attempts, r4c$start)) {']
+            .concat(ind(withFallback ? fallbackCatch(t) : ['throw r4c$e;'], 12), ['        }', '    }', '}']);
+        case 'cb':
+          return ['final ' + P + 'CircuitBreakerPolicy r4c$cb = this.circuitBreaker0;', 'final long r4c$token = r4c$cb.acquire();',
+            'if (r4c$token < 0) {', '    throw r4c$cb.rejection();', '}', 'final long r4c$started = r4c$cb.startTimer();', 'try {',
+            '    final ' + R + ' r4c$result = ' + next + ';', '    r4c$cb.onSuccess(r4c$token, r4c$started);', '    return r4c$result;',
+            '} catch (' + t.T + ' r4c$e) {', '    r4c$cb.onFailure(r4c$token, r4c$started, r4c$e);', '    throw r4c$e;', '}'];
+        case 'rateLimiter':
+          return ['final ' + P + 'RateLimiterPolicy r4c$rateLimiter = this.rateLimiter0;', 'if (!r4c$rateLimiter.tryAcquire()) {',
+            '    throw r4c$rateLimiter.rejection();', '}', 'return ' + next + ';'];
+        case 'adaptive':
+          return ['final ' + P + 'AdaptiveLimitPolicy r4c$adaptiveLimit = this.adaptiveLimit0;',
+            'final long r4c$start = r4c$adaptiveLimit.acquire();', 'final ' + R + ' r4c$result;', 'try {', '    r4c$result = ' + next + ';',
+            '} catch (' + t.T + ' r4c$e) {', '    r4c$adaptiveLimit.onFailure(r4c$start, r4c$e);', '    throw r4c$e;', '}',
+            'r4c$adaptiveLimit.onSuccess(r4c$start);', 'return r4c$result;'];
+        case 'timeout':
+          return ['final ' + P + 'TimeoutPolicy r4c$timeout = this.timeout0;',
+            'final ' + P + 'TimeoutPolicy.Scope r4c$scope = r4c$timeout.enter();', 'final ' + R + ' r4c$result;', 'try {',
+            '    r4c$result = ' + next + ';', '} catch (' + t.T + ' r4c$e) {', '    r4c$timeout.failed(r4c$scope, r4c$e);', '    throw r4c$e;', '}',
+            'r4c$timeout.succeeded(r4c$scope);', 'return r4c$result;'];
+        case 'bulkhead':
+          return ['final ' + P + 'BulkheadPolicy r4c$bulkhead = this.bulkhead0;', 'if (!r4c$bulkhead.tryEnter()) {',
+            '    throw r4c$bulkhead.rejection();', '}', 'try {', '    return ' + next + ';', '} finally {', '    r4c$bulkhead.exit();', '}'];
+      }
+    }
+    /*
+     * The members of the generated class for the given layers, as blocks of lines: {layer, lines}. `t` names the
+     * types: R(eceipt), O(rder), T(hrowable), E(xception), P (the policies' package prefix), I (the interface).
+     */
+    function members(on, t) {
+      var layers = ORDER.filter(function (l) { return on.indexOf(l) >= 0; });
+      if (!layers.length) return [];
+      var blocks = [{ layer: null, lines: ['private final ' + t.I + ' delegate;'].concat(layers.map(function (l) {
+        return 'private final ' + t.P + TYPE[l] + ' ' + NAME[l] + '0;';
+      })) }];
+      // Methods: the public one holds the first layer (and a retry right after a fallback); each other layer is its own.
+      var groups = [], i = 0;
+      while (i < layers.length) {
+        if (layers[i] === 'fallback' && layers[i + 1] === 'retry') { groups.push(['fallback', 'retry']); i += 2; }
+        else groups.push([layers[i++]]);
+      }
+      groups.forEach(function (g, k) {
+        var inner = groups[k + 1];
+        var next = inner ? 'this.r4c$' + NAME[inner[inner.length - 1]] + '0(p0)' : 'this.delegate.charge(p0)';
+        var main = g[g.length - 1];
+        var head = k === 0 ? ['@Override', 'public ' + t.R + ' charge(' + t.O + ' p0) {']
+          : ['private ' + t.R + ' r4c$' + NAME[main] + '0(' + t.O + ' p0) {'];
+        blocks.push({ layer: main, also: g.length > 1 ? g[0] : null,
+          lines: head.concat(ind(body(main, next, t, g.length > 1), 4), ['}']) });
+      });
+      if (on.indexOf('fallback') >= 0) {
+        blocks.push({ layer: null, lines: ['@Override', 'public ' + t.R + ' pending(' + t.O + ' p0, ' + t.E + ' p1) {',
+          '    return this.delegate.pending(p0, p1);', '}'] });
+      }
+      return blocks;
+    }
+    var KW = /^(public|private|final|class|interface|implements|return|this|new|try|catch|finally|throw|if|while|true|false|int|long|default|instanceof)$/;
+    function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+    // Java syntax colours, with the classes of the landing page's other code.
+    function hl(line) {
+      return line.replace(/(\/\/.*$)|("(?:[^"\\]|\\.)*")|(@\w+)|([A-Za-z_$][\w$]*(?:\.[A-Z][\w$]*)*)|(\d+L?)|([^"@\/\w$]+|\/)/g,
+        function (all, c, s, a, id, n, other) {
+          if (c) return '<span class="c">' + esc(c) + '</span>';
+          if (s) return '<span class="s">' + esc(s) + '</span>';
+          if (a) return '<span class="a">' + a + '</span>';
+          if (id) return KW.test(id) ? '<span class="k">' + id + '</span>' : /^[A-Z]/.test(id) ? '<span class="t">' + id + '</span>' : id;
+          if (n) return '<span class="n">' + n + '</span>';
+          return esc(other || all);
+        });
+    }
+    var SHORT = { R: 'Receipt', O: 'Order', T: 'Throwable', E: 'Exception', P: '', I: 'PaymentClient' };
+    function on(list) { return ORDER.filter(function (l) { return list.indexOf(l) >= 0; }); }
+    // The "You write" pane: the interface, each annotation focusable and tied to its layer.
+    function sourceHtml(list) {
+      var layers = on(list), out = ['<span class="k">public interface</span> <span class="t">PaymentClient</span> {', ''];
+      layers.forEach(function (l) {
+        out.push('    <span class="hot" tabindex="0" data-layer="' + l + '">' + hl(ANNOTATION[l]) + '</span>');
+      });
+      out.push('    ' + hl('Receipt charge(Order order);'));
+      if (layers.indexOf('fallback') >= 0) {
+        out.push('', hl('    default Receipt pending(Order order, Exception failure) {'),
+          hl('        return Receipt.pending(order);'), '    }');
+      }
+      return out.concat(['}', '', hl('// once, at startup'), hl('ResilienceRegistry registry ='),
+        hl('        ResilienceRegistry.builder().build();'), hl('PaymentClient client = Resilient.of('),
+        hl('        PaymentClient.class, new HttpPaymentClient(), registry);'), '', hl('client.charge(order);')]).join('\n');
+    }
+    // The "The processor writes" pane, abridged: short type names and the constructor left out.
+    function generatedHtml(list) {
+      var blocks = members(list, SHORT);
+      if (!blocks.length) return '';
+      var out = [hl('// Generated by the resilience4cata annotation processor. Do not edit.'),
+        hl('public final class PaymentClient$Resilient implements PaymentClient {'), ''], lastIsLayer = false;
+      blocks.forEach(function (b, i) {
+        lastIsLayer = !!b.layer;
+        var lines = ind(b.lines, 4).map(hl);
+        if (i === 0) lines.push('    ' + hl('// … constructor: each policy resolved once from the registry'));
+        if (b.layer) {
+          out.push('<span class="blk" data-layer="' + b.layer + '"' + (b.also ? ' data-also="' + b.also + '"' : '') + '>' +
+            lines.join('\n') + '\n</span>');
+        } else {
+          out.push(lines.join('\n') + '\n');
+        }
+      });
+      // A .blk is display: block, so the line feed that ends it already ends its last line: one more would show
+      // as an empty line before the closing brace.
+      return out.join('\n').replace(/\n+$/, '') + (lastIsLayer ? '}' : '\n}');
+    }
+    return { ORDER: ORDER, ANNOTATION: ANNOTATION, members: members, indent: ind, sourceHtml: sourceHtml, generatedHtml: generatedHtml };
+  })();
+  // </compose>
+
   // ---------------------------------------------------------------- landing page behaviour
   function initLanding(article) {
-    var box = $('.r4c-compile', article);
-    if (box) {
-      var gen = $('.r4c-pane-gen pre', box);
-      var buttons = $$('.r4c-chain button', box);
+    var board = $('.r4c-board', article);
+    if (board) {
+      var compile = $('.r4c-compile', board);
+      var srcPre = $('.r4c-pane-src pre', board), gen = $('.r4c-pane-gen pre', board), empty = $('.r4c-empty', board);
+      var switches = $$('.mcb[role="switch"]', board);
       var smooth = !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+      var on = function () {
+        return switches.filter(function (b) { return b.getAttribute('aria-checked') === 'true'; })
+          .map(function (b) { return b.getAttribute('data-layer'); });
+      };
+      var reveal = function (layer) {
+        var blk = gen && $('.blk[data-layer="' + layer + '"], .blk[data-also="' + layer + '"]', gen);
+        if (blk) gen.scrollTo({ top: blk.offsetTop - 12, behavior: smooth ? 'smooth' : 'auto' });
+        return blk;
+      };
       var activate = function (layer, scroll) {
-        if (layer) box.setAttribute('data-active', layer); else box.removeAttribute('data-active');
-        buttons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-layer') === layer)); });
-        if (layer && scroll && gen) {
-          var blk = $('.blk[data-layer="' + layer + '"]', gen);
-          if (blk) gen.scrollTo({ top: blk.offsetTop - 12, behavior: smooth ? 'smooth' : 'auto' });
+        if (layer) board.setAttribute('data-active', layer); else board.removeAttribute('data-active');
+        if (layer && scroll) reveal(layer);
+      };
+      // Hovering or focusing an annotation, a breaker or a generated method lights the other two.
+      var wire = function () {
+        $$('.hot', srcPre).forEach(function (h) {
+          var l = h.getAttribute('data-layer');
+          h.addEventListener('mouseenter', function () { activate(l, true); });
+          h.addEventListener('focus', function () { activate(l, true); });
+          h.addEventListener('mouseleave', function () { activate(null); });
+          h.addEventListener('blur', function () { activate(null); });
+        });
+        $$('.blk', gen).forEach(function (blk) {
+          blk.addEventListener('mouseenter', function () { activate(blk.getAttribute('data-layer'), false); });
+          blk.addEventListener('mouseleave', function () { activate(null); });
+        });
+      };
+      var render = function (changed) {
+        var list = on();
+        compile.setAttribute('data-on', list.join(' '));
+        srcPre.innerHTML = COMPOSE.sourceHtml(list);
+        var html = COMPOSE.generatedHtml(list);
+        gen.hidden = !html;
+        empty.hidden = !!html;
+        gen.innerHTML = html;
+        wire();
+        if (changed && list.indexOf(changed) >= 0) {
+          var blk = reveal(changed);
+          if (blk) blk.classList.add('fresh');
+          var hot = $('.hot[data-layer="' + changed + '"]', srcPre);
+          if (hot) hot.classList.add('fresh');
         }
       };
-      $$('.hot', box).forEach(function (h) {
-        var l = h.getAttribute('data-layer');
-        h.addEventListener('mouseenter', function () { activate(l, true); });
-        h.addEventListener('focus', function () { activate(l, true); });
-        h.addEventListener('mouseleave', function () { activate(null); });
-        h.addEventListener('blur', function () { activate(null); });
-      });
-      buttons.forEach(function (b) {
+      switches.forEach(function (b) {
+        var l = b.getAttribute('data-layer');
         b.addEventListener('click', function () {
-          var l = b.getAttribute('data-layer');
-          activate(box.getAttribute('data-active') === l ? null : l, true);
+          b.setAttribute('aria-checked', String(b.getAttribute('aria-checked') !== 'true'));
+          render(l);
         });
+        b.addEventListener('mouseenter', function () { if (b.getAttribute('aria-checked') === 'true') activate(l, true); });
+        b.addEventListener('mouseleave', function () { activate(null); });
       });
-      $$('.blk', box).forEach(function (blk) {
-        blk.addEventListener('mouseenter', function () { activate(blk.getAttribute('data-layer'), false); });
-        blk.addEventListener('mouseleave', function () { activate(null); });
-      });
-    }
-    var chart = $('.r4c-chart', article);
-    if (chart) {
-      var tip = $('.r4c-chart-tip', chart);
-      $$('.bar', chart).forEach(function (bar) {
-        var show = function () {
-          var c = chart.getBoundingClientRect(), r = bar.getBoundingClientRect();
-          tip.textContent = bar.getAttribute('data-tip');
-          tip.hidden = false;
-          tip.style.left = Math.max(0, Math.min(r.left - c.left, c.width - 270)) + 'px';
-          tip.style.top = (r.top - c.top - 36) + 'px';
-        };
-        var hide = function () { tip.hidden = true; };
-        bar.addEventListener('mouseenter', show); bar.addEventListener('focus', show);
-        bar.addEventListener('mouseleave', hide); bar.addEventListener('blur', hide);
-      });
+      // The page arrives with the static default; render once so the panes match the switches exactly.
+      render(null);
     }
     $$('.r4c-install', article).forEach(function (group) {
       var tabs = $$('[role="tab"]', group);

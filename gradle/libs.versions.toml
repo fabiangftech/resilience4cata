@@ -84,6 +84,8 @@ lombok = "1.18.48"
 
 # The documentation site's pre-renderer (the unpublished site module).
 commonmark = "0.33.0"
+# Test-only, in site: runs the landing page's COMPOSE (docs/_media/r4c.js) against the processor, without Node.
+rhino = "1.9.2"
 
 [libraries]
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
@@ -238,6 +240,7 @@ micronaut-retry = { module = "io.micronaut:micronaut-retry" }
 micronaut-data-tx = { module = "io.micronaut.data:micronaut-data-tx" }
 commonmark = { module = "org.commonmark:commonmark", version.ref = "commonmark" }
 commonmark-ext-gfm-tables = { module = "org.commonmark:commonmark-ext-gfm-tables", version.ref = "commonmark" }
+rhino = { module = "org.mozilla:rhino", version.ref = "rhino" }
 
 [plugins]
 # The official Quarkus Gradle plugin, applied only by the unpublished quarkus:it project (its tests need the

@@ -572,7 +572,7 @@ section.content {
 .r4c-home section:nth-of-type(even) { background: var(--surface-2); }
 .r4c-home section:nth-of-type(even) .why pre { background: var(--bg); }
 .r4c-home h1, .r4c-home h2, .r4c-home h3 { margin: 0; }
-.r4c-home .h2 { font-size: clamp(30px, 3.4vw, 42px); max-width: 24ch; }
+.r4c-home .h2 { font-size: clamp(30px, 3.4vw, 42px); max-width: 32ch; text-wrap: balance; }
 .r4c-home .lead { font-size: 18px; color: var(--ink-2); max-width: 62ch; margin: var(--s3) 0 0; }
 .r4c-home p { margin: 0; }
 .r4c-home pre { margin: 0; overflow-x: auto; padding: var(--s4) var(--s5); line-height: 1.6; color: var(--code-ink); tab-size: 4;
@@ -591,61 +591,96 @@ section.content {
 .r4c-home .btn-quiet { color: var(--ink); border-color: var(--rule-strong); background: var(--surface); }
 .r4c-home .btn-quiet:hover { border-color: var(--ink-2); }
 
-/* hero */
+/* hero: the headline and its pitch side by side, then the breaker board */
 .r4c-home .hero { padding-block: var(--s8) var(--s7); }
-.r4c-home .hero-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: var(--s7); align-items: end; }
-/* Wide screens: the headline spans the hero, and the install box sits next to the text under it, top-aligned with
-   it, instead of floating low on the right beside the headline. */
-@media (min-width: 861px) {
-  .r4c-home .hero-top { row-gap: 0; align-items: start; }
-  .r4c-home .hero-top > div:first-child { display: contents; }
-  .r4c-home .hero-top > div:first-child > * { grid-column: 1; }
-  .r4c-home .hero-top > div:first-child > h1 { grid-column: 1; grid-row: 1; }
-  .r4c-home .hero-top > .r4c-circuit { grid-column: 2; grid-row: 1; align-self: end; }
-  .r4c-home .hero-top > div:last-child { grid-column: 2; grid-row: 2 / span 3; margin-top: var(--s5); }
-}
-
-/* The hero's call path: a call wired through three breakers to the real client. One sequence on load: the
-   breakers close one after another, then the current runs to the client. The base styles are the final state,
-   so without animation (reduced motion) the circuit is simply closed. */
-.r4c-circuit { margin: 0; }
-.r4c-circuit svg { display: block; width: 100%; height: auto; overflow: visible; }
-.r4c-circuit .box { fill: var(--surface); stroke: var(--rule-strong); stroke-width: 1.5; }
-.r4c-circuit .wire { stroke: var(--rule-strong); stroke-width: 3.5; fill: none; }
-.r4c-circuit .lit { stroke: var(--signal); stroke-width: 3.5; fill: none; stroke-dasharray: 544; stroke-dashoffset: 0; }
-.r4c-circuit .src { fill: var(--ink); }
-.r4c-circuit .pin { fill: var(--surface); stroke: var(--ink); stroke-width: 2.5; }
-.r4c-circuit .lever { stroke: var(--signal); stroke-width: 6; stroke-linecap: round; }
-.r4c-circuit .lbl { font: 600 16px var(--font-mono); fill: var(--code-annot); }
-.r4c-circuit .ns { font: 500 13px var(--font-mono); fill: var(--ink-2); }
-.r4c-circuit .end { font: 500 12px var(--font-mono); fill: var(--ink-3); }
-.r4c-circuit .dst { fill: var(--surface); stroke: var(--ink-2); stroke-width: 2; }
-.r4c-circuit .ok { fill: none; stroke: var(--closed); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
-.r4c-circuit .pulse { fill: var(--signal); opacity: 0; filter: drop-shadow(0 0 6px var(--signal)); }
-.r4c-circuit figcaption { margin-top: var(--s3); font-size: 13px; color: var(--ink-3); text-align: right; }
-/* On a phone the labels would shrink below legibility; the same figures are in the benchmark chart further down. */
-@media (max-width: 520px) { .r4c-circuit { display: none; } }
-@media (prefers-reduced-motion: no-preference) {
-  .r4c-circuit .lever { animation: r4c-close .45s cubic-bezier(.3, 1.6, .5, 1) calc(.35s + var(--i) * .3s) backwards; }
-  .r4c-circuit .lit { animation: r4c-flow 1.2s linear 1.5s backwards; }
-  .r4c-circuit .pulse { animation: r4c-pulse 1.2s linear 1.5s; }
-  .r4c-circuit .ok { stroke-dasharray: 40; animation: r4c-ok .3s ease-out 2.7s backwards; }
-  .r4c-circuit .dst { animation: r4c-dst .3s ease-out 2.7s backwards; }
-}
-@keyframes r4c-close { from { transform: rotate(-38deg); stroke: var(--ink-3); } }
-@keyframes r4c-flow { from { stroke-dashoffset: 544; } }
-@keyframes r4c-pulse { 0% { opacity: 0; transform: none; } 6%, 94% { opacity: 1; } 100% { opacity: 0; transform: translateX(544px); } }
-@keyframes r4c-ok { from { stroke-dashoffset: 40; } }
-@keyframes r4c-dst { from { stroke: var(--rule-strong); } }
-.r4c-home .hero h1 { font-size: clamp(48px, 7.2vw, 96px); font-weight: 700; line-height: 0.95; letter-spacing: -0.02em; }
-/* Chinese has no spaces to break at: a size at which each line of the headline fits its half of the hero. */
-.r4c-home .hero h1:lang(zh) { font-size: clamp(40px, 5.2vw, 76px); line-height: 1.1; word-break: keep-all; }
-.r4c-home .hero .sub { font-size: 19px; line-height: 1.55; color: var(--ink-2); max-width: 46ch; margin: var(--s5) 0; }
+.r4c-home .hero-head { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: var(--s5) var(--s7); align-items: end; }
+.r4c-home .hero h1 { font-size: clamp(52px, 8.4vw, 124px); font-weight: 700; line-height: 0.9; letter-spacing: -0.025em; }
+/* Chinese has no spaces to break at: a size at which each line of the headline fits its column. */
+.r4c-home .hero h1:lang(zh) { font-size: clamp(44px, 6.4vw, 96px); line-height: 1.05; word-break: keep-all; }
+.r4c-home .hero .sub { font-size: 19px; line-height: 1.55; color: var(--ink-2); max-width: 46ch; margin: 0 0 var(--s5); }
 .r4c-home .ctas { display: flex; flex-wrap: wrap; gap: var(--s3); }
-.r4c-home .facts { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); margin: var(--s5) 0 0; padding: 0; list-style: none;
+.r4c-home .facts { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); margin: var(--s6) 0 0; padding: 0; list-style: none;
   font-size: 14px; color: var(--ink-2); }
 .r4c-home .facts li { display: flex; align-items: center; gap: 6px; margin: 0; }
 .r4c-home .facts svg { width: 14px; height: 14px; color: var(--closed); }
+
+/* The board: a row of miniature circuit breakers, one per policy, above the code they produce. Left to right is
+   the policy order, outermost first. Switching one rewrites both panes (r4c.js, COMPOSE). */
+.r4c-board { --mcb-case: var(--surface); --mcb-slot: var(--surface-gen); --mcb-off: var(--ink-3);
+  margin-top: var(--s6); border: 1px solid var(--rule-strong); border-radius: 10px; background: var(--surface-2); overflow: hidden; }
+.r4c-rail { padding: var(--s5) var(--s5) var(--s4); border-bottom: 1px solid var(--rule-strong); }
+.r4c-rail-cap { font-size: 14px; color: var(--ink-2); margin: 0 0 var(--s4); max-width: 80ch; }
+.r4c-modules { position: relative; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; padding-bottom: 20px; }
+/* the DIN rail the breakers clip onto */
+.r4c-modules::before { content: ""; position: absolute; left: -8px; right: -8px; top: calc(34px + 50px - 9px); height: 18px; border-radius: 2px;
+  background: repeating-linear-gradient(to right, var(--rule-strong) 0 26px, transparent 26px 34px) center / 100% 6px no-repeat, var(--rule);
+  pointer-events: none; }
+.mcb { position: relative; display: grid; grid-template-rows: 34px auto; justify-items: center; gap: 0; min-width: 0; padding: 0;
+  font: inherit; color: var(--ink); background: none; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.mcb[aria-disabled="true"] { cursor: default; }
+.mcb-name { align-self: end; padding-bottom: 6px; font: 500 13.5px/1.15 var(--font-mono); text-align: center; color: var(--code-annot);
+  overflow-wrap: anywhere; }
+.mcb[aria-checked="false"] .mcb-name, .mcb[aria-disabled="true"] .mcb-name { color: var(--ink-3); }
+.mcb-case { position: relative; width: min(100%, 92px); height: 100px; display: grid; grid-template-rows: 1fr auto 1fr; justify-items: center;
+  align-items: center; background: var(--mcb-case); border: 1px solid var(--rule-strong); border-radius: 6px;
+  box-shadow: inset 0 -3px 0 var(--rule); }
+.mcb-mark { font: 600 11px/1 var(--font-body); color: var(--ink-3); }
+.mcb-mark:first-child { align-self: end; padding-bottom: 3px; } .mcb-mark:last-child { align-self: start; padding-top: 3px; }
+.mcb-slot { position: relative; width: 26px; height: 46px; border-radius: 4px; background: var(--mcb-slot); box-shadow: inset 0 1px 3px var(--scroll-shade); }
+.mcb-lever { position: absolute; left: 2px; right: 2px; top: 2px; height: 22px; border-radius: 3px; background: var(--signal);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--signal) 60%, #000); transition: transform .18s cubic-bezier(.3, 1.5, .5, 1), background-color .18s; }
+.mcb[aria-checked="false"] .mcb-lever, .mcb[aria-disabled="true"] .mcb-lever { transform: translateY(18px); background: var(--mcb-off);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--mcb-off) 60%, #000); }
+.mcb[aria-disabled="true"] .mcb-case { opacity: .55; }
+.mcb-note { position: absolute; top: calc(34px + 100px + 4px); left: 0; right: 0; font-size: 11.5px; line-height: 1.2; color: var(--ink-3); text-align: center; }
+.mcb:not([aria-disabled]):hover .mcb-case { border-color: var(--ink-2); }
+.mcb:focus-visible { outline: none; }
+.mcb:focus-visible .mcb-case { outline: 2px solid var(--signal); outline-offset: 2px; }
+.r4c-board[data-active] .mcb[data-layer] .mcb-case { transition: border-color .15s; }
+.r4c-flow { display: flex; align-items: center; gap: var(--s3); margin: var(--s2) 0 0; font-size: 12px; color: var(--ink-3); }
+.r4c-flow code { font-size: 12px; background: none; border: 0; padding: 0; color: var(--ink-2); white-space: nowrap; }
+.r4c-flow-line { flex: 1; height: 2px; background: var(--rule-strong); position: relative; }
+.r4c-flow-line::after { content: ""; position: absolute; right: -1px; top: -4px; border: 5px solid transparent; border-left: 7px solid var(--rule-strong); border-right: 0; }
+
+/* the compile panel, under the breakers */
+.r4c-compile { display: grid; grid-template-columns: fit-content(44%) 92px minmax(0, 1fr); background: var(--surface); }
+.r4c-pane { min-width: 0; display: flex; flex-direction: column; }
+.r4c-pane-head { display: flex; align-items: baseline; gap: var(--s3); padding: var(--s3) var(--s4);
+  border-bottom: 1px solid var(--rule); font-size: 13px; color: var(--ink-2); }
+.r4c-pane-head strong { font: 600 16px var(--font-display); color: var(--ink); letter-spacing: 0.01em; }
+.r4c-pane-head code { margin-left: auto; }
+.r4c-pane pre { flex: 1; }
+.r4c-pane-src pre { background: var(--surface-2); }
+.r4c-pane-gen { background: var(--surface-gen); position: relative; }
+.r4c-pane-gen pre { flex: none; height: 520px; overflow: auto; position: relative; color: color-mix(in srgb, var(--code-ink) 82%, var(--surface-gen)); }
+.r4c-pane-gen pre[hidden] { display: none; }
+.r4c-empty { flex: none; margin: 0; padding: var(--s6) var(--s5); color: var(--ink-2); font-size: 15px; height: 520px; }
+.r4c-empty[hidden] { display: none; }
+.r4c-compile .hot { cursor: default; border-radius: 2px; }
+.r4c-compile .hot:focus-visible { outline-offset: 0; }
+.r4c-compile .blk { display: block; border-left: 3px solid transparent; margin-left: -12px; padding-left: 9px; transition: background .15s, border-color .15s; }
+.r4c-board[data-active="fallback"] .blk[data-also="fallback"],
+.r4c-board[data-active="fallback"] .blk[data-layer="fallback"], .r4c-board[data-active="retry"] .blk[data-layer="retry"],
+.r4c-board[data-active="cb"] .blk[data-layer="cb"], .r4c-board[data-active="rateLimiter"] .blk[data-layer="rateLimiter"],
+.r4c-board[data-active="adaptive"] .blk[data-layer="adaptive"], .r4c-board[data-active="timeout"] .blk[data-layer="timeout"],
+.r4c-board[data-active="bulkhead"] .blk[data-layer="bulkhead"] { background: var(--code-annot-bg); border-left-color: var(--signal); color: var(--code-ink); }
+.r4c-board[data-active="fallback"] .hot[data-layer="fallback"], .r4c-board[data-active="retry"] .hot[data-layer="retry"],
+.r4c-board[data-active="cb"] .hot[data-layer="cb"], .r4c-board[data-active="rateLimiter"] .hot[data-layer="rateLimiter"],
+.r4c-board[data-active="adaptive"] .hot[data-layer="adaptive"], .r4c-board[data-active="timeout"] .hot[data-layer="timeout"],
+.r4c-board[data-active="bulkhead"] .hot[data-layer="bulkhead"] { outline: 2px solid var(--signal); outline-offset: 1px; }
+/* a layer just switched on: its new lines flash once */
+@media (prefers-reduced-motion: no-preference) {
+  .r4c-compile .fresh { animation: r4c-fresh 1.4s ease-out; }
+}
+@keyframes r4c-fresh { from { background: color-mix(in srgb, var(--signal) 38%, transparent); } }
+.r4c-gutter { border-inline: 1px solid var(--rule); display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: var(--s3); padding: var(--s4) var(--s2); text-align: center; font-size: 12px; color: var(--ink-3); background: var(--bg); }
+.r4c-gutter svg { width: 64px; height: 120px; color: var(--ink-2); }
+.r4c-gutter b { font: 600 13px var(--font-mono); color: var(--ink); }
+.r4c-compile-note { grid-column: 1 / -1; margin: 0; padding: var(--s2) var(--s4); border-top: 1px solid var(--rule); font-size: 12.5px;
+  color: var(--ink-3); background: var(--surface); text-align: right; }
+
+/* install, a band of its own right after the hero */
 .r4c-install { background: var(--surface-2); border: 1px solid var(--rule); border-radius: var(--r-panel); position: relative; }
 .r4c-install-head { display: flex; align-items: center; border-bottom: 1px solid var(--rule); padding-right: 6px; }
 .r4c-install [role="tablist"] { display: flex; flex: 1; padding: 0 var(--s2); overflow-x: auto; }
@@ -658,40 +693,10 @@ section.content {
   border-radius: 4px; padding: 3px 8px; cursor: pointer; }
 .r4c-copy:hover { color: var(--ink); }
 .r4c-copy[data-done] { color: var(--closed); border-color: currentColor; }
-.r4c-home .install-note { font-size: 13px; color: var(--ink-3); margin: var(--s2) 0 0; }
 
-/* the compile panel */
-.r4c-compile { margin-top: var(--s7); display: grid; grid-template-columns: fit-content(44%) 92px minmax(0, 1fr);
-  border: 1px solid var(--rule-strong); border-radius: var(--r-panel); background: var(--surface); overflow: hidden; }
-.r4c-pane { min-width: 0; display: flex; flex-direction: column; }
-.r4c-pane-head { display: flex; align-items: baseline; gap: var(--s3); padding: var(--s3) var(--s4);
-  border-bottom: 1px solid var(--rule); font-size: 13px; color: var(--ink-2); }
-.r4c-pane-head strong { font: 600 16px var(--font-display); color: var(--ink); letter-spacing: 0.01em; }
-.r4c-pane-head code { margin-left: auto; }
-.r4c-pane pre { flex: 1; }
-.r4c-pane-src pre { background: var(--surface-2); }
-.r4c-pane-gen { background: var(--surface-gen); }
-.r4c-pane-gen pre { max-height: 560px; overflow: auto; position: relative; color: color-mix(in srgb, var(--code-ink) 82%, var(--surface-gen)); }
-.r4c-compile .hot { cursor: default; border-radius: 2px; }
-.r4c-compile .hot:focus-visible { outline-offset: 0; }
-.r4c-compile .blk { display: block; border-left: 3px solid transparent; margin-left: -12px; padding-left: 9px; transition: background .15s, border-color .15s; }
-.r4c-compile[data-active="retry"] .blk[data-layer="retry"],
-.r4c-compile[data-active="cb"] .blk[data-layer="cb"],
-.r4c-compile[data-active="timeout"] .blk[data-layer="timeout"] { background: var(--code-annot-bg); border-left-color: var(--signal); color: var(--code-ink); }
-.r4c-compile[data-active="retry"] .hot[data-layer="retry"],
-.r4c-compile[data-active="cb"] .hot[data-layer="cb"],
-.r4c-compile[data-active="timeout"] .hot[data-layer="timeout"] { outline: 2px solid var(--signal); outline-offset: 1px; }
-.r4c-gutter { border-inline: 1px solid var(--rule); display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: var(--s3); padding: var(--s4) var(--s2); text-align: center; font-size: 12px; color: var(--ink-3); background: var(--bg); }
-.r4c-gutter svg { width: 64px; height: 120px; color: var(--ink-2); }
-.r4c-gutter b { font: 600 13px var(--font-mono); color: var(--ink); }
-.r4c-chain { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); padding: var(--s3) var(--s4);
-  border-top: 1px solid var(--rule); font-size: 13px; color: var(--ink-2); background: var(--surface); }
-.r4c-chain button { font: 500 12.5px var(--font-mono); background: var(--surface-2); color: var(--ink); border: 1px solid var(--rule-strong);
-  border-radius: 4px; padding: 3px 8px; cursor: pointer; }
-.r4c-chain button[aria-pressed="true"] { background: var(--signal); color: var(--on-signal); border-color: transparent; }
-.r4c-chain .wire { width: 18px; height: 2px; background: var(--rule-strong); }
-.r4c-chain .note { margin-left: auto; color: var(--ink-3); }
+.r4c-home .install-band { padding-block: var(--s7); }
+.r4c-home .install-grid { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: var(--s7); align-items: start; }
+.r4c-home .install-band .install-note { font-size: 15px; color: var(--ink-2); margin: var(--s3) 0 0; max-width: 52ch; }
 
 /* why */
 .r4c-home .why-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s7); margin-top: var(--s7); }
@@ -717,40 +722,25 @@ section.content {
 .r4c-chart .legend { display: flex; flex-wrap: wrap; gap: var(--s5); font-size: 13px; color: var(--ink-2); margin-bottom: var(--s4); }
 .r4c-chart .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .r4c-chart .legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
-.r4c-chart .legend .threads { margin-left: auto; display: inline-flex; gap: 0; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
-.r4c-chart .threads label { padding: 3px 10px; cursor: pointer; color: var(--ink-2); }
-.r4c-chart .threads label + label { border-left: 1px solid var(--rule); }
-.r4c-chart .threads input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
-.r4c-chart .threads label:has(input:checked) { background: var(--surface-2); color: var(--ink); font-weight: 600; }
-.r4c-chart .threads label:has(input:focus-visible) { outline: 2px solid var(--series-r4c); outline-offset: -2px; }
-.r4c-chart .rows { display: none; }
-.r4c-chart:has(input[value="1"]:checked) .rows.t1, .r4c-chart:has(input[value="4"]:checked) .rows.t4,
-.r4c-chart:has(input[value="8"]:checked) .rows.t8, .r4c-chart:has(input[value="16"]:checked) .rows.t16 { display: block; }
-.r4c-chart .row { display: grid; grid-template-columns: 170px minmax(0, 1fr) 64px; gap: var(--s4); align-items: center; padding-block: var(--s3); }
-.r4c-chart .row + .row { border-top: 1px solid var(--rule); }
-.r4c-chart .ratio { text-align: right; line-height: 1.15; }
-.r4c-chart .ratio b { display: block; font: 600 16px var(--font-mono); color: var(--ink); }
-.r4c-chart .ratio small { color: var(--ink-3); font-size: 11.5px; }
-.r4c-chart .row-label { font-size: 14px; line-height: 1.35; }
-.r4c-chart .row-label small { display: block; color: var(--ink-3); font-size: 12.5px; }
-.r4c-chart .bars { position: relative; display: grid; gap: 4px; }
-.r4c-chart .bars::before { content: ""; position: absolute; inset: -6px 0; pointer-events: none;
-  background-image: linear-gradient(to right, var(--rule) 1px, transparent 1px); background-size: 20% 100%; }
-.r4c-chart .bar { position: relative; display: flex; align-items: center; gap: 8px; height: 18px; outline: none; }
-.r4c-chart .bar i { display: block; height: 14px; min-width: 3px; border-radius: 0 4px 4px 0; }
-.r4c-chart .bar.r4c i { background: var(--series-r4c); }
-.r4c-chart .bar.r4j i { background: var(--series-r4j); }
-.r4c-chart .bar b { font: 500 12.5px var(--font-mono); color: var(--ink); white-space: nowrap; }
-.r4c-chart .bar .bytes { color: var(--ink-3); font-weight: 400; }
-.r4c-chart .bar:focus-visible b, .r4c-chart .bar:hover b { text-decoration: underline; }
-.r4c-chart .axis { display: grid; grid-template-columns: 170px minmax(0, 1fr) 64px; gap: var(--s4); margin-top: var(--s2); }
-.r4c-chart .axis div { position: relative; height: 16px; font: 400 11.5px var(--font-mono); color: var(--ink-3); }
-.r4c-chart .axis div span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
-.r4c-chart .axis div span:first-child { transform: none; }
-.r4c-chart .axis div span:last-child { transform: translateX(-100%); }
-.r4c-chart .axis-note { font-size: 12.5px; color: var(--ink-3); margin: var(--s3) 0 0; }
-.r4c-chart-tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--bg); font-size: 12.5px; padding: 6px 9px;
-  border-radius: 4px; max-width: 260px; z-index: 3; }
+.r4c-chart .legend { margin-bottom: var(--s2); }
+.r4c-chart .axis-note { margin-top: var(--s5); }
+/* small multiples: time per call against threads, one plot per scenario, the same log scale in all four */
+.r4c-scaling { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s5) var(--s6); }
+.r4c-scaling .plot { min-width: 0; padding-top: var(--s4); border-top: 1px solid var(--rule); }
+.r4c-scaling h3 { font: 600 15px/1.3 var(--font-body); letter-spacing: 0; margin: 0 0 var(--s2); min-height: 3.5em; }
+.r4c-scaling h3 small { display: block; font-weight: 400; font-size: 12.5px; color: var(--ink-3); }
+.r4c-scaling svg { display: block; width: 100%; height: auto; overflow: visible; }
+.r4c-scaling .grid { stroke: var(--rule); stroke-width: 1; }
+.r4c-scaling .tick { font: 400 10.5px var(--font-mono); fill: var(--ink-3); }
+.r4c-scaling .line { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.r4c-scaling .line.r4c { stroke: var(--series-r4c); } .r4c-scaling .line.r4j { stroke: var(--series-r4j); }
+.r4c-scaling .dot { stroke: var(--surface); stroke-width: 1.5; }
+.r4c-scaling .dot.r4c { fill: var(--series-r4c); } .r4c-scaling .dot.r4j { fill: var(--series-r4j); }
+.r4c-scaling .end { font: 500 11.5px var(--font-mono); }
+.r4c-scaling .end.r4c { fill: var(--series-r4c); } .r4c-scaling .end.r4j { fill: var(--series-r4j); }
+.r4c-scaling .plot-x { margin: -2px 0 0; padding-left: 14.4%; width: 59.4%; text-align: center; font-size: 12px; color: var(--ink-3); }
+.r4c-scaling .plot-ratio { margin: var(--s2) 0 0; font-variant-numeric: tabular-nums; font: 600 15px var(--font-body); color: var(--ink); }
+
 .r4c-chart details { margin-top: var(--s4); font-size: 14px; }
 .r4c-chart summary { cursor: pointer; color: var(--ink-2); }
 .r4c-chart .tablewrap { overflow-x: auto; }
@@ -804,26 +794,31 @@ section.content {
   .r4c-compile { grid-template-columns: minmax(0, 1fr); }
   .r4c-gutter { flex-direction: row; border-inline: 0; border-block: 1px solid var(--rule); padding: var(--s2) var(--s4); justify-content: flex-start; }
   .r4c-gutter svg, .r4c-gutter br { display: none; }
-  .r4c-pane-gen pre { max-height: 420px; }
-  .r4c-home .bench { grid-template-columns: minmax(0, 1fr); }
+  .r4c-pane-gen pre, .r4c-empty { height: 420px; }
+  .r4c-home .bench, .r4c-home .install-grid { grid-template-columns: minmax(0, 1fr); gap: var(--s5); }
 }
 @media (max-width: 860px) {
   .r4c-home .wrap { padding-inline: var(--s4); }
   .r4c-home section { padding-block: var(--s7); }
-  .r4c-home .hero-top, .r4c-home .why-grid, .r4c-home .steps, .r4c-home .foot { grid-template-columns: minmax(0, 1fr); gap: var(--s6); }
+  .r4c-home .hero-head, .r4c-home .why-grid, .r4c-home .steps, .r4c-home .foot { grid-template-columns: minmax(0, 1fr); gap: var(--s6); }
+  .r4c-home .hero-head { gap: var(--s5); }
   .r4c-home .panel { grid-template-columns: minmax(0, 1fr); }
   .r4c-home .breaker:nth-child(odd) { border-right: 0; }
   .r4c-home .breaker:nth-last-child(2) { border-bottom: 1px solid var(--rule); }
-  .r4c-chart .row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "label ratio" "bars bars"; gap: var(--s2) var(--s3); }
-  .r4c-chart .row-label { grid-area: label; }
-  .r4c-chart .ratio { grid-area: ratio; }
-  .r4c-chart .bars { grid-area: bars; }
-  .r4c-chart .bar .bytes { display: none; }
-  .r4c-chart .axis { grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
-  .r4c-chart .axis > span { display: none; }
-  .r4c-chart .legend .threads { margin-left: 0; }
-  .r4c-chain .note { margin-left: 0; width: 100%; }
   .r4c-chart { padding: var(--s4); }
+  .r4c-scaling { grid-template-columns: minmax(0, 1fr); }
+  .r4c-scaling h3 { min-height: 0; }
+}
+/* Phones: the breakers on two rows of four, each row on its own rail. */
+@media (max-width: 720px) {
+  .r4c-rail { padding: var(--s4) var(--s3) var(--s3); }
+  .r4c-modules { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: var(--s5); }
+  .r4c-modules::before { display: none; }
+  .mcb-name { font-size: 12px; }
+  .mcb-case { height: 88px; }
+  .mcb-note { top: calc(34px + 88px + 2px); font-size: 10.5px; }
+  .r4c-flow code { font-size: 11px; }
+  .r4c-compile-note { text-align: left; }
 }
 .sidebar-nav > ul > li:has(> strong) + li:has(> a) { margin-top: var(--s4); }
 .sidebar-nav > ul > li:has(> a) + li:has(> strong) > strong { margin-top: var(--s5); }
