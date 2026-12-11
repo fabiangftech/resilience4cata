@@ -25,4 +25,5 @@ dependencies {
     implementation project(':micrometer')
     implementation libs.micrometer.context.propagation
     implementation libs.micronaut4.inject.minimum
+    implementation project(':opentelemetry')
 }

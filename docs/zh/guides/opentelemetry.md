@@ -4,7 +4,7 @@
 
 `resilience4cata-opentelemetry` 构建在 `core` 的[事件和快照](observability.md)之上：一个监听器把事件转换为计数器，异步 gauge 在 SDK 每次采集时读取注册表的快照。它报告的指标名称和属性与 Micrometer 模块相同，因此仪表盘和告警对两者都适用。
 
-本版本**只有指标**，还没有追踪 span。
+它还会把[当前上下文](#context)带入在另一个线程上启动的尝试。它自己不创建 span（[追踪](#tracing)）。
 
 ## 依赖 :id=dependency
 
@@ -185,6 +185,26 @@ metrics.close(); // at shutdown: removes the gauge callbacks, and the counters s
 `OpenTelemetryMetrics` 是 `AutoCloseable`。关闭会移除每个已绑定注册表的批量回调；监听器仍留在注册表上（监听器无法移除），但不再记录任何内容。`close()` 是幂等的，之后 `bindTo` 不做任何事，与 Micrometer 一致。关闭 SDK（`openTelemetry.close()`）仍是你的工作。
 
 再次绑定同一个注册表不做任何事。一个 `OpenTelemetryMetrics` 可以绑定多个注册表，但如果它们的实例 id 有重叠，gauge 会把相同的属性集报告两次：每个注册表使用一个，或者使用不同的 id。
+
+## 上下文传播 :id=context
+
+异步重试的下一次尝试、hedge，或者等待过限流器或舱壁的调用，会在一个新的虚拟线程上启动，那里没有当前 span。你的 HTTP 客户端或数据库驱动在那里启动的 span 就会开始一条新的 trace。`OpenTelemetryContextPropagator` 把调用方的 `Context`（span 和 baggage）带到那个线程：
+
+<!-- snippet: opentelemetry-context -->
+```java
+ResilienceRegistry registry = ResilienceRegistry.builder()
+        .contextPropagator(OpenTelemetryContextPropagator.create()) // the current span reaches every attempt
+        .build();
+```
+
+它读取 `Context.current()`，因此遵循应用所用的上下文存储：Java agent 的或 Quarkus 的。没有 span 也没有 baggage 的调用方什么也不捕获，也不分配内存。
+
+- **Quarkus** 在有 `quarkus-opentelemetry`（且其 tracing 开启）和本模块时会自行注册它（[Quarkus](async.md#context-frameworks)）。
+- 使用 Micrometer Tracing 的 **Spring Boot**（包括 Spring Boot 的 OpenTelemetry starter）经由 Micrometer：请使用 [Micrometer 传播器](async.md#context-micrometer)。使用 Java agent 或手动配置的 SDK 时，把 `OpenTelemetryContextPropagator.create()` 声明为 `ContextPropagator` bean。
+- 使用 `micronaut-tracing-opentelemetry` 的 **Micronaut** 已经通过 `PropagatedContext` 携带 span（[Micronaut](async.md#context-frameworks)）。
+
+> [!MEASURED]
+> 在第一次尝试就成功的异步重试上（每个异步方法都要付出的调用），它的开销是 单线程约多 1 ns，四线程约多 5 ns（在 Apple M1 上为 16.1 → 17.4 ns、17.0 → 22.5 ns），且不分配内存。[基准测试](../benchmarks.md#context-defaults)
 
 ## 追踪 :id=tracing
 

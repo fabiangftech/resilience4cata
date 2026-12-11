@@ -2,6 +2,7 @@ package dev.resilience4cata.quarkus.deployment;
 
 import dev.resilience4cata.quarkus.runtime.MicrometerBinding;
 import dev.resilience4cata.quarkus.runtime.OpenTelemetryBinding;
+import dev.resilience4cata.quarkus.runtime.OpenTelemetryContextBinding;
 import dev.resilience4cata.quarkus.runtime.ResilienceBuildTimeConfig;
 import dev.resilience4cata.quarkus.runtime.ResilienceHealthCheck;
 import dev.resilience4cata.quarkus.runtime.ResilienceProducers;
@@ -146,7 +147,7 @@ public class ResilienceExtensionProcessor {
                 }));
     }
 
-    /** The registry, its startup, and the optional health check and metrics bindings. */
+    /** The registry, its startup, and the optional health check, context propagation and metrics bindings. */
     @BuildStep
     void beans(ResilienceBuildTimeConfig config, Capabilities capabilities, Optional<MetricsCapabilityBuildItem> metrics,
             BuildProducer<AdditionalBeanBuildItem> beans) {
@@ -154,6 +155,12 @@ public class ResilienceExtensionProcessor {
                 .setUnremovable().build());
         if (config.health().enabled() && capabilities.isPresent(Capability.SMALLRYE_HEALTH)) {
             beans.produce(AdditionalBeanBuildItem.unremovableOf(ResilienceHealthCheck.class));
+        }
+        // The tracer capability, present only with Quarkus OpenTelemetry's tracing on: without spans, nothing to carry.
+        if (config.contextPropagation().enabled() && capabilities.isPresent(Capability.OPENTELEMETRY_TRACER)
+                && QuarkusClassLoader.isClassPresentAtRuntime(
+                        "dev.resilience4cata.opentelemetry.OpenTelemetryContextPropagator")) {
+            beans.produce(AdditionalBeanBuildItem.unremovableOf(OpenTelemetryContextBinding.class));
         }
         if (!config.metrics().enabled()) {
             return;

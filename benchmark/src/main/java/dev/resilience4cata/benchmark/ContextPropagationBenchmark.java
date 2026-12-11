@@ -6,12 +6,15 @@ import dev.resilience4cata.Resilient;
 import dev.resilience4cata.RetryConfig;
 import dev.resilience4cata.annotation.Retry;
 import dev.resilience4cata.micrometer.MicrometerContextPropagator;
+import dev.resilience4cata.opentelemetry.OpenTelemetryContextPropagator;
 import io.github.resilience4j.bulkhead.ThreadPoolBulkhead;
 import io.github.resilience4j.bulkhead.ThreadPoolBulkheadConfig;
 import io.micrometer.context.ContextRegistry;
 import io.micrometer.context.ContextSnapshotFactory;
 import io.micronaut.core.propagation.PropagatedContext;
 import io.micronaut.core.propagation.PropagatedContextElement;
+import io.opentelemetry.context.Context;
+import io.opentelemetry.context.ContextKey;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -55,7 +58,9 @@ import org.openjdk.jmh.annotations.Warmup;
  * turning them on by default costs: {@code resilience4cataMicrometerPropagator}, a {@link MicrometerContextPropagator}
  * over a {@link ContextRegistry} that knows only this value (Spring Boot, with {@code context-propagation} on the class
  * path), and {@code resilience4cataPropagatedContext}, Micronaut's {@link PropagatedContext} with the value as its one
- * element (Micronaut; the propagator is a copy of the integration's package-private one).
+ * element (Micronaut; the propagator is a copy of the integration's package-private one). And
+ * {@code resilience4cataOpenTelemetry}, an {@link OpenTelemetryContextPropagator} with the value in OpenTelemetry's
+ * {@link Context} (Quarkus with {@code quarkus-opentelemetry}; here OpenTelemetry's default thread-local storage).
  *
  * <p>{@code *Succeeds*} measure the calls that need no other thread: an asynchronous retry whose first attempt has
  * succeeded. Its retry still captures when the call starts, before it knows, so this is what a propagator costs every
@@ -122,6 +127,26 @@ public class ContextPropagationBenchmark {
         }
     }
 
+    /** Like {@link RetriedCallImpl}, but answers with the value of the OpenTelemetry context it sees. */
+    static final class OpenTelemetryRetriedCall implements RetriedCall {
+        private boolean failNext = true;
+
+        @Override
+        public CompletableFuture<String> failOnce() {
+            boolean fail = failNext;
+            failNext = !fail;
+            if (fail) {
+                return CompletableFuture.failedFuture(FakeService.FAILURE);
+            }
+            return CompletableFuture.completedFuture(String.valueOf(Context.current().get(OTEL_REQUEST)));
+        }
+
+        @Override
+        public CompletableFuture<String> succeed() {
+            return CompletableFuture.completedFuture("ok");
+        }
+    }
+
     /** resilience4cata's propagator for {@link #REQUEST}. */
     static final class RequestPropagator implements ContextPropagator {
         @Override
@@ -153,6 +178,9 @@ public class ContextPropagationBenchmark {
         }
     }
 
+    /** OpenTelemetry's key for {@link #REQUEST}'s value. */
+    static final ContextKey<String> OTEL_REQUEST = ContextKey.named("request");
+
     /** Micronaut's element for {@link #REQUEST}'s value. */
     record RequestElement(String value) implements PropagatedContextElement {
     }
@@ -180,6 +208,7 @@ public class ContextPropagationBenchmark {
         ResilienceRegistry propagating;
         ResilienceRegistry micrometer;
         ResilienceRegistry micronaut;
+        ResilienceRegistry openTelemetry;
         ThreadPoolBulkhead resilience4jQuiet;
         ThreadPoolBulkhead resilience4jPropagating;
 
@@ -192,6 +221,7 @@ public class ContextPropagationBenchmark {
             micrometer = registry(builder -> builder.contextPropagator(MicrometerContextPropagator.create(
                     ContextSnapshotFactory.builder().contextRegistry(contexts).build())));
             micronaut = registry(builder -> builder.contextPropagator(new PropagatedContextPropagator()));
+            openTelemetry = registry(builder -> builder.contextPropagator(OpenTelemetryContextPropagator.create()));
             resilience4jQuiet = ThreadPoolBulkhead.of("quiet", pool().build());
             resilience4jPropagating = ThreadPoolBulkhead.of("propagating",
                     pool().contextPropagator(new Resilience4jRequestPropagator()).build());
@@ -223,8 +253,10 @@ public class ContextPropagationBenchmark {
         RetriedCall propagating;
         RetriedCall micrometer;
         RetriedCall micronaut;
+        RetriedCall openTelemetry;
         Supplier<String> callee;
         PropagatedContext.Scope micronautScope;
+        io.opentelemetry.context.Scope openTelemetryScope;
 
         @Setup
         @SuppressWarnings("deprecation") // PropagatedContext.propagate(): thread-local propagation, as in Micronaut 4
@@ -234,6 +266,7 @@ public class ContextPropagationBenchmark {
             propagating = Resilient.of(RetriedCall.class, new RetriedCallImpl(), shared.propagating);
             micrometer = Resilient.of(RetriedCall.class, new RetriedCallImpl(), shared.micrometer);
             micronaut = Resilient.of(RetriedCall.class, new MicronautRetriedCall(), shared.micronaut);
+            openTelemetry = Resilient.of(RetriedCall.class, new OpenTelemetryRetriedCall(), shared.openTelemetry);
             callee = () -> String.valueOf(REQUEST.get());
             String expected = REQUEST.get();
             // The benchmark thread keeps this context for the whole trial, as a request's thread does for a request.
@@ -241,11 +274,14 @@ public class ContextPropagationBenchmark {
             check(propagating.failOnce().join(), expected);
             check(micrometer.failOnce().join(), expected);
             check(micronaut.failOnce().join(), expected);
+            openTelemetryScope = Context.current().with(OTEL_REQUEST, expected).makeCurrent();
+            check(openTelemetry.failOnce().join(), expected);
             check(shared.resilience4jPropagating.executeSupplier(callee).toCompletableFuture().join(), expected);
         }
 
         @TearDown(Level.Trial)
         public void close() {
+            openTelemetryScope.close();
             micronautScope.close();
         }
 
@@ -274,6 +310,16 @@ public class ContextPropagationBenchmark {
     @Benchmark
     public String resilience4cataPropagatedContext(Calls calls) {
         return calls.micronaut.failOnce().join();
+    }
+
+    @Benchmark
+    public String resilience4cataOpenTelemetry(Calls calls) {
+        return calls.openTelemetry.failOnce().join();
+    }
+
+    @Benchmark
+    public String resilience4cataSucceedsOpenTelemetry(Calls calls) {
+        return calls.openTelemetry.succeed().join();
     }
 
     @Benchmark

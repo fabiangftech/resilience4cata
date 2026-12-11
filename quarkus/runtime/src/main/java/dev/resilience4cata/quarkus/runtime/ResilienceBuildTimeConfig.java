@@ -34,6 +34,14 @@ public interface ResilienceBuildTimeConfig {
     Metrics metrics();
 
     /**
+     * Context propagation into the work policies start on another thread.
+     *
+     * @return the context propagation settings
+     * @since 1.4.0
+     */
+    ContextPropagation contextPropagation();
+
+    /**
      * Whether a retried or hedged method of an annotated class may be {@code @Transactional}. Its transaction
      * interceptor goes around the generated subclass, so every attempt runs in one transaction; by default this
      * fails the build (R4C-QK-002).
@@ -79,6 +87,20 @@ public interface ResilienceBuildTimeConfig {
          * Whether the {@code resilience4cata} readiness check is registered, when SmallRye Health is present.
          *
          * @return whether the check is registered
+         */
+        @WithDefault("true")
+        boolean enabled();
+    }
+
+    /** Context propagation into the work policies start on another thread. */
+    interface ContextPropagation {
+
+        /**
+         * Whether OpenTelemetry's current context (span and baggage) is carried into the work that policies start
+         * later on another thread, such as an asynchronous retry's next attempt, when {@code quarkus-opentelemetry}
+         * with its tracing on and {@code resilience4cata-opentelemetry} are present.
+         *
+         * @return whether the context is carried
          */
         @WithDefault("true")
         boolean enabled();

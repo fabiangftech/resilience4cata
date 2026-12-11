@@ -689,6 +689,7 @@ SmallRye 允许在运行时修改值，这一点没有对应物：resilience4cat
 | `quarkus.resilience4cata.allow-missing-processor` | 构建 | `false` | 即使某个 bean 带有 resilience4cata 注解但没有生成类（其策略不会运行）也照常构建，而不是以 R4C-QK-008 失败 |
 | `quarkus.resilience4cata.health.enabled` | 构建 | `true` | 存在 SmallRye Health 时的就绪检查 |
 | `quarkus.resilience4cata.metrics.enabled` | 构建 | `true` | 把注册表绑定到 Micrometer 或 OpenTelemetry |
+| `quarkus.resilience4cata.context-propagation.enabled` | 构建 | `true` | 把 OpenTelemetry 的上下文带入策略在另一个线程上启动的工作（[上下文](async.md#context-frameworks)） |
 | `quarkus.resilience4cata.verify-instances` | 运行时 | `warn` | 对启动时不匹配任何东西的实例键采取 `fail`、`warn` 或 `off` |
 | `quarkus.resilience4cata.health.down-when-open` | 运行时 | 空 | 打开时让就绪检查变为 DOWN 的熔断器 id（或 `*`） |
 

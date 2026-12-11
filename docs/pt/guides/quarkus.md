@@ -829,6 +829,7 @@ por decisão de projeto.
 | `quarkus.resilience4cata.allow-missing-processor` | build | `false` | Fazer o build mesmo quando um bean tem anotações do resilience4cata mas nenhuma classe gerada (suas policies não rodam) em vez de falhar com R4C-QK-008 |
 | `quarkus.resilience4cata.health.enabled` | build | `true` | O readiness check, quando o SmallRye Health está presente |
 | `quarkus.resilience4cata.metrics.enabled` | build | `true` | Vincular o registry ao Micrometer ou ao OpenTelemetry |
+| `quarkus.resilience4cata.context-propagation.enabled` | build | `true` | Levar o contexto do OpenTelemetry ao trabalho que as policies iniciam em outra thread ([contexto](async.md#context-frameworks)) |
 | `quarkus.resilience4cata.verify-instances` | runtime | `warn` | `fail`, `warn` ou `off` para chaves de instância que não correspondem a nada na inicialização |
 | `quarkus.resilience4cata.health.down-when-open` | runtime | vazio | Ids de breakers (ou `*`) que deixam o readiness check DOWN enquanto abertos |
 

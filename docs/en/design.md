@@ -203,8 +203,12 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
   `captureAll()` allocates about 180 B on every asynchronous call, also those whose first attempt succeeds, which
   is the success path the hot-path rules protect ([benchmarks](benchmarks.md#context-defaults)). Micronaut's is left out with `micronaut.propagation=scoped-value`, where
   `PropagatedContext.propagate()` throws, so that those applications keep working without the context instead of
-  failing every call. Quarkus registers none: SmallRye Context Propagation has no capture and restore by scope outside
-  its SPI.
+  failing every call. Quarkus registers an `OpenTelemetryContextPropagator` (from `resilience4cata-opentelemetry`) when
+  `quarkus-opentelemetry` is present, on by default (`quarkus.resilience4cata.context-propagation.enabled`, build
+  time): OpenTelemetry's context is its tracing, and on our virtual thread, which has no Vert.x context, Quarkus's
+  context storage falls back to a thread-local. SmallRye Context Propagation has no capture and restore by scope
+  outside its SPI, so nothing else is carried. Micronaut's tracing keeps OpenTelemetry's context as an element of
+  `PropagatedContext`, so its propagator already carries the span.
 - **The guide:** a section in [async methods](guides/async.md) with an MDC propagator written by hand, and the
   Micrometer one.
 

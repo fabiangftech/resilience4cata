@@ -3,7 +3,7 @@ plugins {
     id 'r4c.publish'
 }
 
-description = 'OpenTelemetry metrics for resilience4cata: counters from events, gauges from snapshots.'
+description = 'OpenTelemetry for resilience4cata: metrics (counters from events, gauges from snapshots) and context propagation.'
 
 dependencies {
     api project(':core')

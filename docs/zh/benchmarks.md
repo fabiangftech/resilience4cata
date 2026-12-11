@@ -884,7 +884,7 @@ CI 的内存分配门禁有时会在 `AsyncBenchmark.resilience4cataStack` 上�
 
 ## 集成的上下文传播器，1.4.0（2026-12-10，Apple M1） :id=context-defaults
 
-Spring Boot 和 Micronaut 是否应该自行注册一个上下文传播器（`ContextPropagationBenchmark`）。两种情况：第一次尝试失败、因此第二次在另一个线程上启动的异步重试，以及第一次尝试就成功的异步重试。重试在调用开始时就捕获，此时还不知道会是哪一种，所以第二种情况就是传播器在每次异步调用上的开销。Micrometer 传播器通过一个只知道这一个值的 `ContextRegistry` 携带该值；Micronaut 的传播器携带一个元素。Apple M1，JDK 21，3 个 fork；ns/op 和 B/op：
+Spring Boot、Micronaut 和 Quarkus 是否应该自行注册一个上下文传播器（`ContextPropagationBenchmark`）。两种情况：第一次尝试失败、因此第二次在另一个线程上启动的异步重试，以及第一次尝试就成功的异步重试。重试在调用开始时就捕获，此时还不知道会是哪一种，所以第二种情况就是传播器在每次异步调用上的开销。Micrometer 传播器通过一个只知道这一个值的 `ContextRegistry` 携带该值；Micronaut 的传播器携带一个元素。Apple M1，JDK 21，3 个 fork；ns/op 和 B/op：
 
 | 传播器 | 在另一个线程上重试，1 / 4 线程 | 第一次尝试即成功，1 / 4 线程 |
 |---|---:|---:|
@@ -892,8 +892,12 @@ Spring Boot 和 Micronaut 是否应该自行注册一个上下文传播器（`Co
 | 手写（一个 thread-local） | 9889 ± 1288 / 15595 ± 706 ns (1643 / 1585 B) | 17.8 ± 0.2 / 24.1 ± 0.6 ns (24 B) |
 | Micronaut `PropagatedContext` | 9763 ± 1209 / 15171 ± 451 ns (1685 / 1584 B) | 17.3 ± 0.4 / 25.4 ± 0.6 ns (24 B) |
 | `MicrometerContextPropagator` | 10217 ± 1058 / 16179 ± 716 ns (2006 / 1937 B) | **55.2 ± 4.3 / 90.8 ± 2.0 ns** (**205 / 192 B**) |
+| `OpenTelemetryContextPropagator` ¹ | 10830 ± 1466 / 18411 ± 4087 ns (1674 / 1617 B) | 17.4 ± 0.9 / 22.5 ± 1.3 ns (24 B) |
+
+¹ 后来的一次运行，有它自己的基线：无传播器时，重试为 10262 ± 861 / 22161 ± 6751 ns（1557 / 1505 B），第一次尝试即成功为 16.1 ± 1.6 / 17.0 ± 0.6 ns（24 B）。那次运行中四线程重试的耗时噪声很大。
 
 - **Micronaut 的传播器**与手写的开销相同：几纳秒，不分配内存，因为它的快照留在栈上。它默认开启。
+- **OpenTelemetry 的传播器**开销相同，同样不分配内存：它的快照留在栈上。Quarkus 默认注册它。
 - **Micrometer 的 `captureAll()`** 在每次调用时都构建一个快照：第一次尝试成功时，耗时是原来的 3.6 到 5 倍，并多分配约 180 B。因此 Spring Boot 只在 `resilience4cata.spring.context-propagation.enabled=true` 时注册它（[异步方法](guides/async.md#context-frameworks)）。
 - 在另一个线程上重试时，线程切换占主导，耗时差异在误差范围内；只有字节数不同。
 
