@@ -36,6 +36,9 @@ def micronautTestLibraries = [
 
 testing {
     suites {
+        // TracingContextTest: Micronaut's OpenTelemetry tracing, in a suite of its own so that the other tests run
+        // without it (its server filters would trace every request, including AllocationTest's).
+        tracingTest(JvmTestSuite)
         minimumMicronautTest(JvmTestSuite) {
             sources {
                 java {
@@ -87,6 +90,18 @@ dependencies {
     minimumMicronautTestAnnotationProcessor libs.micronaut.inject.java
     minimumMicronautTestAnnotationProcessor project(':processor')
 
+    tracingTestImplementation project()
+    tracingTestImplementation platform(libs.micronaut.platform)
+    tracingTestImplementation libs.micronaut.tracing.opentelemetry.http
+    tracingTestImplementation libs.micronaut.http.server.netty
+    tracingTestImplementation libs.micronaut.http.client
+    tracingTestImplementation libs.micronaut.serde.jackson
+    tracingTestImplementation libs.logback.classic
+    tracingTestImplementation libs.assertj
+    tracingTestRuntimeOnly libs.snakeyaml
+    tracingTestAnnotationProcessor platform(libs.micronaut.platform)
+    tracingTestAnnotationProcessor libs.micronaut.inject.java
+
     processorPath platform(libs.micronaut.platform)
     processorPath libs.micronaut.inject.java
     processorPath project(':processor')
@@ -118,7 +133,7 @@ tasks.withType(Test).configureEach {
 }
 
 tasks.named('check') {
-    dependsOn testing.suites.minimumMicronautTest
+    dependsOn testing.suites.minimumMicronautTest, testing.suites.tracingTest
 }
 
 // No module-info (Automatic-Module-Name only): the API packages that apiCompatibility compares.
