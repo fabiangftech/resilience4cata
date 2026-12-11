@@ -176,7 +176,7 @@ public class InventoryService {
 }
 ```
 
-**修复：** 在 Micronaut 应用中使用 `-Ar4c.inject=micronaut`，并确保 `io.micronaut:micronaut-inject` 在编译 class path 上（每个 Micronaut 应用都有）；对于任何其他容器都去掉该选项（Spring Boot 不需要它：参见 [Spring Boot 指南](guides/spring.md)）。参见 [Micronaut 指南](guides/micronaut.md#classes)。
+**修复：** 在 Micronaut 应用中使用 `-Ar4c.inject=micronaut`，并确保 `io.micronaut:micronaut-inject` 在编译 class path 上（每个 Micronaut 应用都有）；对于任何其他容器都去掉该选项（Spring Boot 不需要它：参见 [Spring Boot 指南](guides/spring.md)）。参见 [Micronaut 指南](guides/micronaut-beans.md#classes)。
 
 ```groovy
 tasks.withType(JavaCompile).configureEach {
@@ -2944,7 +2944,7 @@ instances."com.acme.Api#get(java.lang.String)".retry.max-attempts=5
 [R4C-SPR-007] Invalid value -1 for resilience4cata.spring.events.buffer-size. Use 0 (no history, the default) or the number of events to keep per instance.
 ```
 
-**修复：** 使用 0 表示不保留历史，或者使用每个实例要保留的事件数（[事件历史](guides/spring.md#events)）。
+**修复：** 使用 0 表示不保留历史，或者使用每个实例要保留的事件数（[事件历史](guides/spring-observability.md#events)）。
 
 ## 运行时：Micronaut 集成（R4C-MN） :id=runtime-micronaut-integration-r4c-mn
 
@@ -2966,7 +2966,7 @@ instances."com.acme.Api#get(java.lang.String)".retry.max-attempts=5
 
 **触发条件：** `@ResilientBean(X.class)` 指定的类型不是接口，或者是该 bean 没有实现的接口，因此没有任何生成的包装器能保护它。
 
-**修复：** 指定该 bean 实现的那个带注解的接口。对于带注解的类，去掉 `@ResilientBean`：使用 `-Ar4c.inject=micronaut` 编译，让 Micronaut 创建其生成的子类，或者在 `@Factory` 方法中返回 `new C$Resilient(registry, ...)`（[带注解的类](guides/micronaut.md#classes)）。
+**修复：** 指定该 bean 实现的那个带注解的接口。对于带注解的类，去掉 `@ResilientBean`：使用 `-Ar4c.inject=micronaut` 编译，让 Micronaut 创建其生成的子类，或者在 `@Factory` 方法中返回 `new C$Resilient(registry, ...)`（[带注解的类](guides/micronaut-beans.md#classes)）。
 
 ### R4C-MN-003
 

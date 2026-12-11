@@ -152,7 +152,7 @@ static PriceApi connect(String url, ResilienceRegistry registry) {
 - **Feign 的读取超时（1 s）低于 `@Timeout`（2 s）**：慢响应会以 `RetryableException` 结束并被重试，最后一次尝试之后由回退方法给出结果。
 - **回退方法是 Feign 接口的 default 方法**；生成的类在 Feign 的代理上调用它，代理会像执行其他 default 方法一样执行它。
 
-各框架集成会替你包装这些客户端：[Spring 的 HTTP 服务客户端](spring.md#http-service-clients)、[Spring Cloud OpenFeign](spring.md#openfeign)、[Micronaut 的声明式客户端](micronaut.md#declarative-clients) 和 [Quarkus 的 REST 客户端](quarkus.md#rest-client)。
+各框架集成会替你包装这些客户端：[Spring 的 HTTP 服务客户端](spring-beans.md#http-service-clients)、[Spring Cloud OpenFeign](spring-beans.md#openfeign)、[Micronaut 的声明式客户端](micronaut-beans.md#declarative-clients) 和 [Quarkus 的 REST 客户端](quarkus-beans.md#rest-client)。
 
 ### AsyncFeign :id=feign-async
 

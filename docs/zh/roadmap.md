@@ -119,7 +119,7 @@ Resilience4j 的 Actuator 端点会列出最近的事件（`/actuator/circuitbre
 - **根据测得延迟确定的对冲延迟**，例如最近调用的某个百分位。它首先需要[调用指标](#call-metrics)提供的计时。
 - **RxJava 3**，作为一个像 `resilience4cata-reactor` 那样构建的 `resilience4cata-rxjava3` 模块。RxJava 2 已不再维护。
 - **CDI**，作为面向 Jakarta EE 运行时的可移植扩展。Quarkus 由其自己的构建时扩展覆盖。
-- **Spring Cloud CircuitBreaker 实现**，让基于 Spring Cloud 的 `CircuitBreakerFactory` 编写的代码（以及 Spring Cloud OpenFeign 的熔断器开关）使用 resilience4cata 的熔断器。目前该开关应保持关闭（[OpenFeign](guides/spring.md#openfeign)）。
+- **Spring Cloud CircuitBreaker 实现**，让基于 Spring Cloud 的 `CircuitBreakerFactory` 编写的代码（以及 Spring Cloud OpenFeign 的熔断器开关）使用 resilience4cata 的熔断器。目前该开关应保持关闭（[OpenFeign](guides/spring-beans.md#openfeign)）。
 - **小的策略选项：** 舱壁隔离中为同步调用方提供的公平等待、限流器中的 `drainPermissionsOnResult`、把熔断器转到某个状态的结果（`transitionOnResult`）。
 
 ## 不计划 :id=not-planned

@@ -55,7 +55,7 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 
 ### 新增 :id=added-1-2-0
 
-- **通过 Spring Boot 和 Micronaut 的端点强制打开或重置熔断器**：`POST …/resilience4cata/{instance}`，请求体为 `{"circuitBreaker": "force-open"}` 或 `"reset"`，会调用该熔断器的 `forceOpen()` 或 `reset()`，并返回该实例的快照。Spring Boot 只在端点的访问权限为 `unrestricted` 时才响应；在 Micronaut 中，这个操作在 `endpoints.resilience4cata.write-sensitive` 设为 `false` 之前一直是敏感的（[Spring Boot](guides/spring.md#actuator)、[Micronaut](guides/micronaut.md#management)）。
+- **通过 Spring Boot 和 Micronaut 的端点强制打开或重置熔断器**：`POST …/resilience4cata/{instance}`，请求体为 `{"circuitBreaker": "force-open"}` 或 `"reset"`，会调用该熔断器的 `forceOpen()` 或 `reset()`，并返回该实例的快照。Spring Boot 只在端点的访问权限为 `unrestricted` 时才响应；在 Micronaut 中，这个操作在 `endpoints.resilience4cata.write-sensitive` 设为 `false` 之前一直是敏感的（[Spring Boot](guides/spring-observability.md#actuator)、[Micronaut](guides/micronaut-observability.md#management)）。
 - **重试、对冲和超时的句柄**：`registry.retry(id)`、`hedge(id)` 和 `timeout(id)` 返回 `RetryHandle`、`HedgeHandle` 和 `TimeoutHandle`（`id()`、`config()`、`snapshot()`），与其他策略的句柄一样（[句柄](guides/observability.md#handles)）。
 - **`registry.addInstanceListener(…)`**：每创建一个新实例就以 `PolicyInstance` 调用一次，带有其 `PolicyKind` 和 id，这样指标桥接只需查找这一个句柄（[其他指标库](guides/observability.md#diy)）。
 - **`ConfigException.details()`**：以 `ConfigProblem` 记录给出每个问题的错误码，与消息分开，供按错误码处理问题的代码使用（[配置](guides/configuration.md)）。
@@ -219,7 +219,7 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 - **`resilience4cata-reactor`：Reactor 的 `Flux`。** 返回 `Flux<T>` 的注解方法会获得适配流的策略：每次尝试都重新订阅方法的 `Flux`，其元素在到来时带着订阅者的需求和上下文送给订阅者。第一个元素会提交（commit）这次调用：重试和降级只在它之前起作用，之后的失败会原样到达订阅者。`@Timeout` 在每个元素上重新开始计时（到第一个元素、两个元素之间、到结束），而不是每个元素一个定时器；熔断器的慢调用和自适应限流的样本是到第一个元素的时间；舱壁隔离在整个流期间占用其槽位；限流器每次尝试取一个许可。降级返回一个 `Flux` 或一个值。在 `Flux` 方法上，`@Hedge`、分类器以及改变顺序的 `@PolicyOrder` 是新错误 [R4C-ASY-004](errors.md#r4c-asy-004)。生成的 `Flux` 通过了 Reactive Streams TCK 的每一条规则。对于无法加注解的代码，使用 `FluxPipelineOperator.of(pipeline)`（带对冲请求或分类器的 pipeline 是新错误 [R4C-RT-020](errors.md#r4c-rt-020)）。见 [Project Reactor](guides/reactor.md#flux)。
 - 当调用立即返回一个已完成的 stage 时，熔断器、舱壁隔离、限流器和自适应限流会直接记录它，没有链接也没有回调，与超时已有的做法一样：对于结果立即可用的异步方法，每次调用的字节数和纳秒数更少。
 - Spring Boot、Micronaut 和 Quarkus 对事务内被重试或对冲的方法的检查（[R4C-SPR-004](errors.md#r4c-spr-004)、[R4C-MN-005](errors.md#r4c-mn-005)、[R4C-QK-002](errors.md#r4c-qk-002)）也能看到 `Mono` 方法，它们的重试和对冲层位于生成代码的一个 lambda 中。
-- 原生镜像现在在 CI 中构建和测试：Quarkus 指南的应用作为 GraalVM 原生镜像（GraalVM for JDK 25），提供它的注解类、接口和 REST 客户端包装器、就绪检查和指标，以及注解类和被包装接口的 `Mono` 与 `Flux` 方法，无需额外的原生配置。见 [Quarkus](guides/quarkus.md#native)。
+- 原生镜像现在在 CI 中构建和测试：Quarkus 指南的应用作为 GraalVM 原生镜像（GraalVM for JDK 25），提供它的注解类、接口和 REST 客户端包装器、就绪检查和指标，以及注解类和被包装接口的 `Mono` 与 `Flux` 方法，无需额外的原生配置。见 [Quarkus](guides/quarkus-testing.md#native)。
 
 ### 变更 :id=changed-7
 
@@ -275,7 +275,7 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 
 - **`@AdaptiveLimit`：自适应并发限制**，同步和异步，可用于接口、注解类和 `Pipeline.adaptiveLimit(...)`。与舱壁隔离一样，它限制同时运行的调用数，但会根据调用的延迟在 `minLimit` 和 `maxLimit` 之间自行调整这个上限：`GRADIENT2`（默认）把每个窗口的平均延迟与长期平均值比较，`AIMD` 每次加一，在发生丢弃后按 `backoffRatio` 退避；两者都遵循 Netflix 的 concurrency-limits。`dropOn` 中的失败（默认是来自内层策略的 `CallTimeoutException`、`BulkheadFullException` 或 `TimeoutException`）算作一次丢弃；其他失败不算样本。限制已满时立即以新的 `LimitExceededException` 拒绝。限制在每个窗口（`window`，至少 `minWindowSamples` 次调用）重新计算一次，由窗口结束后完成调用的线程执行：没有后台线程，成功路径上没有内存分配。它位于限流器和超时之间：`Fallback → Retry | Hedge → CircuitBreaker → RateLimiter → AdaptiveLimit → Timeout → Bulkhead`。新 API：`AdaptiveLimitConfig`（包含算法的调优参数：`smoothing`、`rttTolerance`、`longWindow`、`queueSize`、`backoffRatio`）、来自 `registry.adaptiveLimit(id)` 的 `AdaptiveLimitHandle`、`registry.snapshot().adaptiveLimits()` 中的 `AdaptiveLimitSnapshot`、`AdaptiveLimitEvent.Rejected` 和 `LimitChanged`、注册表 builder 的 `adaptiveLimitDefaults`、`adaptiveLimit`、`adaptiveLimitOverlay` 和 `adaptiveLimitInstance`、外部配置键 `*.adaptiveLimit.*`，以及两个指标模块中的指标 `r4c.adaptivelimit.limit`、`r4c.adaptivelimit.concurrent.calls`、`r4c.adaptivelimit.limit.changes` 和 `r4c.calls.rejected{kind=adaptivelimit}`。新的注解处理器错误 [R4C-ATR-009](errors.md#r4c-atr-009)。见[自适应限流](policies/adaptive-limit.md)。
 - 当某次尝试被自适应限流拒绝时，`@Hedge` 会停止发起新的尝试，与熔断器打开或舱壁隔离已满时一样。
-- **Quarkus Dev UI 卡片**：在 dev 模式下，`/q/dev-ui` 显示注册表中的每个策略实例（熔断器、舱壁隔离、限流器、自适应限流、带预算的重试和对冲请求、超时），每两秒刷新一次，并且可以强制打开、禁用或重置熔断器。仅限 dev 模式：在测试或生产构建中，该卡片及其 JsonRPC 服务都不存在。见 [Quarkus，Dev UI](guides/quarkus.md#dev-ui)。
+- **Quarkus Dev UI 卡片**：在 dev 模式下，`/q/dev-ui` 显示注册表中的每个策略实例（熔断器、舱壁隔离、限流器、自适应限流、带预算的重试和对冲请求、超时），每两秒刷新一次，并且可以强制打开、禁用或重置熔断器。仅限 dev 模式：在测试或生产构建中，该卡片及其 JsonRPC 服务都不存在。见 [Quarkus，Dev UI](guides/quarkus-observability.md#dev-ui)。
 
 ### 修复 :id=fixed-7
 

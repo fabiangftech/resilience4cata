@@ -191,7 +191,7 @@ Resilience4j counts and times every call (its breaker's, retry's and time limite
 
 ### Annotated classes and `@Transactional` :id=transactions
 
-With Spring's annotations on a class, Resilience4j's aspect and Spring's transaction proxy are ordered by aspect precedence. In resilience4cata an annotated class becomes a generated subclass, and Spring's proxy goes around it, outside the policies: one transaction would span every attempt. A bean that is both retried (or hedged) and transactional therefore stops the startup with [`R4C-SPR-004`](../errors.md#r4c-spr-004) (Micronaut `R4C-MN-005`, Quarkus `R4C-QK-002`). Put the policies on an interface, or move the transaction to another bean ([Spring: annotated classes](../guides/spring.md#classes)).
+With Spring's annotations on a class, Resilience4j's aspect and Spring's transaction proxy are ordered by aspect precedence. In resilience4cata an annotated class becomes a generated subclass, and Spring's proxy goes around it, outside the policies: one transaction would span every attempt. A bean that is both retried (or hedged) and transactional therefore stops the startup with [`R4C-SPR-004`](../errors.md#r4c-spr-004) (Micronaut `R4C-MN-005`, Quarkus `R4C-QK-002`). Put the policies on an interface, or move the transaction to another bean ([Spring: annotated classes](../guides/spring-beans.md#classes)).
 
 ### Thread-locals in hedges and retries :id=hedge-context
 
@@ -298,8 +298,8 @@ annotation processor generates the protected classes, and the integration makes 
 | `CircuitBreakerConfigCustomizer`, `RetryConfigCustomizer`… beans | `ResilienceRegistryCustomizer` beans |
 | `RegistryEventConsumer` beans, `getEventPublisher()` | `EventListener<…>` beans |
 | `/actuator/circuitbreakers`, `/actuator/retries`, `/actuator/ratelimiters`… | `/actuator/resilience4cata` (every policy) |
-| `POST /actuator/circuitbreakers/{name}` with `{"updateState": "FORCE_OPEN"}` or `"CLOSE"` | `POST /actuator/resilience4cata/{instance}` with `{"circuitBreaker": "force-open"}` or `"reset"`, once the endpoint's access is `unrestricted` ([Spring Boot](../guides/spring.md#actuator)); no `DISABLE` |
-| `/actuator/circuitbreakerevents` and the other event endpoints | `/actuator/resilience4cataevents` (every policy, `/{instance}` for one), from 1.4.0 and only with `resilience4cata.spring.events.buffer-size` above 0 ([event history](../guides/spring.md#events)) |
+| `POST /actuator/circuitbreakers/{name}` with `{"updateState": "FORCE_OPEN"}` or `"CLOSE"` | `POST /actuator/resilience4cata/{instance}` with `{"circuitBreaker": "force-open"}` or `"reset"`, once the endpoint's access is `unrestricted` ([Spring Boot](../guides/spring-observability.md#actuator)); no `DISABLE` |
+| `/actuator/circuitbreakerevents` and the other event endpoints | `/actuator/resilience4cataevents` (every policy, `/{instance}` for one), from 1.4.0 and only with `resilience4cata.spring.events.buffer-size` above 0 ([event history](../guides/spring-observability.md#events)) |
 | health indicators, off by default (`registerHealthIndicator`) | the `resilience4cata` indicator, on but UP with open breakers unless listed in `resilience4cata.spring.health.down-when-open` |
 | metrics `resilience4j.circuitbreaker.*`… | metrics `r4c.*` ([Micrometer](../guides/micrometer.md)), with `resilience4cata-micrometer` |
 | `fallbackMethod = "f"` resolved by reflection | `@Fallback(method = "f")`, checked at compile time |

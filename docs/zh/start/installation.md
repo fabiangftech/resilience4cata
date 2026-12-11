@@ -486,7 +486,7 @@ GraalVM Native Image 不需要你自己做任何配置；jar 已经自带：
   }
   ```
 
-元数据使用 GraalVM for JDK 23 及更高版本的单文件格式（参见 [Reachability Metadata](https://www.graalvm.org/latest/reference-manual/native-image/metadata/)）。使用更旧的 GraalVM 时，请在你自己的 `reflect-config.json` 中注册每个 `…$Resilient` 类及其 public 构造函数。项目的 CI 会为四个应用构建原生镜像并在镜像内运行它们的测试：一个不使用框架的纯 Java 应用（仓库中的 `native/java`：`Resilient.of` 和 `Resilient.create`、来自 `resilience4cata.properties` 的配置、所有策略、`CompletableFuture`、`Mono` 和 `Flux` 方法以及一个 `Pipeline`），以及 [Spring Boot](../guides/spring.md#aot)、[Micronaut](../guides/micronaut.md#native) 和 [Quarkus](../guides/quarkus.md#native) 集成的应用。
+元数据使用 GraalVM for JDK 23 及更高版本的单文件格式（参见 [Reachability Metadata](https://www.graalvm.org/latest/reference-manual/native-image/metadata/)）。使用更旧的 GraalVM 时，请在你自己的 `reflect-config.json` 中注册每个 `…$Resilient` 类及其 public 构造函数。项目的 CI 会为四个应用构建原生镜像并在镜像内运行它们的测试：一个不使用框架的纯 Java 应用（仓库中的 `native/java`：`Resilient.of` 和 `Resilient.create`、来自 `resilience4cata.properties` 的配置、所有策略、`CompletableFuture`、`Mono` 和 `Flux` 方法以及一个 `Pipeline`），以及 [Spring Boot](../guides/spring-testing.md#aot)、[Micronaut](../guides/micronaut-testing.md#native) 和 [Quarkus](../guides/quarkus-testing.md#native) 集成的应用。
 
 ## 故障排查 :id=troubleshooting
 

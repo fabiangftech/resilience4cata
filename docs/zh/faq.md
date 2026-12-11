@@ -64,7 +64,7 @@ Reactor 的 `Mono` 和 `Flux` 支持，需要 `resilience4cata-reactor`：每个
 
 ### 可以在运行时更改配置吗？ :id=reload
 
-不可以，这是有意的设计。注解、命名配置和外部配置都在每个实例创建时解析一次。要在生产环境中重新调整，请修改外部配置（例如 `instances.<id>.*`）并重启。要强制设定熔断器的状态，请使用它的 handle：`registry.circuitBreaker(id).forceOpen()`、`disable()`、`reset()`，或者使用 Spring Boot 或 Micronaut 的端点（[Spring Boot](guides/spring.md#actuator)、[Micronaut](guides/micronaut.md#management)）。
+不可以，这是有意的设计。注解、命名配置和外部配置都在每个实例创建时解析一次。要在生产环境中重新调整，请修改外部配置（例如 `instances.<id>.*`）并重启。要强制设定熔断器的状态，请使用它的 handle：`registry.circuitBreaker(id).forceOpen()`、`disable()`、`reset()`，或者使用 Spring Boot 或 Micronaut 的端点（[Spring Boot](guides/spring-observability.md#actuator)、[Micronaut](guides/micronaut-observability.md#management)）。
 
 ### 如何通过文件或环境变量进行配置？ :id=external-config
 

@@ -72,8 +72,8 @@ There are **no per-call counters** (no "successful calls" or latency totals) by 
 ### Event history :id=history
 
 `EventHistory` (from 1.4.0) is a listener that keeps the last events of each instance id, for a page or an endpoint
-that shows what happened recently. It is off unless you register it; the [Spring Boot](spring.md#events),
-[Micronaut](micronaut.md#events) and [Quarkus](quarkus.md#dev-ui) integrations register one when a buffer size is
+that shows what happened recently. It is off unless you register it; the [Spring Boot](spring-observability.md#events),
+[Micronaut](micronaut-observability.md#events) and [Quarkus](quarkus-observability.md#dev-ui) integrations register one when a buffer size is
 set.
 
 <!-- snippet: observability-history -->

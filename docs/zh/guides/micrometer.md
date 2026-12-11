@@ -139,7 +139,7 @@ Resilience4j 统计每一次调用并为其计时。resilience4cata 只对你选
 instances.payments.retry.recordLatency=true
 ```
 
-在 Spring Boot 中，它位于 `resilience4cata` 之下（[Spring Boot](spring.md#configuration)），所有写法见[配置参考](../reference/configuration.md#key-forms)。
+在 Spring Boot 中，它位于 `resilience4cata` 之下（[Spring Boot](spring-configuration.md#configuration)），所有写法见[配置参考](../reference/configuration.md#key-forms)。
 
 每个结果都是一个计数器，因此仪表板从中读取速率。耗时是第二个计数器，单位为秒：某个结果的平均耗时等于耗时的速率除以调用次数的速率。没有直方图，因此没有百分位数。在名为 `accounts` 的重试上开启 `recordLatency`，经过一次首次尝试即成功、耗时 120 ms 的调用和一次在第二次尝试时成功、耗时 200 ms 的调用后，一次抓取包含以下内容（项目测试中的真实抓取）：
 

@@ -139,7 +139,7 @@ Resilience4j cuenta y cronometra cada llamada. resilience4cata lo hace solo para
 instances.payments.retry.recordLatency=true
 ```
 
-En Spring Boot va bajo `resilience4cata` ([Spring Boot](spring.md#configuration)), y todas las formas están en la [referencia de configuración](../reference/configuration.md#key-forms).
+En Spring Boot va bajo `resilience4cata` ([Spring Boot](spring-configuration.md#configuration)), y todas las formas están en la [referencia de configuración](../reference/configuration.md#key-forms).
 
 Cada resultado es un counter, así que un dashboard lee tasas de él. La duración es un segundo counter, en segundos: la duración media de un resultado es la tasa de uno sobre la tasa del otro. No hay histograma, así que no hay percentiles. Con `recordLatency` en un retry llamado `accounts`, tras una llamada que tuvo éxito a la primera en 120 ms y otra que tuvo éxito en su segundo intento tras 200 ms, un scrape contiene (un scrape real en las pruebas del proyecto):
 

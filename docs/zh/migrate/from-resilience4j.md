@@ -191,7 +191,7 @@ Resilience4j 统计每一次调用并为其计时（它的熔断器、重试和 
 
 ### 带注解的类与 `@Transactional` :id=transactions
 
-当 Spring 的注解位于类上时，Resilience4j 的切面和 Spring 的事务代理按切面优先级排序。在 resilience4cata 中，带注解的类会变成一个生成的子类，而 Spring 的代理包在它外面，位于策略之外：一个事务会横跨每一次尝试。因此，同时被重试（或对冲）且带事务的 bean 会以 [`R4C-SPR-004`](../errors.md#r4c-spr-004)（Micronaut 为 `R4C-MN-005`，Quarkus 为 `R4C-QK-002`）终止启动。请把策略放到接口上，或者把事务移到另一个 bean 中（[Spring：带注解的类](../guides/spring.md#classes)）。
+当 Spring 的注解位于类上时，Resilience4j 的切面和 Spring 的事务代理按切面优先级排序。在 resilience4cata 中，带注解的类会变成一个生成的子类，而 Spring 的代理包在它外面，位于策略之外：一个事务会横跨每一次尝试。因此，同时被重试（或对冲）且带事务的 bean 会以 [`R4C-SPR-004`](../errors.md#r4c-spr-004)（Micronaut 为 `R4C-MN-005`，Quarkus 为 `R4C-QK-002`）终止启动。请把策略放到接口上，或者把事务移到另一个 bean 中（[Spring：带注解的类](../guides/spring-beans.md#classes)）。
 
 ### 对冲请求和重试中的线程局部变量 :id=hedge-context
 
@@ -296,8 +296,8 @@ defaults.circuitBreaker.failureRateThreshold=40
 | `CircuitBreakerConfigCustomizer`、`RetryConfigCustomizer`…… bean | `ResilienceRegistryCustomizer` bean |
 | `RegistryEventConsumer` bean、`getEventPublisher()` | `EventListener<…>` bean |
 | `/actuator/circuitbreakers`、`/actuator/retries`、`/actuator/ratelimiters`…… | `/actuator/resilience4cata`（所有策略） |
-| `POST /actuator/circuitbreakers/{name}`，请求体 `{"updateState": "FORCE_OPEN"}` 或 `"CLOSE"` | `POST /actuator/resilience4cata/{instance}`，请求体 `{"circuitBreaker": "force-open"}` 或 `"reset"`，前提是端点的访问权限为 `unrestricted`（[Spring Boot](../guides/spring.md#actuator)）；没有 `DISABLE` |
-| `/actuator/circuitbreakerevents` 及其他事件端点 | `/actuator/resilience4cataevents`（所有策略，`/{instance}` 为单个），从 1.4.0 起，且仅当 `resilience4cata.spring.events.buffer-size` 大于 0 时（[事件历史](../guides/spring.md#events)） |
+| `POST /actuator/circuitbreakers/{name}`，请求体 `{"updateState": "FORCE_OPEN"}` 或 `"CLOSE"` | `POST /actuator/resilience4cata/{instance}`，请求体 `{"circuitBreaker": "force-open"}` 或 `"reset"`，前提是端点的访问权限为 `unrestricted`（[Spring Boot](../guides/spring-observability.md#actuator)）；没有 `DISABLE` |
+| `/actuator/circuitbreakerevents` 及其他事件端点 | `/actuator/resilience4cataevents`（所有策略，`/{instance}` 为单个），从 1.4.0 起，且仅当 `resilience4cata.spring.events.buffer-size` 大于 0 时（[事件历史](../guides/spring-observability.md#events)） |
 | 健康指示器，默认关闭（`registerHealthIndicator`） | `resilience4cata` 指示器，默认开启，熔断器打开时仍为 UP，除非列在 `resilience4cata.spring.health.down-when-open` 中 |
 | 指标 `resilience4j.circuitbreaker.*`…… | 指标 `r4c.*`（[Micrometer](../guides/micrometer.md)），需要 `resilience4cata-micrometer` |
 | 通过反射解析的 `fallbackMethod = "f"` | `@Fallback(method = "f")`，在编译时检查 |

@@ -25,7 +25,7 @@ import org.springframework.cloud.client.circuitbreaker.NoFallbackAvailableExcept
 import org.springframework.cloud.openfeign.FeignAutoConfiguration;
 
 /**
- * Why docs/en/guides/spring.md#openfeign says to leave {@code spring.cloud.openfeign.circuitbreaker.enabled} off: with
+ * Why docs/en/guides/spring-beans.md#openfeign says to leave {@code spring.cloud.openfeign.circuitbreaker.enabled} off: with
  * it on (here with Spring Cloud CircuitBreaker's Resilience4j implementation), the client is still wrapped, but every
  * failure reaches the policies as Spring Cloud's {@code NoFallbackAvailableException}, so the policies that choose by
  * exception type ({@code abortOn}, {@code ignoreOn}, the fallback's exception parameter) no longer see Feign's.

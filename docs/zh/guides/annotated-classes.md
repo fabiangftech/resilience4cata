@@ -81,7 +81,7 @@ public class ReportService$Resilient extends ReportService {
 - `@ConstructorProperties` 为每个参数列出一个名字，因此生成的副本以注册表的名字开头。
 - 参数名与源代码中的相同，因此按参数名匹配 bean 的容器（使用 `-parameters` 编译的 Spring）在两个类上看到的名字相同。
 
-覆写方法对方法也做同样的处理：每个覆写方法都按相同规则重复被覆写方法及其参数的注解，因此框架只在被调用方法上读取的注解（Spring 下 Jakarta 的 `@Transactional`、CDI 或 Micronaut 的拦截器绑定、`@Deprecated`）不会丢失。resilience4cata 自己的注解以及携带它们的组合注解不会重复，类的类型级注解也不会（`@Inherited` 的注解反正会到达子类），除非使用编译器选项 `-Ar4c.inject=micronaut`：它会重复这些注解，并把子类标记为容器的 bean；随后 Micronaut 集成会丢弃 `C` 自己的 bean 定义，使 Micronaut 创建 `C$Resilient` 来代替 `C`（[Micronaut 指南](micronaut.md#classes)）。它不会添加 `@Replaces(C.class)`，因为那样也会替换 `C` 的子类以及它的 `@MockBean`。
+覆写方法对方法也做同样的处理：每个覆写方法都按相同规则重复被覆写方法及其参数的注解，因此框架只在被调用方法上读取的注解（Spring 下 Jakarta 的 `@Transactional`、CDI 或 Micronaut 的拦截器绑定、`@Deprecated`）不会丢失。resilience4cata 自己的注解以及携带它们的组合注解不会重复，类的类型级注解也不会（`@Inherited` 的注解反正会到达子类），除非使用编译器选项 `-Ar4c.inject=micronaut`：它会重复这些注解，并把子类标记为容器的 bean；随后 Micronaut 集成会丢弃 `C` 自己的 bean 定义，使 Micronaut 创建 `C$Resilient` 来代替 `C`（[Micronaut 指南](micronaut-beans.md#classes)）。它不会添加 `@Replaces(C.class)`，因为那样也会替换 `C` 的子类以及它的 `@MockBean`。
 
 自行根据 `@Inject` 构造函数构建 bean 的容器（Micronaut 就是这样）也会看到镜像过来的 `@Inject`，因此可能同时创建 `C` 和 `C$Resilient`。Micronaut 集成会报告这种情况（[`R4C-MN-004`](../errors.md#r4c-mn-004)）；使用其他容器时，请确保只注册 `C$Resilient`。
 

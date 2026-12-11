@@ -1,4 +1,4 @@
-# The configuration of the Micronaut guide (docs/en/guides/micronaut.md), active in the "guide" environment.
+# The configuration of the Micronaut guide (docs/en/guides/micronaut.md and guides/micronaut-*.md), active in the "guide" environment.
 # tag::micronaut-yaml[]
 resilience4cata:
   defaults:
