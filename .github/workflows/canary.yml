@@ -81,14 +81,28 @@ jobs:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
           cache-read-only: true
 
+      # --configure-on-demand: only the module and the projects it needs are configured, so the job downloads no other
+      # project's plugins (as in alloc-gate.yml). Maven Central answers 429 Too Many Requests to some of the jobs, which
+      # start together and download the new releases (2026-12-11: two of five, an issue opened for nothing): a run
+      # that fails with a 429 is retried, twice at most, a minute and then two later. Any other failure fails the job.
       - name: Check
         env:
           TASKS: ${{ matrix.tasks }}
           NAME: ${{ matrix.name }}
           VERSION: ${{ matrix.version }}
-        run: >-
-          ./gradlew "$TASKS" "-Pr4c.canary.$NAME=$VERSION"
-          -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64,JAVA_HOME_25_X64
+        run: |
+          log="$RUNNER_TEMP/gradle.log"
+          for attempt in 1 2 3; do
+            if ./gradlew --configure-on-demand "$TASKS" "-Pr4c.canary.$NAME=$VERSION" \
+                -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64,JAVA_HOME_25_X64 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            if [ "$attempt" = 3 ] || ! grep -q 'status code 429' "$log"; then
+              exit 1
+            fi
+            echo "::warning::Maven Central answered 429 Too Many Requests; retrying in $((attempt * 60)) s"
+            sleep $((attempt * 60))
+          done
 
       - name: Upload test reports
         if: failure()
