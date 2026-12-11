@@ -16,6 +16,7 @@ Cada verificação é um comando do Gradle que também roda localmente. Os arqui
 | [stress](#stress) | As políticas lock-free sob jcstress, em x86 e ARM | Cada merge, toda noite; execuções mais longas toda semana |
 | [fuzz](#fuzz) | Os testes de modelo e de fuzz com seed, com seeds novas | Toda noite |
 | [platforms](#platforms) | O build completo no Windows (e no macOS à mão), no JDK mais recente e no próximo JDK early-access | Toda semana |
+| [canary](#canary) | Os checks dos módulos de frameworks nas releases mais novas de Spring Boot, Micronaut e Quarkus, antes que o projeto as adote | Toda semana |
 | [mutation](#mutation) | Se os testes do core, do processor, do config e do reactor detectam as mudanças que o PIT faz no código deles | Toda semana |
 | [soak](#soak) | Duas horas de carga, procurando qualquer coisa que cresça | Toda semana |
 | [Benchmarks na AWS](#aws) | Tempo e alocação por chamada contra o Resilience4j, caudas sob contenção, serviços com limite de CPU | Antes de uma versão, ou quando uma mudança toca um caminho quente |
@@ -121,6 +122,10 @@ Uma falha informa sua seed e o comando que a repete. Uma seed que encontra um bu
 ### platforms :id=platforms
 
 O build completo no Windows, no JDK mais recente (27) e no próximo build early-access (28-ea), e no macOS quando disparado à mão com *Include macOS*. Lá mudam os caminhos, os finais de linha, as variáveis de ambiente, o relógio e o escalonamento das threads. O macOS não está na execução semanal: o GitHub inicia as execuções agendadas com horas de atraso, e então seus runners de macOS muitas vezes nunca pegam o job (cancelado após 15 minutos em 2026-11-23 e 2026-12-07). Os mantenedores compilam no macOS em Apple silicon, como o runner `macos-15`, e ele é disparado à mão antes de cada release. O job do JDK 28-ea mostra seu resultado sem fazer o workflow falhar. Suas falhas vêm de ferramentas de teste que ainda não o suportam (BlockHound, os proxies CGLIB do Spring, o dev mode do Quarkus), enquanto os testes da própria biblioteca passam.
+
+### canary :id=canary
+
+Os checks de `spring`, `spring-boot3`, `micronaut`, `micronaut4` e `quarkus/it` na release mais nova de cada linha de framework: Spring Boot 4 e 3.5, as plataformas Micronaut 5 e 4.10, e Quarkus. O projeto adota uma release só quando ela tem duas semanas, pelo Dependabot, e as linhas Spring Boot 3.5 e Micronaut 4.10 são atualizadas à mão, então esta execução vê uma release que quebra um módulo antes que o projeto passe para ela. As versões vêm do Maven Central e substituem as fixadas só durante a execução: `./gradlew :micronaut:check -Pr4c.canary.micronautPlatform=<version>` faz o mesmo localmente. Uma falha abre uma issue, ou comenta na que estiver aberta, e uma execução em que todas as releases passam a fecha. O milestone ou release candidate mais novo das linhas mais recentes, quando existe, também roda e mostra seu resultado sem fazer o workflow falhar nem abrir uma issue: uma pre-release pode quebrar por motivos próprios. As suítes nas versões mínimas suportadas, que fazem parte de cada `check`, mantêm suas versões fixadas.
 
 ### mutation :id=mutation
 

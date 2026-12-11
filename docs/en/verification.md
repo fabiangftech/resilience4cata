@@ -16,6 +16,7 @@ Each check is one Gradle command that also runs locally. The workflow files in `
 | [stress](#stress) | The lock-free policies under jcstress, on x86 and ARM | Every merge, nightly; longer runs weekly |
 | [fuzz](#fuzz) | The seeded model and fuzz tests, with new seeds | Nightly |
 | [platforms](#platforms) | The whole build on Windows (and macOS by hand), the latest JDK and the next early-access JDK | Weekly |
+| [canary](#canary) | The framework modules' checks on the newest Spring Boot, Micronaut and Quarkus releases, before the project adopts them | Weekly |
 | [mutation](#mutation) | Whether the tests of core, the processor, config and reactor detect changes PIT makes to their code | Weekly |
 | [soak](#soak) | Two hours of load, looking for anything that grows | Weekly |
 | [AWS benchmarks](#aws) | Time and allocation per call against Resilience4j, tails under contention, services under a CPU limit | Before a release, or when a change touches a hot path |
@@ -121,6 +122,10 @@ A failure names its seed and the command that replays it. A seed that finds a bu
 ### platforms :id=platforms
 
 The whole build on Windows, on the latest JDK (27), and on the next early-access build (28-ea), and on macOS when run by hand with *Include macOS*. Paths, line ends, environment variables, the clock and thread scheduling differ there. macOS is not in the weekly run: GitHub starts scheduled runs hours late, and its macOS runners then often never pick the job up (cancelled after 15 minutes on 2026-11-23 and 2026-12-07). The maintainers build on macOS on Apple silicon, like the `macos-15` runner, and it is run by hand before a release. The JDK 28-ea job shows its result without failing the workflow. Its failures come from test tools that do not support it yet (BlockHound, Spring's CGLIB proxies, Quarkus's dev mode), while the library's own tests pass.
+
+### canary :id=canary
+
+The checks of `spring`, `spring-boot3`, `micronaut`, `micronaut4` and `quarkus/it` on the newest release of each framework line: Spring Boot 4 and 3.5, the Micronaut 5 and 4.10 platforms, and Quarkus. The project adopts a release only once it is two weeks old, through Dependabot, and the Spring Boot 3.5 and Micronaut 4.10 lines are raised by hand, so this run sees a release that breaks a module before the project moves to it. The versions come from Maven Central and replace the pinned ones for the run only: `./gradlew :micronaut:check -Pr4c.canary.micronautPlatform=<version>` does the same locally. A failure opens an issue, or comments on the open one, and a run where every release passes closes it. The newest milestone or release candidate of the latest lines, when there is one, runs too and shows its result without failing the workflow or opening an issue: a pre-release can break for reasons of its own. The suites on the oldest supported versions, part of each `check`, keep their pinned versions.
 
 ### mutation :id=mutation
 
