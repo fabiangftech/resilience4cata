@@ -64,7 +64,7 @@ PaymentGateway payments = Resilient.of(PaymentGateway.class, delegate, registry)
 - `register(builder)` deve rodar **antes de `build()`**: os listeners são fixados quando o registry é construído. Ele devolve o mesmo builder, então o resto da sua configuração (`retry(...)`, `ticker(...)`, `ResilienceConfig.applyTo(...)`) se encadeia como de costume.
 - `bindTo(registry)` pode rodar a qualquer momento. As instâncias de policies são criadas sob demanda, quando uma interface é envolvida ou um pipeline é construído; os gauges leem `registry.snapshot()` a cada coleta, então instâncias criadas depois de `bindTo` aparecem na próxima, sem chamada extra.
 - `create(MeterProvider)` faz o mesmo que `create(OpenTelemetry)` quando você só tem o meter provider. `GlobalOpenTelemetry.get()` também funciona, se a sua aplicação (ou o agente Java) o define.
-- Em um framework: a [extensão do Quarkus](quarkus.md#observability) registra essas métricas sozinha quando o Quarkus OpenTelemetry está presente e o Micrometer não; com [Spring Boot](spring.md#opentelemetry) e [Micronaut](micronaut.md#opentelemetry), que vinculam apenas o Micrometer, conecte os mesmos três passos como beans.
+- Em um framework: a [extensão do Quarkus](quarkus-observability.md#observability) registra essas métricas sozinha quando o Quarkus OpenTelemetry está presente e o Micrometer não; com [Spring Boot](spring-observability.md#opentelemetry) e [Micronaut](micronaut-observability.md#opentelemetry), que vinculam apenas o Micrometer, conecte os mesmos três passos como beans.
 
 ## Métricas :id=metrics
 

@@ -71,7 +71,7 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
 
 ### 事件历史 :id=history
 
-`EventHistory`（从 1.4.0 起）是一个监听器，它为每个实例 id 保留最近的事件，供展示最近发生了什么的页面或端点使用。除非你注册它，否则它是关闭的；[Spring Boot](spring.md#events)、[Micronaut](micronaut.md#events) 和 [Quarkus](quarkus.md#dev-ui) 集成会在设置了缓冲区大小时注册一个。
+`EventHistory`（从 1.4.0 起）是一个监听器，它为每个实例 id 保留最近的事件，供展示最近发生了什么的页面或端点使用。除非你注册它，否则它是关闭的；[Spring Boot](spring-observability.md#events)、[Micronaut](micronaut-observability.md#events) 和 [Quarkus](quarkus-observability.md#dev-ui) 集成会在设置了缓冲区大小时注册一个。
 
 <!-- snippet: observability-history -->
 ```java

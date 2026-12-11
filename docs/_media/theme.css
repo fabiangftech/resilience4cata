@@ -107,14 +107,18 @@ button { font-family: inherit; }
   font: 600 22px/1 var(--font-display); letter-spacing: -0.01em; white-space: nowrap; }
 .r4c-brand b { font-weight: 700; }
 .r4c-brand svg { width: 30px; height: 30px; flex: none; }
-/* Main links fill the bar's height; the current section is marked on the bar's bottom rule. */
-.r4c-nav { display: flex; align-self: stretch; min-width: 0; }
-.r4c-nav a { position: relative; display: flex; align-items: center; padding: 0 var(--s3);
-  color: var(--ink-2); text-decoration: none; font-weight: 500; font-size: 15px; white-space: nowrap; }
-.r4c-nav a:hover, .r4c-nav a[aria-current] { color: var(--ink); }
-.r4c-nav a[aria-current]::after { content: ""; position: absolute; left: var(--s3); right: var(--s3); bottom: -1px;
-  height: 3px; border-radius: 2px 2px 0 0; background: var(--signal); }
-.r4c-nav a:focus-visible { outline-offset: -3px; }
+/* The site's sections, as a panel's indicator lamps: each has one, and the section you are in is lit. Each section
+   shows only its own part of the sidebar. */
+.r4c-nav { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.r4c-nav a { display: flex; align-items: center; gap: 9px; height: 34px; padding: 0 12px 0 11px; border-radius: 7px;
+  color: var(--ink-2); text-decoration: none; font: 600 16.5px/1 var(--font-display); letter-spacing: 0.005em; white-space: nowrap; }
+.r4c-nav a::before { content: ""; width: 7px; height: 7px; border-radius: 50%; flex: none;
+  background: var(--surface-2); box-shadow: inset 0 0 0 1.5px var(--rule-strong); transition: background .15s, box-shadow .15s; }
+.r4c-nav a:hover { color: var(--ink); background: var(--surface-2); }
+.r4c-nav a:hover::before { box-shadow: inset 0 0 0 1.5px var(--ink-3); }
+.r4c-nav a[aria-current] { color: var(--ink); }
+.r4c-nav a[aria-current]::before { background: var(--signal); box-shadow: 0 0 0 3px var(--signal-soft), 0 0 10px 1px color-mix(in srgb, var(--signal) 55%, transparent); }
+.r4c-nav a:focus-visible { outline-offset: 0; }
 .r4c-tools { margin-left: auto; display: flex; align-items: center; gap: var(--s1); flex: none; }
 .r4c-tool { background: none; border: 1px solid transparent; color: var(--ink-2); border-radius: 6px;
   min-width: 36px; height: 36px; padding: 0 8px; justify-content: center;
@@ -253,6 +257,38 @@ section.content {
 .sidebar-nav a[href$="/policies/bulkhead"] { --icon: url(icons/bulkhead.svg); }
 .sidebar-nav a[href$="/policies/fallback"] { --icon: url(icons/fallback.svg); }
 .sidebar-nav .app-sub-sidebar { display: none; }
+.sidebar-nav li[hidden] { display: none; }
+/* A framework: its overview link, and its five pages under it while you are in that framework. */
+.sidebar-nav .r4c-tree > a::after {
+  content: ""; width: 7px; height: 7px; margin-left: auto; margin-right: 4px; flex: none;
+  border: solid var(--ink-3); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform .15s;
+}
+.sidebar-nav .r4c-tree.r4c-open > a::after { transform: translate(0, -2px) rotate(45deg); }
+.sidebar-nav .r4c-tree > ul:not(.app-sub-sidebar) { display: none; margin: 2px 0 var(--s2) 3px; padding-left: var(--s3);
+  border-left: 1px solid var(--rule-strong); }
+.sidebar-nav .r4c-tree.r4c-open > ul:not(.app-sub-sidebar) { display: block; }
+.sidebar-nav .r4c-tree > ul a { font-size: 14px; padding-top: 4px; padding-bottom: 4px; }
+.sidebar-nav .r4c-tree > ul li.active > a { margin-left: calc(-1 * var(--s3) - 1px); padding-left: calc(var(--s3) + var(--s2) - 2px);
+  border-radius: 0 5px 5px 0; }
+
+/* The framework switch above a framework page's title: the same page for Spring Boot, Micronaut or Quarkus. */
+.r4c-fw { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; padding: 3px; margin: 0 0 var(--s5);
+  background: var(--surface-2); border: 1px solid var(--rule); border-radius: var(--r-panel); }
+.r4c-fw a { display: flex; align-items: center; gap: 9px; padding: 7px 14px 7px 11px; border-radius: 5px;
+  color: var(--ink-2); text-decoration: none; font: 600 15.5px/1 var(--font-display); white-space: nowrap; }
+.r4c-fw a:hover { color: var(--ink); background: color-mix(in srgb, var(--surface) 55%, transparent); }
+.r4c-fw a[aria-current] { color: var(--ink); background: var(--surface); box-shadow: 0 0 0 1px var(--rule-strong); }
+/* the lever: down when off, up and yellow when on */
+.r4c-fw__lever { position: relative; width: 9px; height: 16px; flex: none; border-radius: 3px;
+  background: var(--bg); box-shadow: inset 0 0 0 1px var(--rule-strong); }
+.r4c-fw__lever::after { content: ""; position: absolute; left: 2px; right: 2px; bottom: 2px; height: 6px; border-radius: 1.5px;
+  background: var(--ink-3); transition: transform .15s; }
+.r4c-fw a[aria-current] .r4c-fw__lever::after { background: var(--signal); transform: translateY(-6px);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 25%, transparent); }
+@media (max-width: 520px) {
+  .r4c-fw { display: grid; }
+  .r4c-fw a { padding-inline: 8px; justify-content: center; font-size: 14.5px; }
+}
 
 /* right TOC */
 .r4c-toc__title { font: 600 14px var(--font-display); letter-spacing: 0.02em; color: var(--ink-3); margin: 0 0 var(--s2); }
@@ -494,8 +530,7 @@ section.content {
   section.content { grid-template-columns: minmax(0, 1fr); padding-right: var(--s6); }
   .r4c-toc { display: none; }
   .r4c-top-inner { gap: var(--s3); }
-  .r4c-nav a { padding: 0 10px; font-size: 14.5px; }
-  .r4c-nav a[aria-current]::after { left: 10px; right: 10px; }
+  .r4c-nav a { padding: 0 9px; gap: 7px; font-size: 15.5px; }
   .search .input-wrap::after { display: none; }
   .search input[type="search"] { width: 150px; padding-right: 10px; }
 }

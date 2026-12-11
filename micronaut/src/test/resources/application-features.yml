@@ -1,4 +1,4 @@
-# The configuration of the Micronaut guide's "Every feature, the Micronaut way" section (docs/en/guides/micronaut.md),
+# The configuration of the Micronaut guide's "Every feature, the Micronaut way" section (docs/en/guides/micronaut-policies.md),
 # active in the "features" environment. One YAML document per snippet: Micronaut merges them.
 # tag::micronaut-feature-retry-yaml[]
 resilience4cata:

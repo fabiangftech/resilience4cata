@@ -64,7 +64,7 @@ PaymentGateway payments = Resilient.of(PaymentGateway.class, delegate, registry)
 - `register(builder)` 必须在 **`build()` 之前**运行：监听器在构建注册表时就固定了。它返回同一个 builder，因此其余配置（`retry(...)`、`ticker(...)`、`ResilienceConfig.applyTo(...)`）照常链式调用。
 - `bindTo(registry)` 可以在任何时候运行。策略实例是延迟创建的，在包装接口或构建 pipeline 时才创建；gauge 在每次采集时读取 `registry.snapshot()`，因此在 `bindTo` 之后创建的实例会在下一次采集时出现，无需额外调用。
 - 当你只有 meter provider 时，`create(MeterProvider)` 与 `create(OpenTelemetry)` 作用相同。如果你的应用（或 Java agent）设置了 `GlobalOpenTelemetry.get()`，它也可以使用。
-- 在框架中：当存在 Quarkus OpenTelemetry 而没有 Micrometer 时，[Quarkus 扩展](quarkus.md#observability)会自行注册这些指标；[Spring Boot](spring.md#opentelemetry) 和 [Micronaut](micronaut.md#opentelemetry) 只绑定 Micrometer，需要把同样的三个步骤作为 bean 装配起来。
+- 在框架中：当存在 Quarkus OpenTelemetry 而没有 Micrometer 时，[Quarkus 扩展](quarkus-observability.md#observability)会自行注册这些指标；[Spring Boot](spring-observability.md#opentelemetry) 和 [Micronaut](micronaut-observability.md#opentelemetry) 只绑定 Micrometer，需要把同样的三个步骤作为 bean 装配起来。
 
 ## 指标 :id=metrics
 

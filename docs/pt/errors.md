@@ -198,7 +198,7 @@ public class InventoryService {
 
 **Correção:** use `-Ar4c.inject=micronaut` numa aplicação Micronaut, com `io.micronaut:micronaut-inject` no
 class path de compilação (toda aplicação Micronaut o tem); remova a opção para qualquer outro contêiner (o Spring Boot
-não precisa de nenhuma: veja o [guia do Spring Boot](guides/spring.md)). Veja o [guia do Micronaut](guides/micronaut.md#classes).
+não precisa de nenhuma: veja o [guia do Spring Boot](guides/spring.md)). Veja o [guia do Micronaut](guides/micronaut-beans.md#classes).
 
 ```groovy
 tasks.withType(JavaCompile).configureEach {
@@ -3207,7 +3207,7 @@ liste o bean em `resilience4cata.spring.exclude`.
 [R4C-SPR-007] Invalid value -1 for resilience4cata.spring.events.buffer-size. Use 0 (no history, the default) or the number of events to keep per instance.
 ```
 
-**Correção:** use 0 para não guardar histórico, ou o número de eventos a guardar por instância ([histórico de eventos](guides/spring.md#events)).
+**Correção:** use 0 para não guardar histórico, ou o número de eventos a guardar por instância ([histórico de eventos](guides/spring-observability.md#events)).
 
 ## Tempo de execução: integração com Micronaut (R4C-MN) :id=runtime-micronaut-integration-r4c-mn
 
@@ -3240,7 +3240,7 @@ implementa, então nenhum wrapper gerado pode protegê-lo.
 
 **Correção:** nomeie a interface anotada que o bean implementa. Para uma classe anotada, remova `@ResilientBean`:
 compile com `-Ar4c.inject=micronaut` para que o Micronaut crie sua subclasse gerada, ou retorne
-`new C$Resilient(registry, ...)` de um método `@Factory` ([classes anotadas](guides/micronaut.md#classes)).
+`new C$Resilient(registry, ...)` de um método `@Factory` ([classes anotadas](guides/micronaut-beans.md#classes)).
 
 ### R4C-MN-003
 

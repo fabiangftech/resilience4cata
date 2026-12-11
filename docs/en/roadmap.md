@@ -151,7 +151,7 @@ Built when a user asks for one with a use case, since each adds API or a module 
 - **CDI**, as a portable extension for Jakarta EE runtimes. Quarkus is covered by its own build-time extension.
 - **A Spring Cloud CircuitBreaker implementation**, so that code written against Spring Cloud's `CircuitBreakerFactory`
   (and Spring Cloud OpenFeign's circuit breaker switch) uses resilience4cata's breaker. Today that switch should stay off
-  ([OpenFeign](guides/spring.md#openfeign)).
+  ([OpenFeign](guides/spring-beans.md#openfeign)).
 - **Small policy options:** a fair wait in the bulkhead for synchronous callers, `drainPermissionsOnResult` in the rate
   limiter, a result that moves the breaker to a state (`transitionOnResult`).
 

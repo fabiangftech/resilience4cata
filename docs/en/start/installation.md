@@ -489,7 +489,7 @@ GraalVM Native Image needs no configuration of your own; the jars bring it:
   }
   ```
 
-The metadata uses the single-file format of GraalVM for JDK 23 and later (see [Reachability Metadata](https://www.graalvm.org/latest/reference-manual/native-image/metadata/)). With an older GraalVM, register each `…$Resilient` class with its public constructors in your own `reflect-config.json`. The project's CI builds native images of four applications and runs their tests inside them: a plain Java application with no framework (`native/java` in the repository: `Resilient.of` and `Resilient.create`, configuration from `resilience4cata.properties`, every policy, `CompletableFuture`, `Mono` and `Flux` methods and a `Pipeline`), and applications of the [Spring Boot](../guides/spring.md#aot), [Micronaut](../guides/micronaut.md#native) and [Quarkus](../guides/quarkus.md#native) integrations.
+The metadata uses the single-file format of GraalVM for JDK 23 and later (see [Reachability Metadata](https://www.graalvm.org/latest/reference-manual/native-image/metadata/)). With an older GraalVM, register each `…$Resilient` class with its public constructors in your own `reflect-config.json`. The project's CI builds native images of four applications and runs their tests inside them: a plain Java application with no framework (`native/java` in the repository: `Resilient.of` and `Resilient.create`, configuration from `resilience4cata.properties`, every policy, `CompletableFuture`, `Mono` and `Flux` methods and a `Pipeline`), and applications of the [Spring Boot](../guides/spring-testing.md#aot), [Micronaut](../guides/micronaut-testing.md#native) and [Quarkus](../guides/quarkus-testing.md#native) integrations.
 
 ## Troubleshooting
 

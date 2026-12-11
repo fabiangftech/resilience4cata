@@ -160,7 +160,7 @@ toda a linha 1.x.
   de build.
 - **Uma implementação do Spring Cloud CircuitBreaker**, para que código escrito contra o `CircuitBreakerFactory` do
   Spring Cloud (e o switch de circuit breaker do Spring Cloud OpenFeign) use o breaker do resilience4cata. Hoje esse
-  switch deve ficar desligado ([OpenFeign](guides/spring.md#openfeign)).
+  switch deve ficar desligado ([OpenFeign](guides/spring-beans.md#openfeign)).
 - **Pequenas opções de policy:** uma espera justa no bulkhead para chamadores síncronos, `drainPermissionsOnResult` no
   rate limiter, um resultado que move o breaker para um estado (`transitionOnResult`).
 

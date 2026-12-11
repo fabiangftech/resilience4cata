@@ -153,7 +153,7 @@ static PriceApi connect(String url, ResilienceRegistry registry) {
 - **El timeout de lectura de Feign (1 s) está por debajo de `@Timeout` (2 s)**: una respuesta lenta termina como `RetryableException`, se reintenta, y tras el último intento responde el fallback.
 - **El fallback es un método default** de la interfaz de Feign; la clase generada lo llama sobre el proxy de Feign, que lo ejecuta como cualquier método default.
 
-Las integraciones con frameworks envuelven estos clientes por ti: [clientes de servicio HTTP de Spring](spring.md#http-service-clients), [Spring Cloud OpenFeign](spring.md#openfeign), [clientes declarativos de Micronaut](micronaut.md#declarative-clients) y [clientes REST de Quarkus](quarkus.md#rest-client).
+Las integraciones con frameworks envuelven estos clientes por ti: [clientes de servicio HTTP de Spring](spring-beans.md#http-service-clients), [Spring Cloud OpenFeign](spring-beans.md#openfeign), [clientes declarativos de Micronaut](micronaut-beans.md#declarative-clients) y [clientes REST de Quarkus](quarkus-beans.md#rest-client).
 
 ### AsyncFeign :id=feign-async
 

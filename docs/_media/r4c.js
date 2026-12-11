@@ -25,7 +25,8 @@
       onThisPage: 'On this page', previous: 'Previous', next: 'Next', docs: 'Docs',
       edit: 'Edit this page on GitHub', otherLang: 'Leer en español',
       system: 'System', light: 'Light', dark: 'Dark', themeLabel: 'Color theme: ',
-      nav: { docs: 'Docs', policies: 'Policies', performance: 'Performance', errors: 'Error codes', blog: 'Blog' },
+      nav: { learn: 'Learn', policies: 'Policies', frameworks: 'Frameworks', reference: 'Reference', project: 'Project' },
+      framework: 'Framework',
       menu: 'Navigation', language: 'Language', skip: 'Skip to content', copy: 'Copy', copied: 'Copied'
     },
     es: {
@@ -34,7 +35,8 @@
       onThisPage: 'En esta página', previous: 'Anterior', next: 'Siguiente', docs: 'Docs',
       edit: 'Editar esta página en GitHub', otherLang: 'Read in English',
       system: 'Sistema', light: 'Claro', dark: 'Oscuro', themeLabel: 'Tema de color: ',
-      nav: { docs: 'Documentación', policies: 'Políticas', performance: 'Rendimiento', errors: 'Códigos de error', blog: 'Blog' },
+      nav: { learn: 'Aprender', policies: 'Políticas', frameworks: 'Frameworks', reference: 'Referencia', project: 'Proyecto' },
+      framework: 'Framework',
       menu: 'Navegación', language: 'Idioma', skip: 'Saltar al contenido', copy: 'Copiar', copied: 'Copiado'
     },
     pt: {
@@ -43,7 +45,8 @@
       onThisPage: 'Nesta página', previous: 'Anterior', next: 'Próxima', docs: 'Docs',
       edit: 'Editar esta página no GitHub', otherLang: 'Read in English',
       system: 'Sistema', light: 'Claro', dark: 'Escuro', themeLabel: 'Tema de cores: ',
-      nav: { docs: 'Documentação', policies: 'Políticas', performance: 'Desempenho', errors: 'Códigos de erro', blog: 'Blog' },
+      nav: { learn: 'Aprender', policies: 'Políticas', frameworks: 'Frameworks', reference: 'Referência', project: 'Projeto' },
+      framework: 'Framework',
       menu: 'Navegação', language: 'Idioma', skip: 'Pular para o conteúdo', copy: 'Copiar', copied: 'Copiado'
     },
     zh: {
@@ -52,7 +55,8 @@
       onThisPage: '本页内容', previous: '上一页', next: '下一页', docs: '文档',
       edit: '在 GitHub 上编辑此页', otherLang: 'Read in English',
       system: '跟随系统', light: '浅色', dark: '深色', themeLabel: '颜色主题：',
-      nav: { docs: '文档', policies: '策略', performance: '性能', errors: '错误码', blog: '博客' },
+      nav: { learn: '学习', policies: '策略', frameworks: '框架', reference: '参考', project: '项目' },
+      framework: '框架',
       menu: '导航', language: '语言', skip: '跳到正文', copy: '复制', copied: '已复制'
     }
   };
@@ -67,6 +71,58 @@
     zh: 'resilience4cata：编译期生成的弹性'
   };
   var LANG_PREFIX = /^\/(en|es|pt|zh)\//;
+
+  // The header's sections. Each one shows only its own groups of the sidebar (the groups of _sidebar.md, matched by
+  // their first link), so the tree beside a page is the part of the site the page belongs to.
+  var SECTIONS = ['learn', 'policies', 'frameworks', 'reference', 'project'];
+  var SECTION_HOME = { learn: 'start/installation', policies: 'policies/', frameworks: 'guides/spring',
+    reference: 'reference/configuration', project: 'performance' };
+  function sectionOfHref(h) {
+    var p = hrefPath(h || '');
+    if (/^\/(en|es|pt|zh)\/$/.test(p)) return 'langs';
+    if (/\/guides\/(spring|micronaut|quarkus)(-[a-z]+)?$/.test(p)) return 'frameworks';
+    if (/\/(start|migrate|guides)\//.test(p)) return 'learn';
+    if (/\/policies\//.test(p)) return 'policies';
+    if (/\/reference\/|\/errors$|\/changelog$|\/faq$|javadoc\.io/.test(p)) return 'reference';
+    return 'project';
+  }
+
+  // The framework guides: an overview (install, cost, limits) and the same five pages for each framework.
+  var FRAMEWORKS = { spring: 'Spring Boot', micronaut: 'Micronaut', quarkus: 'Quarkus' };
+  var FRAMEWORK_PATH = /^\/(en|es|pt|zh)\/guides\/(spring|micronaut|quarkus)(?:-([a-z]+))?$/;
+  // Until 1.4.0 each framework guide was one page; links to its sections (such as the Dev UI's in Quarkus 1.3.0,
+  // /en/guides/quarkus#dev-ui) go to the page the section moved to.
+  var MOVED_IDS = (function () {
+    var common = { policies: 'features feature-retry feature-circuit-breaker feature-rate-limiter feature-bulkhead ' +
+        'feature-adaptive-limit feature-timeout feature-hedge feature-fallback feature-combining feature-pipeline ' +
+        'feature-rejections', configuration: 'configuration beans switches' };
+    var pages = {
+      spring: { beans: 'classes interfaces http-service-clients openfeign reactive', observability: 'actuator events opentelemetry', testing: 'testing aot' },
+      micronaut: { beans: 'classes interfaces declarative-clients reactive', observability: 'management events opentelemetry', testing: 'testing native' },
+      quarkus: { beans: 'classes interfaces rest-client reactive', observability: 'observability dev-ui', testing: 'testing native' }
+    };
+    var out = {};
+    Object.keys(pages).forEach(function (fw) {
+      out[fw] = {};
+      [pages[fw], common].forEach(function (byPage) {
+        Object.keys(byPage).forEach(function (page) {
+          byPage[page].split(' ').forEach(function (id) { out[fw][id] = page; });
+        });
+      });
+    });
+    return out;
+  })();
+  /** Where a link to a section of an old one-page framework guide goes now, or null. */
+  function movedSection(path, search, hash) {
+    var m = FRAMEWORK_PATH.exec(path.replace(/\.md$/, ''));
+    if (!m || m[3]) return null;
+    var id = (/[?&]id=([\w-]+)/.exec(search) || [])[1] || hash.replace(/^#/, '');
+    var to = id && MOVED_IDS[m[2]][id];
+    return to ? '/' + m[1] + '/guides/' + m[2] + '-' + to + '?id=' + id : null;
+  }
+  // Before Docsify starts, which would otherwise take the old link's #id for a route.
+  var movedTo = movedSection(location.pathname, location.search, location.hash);
+  if (movedTo) location.replace(movedTo);
   /** The site language for a stored choice or a browser language tag (es-AR → es, pt-PT → pt, zh-TW → zh). */
   function siteLang(tag) {
     var m = /^(en|es|pt|zh)\b/i.exec(tag || '');
@@ -359,13 +415,32 @@
     // breadcrumbs from the sidebar group
     var link = sidebarLinks().filter(function (a) { return samePath(hrefPath(a.getAttribute('href')), path); })[0];
     var group = link && groupOf(link);
+    var parentLi = link && link.closest('li') && link.closest('li').parentNode.closest('li');
+    var parent = parentLi && parentLi.parentNode.closest('li') ? $('a', parentLi) : null;
     var crumbs = document.createElement('ol');
     crumbs.className = 'r4c-crumbs';
     crumbs.setAttribute('aria-label', 'Breadcrumb');
     crumbs.innerHTML = '<li><a href="/' + current.lang + '/">' + L.docs + '</a></li>' +
       (group ? '<li>' + escapeHtml(group) + '</li>' : '') +
-      '<li aria-current="page">' + escapeHtml(h1.textContent.replace(/\s+/g, ' ').trim()) + '</li>';
+      (parent ? '<li><a href="' + parent.getAttribute('href') + '">' + escapeHtml(parent.textContent.trim()) + '</a></li>' : '') +
+      '<li aria-current="page">' + escapeHtml(parent ? link.textContent.trim() : h1.textContent.replace(/\s+/g, ' ').trim()) + '</li>';
     wrap.parentNode.insertBefore(crumbs, wrap);
+    frameworkSwitch(wrap, path, L);
+  }
+
+  // On a framework page, the same page for the other frameworks: one row of three positions, the current one on.
+  function frameworkSwitch(before, path, L) {
+    var m = FRAMEWORK_PATH.exec(path);
+    if (!m) return;
+    var nav = document.createElement('nav');
+    nav.className = 'r4c-fw';
+    nav.setAttribute('aria-label', L.framework);
+    nav.innerHTML = Object.keys(FRAMEWORKS).map(function (fw) {
+      var href = '/' + m[1] + '/guides/' + fw + (m[3] ? '-' + m[3] : '');
+      return '<a href="' + href + '"' + (fw === m[2] ? ' aria-current="page"' : '') + '><span class="r4c-fw__lever" aria-hidden="true"></span>' +
+        FRAMEWORKS[fw] + '</a>';
+    }).join('');
+    before.parentNode.insertBefore(nav, before);
   }
 
   var tocState = null;
@@ -691,16 +766,11 @@
     });
     var brand = $('.r4c-brand');
     if (brand) brand.setAttribute('href', '/' + current.lang + '/');
-    var section = /\/policies\//.test(path) ? 'policies'
-      : /\/(performance|benchmarks)$/.test(path) ? 'performance'
-      : /\/errors$/.test(path) ? 'errors'
-      : /\/blog\//.test(path) ? 'blog'
-      : isLanding(path) ? '' : 'docs';
-    var targets = { docs: 'start/installation', policies: 'policies/', performance: 'performance', errors: 'errors', blog: 'blog/' };
+    var section = sectionOf(path);
     $$('.r4c-nav a').forEach(function (a) {
       var k = a.getAttribute('data-nav');
       a.textContent = L.nav[k];
-      a.setAttribute('href', '/' + current.lang + '/' + targets[k]);
+      a.setAttribute('href', '/' + current.lang + '/' + SECTION_HOME[k]);
       if (k === section) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     var menu = $('.r4c-menu');
@@ -715,6 +785,40 @@
     var skip = $('.r4c-skip');
     if (skip) skip.textContent = L.skip;
     updateThemeButton();
+  }
+
+  /** The header section of a page: its sidebar group's, else the blog's (project), else none (landing, 404). */
+  function sectionOf(path) {
+    if (isLanding(path)) return '';
+    var link = sidebarLinks().filter(function (a) { return samePath(hrefPath(a.getAttribute('href')), path); })[0];
+    if (link) {
+      var group = link.closest('.sidebar-nav > ul > li');
+      return group ? sectionOfGroup(group) : sectionOfHref(link.getAttribute('href'));
+    }
+    if (/\/blog\//.test(path)) return 'project';
+    return FRAMEWORK_PATH.test(path) ? 'frameworks' : '';
+  }
+  function sectionOfGroup(li) {
+    var a = $('a', li);
+    return a ? sectionOfHref(a.getAttribute('href')) : 'project';
+  }
+  // Only the current section's groups; within them, only the open framework's pages.
+  function scopeSidebar(path) {
+    var section = sectionOf(path);
+    $$('.sidebar-nav > ul > li').forEach(function (li) {
+      var s = sectionOfGroup(li);
+      li.setAttribute('data-section', s);
+      li.hidden = s === 'langs' || (!!section && s !== section);
+    });
+    $$('.sidebar-nav > ul > li > ul > li').forEach(function (li) {
+      var sub = li.querySelector(':scope > ul:not(.app-sub-sidebar)');
+      if (!sub) return;
+      var a = $('a', li);
+      var here = samePath(hrefPath(a ? a.getAttribute('href') : ''), path) ||
+        $$('a', sub).some(function (x) { return samePath(hrefPath(x.getAttribute('href')), path); });
+      li.classList.add('r4c-tree');
+      li.classList.toggle('r4c-open', here);
+    });
   }
 
   // Docsify links a folder's README.md as /x/README; the page's URL is /x/.
@@ -774,7 +878,9 @@
 
     hook.doneEach(function () {
       var path = vm.route.path;
+      if (movedSection(path, location.search, '')) { location.replace(movedSection(path, location.search, '')); return; }
       readmeLinks();
+      scopeSidebar(path);
       var L = I18N[current.lang];
       var article = $('.markdown-section');
       updateHeader(path);
