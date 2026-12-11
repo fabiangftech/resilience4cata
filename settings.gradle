@@ -3,6 +3,8 @@ pluginManagement {
 }
 
 // The oldest supported framework versions and the older framework lines, kept out of Dependabot's reach.
+// The weekly framework canary's versions, when given (-Pr4c.canary.<version>).
+apply from: 'gradle/canary-versions.gradle'
 apply from: 'gradle/pinned-versions.gradle'
 
 dependencyResolutionManagement {

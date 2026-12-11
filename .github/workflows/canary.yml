@@ -1,0 +1,146 @@
+# The framework canary: each framework module's checks on the newest release of its framework line, before the
+# project adopts it (Dependabot proposes a release after two weeks, and never the Spring Boot 3.5 and Micronaut 4.10
+# lines, bumped by hand in gradle/pinned-versions.gradle). The versions come from Maven Central
+# (.github/scripts/canary-versions.py) and replace the catalog's for the run only (gradle/canary-versions.gradle).
+# Locally, for example:
+#   ./gradlew :micronaut:check -Pr4c.canary.micronautPlatform=5.2.10
+#
+# - The newest releases. A failure opens an issue (or comments on the open one), and a run where every release passes
+#   closes it.
+# - The newest milestone, RC or beta of the latest lines, when newer than their newest release: its job is marked
+#   "(pre-release)", and its failures show here only (the run still passes): a pre-release breaks for its own reasons
+#   too.
+#
+# Weekly and by hand, not on PRs. The suites on the oldest supported versions, part of each check, keep their pinned
+# versions.
+name: canary
+
+on:
+  schedule:
+    - cron: '29 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  resolve:
+    name: versions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      builds: ${{ steps.versions.outputs.builds }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Newest versions on Maven Central
+        id: versions
+        run: |
+          builds=$(python3 .github/scripts/canary-versions.py)
+          echo "builds=$builds" >> "$GITHUB_OUTPUT"
+          {
+            echo '| Version | Pinned | Canary | Kind |'
+            echo '|---|---|---|---|'
+            jq -r '.[] | "| \(.name) | \(.pinned) | \(.version) | \(if .preview then "pre-release" else "release" end) |"' \
+              <<< "$builds"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # A pre-release's failure does not fail the job (continue-on-error), so the job's result is the releases'.
+  canary:
+    name: ${{ matrix.name }} ${{ matrix.version }}${{ matrix.preview && ' (pre-release)' || '' }}
+    needs: resolve
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: ${{ matrix.preview }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.resolve.outputs.builds) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # JDK 21 compiles (--release 21) and runs Gradle and the tests; JDK 25 compiles the micronaut module.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: |
+            25
+            21
+
+      # Read-only: the canary's framework versions must not end up in the cache that main's builds restore.
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+          cache-read-only: true
+
+      - name: Check
+        env:
+          TASKS: ${{ matrix.tasks }}
+          NAME: ${{ matrix.name }}
+          VERSION: ${{ matrix.version }}
+        run: >-
+          ./gradlew "$TASKS" "-Pr4c.canary.$NAME=$VERSION"
+          -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64,JAVA_HOME_25_X64
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-reports-${{ matrix.name }}-${{ matrix.version }}
+          path: |
+            **/build/reports/tests/
+            **/build/test-results/
+          retention-days: 14
+
+  # One open issue at a time, titled CANARY_TITLE: opened (or commented on) when a release fails, closed when every
+  # release passes.
+  report:
+    name: issue
+    needs: [resolve, canary]
+    if: always() && needs.resolve.result == 'success' && (needs.canary.result == 'success' || needs.canary.result == 'failure')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      CANARY_TITLE: 'Framework canary: a newer framework release breaks a module'
+      RESULT: ${{ needs.canary.result }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      RUN_ID: ${{ github.run_id }}
+      REPRODUCE: >-
+        Reproduce locally with the version as a Gradle property, for example
+        `./gradlew :micronaut:check -Pr4c.canary.micronautPlatform=<version>` (gradle/canary-versions.gradle).
+      # The releases' failed jobs, as a Markdown list (pre-release jobs and this one left out).
+      FAILED_JOBS: >-
+        .jobs[] | select(.conclusion == "failure" and (.name | endswith("(pre-release)") | not) and .name != "issue")
+        | "- [\(.name)](\(.url))"
+    steps:
+      - name: Open, update or close the issue
+        run: |
+          open=$(gh issue list --state open --search "in:title \"$CANARY_TITLE\"" --json number,title \
+            --jq "map(select(.title == env.CANARY_TITLE)) | first | .number // empty")
+          if [ "$RESULT" = success ]; then
+            if [ -n "$open" ]; then
+              gh issue close "$open" --comment "Every framework release passes again: $RUN_URL"
+            fi
+            exit 0
+          fi
+          failed=$(gh run view "$RUN_ID" --json jobs --jq "$FAILED_JOBS")
+          body=$(printf '%s\n\n%s\n\n%s' "These checks fail on a framework release newer than the pinned one ($RUN_URL):" \
+            "$failed" "$REPRODUCE")
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "$body"
+          else
+            gh issue create --title "$CANARY_TITLE" --body "$body"
+          fi

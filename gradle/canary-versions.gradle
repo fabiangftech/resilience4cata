@@ -1,0 +1,18 @@
+// The weekly framework canary (.github/workflows/canary.yml) builds against framework releases newer than the ones
+// pinned here and in gradle/libs.versions.toml: a Gradle property r4c.canary.<version> replaces that catalog version,
+// for one run, without editing either file. Without the properties nothing changes. Locally, for example:
+//   ./gradlew :micronaut:check -Pr4c.canary.micronautPlatform=5.2.10
+// Applied before gradle/pinned-versions.gradle: of two declarations of one version in the settings the first wins, so
+// this one replaces the versions declared there too; both replace gradle/libs.versions.toml's.
+dependencyResolutionManagement {
+    versionCatalogs {
+        libs {
+            ['springBoot', 'springBoot3', 'micronautPlatform', 'micronaut4Platform', 'quarkus'].each { name ->
+                def canary = providers.gradleProperty("r4c.canary.$name")
+                if (canary.isPresent()) {
+                    version(name, canary.get())
+                }
+            }
+        }
+    }
+}

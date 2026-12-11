@@ -16,6 +16,7 @@
 | [stress](#stress) | 在 x86 和 ARM 上用 jcstress 测试无锁策略 | 每次合并、每晚；每周运行更长的版本 |
 | [fuzz](#fuzz) | 用新的种子运行带种子的模型测试和模糊测试 | 每晚 |
 | [platforms](#platforms) | 在 Windows（以及手动触发时的 macOS）、最新 JDK 和下一个 early-access JDK 上运行完整构建 | 每周 |
+| [canary](#canary) | 在项目采用之前，用 Spring Boot、Micronaut 和 Quarkus 的最新发布运行框架模块的检查 | 每周 |
 | [mutation](#mutation) | core、注解处理器、config 和 reactor 的测试能否发现 PIT 对其代码所做的改动 | 每周 |
 | [soak](#soak) | 两小时负载，寻找任何会增长的东西 | 每周 |
 | [AWS 基准测试](#aws) | 与 Resilience4j 对比的每次调用时间和内存分配、竞争下的长尾、CPU 受限的服务 | 发布之前，或改动涉及热路径时 |
@@ -121,6 +122,10 @@
 ### platforms :id=platforms
 
 在 Windows、最新的 JDK（27）以及下一个 early-access 构建（28-ea）上运行完整构建；手动触发并勾选 *Include macOS* 时也在 macOS 上运行。这些环境中的路径、行尾、环境变量、时钟和线程调度都不同。macOS 不在每周运行中：GitHub 会把定时运行推迟数小时，此时其 macOS runner 经常一直不接这个 job（2026-11-23 和 2026-12-07 都在 15 分钟后被取消）。维护者在 Apple silicon 的 macOS 上构建，与 `macos-15` runner 相同，并在每次发布前手动运行一次。JDK 28-ea 的 job 会显示结果，但不会让 workflow 失败。它的失败来自尚不支持它的测试工具（BlockHound、Spring 的 CGLIB 代理、Quarkus 的 dev mode），而库自己的测试都通过。
+
+### canary :id=canary
+
+用每条框架版本线的最新发布运行 `spring`、`spring-boot3`、`micronaut`、`micronaut4` 和 `quarkus/it` 的检查：Spring Boot 4 和 3.5、Micronaut 5 和 4.10 平台，以及 Quarkus。项目通过 Dependabot 只采用发布满两周的版本，而 Spring Boot 3.5 和 Micronaut 4.10 版本线是手动升级的，因此这次运行能在项目升级之前发现会破坏某个模块的发布。版本取自 Maven Central，只在本次运行中替换固定的版本：在本地，`./gradlew :micronaut:check -Pr4c.canary.micronautPlatform=<version>` 做的是同样的事。失败时会开一个 issue，或在已打开的 issue 上评论；所有发布都通过的运行会关闭它。最新版本线若有更新的 milestone 或 release candidate，也会运行并显示结果，但不会让 workflow 失败，也不会开 issue：预发布版本可能因为自身原因出错。每个 `check` 中针对最低支持版本的测试套件保持其固定版本。
 
 ### mutation :id=mutation
 
