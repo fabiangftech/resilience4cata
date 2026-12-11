@@ -6,7 +6,7 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 
 ## [Unreleased] :id=unreleased
 
-从 Resilience4j 迁移时最先需要的功能，以及断路器和端点的更多能力：异步启动的上下文传播、调用计数与延迟、自动转为半开、打开状态下递增的等待时间、受保护方法的清单、编译时检查的时间预算，以及事件历史。现有 API 没有任何变化，每项新功能默认关闭（Micronaut 自行注册的上下文传播除外），1.x 注解处理器生成的代码可以继续在 1.4.0 上运行。
+从 Resilience4j 迁移时最先需要的功能，以及断路器和端点的更多能力：异步启动的上下文传播、调用计数与延迟、自动转为半开、打开状态下递增的等待时间、受保护方法的清单、编译时检查的时间预算，以及事件历史。现有 API 没有任何变化，每项新功能默认关闭（Micronaut 和 Quarkus 自行注册的上下文传播除外），1.x 注解处理器生成的代码可以继续在 1.4.0 上运行。
 
 ### 新增 :id=added-unreleased
 
@@ -14,6 +14,7 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 - **Spring Boot、Micronaut 和 Quarkus 中的 `ContextPropagator` bean** 会按框架的顺序注册到注册表中。
 - **Micronaut 中无需代码的上下文传播，Spring Boot 中可选开启。** Micronaut 注册一个其 `PropagatedContext` 的传播器（`resilience4cata.micronaut.context-propagation.enabled=false` 可关闭）；Spring Boot 在设置 `resilience4cata.spring.context-propagation.enabled=true` 且类路径上有 `resilience4cata-micrometer` 和 `io.micrometer:context-propagation` 时注册一个 `MicrometerContextPropagator`。这样调用方的 trace 会到达在另一个线程上启动的尝试（[异步方法](guides/async.md#context-frameworks)）。
 - **`resilience4cata-micrometer` 中的 `MicrometerContextPropagator`**：一个传播器即可携带 Micrometer 上下文传播库知道的所有值（观测、追踪、通过其访问器的 MDC）。`io.micrometer:context-propagation` 是可选依赖。
+- **`resilience4cata-opentelemetry` 中的 `OpenTelemetryContextPropagator`**：通过应用所用的上下文存储（Java agent 的、Quarkus 的），把 OpenTelemetry 的当前上下文（span 和 baggage）带入在另一个线程上启动的尝试。没有上下文的调用方什么也不捕获。有 `quarkus-opentelemetry` 时 Quarkus 会自行注册它（`quarkus.resilience4cata.context-propagation.enabled`，构建时）（[OpenTelemetry](guides/opentelemetry.md#context)）。
 - **调用计数与延迟，按实例可选。**`recordCalls` 按结果统计 circuit breaker、retry 和 timeout 的调用次数，不读取时钟；`recordLatency` 还累计其耗时，每次调用读取两次时钟。两者默认均为 `false`，此时没有任何开销。可通过 `CircuitBreakerHandle.callStats()`、`RetryHandle.callStats()` 和 `TimeoutHandle.callStats()` 读取。同步重试只有在 1.4.0 处理器生成的代码中才会统计成功（[设计](design.md#call-metrics)、[开销](benchmarks.md#call-metrics)）。
 - **Micrometer 和 OpenTelemetry 模块中的 `r4c.circuitbreaker.calls`、`r4c.retry.calls` 和 `r4c.timeout.calls`**，带 `outcome` 标签，用于开启了 `recordCalls` 或 `recordLatency` 的实例；开启 `recordLatency` 时，还以 `r4c.<policy>.calls.duration` 导出其总耗时（秒）。它们在采集指标时读取（[Micrometer](guides/micrometer.md#call-metrics)）。
 - **`autoHalfOpen`，按熔断器可选开启。**打开的熔断器在 `waitInOpen` 结束时转为半开，无需任何调用，因此等待结束后，其快照、健康检查和指标不再显示 `OPEN`。每次打开在库的延迟定时器上安排一个任务；默认为 `false`，提供配置键和 builder 方法（[熔断器](policies/circuit-breaker.md#auto-half-open)、[设计](design.md#auto-half-open)）。
@@ -24,6 +25,7 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 
 ### 变更 :id=changed-unreleased
 
+- **带有 `quarkus-opentelemetry` 和 `resilience4cata-opentelemetry` 的 Quarkus 应用会把当前 span 带入在另一个线程上启动的异步重试、hedge 和等待**，Quarkus 还会把 trace 和 span 的 id 放进它们的 MDC。之前这些尝试会开始新的 trace。`quarkus.resilience4cata.context-propagation.enabled=false` 保持之前的行为。
 - **Micronaut 应用会把它的 `PropagatedContext` 带入在另一个线程上启动的异步重试、hedge 和等待**，就像 Micronaut 自己的 executor 那样：尝试能看到调用方的 trace、MDC 和请求。之前什么也看不到。`micronaut.propagation=scoped-value` 时除外；`resilience4cata.micronaut.context-propagation.enabled=false` 保持之前的行为。
 - **`resilience4cata-processor` 依赖 `resilience4cata-core`**，用于时间预算的计算。构建工具会随处理器把它带到处理器路径上；应用的类路径没有任何变化。
 - **第一次尝试已经成功的异步重试**会像其他策略一样立即返回一个已完成的副本，而不再跟踪这次调用：单线程下快一倍，每次调用少分配 24 B，且不再依赖 JIT。仍在等待中的第一次尝试，或带 classifier 的重试，行为不变（[基准测试](benchmarks.md#async-retry-done)）。

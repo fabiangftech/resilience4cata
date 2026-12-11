@@ -142,7 +142,8 @@ Micronaut 还会注册一个自己的传播器，Spring Boot 在你开启后也�
 
 - **Spring Boot：** 设置 `resilience4cata.spring.context-propagation.enabled=true` 后，当 class path 上同时有 `resilience4cata-micrometer` 和 `io.micrometer:context-propagation`（后者由 Micrometer Tracing 带入）时，注册一个 `MicrometerContextPropagator`。你自己的 `MicrometerContextPropagator` bean 会替换它。它默认关闭，因为 Micrometer 的 `captureAll()` 在每次异步调用时都会分配内存，包括第一次尝试就成功、从不在另一个线程上启动工作的调用（[基准测试](../benchmarks.md#context-defaults)）。
 - **Micronaut：** 一个 Micronaut `PropagatedContext` 的传播器，其中保存着它的 tracing、它的 MDC 传播以及你添加的元素。它不需要任何依赖，没有上下文的调用方什么也不捕获。`resilience4cata.micronaut.context-propagation.enabled=false` 会关闭它。在 `micronaut.propagation=scoped-value` 时不会注册：Micronaut 只在它自己运行的代码周围恢复 scoped value，而不是在另一个线程启动的工作之前和之后。
-- **Quarkus：** 没有。请声明一个 `ContextPropagator` bean。
+- **Quarkus：** 当存在 `quarkus-opentelemetry`（且其 tracing 开启）和 `resilience4cata-opentelemetry` 时，注册一个 [`OpenTelemetryContextPropagator`](opentelemetry.md#context)：当前 span 会到达各次尝试，Quarkus 还会把 trace 和 span 的 id 放进它们的 MDC。`quarkus.resilience4cata.context-propagation.enabled=false`（构建时）会关闭它。其他内容请声明一个 `ContextPropagator` bean。
+- **没有 Micrometer 的 OpenTelemetry**（Java agent，或手动配置的 SDK）在 Spring Boot 上：把 `OpenTelemetryContextPropagator.create()` 声明为 `ContextPropagator` bean（[OpenTelemetry](opentelemetry.md#context)）。在 Micronaut 上，`micronaut-tracing-opentelemetry` 把 OpenTelemetry 的上下文保存在 `PropagatedContext` 中，因此上面的传播器已经携带了 span。
 
 如果你还声明了自己的 MDC 传播器，并且在 Micrometer 中注册了 MDC 的 accessor，MDC 会用相同的值被恢复两次：保留其中一个即可。
 

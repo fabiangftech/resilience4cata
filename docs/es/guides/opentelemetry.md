@@ -4,7 +4,7 @@ Exporta lo que hacen las políticas como métricas de OpenTelemetry: rechazos, r
 
 `resilience4cata-opentelemetry` se apoya en los [eventos y snapshots](observability.md) de `core`: un listener convierte los eventos en contadores, y gauges asíncronos leen el snapshot del registry cada vez que el SDK recolecta. Reporta los mismos nombres de métricas y atributos que el módulo de Micrometer, así que los dashboards y las alertas funcionan con cualquiera de los dos.
 
-Esta versión tiene **solo métricas**. Todavía no hay spans de tracing.
+También lleva el [contexto actual](#context) a los intentos que arrancan en otro hilo. No crea spans propios ([tracing](#tracing)).
 
 ## Dependencia :id=dependency
 
@@ -185,6 +185,26 @@ metrics.close(); // at shutdown: removes the gauge callbacks, and the counters s
 `OpenTelemetryMetrics` es `AutoCloseable`. Cerrarlo quita el batch callback de cada registry vinculado; el listener sigue en el registry (los listeners no se pueden quitar) pero ya no registra nada. `close()` es idempotente, y `bindTo` no hace nada después de cerrar, como en Micrometer. Cerrar el SDK (`openTelemetry.close()`) sigue siendo tarea tuya.
 
 Vincular otra vez el mismo registry no hace nada. Un mismo `OpenTelemetryMetrics` puede vincular varios registries, pero si sus ids de instancia se solapan, los gauges reportan dos veces los mismos conjuntos de atributos: usa uno por registry, o ids distintos.
+
+## Propagación de contexto :id=context
+
+El siguiente intento de un retry asíncrono, un hedge o una llamada que esperó a un rate limiter o a un bulkhead arranca en un hilo virtual nuevo, que no tiene span actual. Los spans que tu cliente HTTP o tu driver de base de datos empiecen ahí inician entonces una traza nueva. `OpenTelemetryContextPropagator` lleva el `Context` del llamante (span y baggage) a ese hilo:
+
+<!-- snippet: opentelemetry-context -->
+```java
+ResilienceRegistry registry = ResilienceRegistry.builder()
+        .contextPropagator(OpenTelemetryContextPropagator.create()) // the current span reaches every attempt
+        .build();
+```
+
+Lee `Context.current()`, así que sigue el almacenamiento de contexto que tenga la aplicación: el del agente Java o el de Quarkus. Un llamante sin span ni baggage no captura nada ni asigna memoria.
+
+- **Quarkus** lo registra por su cuenta, con `quarkus-opentelemetry` (con su tracing activo) y este módulo ([Quarkus](async.md#context-frameworks)).
+- **Spring Boot** con Micrometer Tracing, incluido el starter de OpenTelemetry de Spring Boot, pasa por Micrometer: usa el [propagador de Micrometer](async.md#context-micrometer). Con el agente Java o el SDK configurado a mano, declara `OpenTelemetryContextPropagator.create()` como bean `ContextPropagator`.
+- **Micronaut** con `micronaut-tracing-opentelemetry` ya lleva el span a través de `PropagatedContext` ([Micronaut](async.md#context-frameworks)).
+
+> [!MEASURED]
+> En un retry asíncrono cuyo primer intento sale bien, la llamada que paga todo método asíncrono, cuesta aproximadamente 1 ns más con un hilo y 5 ns más con cuatro (16,1 → 17,4 ns, 17,0 → 22,5 ns en un Apple M1), y no asigna memoria. [Benchmarks](../benchmarks.md#context-defaults)
 
 ## Tracing :id=tracing
 

@@ -7,6 +7,7 @@ import static dev.resilience4cata.quarkus.deployment.MetricsAssertions.name;
 import static dev.resilience4cata.quarkus.deployment.MetricsAssertions.rejectOneCall;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.resilience4cata.ContextPropagator;
 import dev.resilience4cata.ResilienceRegistry;
 import dev.resilience4cata.quarkus.deployment.fixtures.InMemoryMetrics;
 import dev.resilience4cata.quarkus.deployment.fixtures.Tracked;
@@ -18,6 +19,7 @@ import io.opentelemetry.sdk.metrics.data.LongPointData;
 import io.opentelemetry.sdk.metrics.data.MetricData;
 import io.opentelemetry.sdk.testing.exporter.InMemoryMetricExporter;
 import io.quarkus.test.QuarkusExtensionTest;
+import jakarta.enterprise.inject.Any;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
@@ -26,7 +28,7 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 /**
  * With Quarkus OpenTelemetry metrics and resilience4cata-opentelemetry but no Micrometer (here turned off: its
  * metrics capability is gone, its classes stay), the registry is bound to OpenTelemetry: event counters and snapshot
- * gauges reach the application's exporter.
+ * gauges reach the application's exporter. Its tracing is off (the build turns it off), so no context propagator.
  */
 class OpenTelemetryBindingTest {
 
@@ -47,6 +49,10 @@ class OpenTelemetryBindingTest {
     Instance<MicrometerBinding> micrometer;
 
     @Inject
+    @Any
+    Instance<ContextPropagator> propagators;
+
+    @Inject
     InMemoryMetricExporter exporter;
 
     @Inject
@@ -59,6 +65,7 @@ class OpenTelemetryBindingTest {
     void theRegistryIsBoundToOpenTelemetry() throws InterruptedException {
         assertThat(openTelemetry.isResolvable()).isTrue();
         assertThat(micrometer.isResolvable()).isFalse();
+        assertThat(propagators.isUnsatisfied()).as("no tracing, nothing to carry").isTrue();
 
         rejectOneCall(tracked, registry);
 

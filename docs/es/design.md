@@ -211,8 +211,12 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
   camino de éxito que protegen las reglas de los caminos calientes ([benchmarks](benchmarks.md#context-defaults)). El
   de Micronaut se omite con
   `micronaut.propagation=scoped-value`, donde `PropagatedContext.propagate()` lanza una excepción, para que esas
-  aplicaciones sigan funcionando sin el contexto en lugar de fallar en cada llamada. Quarkus no registra ninguno:
-  SmallRye Context Propagation no permite capturar y restaurar por scope fuera de su SPI.
+  aplicaciones sigan funcionando sin el contexto en lugar de fallar en cada llamada. Quarkus registra un `OpenTelemetryContextPropagator` (de `resilience4cata-opentelemetry`) cuando está
+  `quarkus-opentelemetry`, activo por defecto (`quarkus.resilience4cata.context-propagation.enabled`, en
+  construcción): el contexto de OpenTelemetry es su tracing, y en nuestro hilo virtual, que no tiene contexto de
+  Vert.x, el almacenamiento de contexto de Quarkus recurre a un thread-local. SmallRye Context Propagation no permite
+  capturar y restaurar por scope fuera de su SPI, así que no se lleva nada más. El tracing de Micronaut guarda el
+  contexto de OpenTelemetry como un elemento de `PropagatedContext`, así que su propagador ya lleva el span.
 - **La guía:** una sección en [métodos async](guides/async.md) con un propagador de MDC escrito a mano, y el de
   Micrometer.
 

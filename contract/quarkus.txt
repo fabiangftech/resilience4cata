@@ -5,6 +5,7 @@ property quarkus.resilience4cata.allow-missing-processor build_time
 property quarkus.resilience4cata.allow-retry-inside-transaction build_time
 property quarkus.resilience4cata.beans.enabled build_time
 property quarkus.resilience4cata.beans.exclude build_time
+property quarkus.resilience4cata.context-propagation.enabled build_time
 property quarkus.resilience4cata.events.buffer-size run_time
 property quarkus.resilience4cata.health.down-when-open run_time
 property quarkus.resilience4cata.health.enabled build_time
