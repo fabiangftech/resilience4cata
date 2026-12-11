@@ -87,7 +87,7 @@ jobs:
           NAME: ${{ matrix.name }}
           VERSION: ${{ matrix.version }}
         run: >-
-          ./gradlew $TASKS -Pr4c.canary.$NAME="$VERSION"
+          ./gradlew "$TASKS" "-Pr4c.canary.$NAME=$VERSION"
           -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64,JAVA_HOME_25_X64
 
       - name: Upload test reports
@@ -129,6 +129,7 @@ jobs:
             fi
             exit 0
           fi
+          # shellcheck disable=SC2016 # jq's \(...), not the shell's
           failed=$(gh run view "$RUN_ID" --json jobs \
             --jq '.jobs[] | select(.conclusion == "failure" and (.name | endswith("(pre-release)") | not)
                   and .name != "issue") | "- [\(.name)](\(.url))"')
