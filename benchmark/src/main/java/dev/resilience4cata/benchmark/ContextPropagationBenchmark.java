@@ -5,8 +5,13 @@ import dev.resilience4cata.ResilienceRegistry;
 import dev.resilience4cata.Resilient;
 import dev.resilience4cata.RetryConfig;
 import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.micrometer.MicrometerContextPropagator;
 import io.github.resilience4j.bulkhead.ThreadPoolBulkhead;
 import io.github.resilience4j.bulkhead.ThreadPoolBulkheadConfig;
+import io.micrometer.context.ContextRegistry;
+import io.micrometer.context.ContextSnapshotFactory;
+import io.micronaut.core.propagation.PropagatedContext;
+import io.micronaut.core.propagation.PropagatedContextElement;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -45,6 +50,16 @@ import org.openjdk.jmh.annotations.Warmup;
  * same work, one read on the caller's thread, a set before the work and a reset after it. The callee returns the
  * value it sees, which the setup checks, so neither the value nor its propagation can be optimized away. The
  * registry and the bulkhead are shared by every thread.
+ *
+ * <p>Two more carry the same value with the propagators the integrations register on their own, to measure what
+ * turning them on by default costs: {@code resilience4cataMicrometerPropagator}, a {@link MicrometerContextPropagator}
+ * over a {@link ContextRegistry} that knows only this value (Spring Boot, with {@code context-propagation} on the class
+ * path), and {@code resilience4cataPropagatedContext}, Micronaut's {@link PropagatedContext} with the value as its one
+ * element (Micronaut; the propagator is a copy of the integration's package-private one).
+ *
+ * <p>{@code *Succeeds*} measure the calls that need no other thread: an asynchronous retry whose first attempt has
+ * succeeded. Its retry still captures when the call starts, before it knows, so this is what a propagator costs every
+ * call.
  */
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.NANOSECONDS)
@@ -60,6 +75,10 @@ public class ContextPropagationBenchmark {
     public interface RetriedCall {
         @Retry(config = "context")
         CompletableFuture<String> failOnce();
+
+        /** Succeeds at once: no work starts later, but the retry still captures when the call starts. */
+        @Retry(config = "context")
+        CompletableFuture<String> succeed();
     }
 
     /** Fails every other call, then answers with the value it sees. Not thread-safe: one per thread. */
@@ -74,6 +93,32 @@ public class ContextPropagationBenchmark {
                 return CompletableFuture.failedFuture(FakeService.FAILURE);
             }
             return CompletableFuture.completedFuture(String.valueOf(REQUEST.get()));
+        }
+
+        @Override
+        public CompletableFuture<String> succeed() {
+            return CompletableFuture.completedFuture("ok");
+        }
+    }
+
+    /** Like {@link RetriedCallImpl}, but answers with the value of the Micronaut context it sees. */
+    static final class MicronautRetriedCall implements RetriedCall {
+        private boolean failNext = true;
+
+        @Override
+        public CompletableFuture<String> failOnce() {
+            boolean fail = failNext;
+            failNext = !fail;
+            if (fail) {
+                return CompletableFuture.failedFuture(FakeService.FAILURE);
+            }
+            return CompletableFuture.completedFuture(PropagatedContext.find()
+                    .flatMap(context -> context.find(RequestElement.class)).map(RequestElement::value).orElse("none"));
+        }
+
+        @Override
+        public CompletableFuture<String> succeed() {
+            return CompletableFuture.completedFuture("ok");
         }
     }
 
@@ -108,12 +153,33 @@ public class ContextPropagationBenchmark {
         }
     }
 
+    /** Micronaut's element for {@link #REQUEST}'s value. */
+    record RequestElement(String value) implements PropagatedContextElement {
+    }
+
+    /** A copy of the Micronaut integration's {@code PropagatedContextBinding.PropagatedContextPropagator}. */
+    static final class PropagatedContextPropagator implements ContextPropagator {
+        private static final Scope NOTHING_TO_UNDO = () -> { };
+        private static final Snapshot NO_CONTEXT = () -> NOTHING_TO_UNDO;
+
+        @Override
+        public Snapshot capture() {
+            if (!PropagatedContext.exists()) {
+                return NO_CONTEXT;
+            }
+            PropagatedContext captured = PropagatedContext.get();
+            return () -> captured.propagate()::close;
+        }
+    }
+
     /** The registries and the bulkheads, shared by every thread. */
     @State(Scope.Benchmark)
     public static class Shared {
 
         ResilienceRegistry quiet;
         ResilienceRegistry propagating;
+        ResilienceRegistry micrometer;
+        ResilienceRegistry micronaut;
         ThreadPoolBulkhead resilience4jQuiet;
         ThreadPoolBulkhead resilience4jPropagating;
 
@@ -121,6 +187,11 @@ public class ContextPropagationBenchmark {
         public void setup() {
             quiet = registry(UnaryOperator.identity());
             propagating = registry(builder -> builder.contextPropagator(new RequestPropagator()));
+            ContextRegistry contexts = new ContextRegistry()
+                    .registerThreadLocalAccessor("request", REQUEST::get, REQUEST::set, REQUEST::remove);
+            micrometer = registry(builder -> builder.contextPropagator(MicrometerContextPropagator.create(
+                    ContextSnapshotFactory.builder().contextRegistry(contexts).build())));
+            micronaut = registry(builder -> builder.contextPropagator(new PropagatedContextPropagator()));
             resilience4jQuiet = ThreadPoolBulkhead.of("quiet", pool().build());
             resilience4jPropagating = ThreadPoolBulkhead.of("propagating",
                     pool().contextPropagator(new Resilience4jRequestPropagator()).build());
@@ -150,17 +221,32 @@ public class ContextPropagationBenchmark {
 
         RetriedCall quiet;
         RetriedCall propagating;
+        RetriedCall micrometer;
+        RetriedCall micronaut;
         Supplier<String> callee;
+        PropagatedContext.Scope micronautScope;
 
         @Setup
+        @SuppressWarnings("deprecation") // PropagatedContext.propagate(): thread-local propagation, as in Micronaut 4
         public void setup(Shared shared) {
             REQUEST.set("request-" + Thread.currentThread().threadId());
             quiet = Resilient.of(RetriedCall.class, new RetriedCallImpl(), shared.quiet);
             propagating = Resilient.of(RetriedCall.class, new RetriedCallImpl(), shared.propagating);
+            micrometer = Resilient.of(RetriedCall.class, new RetriedCallImpl(), shared.micrometer);
+            micronaut = Resilient.of(RetriedCall.class, new MicronautRetriedCall(), shared.micronaut);
             callee = () -> String.valueOf(REQUEST.get());
             String expected = REQUEST.get();
+            // The benchmark thread keeps this context for the whole trial, as a request's thread does for a request.
+            micronautScope = PropagatedContext.getOrEmpty().plus(new RequestElement(expected)).propagate();
             check(propagating.failOnce().join(), expected);
+            check(micrometer.failOnce().join(), expected);
+            check(micronaut.failOnce().join(), expected);
             check(shared.resilience4jPropagating.executeSupplier(callee).toCompletableFuture().join(), expected);
+        }
+
+        @TearDown(Level.Trial)
+        public void close() {
+            micronautScope.close();
         }
 
         private static void check(String seen, String expected) {
@@ -178,6 +264,36 @@ public class ContextPropagationBenchmark {
     @Benchmark
     public String resilience4cataWithPropagator(Calls calls) {
         return calls.propagating.failOnce().join();
+    }
+
+    @Benchmark
+    public String resilience4cataMicrometerPropagator(Calls calls) {
+        return calls.micrometer.failOnce().join();
+    }
+
+    @Benchmark
+    public String resilience4cataPropagatedContext(Calls calls) {
+        return calls.micronaut.failOnce().join();
+    }
+
+    @Benchmark
+    public String resilience4cataSucceedsNoPropagator(Calls calls) {
+        return calls.quiet.succeed().join();
+    }
+
+    @Benchmark
+    public String resilience4cataSucceedsWithPropagator(Calls calls) {
+        return calls.propagating.succeed().join();
+    }
+
+    @Benchmark
+    public String resilience4cataSucceedsMicrometerPropagator(Calls calls) {
+        return calls.micrometer.succeed().join();
+    }
+
+    @Benchmark
+    public String resilience4cataSucceedsPropagatedContext(Calls calls) {
+        return calls.micronaut.succeed().join();
     }
 
     @Benchmark

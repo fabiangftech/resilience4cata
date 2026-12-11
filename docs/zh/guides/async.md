@@ -121,7 +121,7 @@ CompletableFuture<String> status = tracking.track("p-1");
 
 ### Micrometer 的上下文传播 :id=context-micrometer
 
-当类路径上有 `io.micrometer:context-propagation` 时（Spring Boot 和 Micronaut 应用通常已经有它），`resilience4cata-micrometer` 中的一个传播器即可携带该库知道的所有值：它通过 `ServiceLoader` 找到的访问器的值（例如 Micrometer Observation 的），以及注册其访问器之后的 MDC：
+当类路径上有 `io.micrometer:context-propagation` 时（由 Micrometer Tracing 带入；在 Spring Boot 上集成可以自行注册这个传播器，见[下文](#context-frameworks)），`resilience4cata-micrometer` 中的一个传播器即可携带该库知道的所有值：它通过 `ServiceLoader` 找到的访问器的值（例如 Micrometer Observation 的），以及注册其访问器之后的 MDC：
 
 <!-- snippet: context-micrometer -->
 ```java
@@ -137,6 +137,14 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
 ### Spring Boot、Micronaut 和 Quarkus :id=context-frameworks
 
 声明 `ContextPropagator` bean。集成会把每一个注册到它构建的注册表上：在 Spring Boot 和 Micronaut 上按 `@Order` 排序，在 Quarkus 上按 `@Priority` 排序，优先级最高的在前。
+
+Micronaut 还会注册一个自己的传播器，Spring Boot 在你开启后也会，这样调用方的 trace 无需任何代码就能到达各次尝试：
+
+- **Spring Boot：** 设置 `resilience4cata.spring.context-propagation.enabled=true` 后，当 class path 上同时有 `resilience4cata-micrometer` 和 `io.micrometer:context-propagation`（后者由 Micrometer Tracing 带入）时，注册一个 `MicrometerContextPropagator`。你自己的 `MicrometerContextPropagator` bean 会替换它。它默认关闭，因为 Micrometer 的 `captureAll()` 在每次异步调用时都会分配内存，包括第一次尝试就成功、从不在另一个线程上启动工作的调用（[基准测试](../benchmarks.md#context-defaults)）。
+- **Micronaut：** 一个 Micronaut `PropagatedContext` 的传播器，其中保存着它的 tracing、它的 MDC 传播以及你添加的元素。它不需要任何依赖，没有上下文的调用方什么也不捕获。`resilience4cata.micronaut.context-propagation.enabled=false` 会关闭它。在 `micronaut.propagation=scoped-value` 时不会注册：Micronaut 只在它自己运行的代码周围恢复 scoped value，而不是在另一个线程启动的工作之前和之后。
+- **Quarkus：** 没有。请声明一个 `ContextPropagator` bean。
+
+如果你还声明了自己的 MDC 传播器，并且在 Micrometer 中注册了 MDC 的 accessor，MDC 会用相同的值被恢复两次：保留其中一个即可。
 
 ## 取消 :id=cancellation
 

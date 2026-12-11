@@ -847,6 +847,7 @@ BeanCreatedEventListener<ResilienceRegistry> resilienceGauges(OpenTelemetryMetri
 | `resilience4cata.micronaut.health.enabled` | `true` | 健康指示器 |
 | `resilience4cata.micronaut.health.down-when-open` | 空 | 打开时使健康状态变为 DOWN 的熔断器 id（或 `*`） |
 | `resilience4cata.micronaut.metrics.enabled` | `true` | 注册 Micrometer meter |
+| `resilience4cata.micronaut.context-propagation.enabled` | `true` | 把 Micronaut 的 `PropagatedContext` 带入策略在另一个线程上启动的工作（[上下文](async.md#context-frameworks)） |
 
 ## 测试 :id=testing
 

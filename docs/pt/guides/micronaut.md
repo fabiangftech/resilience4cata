@@ -1023,6 +1023,7 @@ sejam contados duas vezes.
 | `resilience4cata.micronaut.health.enabled` | `true` | O health indicator |
 | `resilience4cata.micronaut.health.down-when-open` | vazio | Ids de breakers (ou `*`) que tornam o health DOWN enquanto abertos |
 | `resilience4cata.micronaut.metrics.enabled` | `true` | Registra os medidores do Micrometer |
+| `resilience4cata.micronaut.context-propagation.enabled` | `true` | Leva o `PropagatedContext` do Micronaut ao trabalho que as policies iniciam em outra thread ([contexto](async.md#context-frameworks)) |
 
 ## Testes :id=testing
 

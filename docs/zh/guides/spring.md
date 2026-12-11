@@ -817,6 +817,7 @@ customizer 在注册表构建之前注册计数器的监听器，gauge 在所有
 | `resilience4cata.spring.verify-instances` | `fail`（延迟初始化时为 `warn`） | 对不匹配任何东西的实例键采取 `fail`、`warn` 或 `off` |
 | `resilience4cata.spring.health.down-when-open` | 空 | 打开时让健康状态变为 DOWN 的熔断器 id（或 `*`） |
 | `resilience4cata.spring.metrics.enabled` | `true` | 注册 Micrometer meter |
+| `resilience4cata.spring.context-propagation.enabled` | `false` | 当 class path 上有 `io.micrometer:context-propagation` 时注册一个 `MicrometerContextPropagator`（[上下文](async.md#context-frameworks)） |
 | `management.health.resilience4cata.enabled` | `true` | 健康指示器 |
 
 ## 测试 :id=testing

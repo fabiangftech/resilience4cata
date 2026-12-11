@@ -161,6 +161,7 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
 
 - **Spring Boot、Micronaut、Quarkus：**注册每一个 `ContextPropagator` bean，按框架自身的排序方式排列（Spring Boot 上是 `@Order`/`Ordered`，Micronaut 上是 `@Order`，Quarkus 上是 `@Priority`，优先级最高的在前）。定制器在它们之后运行，因此仍可以再添加一个。
 - **Micrometer 的上下文传播：**`resilience4cata-micrometer` 提供 `MicrometerContextPropagator.create()`，基于 `io.micrometer:context-propagation` 的 `ContextSnapshotFactory`。它用一个传播器携带该库知道的所有值（通过其 SLF4J 访问器的 MDC、Micrometer 的观测和追踪）。`create(ContextSnapshotFactory)` 可接受另一个 `ContextRegistry` 或 `clearMissing(true)`。该依赖保持可选（`compileOnly`、`requires static`），因为 Spring Boot 和 Micronaut 应用通常已经有它。
+- **自行注册（1.4.0）：**Micronaut 声明一个其 `PropagatedContext` 的传播器（它就在 Micronaut 的 core 中），默认开启：没有上下文的调用方捕获一个共享的空快照，有上下文的调用方只多花几纳秒，且不分配内存。当类路径上同时有 `resilience4cata-micrometer` 和 `io.micrometer:context-propagation` 时，Spring Boot 声明一个 `MicrometerContextPropagator` bean（按名称的 `@ConditionalOnClass`、`@ConditionalOnMissingBean`），但仅在 `resilience4cata.spring.context-propagation.enabled=true` 时：`captureAll()` 在每次异步调用时分配约 180 B，包括第一次尝试就成功的调用，而这正是热路径规则所保护的成功路径（[基准测试](benchmarks.md#context-defaults)）。在 `micronaut.propagation=scoped-value` 时不注册 Micronaut 的传播器，因为那时 `PropagatedContext.propagate()` 会抛出异常；这样这些应用会在没有上下文的情况下继续工作，而不是每次调用都失败。Quarkus 不注册任何传播器：SmallRye Context Propagation 在其 SPI 之外不提供按作用域的捕获与恢复。
 - **指南：**在[异步方法](guides/async.md)中增加一节，包含一个手写的 MDC 传播器，以及 Micrometer 的传播器。
 
 ### 测试 :id=context-tests

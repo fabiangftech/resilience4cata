@@ -114,6 +114,7 @@ def springTestLibraries = [
         libs.tomcat.embed.el,
         libs.reactor.test,
         project(':micrometer'),
+        libs.micrometer.context.propagation,
         project(':opentelemetry'),
         libs.opentelemetry.sdk.testing,
         project(':testkit'),

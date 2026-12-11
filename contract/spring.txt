@@ -3,11 +3,13 @@
 # The Spring Boot integration: property names, auto-configuration class names, bean names, the actuator endpoint's
 # operations and their values. Test: spring ContractTest.
 auto-configuration dev.resilience4cata.spring.autoconfigure.ResilienceAutoConfiguration
+auto-configuration dev.resilience4cata.spring.autoconfigure.ResilienceContextPropagationAutoConfiguration
 auto-configuration dev.resilience4cata.spring.autoconfigure.ResilienceEndpointAutoConfiguration
 auto-configuration dev.resilience4cata.spring.autoconfigure.ResilienceHealthAutoConfiguration
 auto-configuration dev.resilience4cata.spring.autoconfigure.ResilienceMetricsAutoConfiguration
 bean resilience4cataHealthIndicator
 bean resilienceConfig
+bean resilienceContextPropagator
 bean resilienceEndpoint
 bean resilienceEventHistory
 bean resilienceEventsEndpoint
@@ -28,6 +30,7 @@ endpoint write circuitBreaker circuitBreaker value=reset
 endpoint write circuitBreaker({instance},circuitBreaker)
 property resilience4cata.spring.allow-missing-processor
 property resilience4cata.spring.allow-retry-inside-transaction
+property resilience4cata.spring.context-propagation.enabled
 property resilience4cata.spring.events.buffer-size
 property resilience4cata.spring.exclude
 property resilience4cata.spring.health.down-when-open

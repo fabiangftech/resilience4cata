@@ -24,6 +24,8 @@ def springTestLibraries = [
         libs.snakeyaml,
         libs.mockito.core,
         project(':micrometer'),
+        // ContextPropagationTest: Micrometer's context propagation library, as Micrometer Tracing brings it.
+        libs.micrometer.context.propagation,
         // OpenTelemetryTest: the guide's OpenTelemetry wiring.
         project(':opentelemetry'),
         libs.opentelemetry.sdk.testing,

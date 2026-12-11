@@ -202,6 +202,17 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
   tracing de Micrometer) con un solo propagador. `create(ContextSnapshotFactory)` acepta otro `ContextRegistry` o
   `clearMissing(true)`. La dependencia sigue siendo opcional (`compileOnly`, `requires static`), porque las
   aplicaciones de Spring Boot y Micronaut normalmente ya la tienen.
+- **Registrados por su cuenta (1.4.0):** Micronaut declara un propagador de su `PropagatedContext`, que está en su
+  core, activo por defecto: un llamante sin contexto captura un snapshot vacío compartido, y uno con contexto cuesta
+  unos nanosegundos y ninguna asignación. Spring Boot declara un bean `MicrometerContextPropagator` cuando
+  `resilience4cata-micrometer` e `io.micrometer:context-propagation` están en el class path (`@ConditionalOnClass` por
+  nombre, `@ConditionalOnMissingBean`), pero solo con `resilience4cata.spring.context-propagation.enabled=true`:
+  `captureAll()` asigna unos 180 B en cada llamada asíncrona, también en las que salen bien al primer intento, que es el
+  camino de éxito que protegen las reglas de los caminos calientes ([benchmarks](benchmarks.md#context-defaults)). El
+  de Micronaut se omite con
+  `micronaut.propagation=scoped-value`, donde `PropagatedContext.propagate()` lanza una excepción, para que esas
+  aplicaciones sigan funcionando sin el contexto en lugar de fallar en cada llamada. Quarkus no registra ninguno:
+  SmallRye Context Propagation no permite capturar y restaurar por scope fuera de su SPI.
 - **La guía:** una sección en [métodos async](guides/async.md) con un propagador de MDC escrito a mano, y el de
   Micrometer.
 

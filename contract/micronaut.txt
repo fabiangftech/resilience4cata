@@ -12,6 +12,7 @@ endpoint write circuitBreaker({instance},circuitBreaker)
 property endpoints.resilience4cata.write-sensitive
 property resilience4cata.micronaut.allow-missing-processor
 property resilience4cata.micronaut.allow-retry-inside-transaction
+property resilience4cata.micronaut.context-propagation.enabled
 property resilience4cata.micronaut.events.buffer-size
 property resilience4cata.micronaut.exclude
 property resilience4cata.micronaut.health.down-when-open
