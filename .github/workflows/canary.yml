@@ -118,6 +118,13 @@ jobs:
       RESULT: ${{ needs.canary.result }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       RUN_ID: ${{ github.run_id }}
+      REPRODUCE: >-
+        Reproduce locally with the version as a Gradle property, for example
+        `./gradlew :micronaut:check -Pr4c.canary.micronautPlatform=<version>` (gradle/canary-versions.gradle).
+      # The releases' failed jobs, as a Markdown list (pre-release jobs and this one left out).
+      FAILED_JOBS: >-
+        .jobs[] | select(.conclusion == "failure" and (.name | endswith("(pre-release)") | not) and .name != "issue")
+        | "- [\(.name)](\(.url))"
     steps:
       - name: Open, update or close the issue
         run: |
@@ -129,11 +136,9 @@ jobs:
             fi
             exit 0
           fi
-          # shellcheck disable=SC2016 # jq's \(...), not the shell's
-          failed=$(gh run view "$RUN_ID" --json jobs \
-            --jq '.jobs[] | select(.conclusion == "failure" and (.name | endswith("(pre-release)") | not)
-                  and .name != "issue") | "- [\(.name)](\(.url))"')
-          body=$(printf 'These checks fail on a framework release newer than the pinned one (%s):\n\n%s\n\nReproduce locally with the version as a Gradle property, for example `./gradlew :micronaut:check -Pr4c.canary.micronautPlatform=<version>` (gradle/canary-versions.gradle).' "$RUN_URL" "$failed")
+          failed=$(gh run view "$RUN_ID" --json jobs --jq "$FAILED_JOBS")
+          body=$(printf '%s\n\n%s\n\n%s' "These checks fail on a framework release newer than the pinned one ($RUN_URL):" \
+            "$failed" "$REPRODUCE")
           if [ -n "$open" ]; then
             gh issue comment "$open" --body "$body"
           else
