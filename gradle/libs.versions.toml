@@ -238,6 +238,8 @@ logback-classic = { module = "ch.qos.logback:logback-classic" }
 # benchmark:micronaut only: Micronaut's own @Retryable and @CircuitBreaker.
 micronaut-retry = { module = "io.micronaut:micronaut-retry" }
 micronaut-data-tx = { module = "io.micronaut.data:micronaut-data-tx" }
+# micronaut and micronaut4 tracingTest: Micronaut's OpenTelemetry tracing (server spans in PropagatedContext).
+micronaut-tracing-opentelemetry-http = { module = "io.micronaut.tracing:micronaut-tracing-opentelemetry-http" }
 commonmark = { module = "org.commonmark:commonmark", version.ref = "commonmark" }
 commonmark-ext-gfm-tables = { module = "org.commonmark:commonmark-ext-gfm-tables", version.ref = "commonmark" }
 rhino = { module = "org.mozilla:rhino", version.ref = "rhino" }

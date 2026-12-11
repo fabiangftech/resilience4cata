@@ -99,6 +99,14 @@ def micronautTestLibraries = [
 
 testing {
     suites {
+        // The micronaut module's TracingContextTest, on the last 4.10 platform (see micronaut/build.gradle).
+        tracingTest(JvmTestSuite) {
+            sources {
+                java {
+                    srcDirs = ['../micronaut/src/tracingTest/java']
+                }
+            }
+        }
         minimumMicronautTest(JvmTestSuite) {
             sources {
                 java {
@@ -131,6 +139,18 @@ dependencies {
     minimumMicronautTestAnnotationProcessor libs.micronaut.inject.java
     minimumMicronautTestAnnotationProcessor project(':processor')
 
+    tracingTestImplementation project()
+    tracingTestImplementation platform(libs.micronaut4.platform)
+    tracingTestImplementation libs.micronaut.tracing.opentelemetry.http
+    tracingTestImplementation libs.micronaut.http.server.netty
+    tracingTestImplementation libs.micronaut.http.client
+    tracingTestImplementation libs.micronaut.serde.jackson
+    tracingTestImplementation libs.logback.classic
+    tracingTestImplementation libs.assertj
+    tracingTestRuntimeOnly libs.snakeyaml
+    tracingTestAnnotationProcessor platform(libs.micronaut4.platform)
+    tracingTestAnnotationProcessor libs.micronaut.inject.java
+
     processorPath platform(libs.micronaut4.platform)
     processorPath libs.micronaut.inject.java
     processorPath project(':processor')
@@ -149,5 +169,5 @@ tasks.withType(Test).configureEach {
 }
 
 tasks.named('check') {
-    dependsOn testing.suites.minimumMicronautTest
+    dependsOn testing.suites.minimumMicronautTest, testing.suites.tracingTest
 }
