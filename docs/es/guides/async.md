@@ -121,7 +121,7 @@ CompletableFuture<String> status = tracking.track("p-1");
 
 ### La propagación de contexto de Micrometer :id=context-micrometer
 
-Con `io.micrometer:context-propagation` en el class path (las aplicaciones de Spring Boot y Micronaut normalmente ya lo tienen), un solo propagador de `resilience4cata-micrometer` lleva todos los valores que esa librería conoce: los de los accessors que encuentra a través de `ServiceLoader`, como el de Micrometer Observation, y el MDC una vez registrado su accessor:
+Con `io.micrometer:context-propagation` en el class path (lo trae Micrometer Tracing; en Spring Boot la integración puede registrar este propagador por su cuenta, ver [más abajo](#context-frameworks)), un solo propagador de `resilience4cata-micrometer` lleva todos los valores que esa librería conoce: los de los accessors que encuentra a través de `ServiceLoader`, como el de Micrometer Observation, y el MDC una vez registrado su accessor:
 
 <!-- snippet: context-micrometer -->
 ```java
@@ -137,6 +137,14 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
 ### Spring Boot, Micronaut y Quarkus :id=context-frameworks
 
 Declara beans `ContextPropagator`. La integración registra cada uno en el registro que construye, en el orden de `@Order` en Spring Boot y Micronaut, y en el orden de `@Priority`, la más alta primero, en Quarkus.
+
+Micronaut registra además uno propio, y Spring Boot también cuando lo activas, para que la traza del llamante llegue a los intentos sin escribir código:
+
+- **Spring Boot:** con `resilience4cata.spring.context-propagation.enabled=true`, un `MicrometerContextPropagator`, cuando `resilience4cata-micrometer` e `io.micrometer:context-propagation` están en el class path (Micrometer Tracing trae el segundo). Un bean `MicrometerContextPropagator` tuyo lo reemplaza. Está desactivado por defecto porque `captureAll()` de Micrometer asigna memoria en cada llamada asíncrona, también en las que salen bien al primer intento y nunca arrancan trabajo en otro hilo ([benchmarks](../benchmarks.md#context-defaults)).
+- **Micronaut:** un propagador del `PropagatedContext` de Micronaut, que guarda su tracing, su propagación del MDC y los elementos que añadas. No necesita ninguna dependencia, y un llamante sin contexto no captura nada. `resilience4cata.micronaut.context-propagation.enabled=false` lo desactiva. Con `micronaut.propagation=scoped-value` no se registra: Micronaut restaura un scoped value solo alrededor del código que él mismo ejecuta, no antes y después del trabajo que arranca otro hilo.
+- **Quarkus:** ninguno. Declara un bean `ContextPropagator`.
+
+Si además declaraste un propagador de MDC propio y registraste el accessor del MDC en Micrometer, el MDC se restaura dos veces con los mismos valores: quédate con uno de los dos.
 
 ## Cancelación
 

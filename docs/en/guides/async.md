@@ -121,7 +121,7 @@ CompletableFuture<String> status = tracking.track("p-1");
 
 ### Micrometer's context propagation :id=context-micrometer
 
-With `io.micrometer:context-propagation` on the class path (Spring Boot and Micronaut applications usually have it), one propagator from `resilience4cata-micrometer` carries every value that library knows: the values of the accessors it finds through `ServiceLoader`, such as Micrometer Observation's, and the MDC once its accessor is registered:
+With `io.micrometer:context-propagation` on the class path (Micrometer Tracing brings it; on Spring Boot the integration can register this propagator itself, see [below](#context-frameworks)), one propagator from `resilience4cata-micrometer` carries every value that library knows: the values of the accessors it finds through `ServiceLoader`, such as Micrometer Observation's, and the MDC once its accessor is registered:
 
 <!-- snippet: context-micrometer -->
 ```java
@@ -137,6 +137,14 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
 ### Spring Boot, Micronaut and Quarkus :id=context-frameworks
 
 Declare `ContextPropagator` beans. The integration registers each one on the registry it builds, in `@Order` order on Spring Boot and Micronaut, and in `@Priority` order, highest first, on Quarkus.
+
+Micronaut also registers one of its own, and Spring Boot does when you turn it on, so that the caller's trace reaches the attempts with no code:
+
+- **Spring Boot:** with `resilience4cata.spring.context-propagation.enabled=true`, a `MicrometerContextPropagator`, when `resilience4cata-micrometer` and `io.micrometer:context-propagation` are on the class path (Micrometer Tracing brings the latter). A `MicrometerContextPropagator` bean of your own replaces it. It is off by default because Micrometer's `captureAll()` allocates on every asynchronous call, also those whose first attempt succeeds and that never start work on another thread ([benchmarks](../benchmarks.md#context-defaults)).
+- **Micronaut:** a propagator of Micronaut's `PropagatedContext`, which holds its tracing, its MDC propagation and the elements you add. It needs no dependency, and a caller without a context captures nothing. `resilience4cata.micronaut.context-propagation.enabled=false` turns it off. With `micronaut.propagation=scoped-value` it is not registered: Micronaut restores a scoped value only around code it runs itself, not before and after work that another thread starts.
+- **Quarkus:** none. Declare a `ContextPropagator` bean.
+
+If you also declared an MDC propagator of your own and registered the MDC's accessor with Micrometer, the MDC is restored twice with the same values: keep one of them.
 
 ## Cancellation
 

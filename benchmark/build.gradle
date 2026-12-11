@@ -21,4 +21,8 @@ dependencies {
     implementation platform(libs.reactor.bom)
     implementation libs.reactor.core
     implementation libs.resilience4j.reactor
+    // ContextPropagationBenchmark: the propagators the Spring Boot and Micronaut integrations register.
+    implementation project(':micrometer')
+    implementation libs.micrometer.context.propagation
+    implementation libs.micronaut4.inject.minimum
 }

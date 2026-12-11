@@ -882,6 +882,21 @@ CI 的内存分配门禁有时会在 `AsyncBenchmark.resilience4cataStack` 上�
 - **为什么之前没人发现：** 内存分配门禁检查的是字节而不是时间，而 1.1.0 到 1.4 之间没有任何一次测量用四线程测过限流器。
 - 单线程下，其余各行的差异都在 3 % 以内。
 
+## 集成的上下文传播器，1.4.0（2026-12-10，Apple M1） :id=context-defaults
+
+Spring Boot 和 Micronaut 是否应该自行注册一个上下文传播器（`ContextPropagationBenchmark`）。两种情况：第一次尝试失败、因此第二次在另一个线程上启动的异步重试，以及第一次尝试就成功的异步重试。重试在调用开始时就捕获，此时还不知道会是哪一种，所以第二种情况就是传播器在每次异步调用上的开销。Micrometer 传播器通过一个只知道这一个值的 `ContextRegistry` 携带该值；Micronaut 的传播器携带一个元素。Apple M1，JDK 21，3 个 fork；ns/op 和 B/op：
+
+| 传播器 | 在另一个线程上重试，1 / 4 线程 | 第一次尝试即成功，1 / 4 线程 |
+|---|---:|---:|
+| 无 | 10261 ± 956 / 15345 ± 633 ns (1550 / 1505 B) | 15.2 ± 0.2 / 17.7 ± 1.0 ns (24 B) |
+| 手写（一个 thread-local） | 9889 ± 1288 / 15595 ± 706 ns (1643 / 1585 B) | 17.8 ± 0.2 / 24.1 ± 0.6 ns (24 B) |
+| Micronaut `PropagatedContext` | 9763 ± 1209 / 15171 ± 451 ns (1685 / 1584 B) | 17.3 ± 0.4 / 25.4 ± 0.6 ns (24 B) |
+| `MicrometerContextPropagator` | 10217 ± 1058 / 16179 ± 716 ns (2006 / 1937 B) | **55.2 ± 4.3 / 90.8 ± 2.0 ns** (**205 / 192 B**) |
+
+- **Micronaut 的传播器**与手写的开销相同：几纳秒，不分配内存，因为它的快照留在栈上。它默认开启。
+- **Micrometer 的 `captureAll()`** 在每次调用时都构建一个快照：第一次尝试成功时，耗时是原来的 3.6 到 5 倍，并多分配约 180 B。因此 Spring Boot 只在 `resilience4cata.spring.context-propagation.enabled=true` 时注册它（[异步方法](guides/async.md#context-frameworks)）。
+- 在另一个线程上重试时，线程切换占主导，耗时差异在误差范围内；只有字节数不同。
+
 ## 内存分配门禁 :id=allocation-gate
 
 共享 CI runner 上的计时是噪声，但每次操作分配的字节数不是，因此 CI 以它为门禁。`./gradlew :benchmark:allocationCheck` 以简短的设置、三个 fork 运行 `benchmark/allocation-budgets.properties` 中列出的每个基准测试（`-f 3 -wi 3 -w 200ms -i 3 -r 200ms -t 1 -prof gc`），如果分配最少的那个 fork 达到其预算 + 1 B/op，或者某个基准测试从结果中缺失，就会失败。用三个 fork 是因为 C2 在每个 JVM 中只决定一次是否对某个对象做标量替换：一个 fork 在每次迭代中保持相同的字节数，而下一个 fork 可能多分配一两个对象。在 CI runner（x86）上，单 fork 门禁的 21 次运行测得 `FluxBenchmark.resilience4cataPipelineStack` 为 696、728、752 和 776 B，`resilience4cataTimeout` 为 384 到 440 B，因此门禁时不时会因为根本没有分配的改动而失败；更长的预热反而让每个 fork 都落在较高的值上（Apple M1）。代码开始进行的内存分配会在每个 fork 中显现，因此最低的 fork 仍然能捕获它。表格显示每个 fork 的字节数。它会打印一张表格并写入 `benchmark/build/jmh/allocation-report.md`；`alloc-gate` workflow 在每个 PR 上运行它。添加一个基准测试只需一行：`<BenchmarkClass>.<method> = <bytes per op>`。

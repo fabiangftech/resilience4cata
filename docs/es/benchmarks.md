@@ -902,6 +902,21 @@ Antes y después de `80945d9` (1.1.0), que hizo que el rate limiter leyera su es
 - **Por qué nadie lo vio:** la puerta de asignación comprueba bytes, no tiempo, y ninguna ejecución entre 1.1.0 y 1.4 midió el rate limiter con cuatro threads.
 - Con un thread, todas las demás filas quedan dentro del 3 %.
 
+## Los propagadores de contexto de las integraciones, 1.4.0 (2026-12-10, Apple M1) :id=context-defaults
+
+Si Spring Boot y Micronaut deberían registrar un propagador de contexto por su cuenta (`ContextPropagationBenchmark`). Dos casos: un retry asíncrono cuyo primer intento falla, así que el segundo arranca en otro hilo, y uno cuyo primer intento sale bien. El retry captura al empezar la llamada, antes de saber cuál de los dos será, así que el segundo caso es lo que un propagador cuesta en cada llamada asíncrona. El propagador de Micrometer lleva un valor a través de un `ContextRegistry` que solo conoce ese; el de Micronaut lleva un elemento. Apple M1, JDK 21, 3 forks; ns/op y B/op:
+
+| Propagador | Reintentado en otro hilo, 1 / 4 hilos | Sale bien al primer intento, 1 / 4 hilos |
+|---|---:|---:|
+| Ninguno | 10261 ± 956 / 15345 ± 633 ns (1550 / 1505 B) | 15.2 ± 0.2 / 17.7 ± 1.0 ns (24 B) |
+| Escrito a mano (un thread-local) | 9889 ± 1288 / 15595 ± 706 ns (1643 / 1585 B) | 17.8 ± 0.2 / 24.1 ± 0.6 ns (24 B) |
+| Micronaut `PropagatedContext` | 9763 ± 1209 / 15171 ± 451 ns (1685 / 1584 B) | 17.3 ± 0.4 / 25.4 ± 0.6 ns (24 B) |
+| `MicrometerContextPropagator` | 10217 ± 1058 / 16179 ± 716 ns (2006 / 1937 B) | **55.2 ± 4.3 / 90.8 ± 2.0 ns** (**205 / 192 B**) |
+
+- **El de Micronaut** cuesta lo mismo que uno escrito a mano: unos nanosegundos y nada asignado, porque su snapshot no sale del stack. Está activo por defecto.
+- **El `captureAll()` de Micrometer** construye un snapshot en cada llamada: de 3,6 a 5 veces el tiempo y unos 180 B más cuando el primer intento sale bien. Por eso Spring Boot lo registra solo con `resilience4cata.spring.context-propagation.enabled=true` ([métodos asíncronos](guides/async.md#context-frameworks)).
+- Con el reintento en otro hilo domina el cambio de hilo y los tiempos quedan dentro del error; solo difieren los bytes.
+
 ## Gate de allocations
 
 En los runners compartidos de CI los tiempos son ruido, pero los bytes asignados por operación no, así que CI decide con ellos. `./gradlew :benchmark:allocationCheck` corre cada benchmark listado en `benchmark/allocation-budgets.properties` con ajustes cortos en tres forks (`-f 3 -wi 3 -w 200ms -i 3 -r 200ms -t 1 -prof gc`) y falla si el fork que menos asigna llega a su presupuesto + 1 B/op, o si un benchmark falta en los resultados. Tres forks porque C2 decide una vez por JVM si elimina un objeto (scalar replacement): un fork mantiene los mismos bytes en todas sus iteraciones, y el siguiente puede asignar uno o dos objetos más. En el runner de CI (x86), 21 ejecuciones del gate con un fork midieron `FluxBenchmark.resilience4cataPipelineStack` en 696, 728, 752 y 776 B y `resilience4cataTimeout` entre 384 y 440 B, así que el gate fallaba de vez en cuando en cambios que no asignan nada; un calentamiento más largo llevó todos los forks al valor más alto (Apple M1). Una allocation nueva en el código aparece en todos los forks, así que el fork más bajo la sigue detectando. La tabla muestra los bytes de cada fork. Imprime una tabla y escribe `benchmark/build/jmh/allocation-report.md`; el workflow `alloc-gate` lo corre en cada PR. Agregar un benchmark es una línea: `<ClaseBenchmark>.<método> = <bytes por op>`.

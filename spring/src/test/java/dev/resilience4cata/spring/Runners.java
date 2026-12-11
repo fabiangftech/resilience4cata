@@ -1,6 +1,7 @@
 package dev.resilience4cata.spring;
 
 import dev.resilience4cata.spring.autoconfigure.ResilienceAutoConfiguration;
+import dev.resilience4cata.spring.autoconfigure.ResilienceContextPropagationAutoConfiguration;
 import dev.resilience4cata.spring.autoconfigure.ResilienceEndpointAutoConfiguration;
 import dev.resilience4cata.spring.autoconfigure.ResilienceHealthAutoConfiguration;
 import dev.resilience4cata.spring.autoconfigure.ResilienceMetricsAutoConfiguration;
@@ -23,7 +24,8 @@ public final class Runners {
         return new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(ResilienceAutoConfiguration.class,
                         ResilienceMetricsAutoConfiguration.class, ResilienceHealthAutoConfiguration.class,
-                        ResilienceEndpointAutoConfiguration.class))
+                        ResilienceEndpointAutoConfiguration.class,
+                        ResilienceContextPropagationAutoConfiguration.class))
                 .withBean(ManualClock.class, ManualClock::new)
                 .withBean("euro", Money.class, () -> new Money("EUR"))
                 .withBean("dollar", Money.class, () -> new Money("USD"));
