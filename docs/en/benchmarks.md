@@ -899,24 +899,23 @@ Before and after `80945d9` (1.1.0), which made the rate limiter read its state (
 - **Why no one saw it:** the allocation gate checks bytes, not time, and no run between 1.1.0 and 1.4 timed the rate limiter with four threads.
 - With one thread, every other row is within 3 %.
 
-## The integrations' context propagators, 1.4.0 (2026-12-10, Apple M1) :id=context-defaults
+## The integrations' context propagators, 1.4.0 (2026-12-12, AWS Graviton3) :id=context-defaults
 
-Whether Spring Boot, Micronaut and Quarkus should register a context propagator on their own (`ContextPropagationBenchmark`). Two cases: an async retry whose first attempt fails, so the second starts on another thread, and one whose first attempt succeeds. The retry captures when the call starts, before it knows which, so the second case is what a propagator costs every asynchronous call. The Micrometer propagator carries one value through a `ContextRegistry` that knows only it; Micronaut's carries one element. Apple M1, JDK 21, 3 forks; ns/op and B/op:
+Whether Spring Boot, Micronaut and Quarkus should register a context propagator on their own (`ContextPropagationBenchmark`). Two cases: an async retry whose first attempt fails, so the second starts on another thread, and one whose first attempt succeeds. The retry captures when the call starts, before it knows which, so the second case is what a propagator costs every asynchronous call. The Micrometer propagator carries one value through a `ContextRegistry` that knows only it; Micronaut's carries one element. AWS `c7g.xlarge` (Graviton3), JDK 21, 3 forks, through `infra/bench.sh` on one commit: each benchmark ran twice, back to back on the same machine, and the table gives the second run; ns/op and B/op:
 
 | Propagator | Retried on another thread, 1 / 4 threads | Succeeds at once, 1 / 4 threads |
 |---|---:|---:|
-| none | 10261 ± 956 / 15345 ± 633 ns (1550 / 1505 B) | 15.2 ± 0.2 / 17.7 ± 1.0 ns (24 B) |
-| Hand-written (one thread-local) | 9889 ± 1288 / 15595 ± 706 ns (1643 / 1585 B) | 17.8 ± 0.2 / 24.1 ± 0.6 ns (24 B) |
-| Micronaut `PropagatedContext` | 9763 ± 1209 / 15171 ± 451 ns (1685 / 1584 B) | 17.3 ± 0.4 / 25.4 ± 0.6 ns (24 B) |
-| `MicrometerContextPropagator` | 10217 ± 1058 / 16179 ± 716 ns (2006 / 1937 B) | **55.2 ± 4.3 / 90.8 ± 2.0 ns** (**205 / 192 B**) |
-| `OpenTelemetryContextPropagator` ¹ | 10830 ± 1466 / 18411 ± 4087 ns (1674 / 1617 B) | 17.4 ± 0.9 / 22.5 ± 1.3 ns (24 B) |
+| none | 7153 ± 539 / 8509 ± 172 ns (1549 / 1501 B) | 13.1 ± 0.1 / 14.0 ± 0.5 ns (24 B) |
+| Hand-written (one thread-local) | 7383 ± 496 / 8893 ± 211 ns (1642 / 1581 B) | 19.5 ± 1.4 / 20.5 ± 1.6 ns (24 B) |
+| Micronaut `PropagatedContext` | 7147 ± 622 / 8724 ± 135 ns (1662 / 1595 B) | 19.0 ± 0.7 / 21.9 ± 1.5 ns (24 B) |
+| `MicrometerContextPropagator` | 7935 ± 886 / 9219 ± 381 ns (1994 / 1934 B) | **82.9 ± 4.2 / 78.0 ± 8.4 ns** (**232 / 205 B**) |
+| `OpenTelemetryContextPropagator` | 8719 ± 495 / 8960 ± 182 ns (1682 / 1614 B) | 22.2 ± 0.1 / 22.3 ± 2.0 ns (24 B) |
 
-¹ A later run, with its own baseline: no propagator 10262 ± 861 / 22161 ± 6751 ns (1557 / 1505 B) retried, 16.1 ± 1.6 / 17.0 ± 0.6 ns (24 B) at once. The four-thread retried times of that run are noisy.
-
-- **Micronaut's** costs what a hand-written one does: a few nanoseconds, nothing allocated, since its snapshot stays off the heap. It is on by default.
-- **OpenTelemetry's** costs the same and allocates nothing either: its snapshot stays off the heap. Quarkus registers it by default.
-- **Micrometer's** `captureAll()` builds a snapshot on every call: 3.6 to 5 times the time and about 180 B more when the first attempt succeeds. That is why Spring Boot registers it only with `resilience4cata.spring.context-propagation.enabled=true` ([async methods](guides/async.md#context-frameworks)).
-- Retried on another thread, the hand-off dominates and the times are within the error; only the bytes differ.
+- **Micronaut's** costs what a hand-written one does: about 6 to 8 ns, nothing allocated, since its snapshot stays off the heap. It is on by default.
+- **OpenTelemetry's** costs about 9 ns and allocates nothing either: its snapshot stays off the heap. Quarkus registers it by default.
+- **Micrometer's** `captureAll()` builds a snapshot on every call: 5.6 to 6.3 times the time and 180 to 210 B more when the first attempt succeeds. That is why Spring Boot registers it only with `resilience4cata.spring.context-propagation.enabled=true` ([async methods](guides/async.md#context-frameworks)).
+- Retried on another thread, the hand-off dominates: the hand-written and Micronaut propagators are within the error. Micrometer's and OpenTelemetry's add 0.8 to 1.6 µs on one thread and 5 to 8 % with four, in both runs; their bytes differ too.
+- The first run of each benchmark is within 6 % of the second, except Micronaut's on a first attempt that succeeds with four threads (19.5 and 21.9 ns).
 
 ## Allocation gate
 

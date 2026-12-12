@@ -204,7 +204,7 @@ It reads `Context.current()`, so it follows the context storage the application 
 - **Micronaut** with `micronaut-tracing-opentelemetry` already carries the span through `PropagatedContext` ([Micronaut](async.md#context-frameworks)).
 
 > [!MEASURED]
-> On an async retry whose first attempt succeeds, the call every asynchronous method pays for, it costs about 1 ns more on one thread and 5 ns more on four (16.1 → 17.4 ns, 17.0 → 22.5 ns on an Apple M1), and allocates nothing. [Benchmarks](../benchmarks.md#context-defaults)
+> On an async retry whose first attempt succeeds, the call every asynchronous method pays for, it costs about 9 ns more on one thread and on four (13.1 → 22.2 ns, 14.0 → 22.3 ns on AWS Graviton3), and allocates nothing. [Benchmarks](../benchmarks.md#context-defaults)
 
 ## Tracing :id=tracing
 
