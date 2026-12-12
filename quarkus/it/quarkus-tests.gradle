@@ -2,7 +2,8 @@
 // oldest supported one, on quarkus:it's sources). Each project applies the Quarkus Gradle plugin at its version and
 // sets, before applying this script:
 // - quarkusPlatform: the Quarkus BOM the applications are built on;
-// - extensionTestSourcePath: where the extensionTest sources are (ReloadTest edits them).
+// - extensionTestSourcePath: where the extensionTest sources are (ReloadTest edits them);
+// - devUiPins (optional, default org.mvnpm:lit): see below.
 
 // QuarkusExtensionTest (one small application per test class, failures at build time included) cannot run in the
 // same JVM as @QuarkusTest, and its fixtures must stay out of the @QuarkusTest application, which indexes every
@@ -135,6 +136,39 @@ extensionTest.configure {
     // by default), not on the test port: a random one too, because CI runs quarkus:it and quarkus:it-minimum in
     // parallel, and a dev-mode test of one would otherwise reach the other's application (404) or find the port taken.
     systemProperty 'quarkus.http.port', '0'
+}
+
+// Some Dev UI packages (mvnpm: npm packages republished on Maven Central) ask for a version range that excludes the
+// version the Quarkus BOM manages (org.mvnpm:lit [3.2.1,3.3) against 3.3.3), and the configurations the Quarkus
+// plugin creates do not have the BOM's enforced constraints. Gradle then lists the published versions
+// (maven-metadata.xml) on every build whose copy of that list is over a day old, and Maven Central answered some of
+// those requests 429 Too Many Requests, which failed the build (CI, 2026-12-11, three times). The BOM's version
+// wins in the end anyway (it is enforced): asking for that version directly gives the same result without the
+// request. The version comes from the BOM, so it follows a Quarkus upgrade. A component metadata rule, which
+// rewrites the range where it is declared (in the Dev UI packages' metadata): the plugin resolves its deployment
+// classpaths outside the project's configurations, where constraints and resolution rules do not reach.
+def devUiPins = project.findProperty('devUiPins') ?: ['org.mvnpm:lit']
+def bom = quarkusPlatform instanceof Provider ? quarkusPlatform.get() : quarkusPlatform.asProvider().get()
+def bomNotation = "$bom.module.group:$bom.module.name:$bom.versionConstraint.requiredVersion"
+def bomManaged = configurations.detachedConfiguration(
+        ([dependencies.platform(bomNotation)] + devUiPins.collect { dependencies.create(it) }) as Dependency[])
+        .incoming.resolutionResult.root.dependencies
+        .collect { (it as org.gradle.api.artifacts.result.ResolvedDependencyResult).selected.moduleVersion }
+        .collectEntries { [("$it.group:$it.name" as String), it.version] }
+        .subMap(devUiPins)
+assert bomManaged.keySet() == devUiPins as Set : "the Quarkus BOM manages no version of some of $devUiPins: $bomManaged"
+dependencies.components.all { component ->
+    component.allVariants {
+        withDependencies { requested ->
+            requested.each { dependency ->
+                def managed = bomManaged["$dependency.group:$dependency.name" as String]
+                if (managed != null) {
+                    dependency.version { require managed }
+                    dependency.because 'the version the Quarkus BOM manages, without listing the published ones'
+                }
+            }
+        }
+    }
 }
 
 // The Quarkus plugin finds the deployment module through META-INF/quarkus-extension.properties of the runtime jar,

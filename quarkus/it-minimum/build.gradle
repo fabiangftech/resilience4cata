@@ -29,6 +29,8 @@ def itSources = ['main', 'test', 'extensionTest', 'integrationTest'].collectEntr
 }
 
 ext.quarkusPlatform = libs.quarkus.bom.minimum
+// Its Dev UI also asks for marked [16.0.0,17), which excludes the BOM's version (see quarkus-tests.gradle).
+ext.devUiPins = ['org.mvnpm:lit', 'org.mvnpm:marked']
 ext.extensionTestSourcePath = itSources.extensionTest.get().destinationDir
 apply from: '../it/quarkus-tests.gradle'
 
