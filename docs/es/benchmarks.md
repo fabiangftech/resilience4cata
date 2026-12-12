@@ -902,24 +902,23 @@ Antes y después de `80945d9` (1.1.0), que hizo que el rate limiter leyera su es
 - **Por qué nadie lo vio:** la puerta de asignación comprueba bytes, no tiempo, y ninguna ejecución entre 1.1.0 y 1.4 midió el rate limiter con cuatro threads.
 - Con un thread, todas las demás filas quedan dentro del 3 %.
 
-## Los propagadores de contexto de las integraciones, 1.4.0 (2026-12-10, Apple M1) :id=context-defaults
+## Los propagadores de contexto de las integraciones, 1.4.0 (2026-12-12, AWS Graviton3) :id=context-defaults
 
-Si Spring Boot, Micronaut y Quarkus deberían registrar un propagador de contexto por su cuenta (`ContextPropagationBenchmark`). Dos casos: un retry asíncrono cuyo primer intento falla, así que el segundo arranca en otro hilo, y uno cuyo primer intento sale bien. El retry captura al empezar la llamada, antes de saber cuál de los dos será, así que el segundo caso es lo que un propagador cuesta en cada llamada asíncrona. El propagador de Micrometer lleva un valor a través de un `ContextRegistry` que solo conoce ese; el de Micronaut lleva un elemento. Apple M1, JDK 21, 3 forks; ns/op y B/op:
+Si Spring Boot, Micronaut y Quarkus deberían registrar un propagador de contexto por su cuenta (`ContextPropagationBenchmark`). Dos casos: un retry asíncrono cuyo primer intento falla, así que el segundo arranca en otro hilo, y uno cuyo primer intento sale bien. El retry captura al empezar la llamada, antes de saber cuál de los dos será, así que el segundo caso es lo que un propagador cuesta en cada llamada asíncrona. El propagador de Micrometer lleva un valor a través de un `ContextRegistry` que solo conoce ese; el de Micronaut lleva un elemento. AWS `c7g.xlarge` (Graviton3), JDK 21, 3 forks, con `infra/bench.sh` sobre un mismo commit: cada benchmark corrió dos veces seguidas en la misma máquina, y la tabla da la segunda; ns/op y B/op:
 
 | Propagador | Reintentado en otro hilo, 1 / 4 hilos | Sale bien al primer intento, 1 / 4 hilos |
 |---|---:|---:|
-| Ninguno | 10261 ± 956 / 15345 ± 633 ns (1550 / 1505 B) | 15.2 ± 0.2 / 17.7 ± 1.0 ns (24 B) |
-| Escrito a mano (un thread-local) | 9889 ± 1288 / 15595 ± 706 ns (1643 / 1585 B) | 17.8 ± 0.2 / 24.1 ± 0.6 ns (24 B) |
-| Micronaut `PropagatedContext` | 9763 ± 1209 / 15171 ± 451 ns (1685 / 1584 B) | 17.3 ± 0.4 / 25.4 ± 0.6 ns (24 B) |
-| `MicrometerContextPropagator` | 10217 ± 1058 / 16179 ± 716 ns (2006 / 1937 B) | **55.2 ± 4.3 / 90.8 ± 2.0 ns** (**205 / 192 B**) |
-| `OpenTelemetryContextPropagator` ¹ | 10830 ± 1466 / 18411 ± 4087 ns (1674 / 1617 B) | 17.4 ± 0.9 / 22.5 ± 1.3 ns (24 B) |
+| Ninguno | 7153 ± 539 / 8509 ± 172 ns (1549 / 1501 B) | 13.1 ± 0.1 / 14.0 ± 0.5 ns (24 B) |
+| Escrito a mano (un thread-local) | 7383 ± 496 / 8893 ± 211 ns (1642 / 1581 B) | 19.5 ± 1.4 / 20.5 ± 1.6 ns (24 B) |
+| Micronaut `PropagatedContext` | 7147 ± 622 / 8724 ± 135 ns (1662 / 1595 B) | 19.0 ± 0.7 / 21.9 ± 1.5 ns (24 B) |
+| `MicrometerContextPropagator` | 7935 ± 886 / 9219 ± 381 ns (1994 / 1934 B) | **82.9 ± 4.2 / 78.0 ± 8.4 ns** (**232 / 205 B**) |
+| `OpenTelemetryContextPropagator` | 8719 ± 495 / 8960 ± 182 ns (1682 / 1614 B) | 22.2 ± 0.1 / 22.3 ± 2.0 ns (24 B) |
 
-¹ Una ejecución posterior, con su propia línea base: sin propagador 10262 ± 861 / 22161 ± 6751 ns (1557 / 1505 B) reintentado, 16.1 ± 1.6 / 17.0 ± 0.6 ns (24 B) al primer intento. Los tiempos con cuatro hilos y reintento de esa ejecución tienen mucho ruido.
-
-- **El de Micronaut** cuesta lo mismo que uno escrito a mano: unos nanosegundos y nada asignado, porque su snapshot no sale del stack. Está activo por defecto.
-- **El de OpenTelemetry** cuesta lo mismo y tampoco asigna memoria: su snapshot no sale del stack. Quarkus lo registra por defecto.
-- **El `captureAll()` de Micrometer** construye un snapshot en cada llamada: de 3,6 a 5 veces el tiempo y unos 180 B más cuando el primer intento sale bien. Por eso Spring Boot lo registra solo con `resilience4cata.spring.context-propagation.enabled=true` ([métodos asíncronos](guides/async.md#context-frameworks)).
-- Con el reintento en otro hilo domina el cambio de hilo y los tiempos quedan dentro del error; solo difieren los bytes.
+- **El de Micronaut** cuesta lo mismo que uno escrito a mano: de 6 a 8 ns y nada asignado, porque su snapshot no sale del stack. Está activo por defecto.
+- **El de OpenTelemetry** cuesta unos 9 ns y tampoco asigna memoria: su snapshot no sale del stack. Quarkus lo registra por defecto.
+- **El `captureAll()` de Micrometer** construye un snapshot en cada llamada: de 5,6 a 6,3 veces el tiempo y de 180 a 210 B más cuando el primer intento sale bien. Por eso Spring Boot lo registra solo con `resilience4cata.spring.context-propagation.enabled=true` ([métodos asíncronos](guides/async.md#context-frameworks)).
+- Con el reintento en otro hilo domina el cambio de hilo: el propagador escrito a mano y el de Micronaut quedan dentro del error. Los de Micrometer y OpenTelemetry suman de 0,8 a 1,6 µs con un hilo y de un 5 a un 8 % con cuatro, en las dos ejecuciones; sus bytes también difieren.
+- La primera ejecución de cada benchmark queda a menos de un 6 % de la segunda, salvo la de Micronaut cuando el primer intento sale bien con cuatro hilos (19,5 y 21,9 ns).
 
 ## Gate de allocations
 

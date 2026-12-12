@@ -207,7 +207,7 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
   unos nanosegundos y ninguna asignación. Spring Boot declara un bean `MicrometerContextPropagator` cuando
   `resilience4cata-micrometer` e `io.micrometer:context-propagation` están en el class path (`@ConditionalOnClass` por
   nombre, `@ConditionalOnMissingBean`), pero solo con `resilience4cata.spring.context-propagation.enabled=true`:
-  `captureAll()` asigna unos 180 B en cada llamada asíncrona, también en las que salen bien al primer intento, que es el
+  `captureAll()` asigna de 180 a 210 B en cada llamada asíncrona, también en las que salen bien al primer intento, que es el
   camino de éxito que protegen las reglas de los caminos calientes ([benchmarks](benchmarks.md#context-defaults)). El
   de Micronaut se omite con
   `micronaut.propagation=scoped-value`, donde `PropagatedContext.propagate()` lanza una excepción, para que esas

@@ -200,7 +200,7 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
   few nanoseconds and no allocation. Spring Boot declares a `MicrometerContextPropagator` bean when
   `resilience4cata-micrometer` and `io.micrometer:context-propagation` are on the class path (`@ConditionalOnClass` by
   name, `@ConditionalOnMissingBean`), but only with `resilience4cata.spring.context-propagation.enabled=true`:
-  `captureAll()` allocates about 180 B on every asynchronous call, also those whose first attempt succeeds, which
+  `captureAll()` allocates 180 to 210 B on every asynchronous call, also those whose first attempt succeeds, which
   is the success path the hot-path rules protect ([benchmarks](benchmarks.md#context-defaults)). Micronaut's is left out with `micronaut.propagation=scoped-value`, where
   `PropagatedContext.propagate()` throws, so that those applications keep working without the context instead of
   failing every call. Quarkus registers an `OpenTelemetryContextPropagator` (from `resilience4cata-opentelemetry`) when

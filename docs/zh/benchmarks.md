@@ -882,24 +882,23 @@ CI 的内存分配门禁有时会在 `AsyncBenchmark.resilience4cataStack` 上�
 - **为什么之前没人发现：** 内存分配门禁检查的是字节而不是时间，而 1.1.0 到 1.4 之间没有任何一次测量用四线程测过限流器。
 - 单线程下，其余各行的差异都在 3 % 以内。
 
-## 集成的上下文传播器，1.4.0（2026-12-10，Apple M1） :id=context-defaults
+## 集成的上下文传播器，1.4.0（2026-12-12，AWS Graviton3） :id=context-defaults
 
-Spring Boot、Micronaut 和 Quarkus 是否应该自行注册一个上下文传播器（`ContextPropagationBenchmark`）。两种情况：第一次尝试失败、因此第二次在另一个线程上启动的异步重试，以及第一次尝试就成功的异步重试。重试在调用开始时就捕获，此时还不知道会是哪一种，所以第二种情况就是传播器在每次异步调用上的开销。Micrometer 传播器通过一个只知道这一个值的 `ContextRegistry` 携带该值；Micronaut 的传播器携带一个元素。Apple M1，JDK 21，3 个 fork；ns/op 和 B/op：
+Spring Boot、Micronaut 和 Quarkus 是否应该自行注册一个上下文传播器（`ContextPropagationBenchmark`）。两种情况：第一次尝试失败、因此第二次在另一个线程上启动的异步重试，以及第一次尝试就成功的异步重试。重试在调用开始时就捕获，此时还不知道会是哪一种，所以第二种情况就是传播器在每次异步调用上的开销。Micrometer 传播器通过一个只知道这一个值的 `ContextRegistry` 携带该值；Micronaut 的传播器携带一个元素。AWS `c7g.xlarge`（Graviton3），JDK 21，3 个 fork，通过 `infra/bench.sh` 在同一个提交上运行：每个基准测试在同一台机器上连续运行两次，表中给出第二次的结果；ns/op 和 B/op：
 
 | 传播器 | 在另一个线程上重试，1 / 4 线程 | 第一次尝试即成功，1 / 4 线程 |
 |---|---:|---:|
-| 无 | 10261 ± 956 / 15345 ± 633 ns (1550 / 1505 B) | 15.2 ± 0.2 / 17.7 ± 1.0 ns (24 B) |
-| 手写（一个 thread-local） | 9889 ± 1288 / 15595 ± 706 ns (1643 / 1585 B) | 17.8 ± 0.2 / 24.1 ± 0.6 ns (24 B) |
-| Micronaut `PropagatedContext` | 9763 ± 1209 / 15171 ± 451 ns (1685 / 1584 B) | 17.3 ± 0.4 / 25.4 ± 0.6 ns (24 B) |
-| `MicrometerContextPropagator` | 10217 ± 1058 / 16179 ± 716 ns (2006 / 1937 B) | **55.2 ± 4.3 / 90.8 ± 2.0 ns** (**205 / 192 B**) |
-| `OpenTelemetryContextPropagator` ¹ | 10830 ± 1466 / 18411 ± 4087 ns (1674 / 1617 B) | 17.4 ± 0.9 / 22.5 ± 1.3 ns (24 B) |
+| 无 | 7153 ± 539 / 8509 ± 172 ns (1549 / 1501 B) | 13.1 ± 0.1 / 14.0 ± 0.5 ns (24 B) |
+| 手写（一个 thread-local） | 7383 ± 496 / 8893 ± 211 ns (1642 / 1581 B) | 19.5 ± 1.4 / 20.5 ± 1.6 ns (24 B) |
+| Micronaut `PropagatedContext` | 7147 ± 622 / 8724 ± 135 ns (1662 / 1595 B) | 19.0 ± 0.7 / 21.9 ± 1.5 ns (24 B) |
+| `MicrometerContextPropagator` | 7935 ± 886 / 9219 ± 381 ns (1994 / 1934 B) | **82.9 ± 4.2 / 78.0 ± 8.4 ns** (**232 / 205 B**) |
+| `OpenTelemetryContextPropagator` | 8719 ± 495 / 8960 ± 182 ns (1682 / 1614 B) | 22.2 ± 0.1 / 22.3 ± 2.0 ns (24 B) |
 
-¹ 后来的一次运行，有它自己的基线：无传播器时，重试为 10262 ± 861 / 22161 ± 6751 ns（1557 / 1505 B），第一次尝试即成功为 16.1 ± 1.6 / 17.0 ± 0.6 ns（24 B）。那次运行中四线程重试的耗时噪声很大。
-
-- **Micronaut 的传播器**与手写的开销相同：几纳秒，不分配内存，因为它的快照留在栈上。它默认开启。
-- **OpenTelemetry 的传播器**开销相同，同样不分配内存：它的快照留在栈上。Quarkus 默认注册它。
-- **Micrometer 的 `captureAll()`** 在每次调用时都构建一个快照：第一次尝试成功时，耗时是原来的 3.6 到 5 倍，并多分配约 180 B。因此 Spring Boot 只在 `resilience4cata.spring.context-propagation.enabled=true` 时注册它（[异步方法](guides/async.md#context-frameworks)）。
-- 在另一个线程上重试时，线程切换占主导，耗时差异在误差范围内；只有字节数不同。
+- **Micronaut 的传播器**与手写的开销相同：约 6 到 8 ns，不分配内存，因为它的快照留在栈上。它默认开启。
+- **OpenTelemetry 的传播器**开销约 9 ns，同样不分配内存：它的快照留在栈上。Quarkus 默认注册它。
+- **Micrometer 的 `captureAll()`** 在每次调用时都构建一个快照：第一次尝试成功时，耗时是原来的 5.6 到 6.3 倍，并多分配 180 到 210 B。因此 Spring Boot 只在 `resilience4cata.spring.context-propagation.enabled=true` 时注册它（[异步方法](guides/async.md#context-frameworks)）。
+- 在另一个线程上重试时，线程切换占主导：手写的传播器和 Micronaut 的传播器差异在误差范围内。Micrometer 和 OpenTelemetry 的传播器在两次运行中都多花：单线程 0.8 到 1.6 µs，四线程 5% 到 8%；它们的字节数也不同。
+- 每个基准测试的第一次运行与第二次相差不到 6%，只有 Micronaut 的传播器在四线程、第一次尝试即成功时例外（19.5 和 21.9 ns）。
 
 ## 内存分配门禁 :id=allocation-gate
 

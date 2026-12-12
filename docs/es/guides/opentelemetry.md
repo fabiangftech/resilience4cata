@@ -204,7 +204,7 @@ Lee `Context.current()`, así que sigue el almacenamiento de contexto que tenga 
 - **Micronaut** con `micronaut-tracing-opentelemetry` ya lleva el span a través de `PropagatedContext` ([Micronaut](async.md#context-frameworks)).
 
 > [!MEASURED]
-> En un retry asíncrono cuyo primer intento sale bien, la llamada que paga todo método asíncrono, cuesta aproximadamente 1 ns más con un hilo y 5 ns más con cuatro (16,1 → 17,4 ns, 17,0 → 22,5 ns en un Apple M1), y no asigna memoria. [Benchmarks](../benchmarks.md#context-defaults)
+> En un retry asíncrono cuyo primer intento sale bien, la llamada que paga todo método asíncrono, cuesta unos 9 ns más con un hilo y con cuatro (13,1 → 22,2 ns, 14,0 → 22,3 ns en AWS Graviton3), y no asigna memoria. [Benchmarks](../benchmarks.md#context-defaults)
 
 ## Tracing :id=tracing
 

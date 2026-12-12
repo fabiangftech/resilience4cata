@@ -204,7 +204,7 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
 - 使用 `micronaut-tracing-opentelemetry` 的 **Micronaut** 已经通过 `PropagatedContext` 携带 span（[Micronaut](async.md#context-frameworks)）。
 
 > [!MEASURED]
-> 在第一次尝试就成功的异步重试上（每个异步方法都要付出的调用），它的开销是 单线程约多 1 ns，四线程约多 5 ns（在 Apple M1 上为 16.1 → 17.4 ns、17.0 → 22.5 ns），且不分配内存。[基准测试](../benchmarks.md#context-defaults)
+> 在第一次尝试就成功的异步重试上（每个异步方法都要付出的调用），它的开销是单线程和四线程都约多 9 ns（在 AWS Graviton3 上为 13.1 → 22.2 ns、14.0 → 22.3 ns），且不分配内存。[基准测试](../benchmarks.md#context-defaults)
 
 ## 追踪 :id=tracing
 
