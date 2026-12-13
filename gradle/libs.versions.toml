@@ -56,7 +56,7 @@ micronautMinimum = "5.2.0"
 # The quarkus extension's tests (quarkus:it) run on quarkus, the Quarkus Gradle plugin and BOM, the latest release at
 # least two weeks old. The oldest supported Quarkus (quarkusMinimum), which the extension compiles against and
 # quarkus:it-minimum tests, is in gradle/pinned-versions.gradle, out of Dependabot's reach.
-quarkus = "4.0.0"
+quarkus = "4.0.1"
 # Compile-only in the quarkus extension: the health check's API, at the version of quarkusMinimum's BOM.
 microprofileHealthMinimum = "4.0.1"
 
