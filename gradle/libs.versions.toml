@@ -8,7 +8,7 @@ assertj = "3.27.7"
 jspecify = "1.0.1"
 jmh = "1.37"
 jcstress = "0.16"
-lincheck = "3.7"
+lincheck = "4.0"
 # PIT mutation testing (the unpublished mutation project, through its command line; no Gradle plugin).
 pitest = "1.30.2"
 pitestJunit5 = "1.2.3"
