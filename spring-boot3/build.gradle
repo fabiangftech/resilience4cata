@@ -63,6 +63,8 @@ def springTestSources = tasks.register('springTestSources', Sync) {
         exclude 'dev/resilience4cata/spring/httpservice/HttpServiceClientTest.java'
         // It compares the spring module's committed metadata file, by its path there: :spring:test checks it.
         exclude 'dev/resilience4cata/spring/ConfigurationMetadataTest.java'
+        // The soak test runs on the spring module only (gradle/soak-test.gradle).
+        exclude 'dev/resilience4cata/spring/soak/**'
         filter { String line ->
             line.replace('org.springframework.boot.health.contributor.', 'org.springframework.boot.actuate.health.')
                     .replace('org.springframework.boot.reactor.netty.NettyReactiveWebServerFactory',

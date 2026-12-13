@@ -56,6 +56,8 @@ configurations {
 def micronautTestSources = tasks.register('micronautTestSources', Sync) {
     from('../micronaut/src/test/java') {
         exclude 'dev/resilience4cata/micronaut/broken/ExposedQuotes.java'
+        // The soak test runs on the micronaut module only (gradle/soak-test.gradle).
+        exclude 'dev/resilience4cata/micronaut/soak/**'
         filter { String line ->
             line.replaceAll(/^@ResilientBean\((\w+)\.class\)/, '@io.micronaut.context.annotation.Bean(typed = $1.class)\n$0')
                     // ContractTest reads the integration's sources: the micronaut module's
