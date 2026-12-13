@@ -18,7 +18,7 @@ Each check is one Gradle command that also runs locally. The workflow files in `
 | [platforms](#platforms) | The whole build on Windows (and macOS by hand), the latest JDK and the next early-access JDK | Weekly |
 | [canary](#canary) | The framework modules' checks on the newest Spring Boot, Micronaut and Quarkus releases, before the project adopts them | Weekly |
 | [mutation](#mutation) | Whether the tests of core, the processor, config and reactor detect changes PIT makes to their code | Weekly |
-| [soak](#soak) | Two hours of load, looking for anything that grows | Weekly |
+| [soak](#soak) | Two hours of load on the policies, and an hour on a Spring Boot, a Micronaut and a Quarkus application, looking for anything that grows | Weekly |
 | [AWS benchmarks](#aws) | Time and allocation per call against Resilience4j, tails under contention, services under a CPU limit | Before a release, or when a change touches a hot path |
 
 ## On every pull request and merge :id=per-change
@@ -157,6 +157,8 @@ It is a report, not a gate. New race tests are also checked by hand against muta
 | Checks passed | all | all |
 
 Among the checks: every async call ended, no timer task, bulkhead slot or adaptive-limit permit was left, the timeout watchdog forgot every dead thread, no new library thread or registry instance appeared, every meter and OpenTelemetry series belongs to a registry instance, and Reactor dropped no error.
+
+The same job runs a Spring Boot, a Micronaut and a Quarkus application for an hour each under HTTP load (`:spring:soakTest`, `:micronaut:soakTest`, `:quarkus:it:soakTest`). It looks for what the framework adds: request-scoped beans with policies, the framework's meter registry, its context carried into the retries, and its endpoints read once a second. What it checks, and a first run: [In the framework applications](benchmarks.md#soak-frameworks).
 
 ## Measured on AWS :id=aws
 

@@ -950,3 +950,30 @@ La prueba se verificó por mutación, en local con JDK 21 (Apple M1, 8 CPUs), el
 
 - Con un watchdog que nunca olvida los hilos muertos, la prueba falló al minuto: falló el control del watchdog (89.576 hilos registrados) y también el del heap (22,7 → 46,5 MB).
 - Guardando todas las tareas async con demora, el control del heap falló a los dos minutos (50,8 → 158,0 MB).
+
+### En las aplicaciones de los frameworks :id=soak-frameworks
+
+Un framework añade estado propio alrededor de las políticas: beans con scope de petición, su registro de métricas, su propagación de contexto y sus endpoints. `./gradlew :spring:soakTest`, `:micronaut:soakTest` y `:quarkus:it:soakTest` (`-Psoak.duration`, 2 minutos por defecto) ejecutan una aplicación Spring Boot (MVC sobre Tomcat, con hilos virtuales), una Micronaut (Netty) y una Quarkus (Quarkus REST) bajo carga HTTP desde 16 hilos. Cada una sirve las mismas operaciones: un retry alrededor de un breaker, un timeout dentro de un bulkhead, un retry async alrededor de un timeout, un rate limiter, y un bean con scope de petición con un retry sin nombre y un breaker con nombre, así que cada petición crea una instancia. Todas llaman a un backend que responde, falla o responde demasiado tarde, con una tormenta de fallos un segundo de cada cuatro.
+
+Dos peticiones de cada tres llevan una marca, que la aplicación pone en su contexto: la propagación de contexto de Micrometer en Spring, el contexto propagado en Micronaut, el contexto de OpenTelemetry en Quarkus. El backend comprueba que cada intento encuentra la marca de su propia petición, también un reintento en el hilo de la librería, y que no encuentra ninguna cuando la petición no llevaba. Una vez por segundo la prueba también lee los endpoints de health, `resilience4cata` y eventos (en Quarkus, health y métricas). El heap está fijo en 512 MB, y la prueba falla si:
+
+- el heap tras GC crece más de 32 MB (`-Psoak.heapBudgetMb`), comparado como en la prueba anterior;
+- aparece un hilo de la librería o una instancia de política tras el calentamiento, los meters `r4c.*` del registro del framework crecen en más de 8 (un meter aparece con el primer evento de su tipo), o los hilos de plataforma crecen en más de 32;
+- una llamada encuentra la marca de otra petición, o una llamada sigue en el backend cuando la carga para;
+- una operación nunca respondió o nunca falló, ningún breaker se abrió, ningún timeout saltó, o un endpoint respondió algo distinto de 200 o 503.
+
+Los informes van a `build/soak/report.md` en cada proyecto. El workflow `soak` ejecuta cada aplicación durante una hora, cada semana, junto a la prueba anterior. Diez minutos por aplicación, en local con JDK 21 (Micronaut con JDK 25), Apple M1 (8 CPUs), 2026-12-12:
+
+| | Spring Boot 4.2.0 | Micronaut 5.2.25 | Quarkus 4.0.0 |
+|---|---:|---:|---:|
+| Llamadas | 3.739.880 | 3.635.082 | 3.609.919 |
+| Marcas comparadas | 3.355.262 | 3.275.023 | 3.241.335 |
+| Heap tras GC, 20–45 % → último cuarto | 29,4 → 26,5 MB | 19,7 → 19,3 MB | 83,3 → 81,7 MB |
+| Meters `r4c.*`, como máximo | 48 | 47 | 46 |
+| Instancias de política | 9 | 9 | 9 |
+| Comprobaciones superadas | todas | todas | todas |
+
+La prueba se verificó por mutación en la aplicación Spring Boot, dos minutos cada vez:
+
+- Con un backend que guarda 100 bytes de cada llamada, falló el control del heap (44,4 → 90,5 MB).
+- Con la propagación de contexto de Spring desactivada, falló el control de las marcas: 119.212 llamadas no encontraron ninguna.

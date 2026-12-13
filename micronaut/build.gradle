@@ -31,7 +31,9 @@ def micronautTestLibraries = [
         project(':opentelemetry'),
         libs.opentelemetry.sdk.testing,
         project(':testkit'),
-        project(':reactor')
+        project(':reactor'),
+        // MicronautSoakTest's harness (gradle/soak-test.gradle).
+        project(':soak')
 ]
 
 testing {
@@ -143,3 +145,6 @@ r4cApi.packages = ['dev.resilience4cata.micronaut']
 tasks.named('test') {
     inputs.dir("$rootDir/contract").withPropertyName('contract').withPathSensitivity(PathSensitivity.RELATIVE)
 }
+
+// MicronautSoakTest (src/test/java/.../soak): a Micronaut application under load for a long time.
+apply from: "$rootDir/gradle/soak-test.gradle"

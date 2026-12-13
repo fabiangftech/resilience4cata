@@ -100,7 +100,7 @@ No AWS Graviton3, um retry cuja primeira tentativa tem sucesso custa 1.4 ns e um
 
 ### Está pronto para produção? :id=production
 
-Toda política tem testes unitários e de ponta a ponta, as lock-free também testes de concorrência (jcstress, em x86 e ARM), a alocação é controlada no CI, e um soak test semanal de duas horas executa todas as políticas sob carga. A API está congelada desde as release candidates da 1.0.0: a 1.0.0 a entrega como está, a menos que o feedback sobre uma release candidate force uma mudança, e o [Changelog](changelog.md) a listaria. O que a 1.0.0 manterá compatível está em [Compatibilidade](reference/compatibility.md).
+Toda política tem testes unitários e de ponta a ponta, as lock-free também testes de concorrência (jcstress, em x86 e ARM), a alocação é controlada no CI, e um soak test semanal de duas horas executa todas as políticas sob carga, assim como um semanal de uma hora numa aplicação Spring Boot, numa Micronaut e numa Quarkus. A API está congelada desde as release candidates da 1.0.0: a 1.0.0 a entrega como está, a menos que o feedback sobre uma release candidate force uma mudança, e o [Changelog](changelog.md) a listaria. O que a 1.0.0 manterá compatível está em [Compatibilidade](reference/compatibility.md).
 
 ### O que ainda não é suportado? :id=not-supported
 

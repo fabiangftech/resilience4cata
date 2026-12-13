@@ -1,0 +1,35 @@
+// The soak test of a framework integration (spring, micronaut, quarkus:it): an application under load for a long
+// time, looking for what grows (dev.resilience4cata.soak.Soak). Its classes are in the `soak` package of a test source
+// set, which no other Test task runs: ./gradlew :<project>:soakTest -Psoak.duration=1h (default 2m; CI: soak.yml,
+// weekly). A project may set, before applying this script, soakSourceSet: that source set's name (default test).
+def soakSourceSet = sourceSets[findProperty('soakSourceSet') ?: 'test']
+def soakDuration = providers.gradleProperty('soak.duration').orElse('2m')
+def soakHeapBudget = providers.gradleProperty('soak.heapBudgetMb').orElse('32')
+
+tasks.withType(Test).matching { it.name != 'soakTest' }.configureEach {
+    exclude '**/soak/**'
+}
+
+tasks.register('soakTest', Test) {
+    description = 'Runs the framework application under load for -Psoak.duration (default 2m) and checks that nothing grows.'
+    group = 'verification'
+    testClassesDirs = soakSourceSet.output.classesDirs
+    classpath = soakSourceSet.runtimeClasspath
+    include '**/soak/*SoakTest.class'
+    // A fixed heap: a leak ends in an OutOfMemoryError, at the latest, and the numbers compare between runs.
+    minHeapSize = '512m'
+    maxHeapSize = '512m'
+    def reportDir = layout.buildDirectory.dir('soak')
+    inputs.property('duration', soakDuration)
+    inputs.property('heapBudgetMb', soakHeapBudget)
+    outputs.dir(reportDir).withPropertyName('report')
+    // every run is a measurement: never up to date, never from the cache
+    outputs.upToDateWhen { false }
+    outputs.cacheIf { false }
+    systemProperty 'test.soak.duration', soakDuration.get()
+    systemProperty 'test.soak.heapBudgetMb', soakHeapBudget.get()
+    systemProperty 'test.soak.reportDir', reportDir.get().asFile.absolutePath
+    testLogging {
+        showStandardStreams = true
+    }
+}

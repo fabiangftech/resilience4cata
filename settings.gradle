@@ -24,6 +24,8 @@ include 'annotations', 'core', 'processor', 'config', 'all', 'testkit', 'microme
         'bom', 'examples', 'benchmark', 'stress', 'site',
         // PIT mutation testing of core, run by hand and weekly (CI: mutation.yml); not in the library's build.
         'mutation',
+        // The harness of the framework soak tests (:spring:soakTest, :micronaut:soakTest, :quarkus:it:soakTest).
+        'soak',
         // The same benchmarks inside each framework, against Resilience4j's integration or the framework's own.
         'benchmark:spring', 'benchmark:micronaut', 'benchmark:quarkus',
         // Spring Boot, Micronaut and plain Java applications tested on the JVM and as GraalVM native images (CI:

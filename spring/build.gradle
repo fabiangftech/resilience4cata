@@ -41,7 +41,9 @@ def springTestLibraries = [
         libs.aspectjweaver,
         libs.hibernate.validator,
         libs.tomcat.embed.el,
-        libs.reactor.test
+        libs.reactor.test,
+        // SpringSoakTest's harness (gradle/soak-test.gradle).
+        project(':soak')
 ]
 
 dependencies {
@@ -169,3 +171,6 @@ tasks.named('check') {
 tasks.named('test') {
     inputs.dir("$rootDir/contract").withPropertyName('contract').withPathSensitivity(PathSensitivity.RELATIVE)
 }
+
+// SpringSoakTest (src/test/java/.../soak): a Spring Boot application under load for a long time.
+apply from: "$rootDir/gradle/soak-test.gradle"

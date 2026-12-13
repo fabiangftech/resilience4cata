@@ -18,7 +18,7 @@ Cada comprobación es un comando de Gradle que también se ejecuta en local. Los
 | [platforms](#platforms) | El build completo en Windows (y macOS a mano), el JDK más reciente y el siguiente JDK early-access | Cada semana |
 | [canary](#canary) | Los checks de los módulos de frameworks sobre las releases más nuevas de Spring Boot, Micronaut y Quarkus, antes de que el proyecto las adopte | Cada semana |
 | [mutation](#mutation) | Si los tests de core, del procesador, de config y de reactor detectan los cambios que PIT hace a su código | Cada semana |
-| [soak](#soak) | Dos horas de carga, buscando cualquier cosa que crezca | Cada semana |
+| [soak](#soak) | Dos horas de carga sobre las políticas, y una hora sobre una aplicación Spring Boot, una Micronaut y una Quarkus, buscando cualquier cosa que crezca | Cada semana |
 | [Benchmarks en AWS](#aws) | Tiempo y allocations por llamada frente a Resilience4j, colas con contención, servicios con un límite de CPU | Antes de una versión, o cuando un cambio toca un camino caliente |
 
 ## En cada pull request y merge :id=per-change
@@ -157,6 +157,8 @@ Es un informe, no un gate. Los tests nuevos de carreras también se comprueban a
 | Comprobaciones superadas | todas | todas |
 
 Entre las comprobaciones: cada llamada async terminó, no quedó ninguna tarea de timer, slot del bulkhead ni permiso del adaptive limit, el watchdog del timeout olvidó cada thread muerto, no apareció ningún thread nuevo de la librería ni instancia nueva del registry, cada meter y cada serie de OpenTelemetry pertenece a una instancia del registry, y Reactor no descartó ningún error.
+
+El mismo job ejecuta una aplicación Spring Boot, una Micronaut y una Quarkus durante una hora cada una bajo carga HTTP (`:spring:soakTest`, `:micronaut:soakTest`, `:quarkus:it:soakTest`). Busca lo que añade el framework: beans con scope de petición que llevan políticas, el registro de métricas del framework, su contexto llevado a los reintentos, y sus endpoints leídos una vez por segundo. Qué comprueba, y una primera corrida: [En las aplicaciones de los frameworks](benchmarks.md#soak-frameworks).
 
 ## Medido en AWS :id=aws
 
