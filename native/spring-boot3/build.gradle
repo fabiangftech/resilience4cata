@@ -42,6 +42,10 @@ graalvmNative {
     toolchainDetection = false
     metadataRepository {
         enabled = true
+        // Native Build Tools 1.1.20 defaults to metadata repository 1.0.23, whose entries make native-image fail on
+        // Spring Boot 3.5 ("Type not found during analysis: ...ValidationExceptionFailureAnalyzer"). The other native
+        // projects build with 1.0.23; drop this line once a newer repository version builds this one too.
+        version = '1.0.21'
     }
     binaries.main {
         sharedLibrary = false
