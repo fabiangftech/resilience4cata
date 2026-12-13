@@ -85,12 +85,15 @@ jobs:
       # project's plugins (as in alloc-gate.yml). Maven Central answers 429 Too Many Requests to some of the jobs, which
       # start together and download the new releases (2026-12-11: two of five, an issue opened for nothing): a run
       # that fails with a 429 is retried, twice at most, a minute and then two later. Any other failure fails the job.
+      # pipefail: without it (GitHub runs a step's script with bash -e only), the pipeline's status is tee's, and a
+      # failed check would pass.
       - name: Check
         env:
           TASKS: ${{ matrix.tasks }}
           NAME: ${{ matrix.name }}
           VERSION: ${{ matrix.version }}
         run: |
+          set -o pipefail
           log="$RUNNER_TEMP/gradle.log"
           for attempt in 1 2 3; do
             if ./gradlew --configure-on-demand "$TASKS" "-Pr4c.canary.$NAME=$VERSION" \
