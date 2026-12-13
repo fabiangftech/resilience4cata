@@ -6,10 +6,10 @@ import io.micronaut.context.annotation.Requires;
 import jakarta.inject.Singleton;
 
 /**
- * The registry's clock in every test context of this module but the load, lifecycle, proxies and reactive web tests', which run on the
- * system clock (also a snippet of the Micronaut guide).
+ * The registry's clock in every test context of this module but the load, lifecycle, proxies, reactive web and soak
+ * tests', which run on the system clock (also a snippet of the Micronaut guide).
  */
-@Requires(notEnv = {"load", "lifecycle", "proxies", "reactiveweb"})
+@Requires(notEnv = {"load", "lifecycle", "proxies", "reactiveweb", "soak"})
 // tag::micronaut-test-clock[]
 @Factory
 public class Clocks {

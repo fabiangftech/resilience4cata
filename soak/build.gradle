@@ -1,0 +1,10 @@
+plugins {
+    id 'r4c.java-library'
+}
+
+description = 'The harness of the framework soak tests (spring, micronaut, quarkus:it): the load loop, the samples, the growth checks and the report. Not published.'
+
+dependencies {
+    // ResilienceRegistry's snapshot (HttpSoak.instances) and JSpecify's annotations.
+    api project(':core')
+}

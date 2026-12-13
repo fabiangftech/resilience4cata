@@ -100,7 +100,7 @@ Reactor 的 `Mono` 和 `Flux` 支持，需要 `resilience4cata-reactor`：每个
 
 ### 它可以用于生产环境吗？ :id=production
 
-每个策略都有单元测试和端到端测试，无锁策略还有并发测试（jcstress，在 x86 和 ARM 上），内存分配在 CI 中设有门禁，每周还有一次两小时的浸泡测试 (soak test) 在负载下运行所有策略。从 1.0.0 候选版本起 API 已冻结：除非对某个候选版本的反馈迫使做出更改，否则 1.0.0 将按原样发布它，而[更新日志](changelog.md)会列出任何此类更改。1.0.0 将保持兼容的内容见[兼容性](reference/compatibility.md)。
+每个策略都有单元测试和端到端测试，无锁策略还有并发测试（jcstress，在 x86 和 ARM 上），内存分配在 CI 中设有门禁，每周还有一次两小时的浸泡测试 (soak test) 在负载下运行所有策略，以及每周一次在一个 Spring Boot、一个 Micronaut 和一个 Quarkus 应用中各运行一小时的浸泡测试。从 1.0.0 候选版本起 API 已冻结：除非对某个候选版本的反馈迫使做出更改，否则 1.0.0 将按原样发布它，而[更新日志](changelog.md)会列出任何此类更改。1.0.0 将保持兼容的内容见[兼容性](reference/compatibility.md)。
 
 ### 哪些功能还不支持？ :id=not-supported
 

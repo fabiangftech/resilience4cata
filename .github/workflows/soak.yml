@@ -2,6 +2,11 @@
 # library's threads, the timeout watchdog's per-thread scopes, timer queues, meters and registry instances.
 # Locally: ./gradlew :examples:soakTest -Psoak.duration=2h   (default 2m)
 #
+# The frameworks job does the same for a Spring Boot, a Micronaut and a Quarkus application under HTTP load
+# (dev.resilience4cata.soak.HttpSoak): request-scoped beans, the framework's meter registry, its context carried into
+# the retries, and its endpoints read once a second.
+# Locally: ./gradlew :spring:soakTest :micronaut:soakTest :quarkus:it:soakTest -Psoak.duration=1h   (default 2m)
+#
 # Weekly and by hand, not on PRs: a leak of a few bytes per call needs hours to show. The report (checks, outcomes,
 # samples) goes to the job summary, and with a heap dump when the heap grew to the artifact.
 name: soak
@@ -14,6 +19,10 @@ on:
       duration:
         description: 'How long the load runs (90s, 30m, 2h, max 5h)'
         default: '2h'
+        required: true
+      frameworks-duration:
+        description: 'How long the load runs in each framework application (90s, 30m, 1h, max 5h)'
+        default: '1h'
         required: true
 
 permissions:
@@ -73,5 +82,69 @@ jobs:
           path: |
             examples/build/soak/
             examples/build/reports/tests/soakTest/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  frameworks:
+    name: soak (${{ matrix.framework }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - framework: spring
+            task: ':spring:soakTest'
+            report: spring/build
+          # Micronaut 5 runs on Java 25 (micronaut's --release 25).
+          - framework: micronaut
+            task: ':micronaut:soakTest'
+            report: micronaut/build
+          - framework: quarkus
+            task: ':quarkus:it:soakTest'
+            report: quarkus/it/build
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The build's toolchains: Java 21, and Java 25 for micronaut.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: |
+            25
+            21
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+          cache-read-only: true
+
+      - name: Soak test
+        env:
+          DURATION: ${{ inputs.frameworks-duration || '1h' }}
+          TASK: ${{ matrix.task }}
+        run: >-
+          ./gradlew "$TASK" -Psoak.duration="$DURATION"
+          -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64,JAVA_HOME_25_X64
+
+      - name: Report
+        if: always()
+        env:
+          REPORT: ${{ matrix.report }}/soak/report.md
+        run: |
+          if [ -f "$REPORT" ]; then
+            cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: soak-${{ matrix.framework }}
+          path: |
+            ${{ matrix.report }}/soak/
+            ${{ matrix.report }}/reports/tests/soakTest/
           if-no-files-found: ignore
           retention-days: 14

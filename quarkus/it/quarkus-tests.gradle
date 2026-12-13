@@ -85,6 +85,8 @@ dependencies {
     testImplementation libs.quarkus.scheduler.dev
     testCompileOnly project(':annotations')
     testAnnotationProcessor project(':processor')
+    // QuarkusSoakTest's harness (extensionTest, built from this model too; gradle/soak-test.gradle).
+    testImplementation project(':soak')
 
     extensionTestImplementation libs.quarkus.junit.internal
     // Dev mode's compiler finds annotation processors on the class path (ReloadTest recompiles an annotated class).
@@ -136,6 +138,14 @@ extensionTest.configure {
     // by default), not on the test port: a random one too, because CI runs quarkus:it and quarkus:it-minimum in
     // parallel, and a dev-mode test of one would otherwise reach the other's application (404) or find the port taken.
     systemProperty 'quarkus.http.port', '0'
+}
+
+// QuarkusSoakTest (src/extensionTest/java/.../soak): a Quarkus application under load for a long time, with
+// OpenTelemetry's tracing on (the context propagator needs it; its exporter is off in the application).
+ext.soakSourceSet = 'extensionTest'
+apply from: "$rootDir/gradle/soak-test.gradle"
+tasks.named('soakTest') {
+    systemProperty 'quarkus.otel.traces.enabled', 'true'
 }
 
 // Some Dev UI packages (mvnpm: npm packages republished on Maven Central) ask for a version range that excludes the

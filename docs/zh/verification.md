@@ -18,7 +18,7 @@
 | [platforms](#platforms) | 在 Windows（以及手动触发时的 macOS）、最新 JDK 和下一个 early-access JDK 上运行完整构建 | 每周 |
 | [canary](#canary) | 在项目采用之前，用 Spring Boot、Micronaut 和 Quarkus 的最新发布运行框架模块的检查 | 每周 |
 | [mutation](#mutation) | core、注解处理器、config 和 reactor 的测试能否发现 PIT 对其代码所做的改动 | 每周 |
-| [soak](#soak) | 两小时负载，寻找任何会增长的东西 | 每周 |
+| [soak](#soak) | 对策略施加两小时负载，并对一个 Spring Boot、一个 Micronaut 和一个 Quarkus 应用各施加一小时负载，寻找任何会增长的东西 | 每周 |
 | [AWS 基准测试](#aws) | 与 Resilience4j 对比的每次调用时间和内存分配、竞争下的长尾、CPU 受限的服务 | 发布之前，或改动涉及热路径时 |
 
 ## 每个 pull request 和合并 :id=per-change
@@ -157,6 +157,8 @@ PIT 每次对 core 编译后的代码做一处小改动（反转一个条件、�
 | 通过的检查 | 全部 | 全部 |
 
 检查包括：每个异步调用都已结束；没有遗留的定时任务、舱壁槽位或自适应限流许可；超时 watchdog 忘记了每个已死亡的线程；没有出现新的库线程或新的 registry 实例；每个 meter 和每个 OpenTelemetry 序列都属于某个 registry 实例；Reactor 没有丢弃任何错误。
+
+同一个任务还在 HTTP 负载下把一个 Spring Boot、一个 Micronaut 和一个 Quarkus 应用各运行一小时（`:spring:soakTest`、`:micronaut:soakTest`、`:quarkus:it:soakTest`）。它寻找框架带来的东西：带策略的请求作用域 bean、框架的指标注册表、被带入重试的上下文，以及每秒读取一次的端点。它检查什么，以及第一次运行：[在框架应用中](benchmarks.md#soak-frameworks)。
 
 ## 在 AWS 上测量 :id=aws
 

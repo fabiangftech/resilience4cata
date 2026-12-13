@@ -947,3 +947,30 @@ The test was checked by mutation, locally on JDK 21 (Apple M1, 8 CPUs), 2026-10-
 
 - With a watchdog that never forgets dead threads, the test failed after one minute: the watchdog check failed (89,576 threads registered), and so did the heap check (22.7 → 46.5 MB).
 - When every delayed async task was kept, the heap check failed after two minutes (50.8 → 158.0 MB).
+
+### In the framework applications :id=soak-frameworks
+
+A framework adds state of its own around the policies: request-scoped beans, its meter registry, its context propagation and its endpoints. `./gradlew :spring:soakTest`, `:micronaut:soakTest` and `:quarkus:it:soakTest` (`-Psoak.duration`, default 2 minutes) run a Spring Boot application (MVC on Tomcat, with virtual threads), a Micronaut one (Netty) and a Quarkus one (Quarkus REST) under HTTP load from 16 threads. Each serves the same operations: a retry around a breaker, a timeout inside a bulkhead, an async retry around a timeout, a rate limiter, and a request-scoped bean with an unnamed retry and a named breaker, so every request creates an instance. They all call a backend that answers, fails or answers too late, with a storm of failures one second in four.
+
+Two requests in three carry a mark, which the application puts in its context: Micrometer's context propagation in Spring, the propagated context in Micronaut, OpenTelemetry's context in Quarkus. The backend checks that every attempt finds its own request's mark, including a retry on the library's thread, and finds none when the request carried none. Once a second the test also reads the health, `resilience4cata` and events endpoints (in Quarkus, health and metrics). The heap is fixed at 512 MB, and the test fails if:
+
+- the heap after GC grows more than 32 MB (`-Psoak.heapBudgetMb`), compared as in the test above;
+- a library thread or a policy instance appears after the warm-up, the `r4c.*` meters in the framework's registry grow by more than 8 (a meter appears with the first event of its kind), or the platform threads grow by more than 32;
+- a call finds another request's mark, or a call is still in the backend once the load stops;
+- an operation never answered or never failed, no breaker opened, no timeout fired, or an endpoint answered something other than 200 or 503.
+
+The reports go to `build/soak/report.md` in each project. The `soak` workflow runs each application for an hour, weekly, next to the test above. Ten minutes per application, locally on JDK 21 (Micronaut on JDK 25), Apple M1 (8 CPUs), 2026-12-12:
+
+| | Spring Boot 4.2.0 | Micronaut 5.2.25 | Quarkus 4.0.0 |
+|---|---:|---:|---:|
+| Calls | 3,739,880 | 3,635,082 | 3,609,919 |
+| Marks compared | 3,355,262 | 3,275,023 | 3,241,335 |
+| Heap after GC, 20–45% → last quarter | 29.4 → 26.5 MB | 19.7 → 19.3 MB | 83.3 → 81.7 MB |
+| `r4c.*` meters, at most | 48 | 47 | 46 |
+| Policy instances | 9 | 9 | 9 |
+| Checks passed | all | all | all |
+
+The test was checked by mutation on the Spring Boot application, two minutes each:
+
+- With a backend that keeps 100 bytes of every call, the heap check failed (44.4 → 90.5 MB).
+- With Spring's context propagation turned off, the mark check failed: 119,212 calls found no mark.

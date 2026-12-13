@@ -949,3 +949,30 @@ O teste foi verificado por mutação, localmente na JDK 21 (Apple M1, 8 CPUs), 2
 
 - Com um watchdog que nunca esquece threads mortas, o teste falhou depois de um minuto: a verificação do watchdog falhou (89,576 threads registradas), e a do heap também (22.7 → 46.5 MB).
 - Quando toda tarefa assíncrona atrasada era guardada, a verificação do heap falhou depois de dois minutos (50.8 → 158.0 MB).
+
+### Nas aplicações dos frameworks :id=soak-frameworks
+
+Um framework acrescenta estado próprio em volta das políticas: beans com escopo de requisição, seu registro de métricas, sua propagação de contexto e seus endpoints. `./gradlew :spring:soakTest`, `:micronaut:soakTest` e `:quarkus:it:soakTest` (`-Psoak.duration`, 2 minutos por padrão) executam uma aplicação Spring Boot (MVC no Tomcat, com threads virtuais), uma Micronaut (Netty) e uma Quarkus (Quarkus REST) sob carga HTTP a partir de 16 threads. Cada uma serve as mesmas operações: um retry em volta de um breaker, um timeout dentro de um bulkhead, um retry assíncrono em volta de um timeout, um rate limiter, e um bean com escopo de requisição com um retry sem nome e um breaker com nome, então cada requisição cria uma instância. Todas chamam um backend que responde, falha ou responde tarde demais, com uma tempestade de falhas em um segundo a cada quatro.
+
+Duas requisições em cada três levam uma marca, que a aplicação coloca no seu contexto: a propagação de contexto do Micrometer no Spring, o contexto propagado no Micronaut, o contexto do OpenTelemetry no Quarkus. O backend verifica que cada tentativa encontra a marca da sua própria requisição, inclusive um retry na thread da biblioteca, e que não encontra nenhuma quando a requisição não levava. Uma vez por segundo o teste também lê os endpoints de health, `resilience4cata` e eventos (no Quarkus, health e métricas). O heap é fixo em 512 MB, e o teste falha se:
+
+- o heap após GC cresce mais de 32 MB (`-Psoak.heapBudgetMb`), comparado como no teste acima;
+- uma thread da biblioteca ou uma instância de política aparece depois do aquecimento, os meters `r4c.*` no registro do framework crescem mais de 8 (um meter aparece com o primeiro evento do seu tipo), ou as threads de plataforma crescem mais de 32;
+- uma chamada encontra a marca de outra requisição, ou uma chamada ainda está no backend quando a carga para;
+- uma operação nunca respondeu ou nunca falhou, nenhum breaker abriu, nenhum timeout disparou, ou um endpoint respondeu algo diferente de 200 ou 503.
+
+Os relatórios vão para `build/soak/report.md` em cada projeto. O workflow `soak` executa cada aplicação por uma hora, semanalmente, ao lado do teste acima. Dez minutos por aplicação, localmente na JDK 21 (Micronaut na JDK 25), Apple M1 (8 CPUs), 2026-12-12:
+
+| | Spring Boot 4.2.0 | Micronaut 5.2.25 | Quarkus 4.0.0 |
+|---|---:|---:|---:|
+| Chamadas | 3,739,880 | 3,635,082 | 3,609,919 |
+| Marcas comparadas | 3,355,262 | 3,275,023 | 3,241,335 |
+| Heap após GC, 20–45% → último quarto | 29.4 → 26.5 MB | 19.7 → 19.3 MB | 83.3 → 81.7 MB |
+| Meters `r4c.*`, no máximo | 48 | 47 | 46 |
+| Instâncias de política | 9 | 9 | 9 |
+| Verificações aprovadas | todas | todas | todas |
+
+O teste foi verificado por mutação na aplicação Spring Boot, dois minutos cada vez:
+
+- Com um backend que guarda 100 bytes de cada chamada, a verificação do heap falhou (44.4 → 90.5 MB).
+- Com a propagação de contexto do Spring desligada, a verificação das marcas falhou: 119,212 chamadas não encontraram nenhuma.
