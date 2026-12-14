@@ -2,8 +2,6 @@
 
 Cada política sobre um bean realista do Quarkus, com os valores que se ajustam na configuração.
 
-## Cada recurso, do jeito do Quarkus :id=features
-
 Um bean por policy, como uma aplicação Quarkus o escreve: uma classe anotada servida por um recurso do Quarkus
 REST, suas configurações no `application.properties` e suas rejeições convertidas em status HTTP. Os atributos
 estão na página de cada policy; esta seção trata do que muda no Quarkus. Cada bean abaixo roda nos testes do

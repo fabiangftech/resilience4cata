@@ -2,8 +2,6 @@
 
 Each policy on a realistic Micronaut bean, with the values operators tune in the configuration.
 
-## Every feature, the Micronaut way :id=features
-
 Each policy below is shown on a bean as a Micronaut application would write it: an annotated class compiled with
 `-Ar4c.inject=micronaut` ([annotated classes](micronaut-beans.md#classes)), or an annotated interface whose implementation is marked
 `@ResilientBean` ([annotated interfaces](micronaut-beans.md#interfaces)). Instance ids are tuned in `application.yml` under

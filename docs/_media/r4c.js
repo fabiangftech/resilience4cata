@@ -27,7 +27,7 @@
       system: 'System', light: 'Light', dark: 'Dark', themeLabel: 'Color theme: ',
       nav: { learn: 'Learn', policies: 'Policies', frameworks: 'Frameworks', reference: 'Reference', project: 'Project' },
       framework: 'Framework',
-      menu: 'Navigation', language: 'Language', skip: 'Skip to content', copy: 'Copy', copied: 'Copied', searchFor: 'Search for'
+      menu: 'Navigation', language: 'Language', skip: 'Skip to content', copy: 'Copy', copied: 'Copied', searchFor: 'Search for', stack: 'Nesting order', method: 'method'
     },
     es: {
       note: 'Nota', tip: 'Consejo', important: 'Importante', warning: 'Advertencia', caution: 'Precaución', measured: 'Medido',
@@ -37,7 +37,7 @@
       system: 'Sistema', light: 'Claro', dark: 'Oscuro', themeLabel: 'Tema de color: ',
       nav: { learn: 'Aprender', policies: 'Políticas', frameworks: 'Frameworks', reference: 'Referencia', project: 'Proyecto' },
       framework: 'Framework',
-      menu: 'Navegación', language: 'Idioma', skip: 'Saltar al contenido', copy: 'Copiar', copied: 'Copiado', searchFor: 'Buscar'
+      menu: 'Navegación', language: 'Idioma', skip: 'Saltar al contenido', copy: 'Copiar', copied: 'Copiado', searchFor: 'Buscar', stack: 'Orden de anidación', method: 'método'
     },
     pt: {
       note: 'Nota', tip: 'Dica', important: 'Importante', warning: 'Atenção', caution: 'Cuidado', measured: 'Medido',
@@ -47,7 +47,7 @@
       system: 'Sistema', light: 'Claro', dark: 'Escuro', themeLabel: 'Tema de cores: ',
       nav: { learn: 'Aprender', policies: 'Políticas', frameworks: 'Frameworks', reference: 'Referência', project: 'Projeto' },
       framework: 'Framework',
-      menu: 'Navegação', language: 'Idioma', skip: 'Pular para o conteúdo', copy: 'Copiar', copied: 'Copiado', searchFor: 'Buscar'
+      menu: 'Navegação', language: 'Idioma', skip: 'Pular para o conteúdo', copy: 'Copiar', copied: 'Copiado', searchFor: 'Buscar', stack: 'Ordem de aninhamento', method: 'método'
     },
     zh: {
       note: '注意', tip: '提示', important: '重要', warning: '警告', caution: '小心', measured: '实测',
@@ -57,7 +57,7 @@
       system: '跟随系统', light: '浅色', dark: '深色', themeLabel: '颜色主题：',
       nav: { learn: '学习', policies: '策略', frameworks: '框架', reference: '参考', project: '项目' },
       framework: '框架',
-      menu: '导航', language: '语言', skip: '跳到正文', copy: '复制', copied: '已复制', searchFor: '搜索'
+      menu: '导航', language: '语言', skip: '跳到正文', copy: '复制', copied: '已复制', searchFor: '搜索', stack: '嵌套顺序', method: '方法'
     }
   };
   var LANGS = ['en', 'es', 'pt', 'zh'];
@@ -527,8 +527,83 @@
     });
     nav.innerHTML = html + '</ul>';
     tocState = { heads: heads, links: $$('a', nav) };
+    mobileToc(article, heads, L);
     spy();
   }
+  // Below 1080px the side index is hidden: the same headings, top level only when there are many, folded under the title.
+  function mobileToc(article, heads, L) {
+    var old = $('.r4c-toc-m', article);
+    if (old) old.remove();
+    var top = heads.filter(function (h) { return h.tagName === 'H2'; });
+    var list = top.length >= 3 && heads.length > 12 ? top : heads;
+    if (list.length < 3) return;
+    var box = document.createElement('details');
+    box.className = 'r4c-toc-m';
+    var html = '<summary>' + L.onThisPage + '<span>' + list.length + '</span></summary><ul>';
+    list.forEach(function (h) {
+      var a = $('a.anchor', h);
+      html += '<li class="' + (h.tagName === 'H3' ? 'sub' : '') + '"><a href="' + (a ? a.getAttribute('href') : '#') + '">' +
+        escapeHtml(h.textContent.trim()) + '</a></li>';
+    });
+    box.innerHTML = html + '</ul>';
+    box.addEventListener('click', function (e) { if (e.target.closest('a')) box.open = false; });
+    var after = $('.r4c-facts', article) || $('.r4c-lede', article) || $('.r4c-title', article);
+    if (after && after.parentNode === article) article.insertBefore(box, after.nextSibling);
+    else if (after) after.parentNode.insertBefore(box, after.nextSibling);
+  }
+
+  // ---------------------------------------------------------------- stack strip
+  // Above a Java block whose one annotated method combines two or more policies: the order they nest in, read from
+  // the annotations themselves, with @PolicyOrder applied. The fallback is always outermost.
+  var STACK = ['Fallback', 'Retry', 'Hedge', 'CircuitBreaker', 'RateLimiter', 'AdaptiveLimit', 'Timeout', 'Bulkhead'];
+  var LAYER = { RETRY: 'Retry', HEDGE: 'Hedge', CIRCUIT_BREAKER: 'CircuitBreaker', RATE_LIMITER: 'RateLimiter',
+    ADAPTIVE_LIMIT: 'AdaptiveLimit', TIMEOUT: 'Timeout', BULKHEAD: 'Bulkhead' };
+  function annotationGroups(code) {
+    var groups = [], cur = null, depth = 0;
+    code.split('\n').forEach(function (raw) {
+      var line = raw.replace(/\/\/.*$/, '').trim();
+      if (depth > 0 || line.charAt(0) === '@') {
+        if (!cur) { cur = []; groups.push(cur); }
+        cur.push(line);
+        depth += (line.match(/\(/g) || []).length - (line.match(/\)/g) || []).length;
+        if (depth < 0) depth = 0;
+      } else if (line) {
+        cur = null;
+      }
+    });
+    return groups.map(function (g) { return g.join(' '); });
+  }
+  function nesting(text) {
+    var found = STACK.filter(function (n) { return new RegExp('@' + n + '\\b').test(text); });
+    var order = /@PolicyOrder\s*\(\s*\{([^}]*)\}/.exec(text);
+    if (!order) return found;
+    var moved = order[1].split(',').map(function (t) { return LAYER[t.trim().replace(/^Layer\./, '')]; })
+      .filter(function (n) { return n && found.indexOf(n) >= 0; });
+    if (!moved.length) return found;
+    var at = Math.min.apply(null, moved.map(function (n) { return found.indexOf(n); }));
+    var rest = found.filter(function (n) { return moved.indexOf(n) < 0; });
+    var before = rest.filter(function (n) { return found.indexOf(n) < at; });
+    var after = rest.filter(function (n) { return found.indexOf(n) > at; });
+    return before.concat(moved, after);
+  }
+  function stackStrips(article, L) {
+    $$('pre[data-lang="java"]', article).forEach(function (pre) {
+      if (pre.closest('.r4c-compare, .r4c-home') || (pre.previousElementSibling &&
+          pre.previousElementSibling.classList.contains('r4c-stack'))) return;
+      var groups = annotationGroups(pre.textContent).map(nesting).filter(function (g) { return g.length; });
+      if (groups.length !== 1 || groups[0].length < 2) return;
+      var strip = document.createElement('div');
+      strip.className = 'r4c-stack';
+      strip.setAttribute('role', 'note');
+      strip.setAttribute('aria-label', L.stack + ': ' + groups[0].join(', ') + ', ' + L.method);
+      strip.innerHTML = '<span class="r4c-stack__t" aria-hidden="true">' + L.stack + '</span>' +
+        groups[0].map(function (n) { return '<span class="r4c-stack__l" aria-hidden="true"><i></i>' + n + '</span>'; })
+          .join('<span class="r4c-stack__a" aria-hidden="true">→</span>') +
+        '<span class="r4c-stack__a" aria-hidden="true">→</span><span class="r4c-stack__m" aria-hidden="true">' + L.method + '</span>';
+      pre.parentNode.insertBefore(strip, pre);
+    });
+  }
+
   function spy() {
     if (!tocState) return;
     var active = null;
@@ -973,6 +1048,7 @@
       callouts(article, L);
       wrapTables(article);
       factsStrips(article);
+      stackStrips(article, L);
       var notFound = !!$('.r4c-404', article);
       document.body.classList.toggle('r4c-nf', notFound);
       if (notFound) searchButton(article, path, L);

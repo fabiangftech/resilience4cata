@@ -2,8 +2,6 @@
 
 Cada política sobre un bean realista de Micronaut, con los valores que se ajustan desde la configuración.
 
-## Cada funcionalidad, al estilo de Micronaut :id=features
-
 Cada política se muestra aquí en un bean tal como lo escribiría una aplicación Micronaut: una clase anotada compilada
 con `-Ar4c.inject=micronaut` ([clases anotadas](micronaut-beans.md#classes)), o una interfaz anotada cuya implementación lleva
 `@ResilientBean` ([interfaces anotadas](micronaut-beans.md#interfaces)). Las instancias se ajustan en `application.yml` bajo
