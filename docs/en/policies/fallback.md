@@ -63,6 +63,70 @@ Abridged: the real file uses fully qualified names.
 
 A fallback is either a **sibling method** (`method = "…"`) in the same interface or class, or a **handler class** (`value = SomeHandler.class`). Set exactly one ([`R4C-FB-001`](../errors.md#r4c-fb-001)). Both are checked when you compile: a wrong name, signature or return type is a compile error, not a runtime surprise.
 
+## From simple to complete :id=simple-to-complete
+
+Three steps, each one building on the last: the defaults, values tuned for a real case, and the policy together with the ones it is usually combined with.
+
+### 1. The defaults :id=step-defaults
+
+A product page can live without its recommendations:
+
+<!-- snippet: fallback-step-1 -->
+```java
+@Fallback(method = "noRecommendations")
+List<String> recommendations(String customerId);
+
+default List<String> noRecommendations(String customerId) {
+    return List.of();
+}
+```
+
+`applyOn` is `Throwable` by default, and a method with no exception parameter takes every failure, so any failure, an `Error` included, gives an empty list. That is right for an optional part of a page; for anything else, narrow it as in the next step.
+
+### 2. Tuned for a real case :id=step-tuned
+
+A profile lookup can fall back to a guest profile when the profile service fails, but not when the caller passed a bad id:
+
+<!-- snippet: fallback-step-2 -->
+```java
+@Fallback(method = "guestProfile", skipOn = IllegalArgumentException.class)
+String profile(String userId);
+
+default String guestProfile(String userId, RuntimeException failure) {
+    return "guest";
+}
+```
+
+- **The parameter type selects the failures.** `RuntimeException` takes the profile service's failures; an `Error` does not match and reaches the caller.
+- **`skipOn` wins.** An `IllegalArgumentException` is a `RuntimeException`, but it means a bad input, not a failing dependency, so it is rethrown.
+
+### 3. With other policies :id=step-combined
+
+An exchange-rate widget answers differently when the rates service is slow and when its breaker is open:
+
+<!-- snippet: fallback-step-3 -->
+```java
+@Fallback(method = "ratesUnavailable")
+@Retry(maxAttempts = 2, delay = "100ms")
+@CircuitBreaker(name = "fx-rates")
+@Timeout("300ms")
+String rates(String currency);
+
+default String ratesUnavailable(String currency, CallTimeoutException slow) {
+    return "rates delayed, showing the last published ones";
+}
+
+default String ratesUnavailable(String currency, CallNotPermittedException open) {
+    return "rates paused";
+}
+```
+
+- **The fallback is outermost**, so it runs once the retry has given up: two attempts that each timed out give the `CallTimeoutException` overload.
+- **An open breaker** rejects the call with `CallNotPermittedException`, which the retry does not retry, and the other overload answers without calling the service.
+- **A failure that no overload takes**, such as an `IllegalStateException`, is retried and then rethrown.
+
+[Combining policies](../guides/combining.md#fallback) builds the same stack one policy at a time.
+
 ## How it behaves
 
 ```mermaid

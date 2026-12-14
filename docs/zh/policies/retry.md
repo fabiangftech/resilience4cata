@@ -73,6 +73,58 @@ int units = inventory.stock("sku-1");   // up to 3 attempts
 
 生成的方法就是围绕你的调用的一个普通循环。调用成功时不分配任何内存，也不读取时钟；只有在失败之后才会询问策略。
 
+## 从简单到完整 :id=simple-to-complete
+
+三个步骤，每一步都建立在上一步之上：默认值、针对真实场景调整的值，以及与通常搭配的策略组合在一起。
+
+### 1. 默认值 :id=step-defaults
+
+一个汇率查询，偶尔因为上游繁忙而失败。
+
+<!-- snippet: retry-step-1 -->
+```java
+@Retry
+String exchangeRate(String currency);
+```
+
+- 三次尝试，包括第一次：最多两次重试
+- 等待最多 200 ms，然后最多 400 ms：指数退避 ×2，完全抖动在 0 到该值之间选取每次等待
+- 所有 `Exception` 都会重试。`Error` 在一次尝试后到达调用方
+
+### 2. 针对真实场景调整 :id=step-tuned
+
+一个位于不稳定网络之后的运单标签服务。只有 I/O 错误值得再试一次，未知主机在下一次也不会解析成功，而调用方不能等太久。
+
+<!-- snippet: retry-step-2 -->
+```java
+@Retry(name = "labels", maxAttempts = 6, delay = "250ms", maxDuration = "2s",
+        retryOn = IOException.class, abortOn = UnknownHostException.class)
+byte[] label(String parcelId) throws IOException;
+```
+
+- **`retryOn = IOException.class`**：不是 `IOException` 的异常，例如 `IllegalStateException`，在一次调用后失败
+- **`abortOn = UnknownHostException.class`**：它也是 `IOException`，但 `abortOn` 优先，所以在一次调用后失败
+- **`maxDuration = "2s"`**：最多六次尝试，并且没有一次会在第一次之后超过 2 s 才开始。它从不截断一次尝试：那是超时的工作（第 3 步）
+- **`name = "labels"`**：实例 id，所以 `instances.labels.retry.…` 键无需重新编译就能修改它
+
+### 3. 与其他策略组合 :id=step-combined
+
+一个汇率服务，有时会卡住，有时会宕机几分钟。
+
+<!-- snippet: retry-step-3 -->
+```java
+@Retry(name = "rates", maxAttempts = 3, delay = "100ms")
+@CircuitBreaker(name = "rates", windowSize = 10, minimumCalls = 5)
+@Timeout("800ms")
+String rate(String currency);
+```
+
+- **超时在最内层**，所以每次尝试都有自己的 800 ms。卡住变成 `CallTimeoutException`，默认的 `retryOn`（`Exception`）会重试它
+- **熔断器在两者之间**，所以它记录每一次尝试，包括超时。五次失败后它打开：下一次尝试收到 `CallNotPermittedException`，重试从不重试它，于是调用立即结束，而不是等待退避。之后的调用立即失败，不会到达服务
+- **两者共用一个名字**：它们的键都在 `instances.rates` 下
+
+逐步讲解，并加上 fallback：[组合策略](../guides/combining.md#circuit-breaker)。
+
 ## 行为方式 :id=how-it-behaves
 
 ```mermaid

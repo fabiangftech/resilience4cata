@@ -56,6 +56,57 @@ public final class SearchClient$Resilient implements SearchClient {
 
 Abreviado: el archivo real usa nombres totalmente calificados.
 
+## De lo simple a lo completo :id=simple-to-complete
+
+Tres pasos, cada uno sobre el anterior: los valores por defecto, valores ajustados a un caso real, y la política junto a las que suelen acompañarla.
+
+### 1. Los valores por defecto :id=step-defaults
+
+Un servicio de stock se comparte con otros equipos, así que cuántas consultas concurrentes aguanta cambia durante el día.
+
+<!-- snippet: adaptive-limit-step-1 -->
+```java
+@AdaptiveLimit(name = "stock")
+int stock(String sku);
+```
+
+- **Gradient2, partiendo en 20.** Veinte llamadas corren a la vez; la vigesimoprimera se rechaza al instante con `AdaptiveLimitFullException`. Desde ahí el límite se mueve entre 1 y 200, una vez por ventana de al menos un segundo, según cambia la latencia.
+- **`name` es opcional.** Le da a la instancia un id corto, `stock`, para la configuración y para `registry.adaptiveLimit("stock")`.
+
+### 2. Ajustado a un caso real :id=step-tuned
+
+La latencia de un backend de precios es demasiado ruidosa para significar algo, pero sabes que nunca atiende menos de dos llamadas a la vez ni más de cincuenta.
+
+<!-- snippet: adaptive-limit-step-2 -->
+```java
+@AdaptiveLimit(name = "pricing", algorithm = LimitAlgorithm.AIMD,
+        initialLimit = 8, minLimit = 2, maxLimit = 50, window = "2s",
+        ignoreOn = IllegalArgumentException.class)   // a bad request says nothing about load
+long price(String sku);
+```
+
+- **`AIMD` ignora la latencia.** Retrocede después de una ventana con un descarte (una falla en `dropOn`, un timeout por defecto) y crece en uno después de una ventana ocupada sin descartes ([Los algoritmos](#los-algoritmos)).
+- **Parte en 8, se mantiene entre 2 y 50**, y decide cada dos segundos como mínimo.
+- **`ignoreOn`**: un `IllegalArgumentException` nunca es una muestra, así que las peticiones mal formadas no mueven el límite.
+
+### 3. Con otras políticas :id=step-combined
+
+Un cliente de geocodificación reintenta las conexiones cortadas. Un rechazo del límite es otra señal: el backend está en su capacidad ahora mismo, y reintentar en 100 ms suma carga donde no sobra.
+
+<!-- snippet: adaptive-limit-step-3 -->
+```java
+@Retry(maxAttempts = 3, delay = "100ms", abortOn = AdaptiveLimitFullException.class)
+@AdaptiveLimit(name = "geo", maxLimit = 50)
+@Timeout("1s")
+String locate(String address) throws IOException;
+```
+
+- **`abortOn = AdaptiveLimitFullException.class`** hace definitivo el rechazo: el que llama lo recibe al instante, sin reintento ni espera. Un `IOException` se sigue reintentando, hasta tres intentos.
+- **El retry está fuera del límite**, así que su espera no ocupa lugar, y cada intento se mide por separado.
+- **El timeout está dentro**, así que una llamada que se cuelga se vuelve un descarte que baja el límite.
+
+Más stacks en [Combinar políticas](../guides/combining.md#adaptive-limit).
+
 ## Cómo se comporta
 
 ```mermaid

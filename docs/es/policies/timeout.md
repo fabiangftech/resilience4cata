@@ -58,6 +58,57 @@ public final class ReportApi$Resilient implements ReportApi {
 
 Abreviado: el archivo real usa nombres totalmente calificados.
 
+## De lo simple a lo completo :id=simple-to-complete
+
+Tres pasos, cada uno sobre el anterior: los valores por defecto, valores ajustados a un caso real, y la política junto a las que suelen acompañarla.
+
+### 1. Los valores por defecto :id=step-defaults
+
+Un health check de una dependencia debería responder rápido o no responder.
+
+<!-- snippet: timeout-step-1 -->
+```java
+@Timeout
+boolean ping();
+```
+
+Sin valor, el timeout es de un segundo. Un `ping` que tarda más se interrumpe y falla con `CallTimeoutException`, cuyo `timeout()` es un segundo.
+
+### 2. Ajustado a un caso real :id=step-tuned
+
+Una exportación tarda decenas de segundos, y cuánto es aceptable cambia entre entornos. Saca el número del código con una configuración con nombre:
+
+<!-- snippet: timeout-step-2 -->
+```java
+@Timeout(config = "exports")   // the duration lives in the named config "exports"
+String export(String exportId);
+```
+
+- **La duración viene de `exports`**, definida en el registry (`.timeout("exports", t -> t.timeout(Duration.ofSeconds(30)))`) o en la configuración externa (`configs.exports.timeout.value=30s`). Con 30 segundos, una exportación que tarda 20 responde, y una que tarda 40 falla con `CallTimeoutException`.
+- **Todos los métodos con `config = "exports"`** parten de los mismos valores. Un timeout no tiene `name`, así que cada método sigue teniendo su propia política ([Atributos](#atributos)).
+
+### 3. Con otras políticas :id=step-combined
+
+Un reporte que una vez tardó más de dos segundos tardará lo mismo en el siguiente intento, mientras que una conexión cortada merece otro intento. Reintenta los errores de I/O, no el timeout, y responde al timeout con una promesa:
+
+<!-- snippet: timeout-step-3 -->
+```java
+@Fallback(method = "renderLater")
+@Retry(maxAttempts = 3, delay = "200ms", abortOn = CallTimeoutException.class)
+@Timeout("2s")
+String render(String reportId) throws IOException;
+
+default String renderLater(String reportId, CallTimeoutException slow) {
+    return "report " + reportId + " will be emailed when ready";
+}
+```
+
+- **El timeout está dentro del retry**, así que cada intento tiene sus propios dos segundos.
+- **`abortOn = CallTimeoutException.class`** termina los reintentos en el primer timeout, y responde el fallback. Un `IOException` se reintenta, hasta tres intentos.
+- **El fallback recibe solo `CallTimeoutException`.** Un `IOException` que sigue ahí después de tres intentos llega al que llama.
+
+Más stacks en [Combinar políticas](../guides/combining.md#timeout).
+
 ## Cómo se comporta
 
 ### Sync: la llamada se interrumpe

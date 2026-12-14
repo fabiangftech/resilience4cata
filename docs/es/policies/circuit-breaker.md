@@ -68,6 +68,59 @@ Abreviado: el archivo real usa nombres totalmente calificados.
 
 Este breaker mira las últimas 10 llamadas. Una vez que vio 10, abre cuando el 50% o más de ellas fallaron, rechaza todas las llamadas durante 30 s y luego deja pasar 2 llamadas de prueba: si falla menos del 50% de ellas se cierra; si no, vuelve a abrir.
 
+## De lo simple a lo completo :id=simple-to-complete
+
+Tres pasos, cada uno sobre el anterior: los valores por defecto, valores ajustados a un caso real, y la política junto a las que suelen acompañarla.
+
+### 1. Los valores por defecto :id=step-defaults
+
+Un servicio de perfiles se llama en cada página vista. Para empezar basta la anotación sola:
+
+<!-- snippet: circuit-breaker-step-1 -->
+```java
+@CircuitBreaker
+String profile(String userId);
+```
+
+- **Su propio breaker.** Sin `name`, cada método tiene un breaker propio.
+- **Las últimas 100 llamadas**, y necesita las 100 antes de juzgar: 99 fallas seguidas lo dejan cerrado.
+- **Se abre con 50% de fallas**, rechaza todas las llamadas por 60 s y luego deja pasar 10 llamadas de prueba: si salen bien, se cierra.
+
+### 2. Ajustado a un caso real :id=step-tuned
+
+Un servicio de recomendaciones recibe pocas llamadas por segundo, a veces se pone lento antes de fallar, y responde `IllegalArgumentException` para un usuario desconocido, lo que no dice nada de su salud:
+
+<!-- snippet: circuit-breaker-step-2 -->
+```java
+@CircuitBreaker(name = "recommendations", windowSize = 20, minimumCalls = 10, failureRateThreshold = 50,
+        slowCallDuration = "2s", slowCallRateThreshold = 80, waitInOpen = "15s",
+        ignoreOn = IllegalArgumentException.class)
+List<String> recommendations(String userId);
+```
+
+- **Juzga antes.** Las últimas 20 llamadas, desde la 10.ª: 5 fallas de 10 lo abren.
+- **Las llamadas lentas cuentan.** Cuando el 80% de las llamadas tarda 2 s o más también se abre, aunque todas hayan respondido.
+- **La entrada inválida se ignora.** Un `IllegalArgumentException` no cuenta ni como falla ni como éxito.
+- **Una pausa más corta.** Queda abierto 15 s antes de probar. El `name` le da un id corto para la [configuración](../guides/configuration.md) y las métricas.
+
+### 3. Con otras políticas :id=step-combined
+
+Un servicio de precios que a veces se cuelga recibe un timeout dentro del breaker y un retry fuera:
+
+<!-- snippet: circuit-breaker-step-3 -->
+```java
+@Retry(maxAttempts = 2, delay = "100ms")
+@CircuitBreaker(name = "pricing", windowSize = 20, minimumCalls = 10, waitInOpen = "30s")
+@Timeout("800ms")
+long price(String sku);
+```
+
+- **Un timeout es una falla.** El timeout está dentro del breaker, así que cada intento que se cuelga más de 800 ms se registra como una.
+- **Cuenta cada intento.** El retry está fuera, así que el breaker registra cada intento, no cada llamada.
+- **Un breaker abierto detiene el retry.** Cuando un intento abre el breaker, el siguiente se rechaza con `CallNotPermittedException`, que un retry nunca reintenta: la llamada termina al instante en vez de esperar para nada.
+
+Agrega un fallback para una respuesta degradada ([Con un fallback](#with-a-fallback)), y mira [Combinar políticas](../guides/combining.md#circuit-breaker) para el mismo stack armado paso a paso.
+
 ## Cómo se comporta
 
 <figure class="r4c-states" role="img" aria-label="CLOSED → OPEN: tasa de fallas o de llamadas lentas ≥ umbral (después de minimumCalls); OPEN → HALF_OPEN: primera llamada después de waitInOpen; HALF_OPEN → CLOSED: pruebas terminadas, tasas bajo los umbrales; HALF_OPEN → OPEN: pruebas terminadas, tasa ≥ umbral, o pasó maxWaitInHalfOpen; desde cualquier estado: forceOpen() → FORCED_OPEN, disable() → DISABLED; reset() → CLOSED">

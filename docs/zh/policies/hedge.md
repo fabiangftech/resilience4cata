@@ -52,6 +52,59 @@ public final class QuoteApi$Resilient implements QuoteApi {
 
 有删节：真实文件使用全限定名。lambda 就是*尝试*：对冲每次尝试调用它一次，所以每次尝试都各自经过对冲内部的策略。
 
+## 从简单到完整 :id=simple-to-complete
+
+三个步骤，每一步都建立在上一步之上：默认值、针对真实场景调整的值，以及与通常搭配的策略组合在一起。
+
+### 1. 默认值 :id=step-defaults
+
+从复制存储中读取用户资料。
+
+<!-- snippet: hedge-step-1 -->
+```java
+@Hedge
+CompletableFuture<String> profile(String userId);
+```
+
+- 如果第一次尝试在 1 s 后仍没有结果，就在它旁边开始第二次尝试。第一个成功的结果胜出，另一个尝试被取消
+- 第一次尝试以 `Exception` 失败时，会立即开始第二次
+- 最多两次尝试，并受[预算](#the-hedge-budget)限制：10 s 内调用数的 10 % 再加每秒 1 次对冲
+- 一秒只是占位值：把 `delay` 设在依赖的 p95 延迟附近（第 2 步）
+
+### 2. 针对真实场景调整 :id=step-tuned
+
+在复制的索引分片上搜索，其 p95 延迟约为 40 ms。
+
+<!-- snippet: hedge-step-2 -->
+```java
+@Hedge(name = "search", delay = "40ms", maxAttempts = 3,
+        abortOn = IllegalArgumentException.class, budgetPercent = 5)
+CompletableFuture<String> search(String query);
+```
+
+- **`delay = "40ms"`、`maxAttempts = 3`**：40 ms 时第二次尝试，80 ms 时第三次，不再更多
+- **`abortOn = IllegalArgumentException.class`**：格式错误的查询在每个副本上都会失败，所以它立即结束调用并取消其他尝试
+- **`budgetPercent = 5`**：在任意 10 s 内，对冲次数不超过调用数的 5 % 再加每秒 1 次
+- **`name = "search"`**：用于 `instances.search.hedge.…` 键的实例 id。同名的方法共享预算
+
+### 3. 与其他策略组合 :id=step-combined
+
+从有时会停滞的副本读取，并限制同时发给它们的读取数量。
+
+<!-- snippet: hedge-step-3 -->
+```java
+@Hedge(name = "replicas", delay = "50ms", maxAttempts = 3)
+@Timeout("300ms")
+@Bulkhead(name = "replicas", maxConcurrent = 20)
+CompletableFuture<String> read(String key);
+```
+
+- **超时位于对冲之内**，所以按每次尝试生效：每次尝试都有自己的 300 ms。这里第三次尝试在 100 ms 开始，所以所有尝试都停滞的调用会在 400 ms 时以 `CallTimeoutException` 失败
+- **舱壁也在里面**：每次尝试运行时都占用一个名额，所以对冲开始后，20 个名额服务的调用少于 20 个。失败方被取消时释放其名额
+- **没有 `@Retry`**：对冲在一次尝试失败时已经会开始新的尝试，而在同一方法上同时使用两者是编译错误
+
+对冲与其他组合：[组合策略](../guides/combining.md#hedge)。
+
 ## 行为方式 :id=how-it-behaves
 
 ```mermaid

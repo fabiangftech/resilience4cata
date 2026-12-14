@@ -52,6 +52,59 @@ public final class QuoteApi$Resilient implements QuoteApi {
 
 Abreviado: el archivo real usa nombres totalmente calificados. La lambda es el *intento*: el hedge la llama una vez por intento, así que cada intento pasa por su cuenta por las políticas que hay dentro del hedge.
 
+## De lo simple a lo completo :id=simple-to-complete
+
+Tres pasos, cada uno sobre el anterior: los valores por defecto, valores ajustados a un caso real, y la política junto a las que se suelen combinar con ella.
+
+### 1. Los valores por defecto :id=step-defaults
+
+Una lectura de perfil de usuario desde un almacén replicado.
+
+<!-- snippet: hedge-step-1 -->
+```java
+@Hedge
+CompletableFuture<String> profile(String userId);
+```
+
+- Si el primer intento no tiene resultado después de 1 s, un segundo empieza a su lado. Gana el primer éxito, y el otro intento se cancela
+- Un primer intento que falla con una `Exception` lanza el segundo al instante
+- Dos intentos como mucho, dentro de un [presupuesto](#el-presupuesto-de-hedge) del 10 % de las llamadas más 1 hedge por segundo, en 10 s
+- Un segundo es un valor de relleno: pon `delay` cerca de la latencia p95 de la dependencia (paso 2)
+
+### 2. Ajustado a un caso real :id=step-tuned
+
+Una búsqueda sobre shards de índice replicados, cuya latencia p95 ronda los 40 ms.
+
+<!-- snippet: hedge-step-2 -->
+```java
+@Hedge(name = "search", delay = "40ms", maxAttempts = 3,
+        abortOn = IllegalArgumentException.class, budgetPercent = 5)
+CompletableFuture<String> search(String query);
+```
+
+- **`delay = "40ms"`, `maxAttempts = 3`**: un segundo intento a los 40 ms, un tercero a los 80 ms, y ninguno más
+- **`abortOn = IllegalArgumentException.class`**: una consulta mal formada falla en todas las réplicas, así que termina la llamada al instante y cancela los otros intentos
+- **`budgetPercent = 5`**: en cualquier ventana de 10 s, los hedges se quedan dentro del 5 % de las llamadas más 1 por segundo
+- **`name = "search"`**: el id de la instancia para las claves `instances.search.hedge.…`. Los métodos con el mismo nombre comparten el presupuesto
+
+### 3. Con otras políticas :id=step-combined
+
+Lecturas desde réplicas que a veces se traban, con un tope de cuántas lecturas les envías a la vez.
+
+<!-- snippet: hedge-step-3 -->
+```java
+@Hedge(name = "replicas", delay = "50ms", maxAttempts = 3)
+@Timeout("300ms")
+@Bulkhead(name = "replicas", maxConcurrent = 20)
+CompletableFuture<String> read(String key);
+```
+
+- **El timeout está dentro del hedge**, así que aplica por intento: cada uno tiene sus propios 300 ms. Aquí el tercer intento empieza a los 100 ms, así que una llamada en la que todos los intentos se traban falla con `CallTimeoutException` a los 400 ms
+- **El bulkhead también está dentro**: cada intento ocupa un lugar mientras corre, así que cuando empiezan los hedges, 20 lugares atienden menos de 20 llamadas. El lugar de un perdedor se libera cuando se cancela
+- **Sin `@Retry`**: un hedge ya lanza un intento nuevo cuando uno falla, y los dos en un mismo método es un error de compilación
+
+El hedge entre los otros stacks: [Combinar políticas](../guides/combining.md#hedge).
+
 ## Cómo se comporta
 
 ```mermaid

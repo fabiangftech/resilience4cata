@@ -56,6 +56,56 @@ public final class ReportRenderer$Resilient implements ReportRenderer {
 
 有删节：真实文件使用全限定名。
 
+## 从简单到完整 :id=simple-to-complete
+
+三个步骤，每一步都建立在上一步之上：默认值、针对真实场景调整的值，以及该策略与常与之搭配的策略组合。
+
+### 1. 默认值 :id=step-defaults
+
+报表导出绝不应该占用服务的所有线程：
+
+<!-- snippet: bulkhead-step-1 -->
+```java
+@Bulkhead
+String export(String reportId);
+```
+
+不写属性时，该方法拥有自己的舱壁，25 个名额，不等待：当 25 个调用正在运行时，第 26 个立即以 `BulkheadFullException` 失败，方法不会为它被调用。
+
+### 2. 针对真实场景调整 :id=step-tuned
+
+两个查询共用一个 10 个连接的数据库连接池，调用方可以为拿到连接稍等片刻：
+
+<!-- snippet: bulkhead-step-2 -->
+```java
+@Bulkhead(name = "orders-db", maxConcurrent = 10, maxWait = "100ms")
+String find(String orderId);
+
+@Bulkhead(name = "orders-db", maxConcurrent = 10, maxWait = "100ms")
+List<String> byCustomer(String customerId);
+```
+
+- **一个 `name`，一组名额。** 两个方法都从舱壁 `orders-db` 取名额，所以它们加起来同时运行的查询绝不超过 10 个。
+- **`maxWait = "100ms"`。** 发现舱壁已满的调用最多等待 100 ms。如果及时释放了名额，它就运行；否则以 `BulkheadFullException` 失败。
+- **让 `maxConcurrent` 不超过连接池大小**，这样调用方在舱壁处等待（由 `maxWait` 限制），而不是在连接池内部等待。
+
+### 3. 与其他策略组合 :id=step-combined
+
+某导出服务允许同时进行 5 个任务，而被重试的任务仍然只是一个任务：
+
+<!-- snippet: bulkhead-step-3 -->
+```java
+@Bulkhead(name = "export-jobs", maxConcurrent = 5)
+@Retry(maxAttempts = 3, delay = "1s")
+@PolicyOrder({BULKHEAD, RETRY})   // one slot per job, held across its attempts
+String submit(String reportId);
+```
+
+- **舱壁包在重试外面。** 默认情况下它在里面：统计正在进行的调用，在重试等待期间释放名额，并且重试会重试 `BulkheadFullException`。使用 `@PolicyOrder({BULKHEAD, RETRY})` 后，它在整个任务期间占用一个名额，包括尝试之间的等待。
+- **被拒绝的任务不会被重试。** 舱壁在重试之外，所以发现舱壁已满的任务会立即失败。
+
+[组合策略](../guides/combining.md#bulkhead) 展示了针对慢依赖的舱壁、超时和 fallback 组合。
+
 ## 行为方式 :id=how-it-behaves
 
 ```mermaid

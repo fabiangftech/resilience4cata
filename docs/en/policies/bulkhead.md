@@ -56,6 +56,56 @@ public final class ReportRenderer$Resilient implements ReportRenderer {
 
 Abridged: the real file uses fully qualified names.
 
+## From simple to complete :id=simple-to-complete
+
+Three steps, each one building on the last: the defaults, values tuned for a real case, and the policy together with the ones it is usually combined with.
+
+### 1. The defaults :id=step-defaults
+
+A report export that should never take every thread of the service:
+
+<!-- snippet: bulkhead-step-1 -->
+```java
+@Bulkhead
+String export(String reportId);
+```
+
+Without attributes, the method gets its own bulkhead of 25 slots and no waiting: while 25 calls run, the 26th fails at once with `BulkheadFullException`, and the method is not called for it.
+
+### 2. Tuned for a real case :id=step-tuned
+
+Two queries use one database pool of 10 connections, and a caller can afford to wait a moment for one:
+
+<!-- snippet: bulkhead-step-2 -->
+```java
+@Bulkhead(name = "orders-db", maxConcurrent = 10, maxWait = "100ms")
+String find(String orderId);
+
+@Bulkhead(name = "orders-db", maxConcurrent = 10, maxWait = "100ms")
+List<String> byCustomer(String customerId);
+```
+
+- **One `name`, one set of slots.** Both methods take slots from the bulkhead `orders-db`, so together they never run more than 10 queries.
+- **`maxWait = "100ms"`.** A call that finds the bulkhead full waits up to 100 ms. If a slot is released in time, it runs; otherwise it fails with `BulkheadFullException`.
+- **Keep `maxConcurrent` at or below the pool size**, so callers wait at the bulkhead, where `maxWait` bounds them, rather than inside the pool.
+
+### 3. With other policies :id=step-combined
+
+An export service accepts 5 jobs in progress, and a job that is retried is still one job:
+
+<!-- snippet: bulkhead-step-3 -->
+```java
+@Bulkhead(name = "export-jobs", maxConcurrent = 5)
+@Retry(maxAttempts = 3, delay = "1s")
+@PolicyOrder({BULKHEAD, RETRY})   // one slot per job, held across its attempts
+String submit(String reportId);
+```
+
+- **The bulkhead goes around the retry.** By default it is inside: it counts calls in flight, frees the slot during the retry's delay, and the retry retries a `BulkheadFullException`. With `@PolicyOrder({BULKHEAD, RETRY})` it holds one slot for the whole job, waits between attempts included.
+- **A rejected job is not retried.** The bulkhead is outside the retry, so a job that finds it full fails at once.
+
+[Combining policies](../guides/combining.md#bulkhead) shows a bulkhead with a timeout and a fallback, for a slow dependency.
+
 ## How it behaves
 
 ```mermaid

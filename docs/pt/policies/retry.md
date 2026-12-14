@@ -73,6 +73,58 @@ int units = inventory.stock("sku-1");   // up to 3 attempts
 
 O método gerado é um loop simples em volta da sua chamada. Nada é alocado e nenhum relógio é lido enquanto as chamadas têm sucesso; a política só é consultada após uma falha.
 
+## Do simples ao completo :id=simple-to-complete
+
+Três passos, cada um sobre o anterior: os valores padrão, valores ajustados a um caso real, e a política junto com as que costumam ser combinadas com ela.
+
+### 1. Os valores padrão :id=step-defaults
+
+Uma consulta de câmbio que falha de vez em quando porque o serviço de origem está ocupado.
+
+<!-- snippet: retry-step-1 -->
+```java
+@Retry
+String exchangeRate(String currency);
+```
+
+- Três tentativas, contando a primeira: no máximo duas repetições
+- Esperas de até 200 ms, depois de até 400 ms: backoff exponencial ×2, e o jitter completo escolhe cada espera entre 0 e esse valor
+- Toda `Exception` é repetida. Um `Error` chega a quem chama depois de uma tentativa
+
+### 2. Ajustado a um caso real :id=step-tuned
+
+Um serviço de etiquetas de envio atrás de uma rede instável. Só os erros de I/O valem outra tentativa, um host desconhecido não vai resolver na próxima, e quem chama não pode esperar muito.
+
+<!-- snippet: retry-step-2 -->
+```java
+@Retry(name = "labels", maxAttempts = 6, delay = "250ms", maxDuration = "2s",
+        retryOn = IOException.class, abortOn = UnknownHostException.class)
+byte[] label(String parcelId) throws IOException;
+```
+
+- **`retryOn = IOException.class`**: uma exceção que não é `IOException`, como um `IllegalStateException`, falha depois de uma chamada
+- **`abortOn = UnknownHostException.class`**: também é um `IOException`, mas `abortOn` vence, então falha depois de uma chamada
+- **`maxDuration = "2s"`**: seis tentativas no máximo, e nenhuma começa mais de 2 s depois da primeira. Nunca corta uma tentativa: isso é papel do timeout (passo 3)
+- **`name = "labels"`**: o id da instância, então as chaves `instances.labels.retry.…` o mudam sem recompilar
+
+### 3. Com outras políticas :id=step-combined
+
+Um serviço de câmbio que às vezes trava, e às vezes fica fora por minutos.
+
+<!-- snippet: retry-step-3 -->
+```java
+@Retry(name = "rates", maxAttempts = 3, delay = "100ms")
+@CircuitBreaker(name = "rates", windowSize = 10, minimumCalls = 5)
+@Timeout("800ms")
+String rate(String currency);
+```
+
+- **O timeout é o mais interno**, então cada tentativa tem seus próprios 800 ms. Um travamento vira `CallTimeoutException`, que o `retryOn` padrão (`Exception`) repete
+- **O circuit breaker fica entre eles**, então registra cada tentativa, timeouts incluídos. Depois de cinco falhas ele abre: a tentativa seguinte recebe `CallNotPermittedException`, que um retry nunca repete, e a chamada termina na hora em vez de esperar o backoff. As chamadas seguintes falham na hora, sem chegar ao serviço
+- **Um nome para os dois**: as chaves deles ficam juntas em `instances.rates`
+
+Passo a passo, e com um fallback também: [Combinar políticas](../guides/combining.md#circuit-breaker).
+
 ## Como se comporta :id=how-it-behaves
 
 ```mermaid
