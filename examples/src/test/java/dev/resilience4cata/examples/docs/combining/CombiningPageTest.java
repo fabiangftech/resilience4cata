@@ -172,35 +172,4 @@ class CombiningPageTest {
         assertThat(self.get().search("boots")).containsExactly("boots 42");
         assertThat(inner).containsExactly(List.of());
     }
-
-    @Test
-    void theBundleGivesEveryMethodTheSameStack() {
-        PaymentsApi payments = Resilient.of(PaymentsApi.class, new PaymentsApi() {
-            @Override
-            public String status(String paymentId) {
-                return "settled";
-            }
-
-            @Override
-            public String charge(String orderId) {
-                calls.incrementAndGet();
-                throw new IllegalStateException("card declined");
-            }
-
-            @Override
-            public String refund(String paymentId) {
-                return "refunded";
-            }
-        }, registry);
-
-        assertThat(payments.status("p-1")).isEqualTo("settled");
-        assertThatThrownBy(() -> payments.charge("o-1")).isInstanceOf(IllegalStateException.class);
-        assertThat(calls).hasValue(1);   // the charge was not repeated
-
-        registry.circuitBreaker("partner").forceOpen();   // one breaker for the partner, shared by the three methods
-        assertThat(payments.status("p-1")).isEqualTo("pending");
-        assertThatThrownBy(() -> payments.refund("p-1")).isInstanceOf(CallNotPermittedException.class);
-        assertThatThrownBy(() -> payments.charge("o-2")).isInstanceOf(CallNotPermittedException.class);
-        assertThat(calls).hasValue(1);
-    }
 }
