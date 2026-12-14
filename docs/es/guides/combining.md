@@ -85,7 +85,7 @@ El breaker está dentro del retry, así que registra cada intento. Con el servic
 
 `minimumCalls = 4` hace corto el ejemplo. En producción, deja que el breaker vea suficientes llamadas para juzgar: por
 defecto, una ventana de 100 llamadas, todas necesarias. Para un método que se llama pocas veces por minuto, usa una
-[ventana de tiempo](../policies/circuit-breaker.md#attributes). Con `@PolicyOrder({CIRCUIT_BREAKER, RETRY})` el
+[ventana de tiempo](../policies/circuit-breaker.md#atributos). Con `@PolicyOrder({CIRCUIT_BREAKER, RETRY})` el
 breaker registra cada llamada una vez en vez de cada intento ([cambiar el orden](../policies/README.md#changing-the-order)).
 
 ## 4. Fallback: responder igual :id=fallback
@@ -194,7 +194,7 @@ default List<String> noResultsYet(String query, AdaptiveLimitFullException overl
 
 Cuando el p99 está muy por encima del p50 en una lectura idempotente sobre backends replicados, un segundo intento
 iniciado tras una espera corta suele terminar primero. `@Hedge` ocupa el lugar de `@Retry` en el stack y funciona en
-métodos que devuelven `CompletableFuture`. [Hedge](../policies/hedge.md#with-other-policies) tiene un stack completo
+métodos que devuelven `CompletableFuture`. [Hedge](../policies/hedge.md#con-otras-políticas) tiene un stack completo
 con breaker, timeout y fallback.
 
 ## El stack completo, una vez: un bundle :id=bundle
