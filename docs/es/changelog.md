@@ -35,7 +35,7 @@ Lo que primero echa de menos quien migra desde Resilience4j, y más para el circ
 - **El class loader del siguiente intento de un retry o de un hedge.** Cuando el stage de un intento fallaba en otro thread (el de un cliente HTTP, por ejemplo), el siguiente intento de un retry asíncrono, o el hedge que ese fallo arrancaba, corría con el context class loader de ese thread en vez del del llamador, que es lo que promete [métodos asíncronos](guides/async.md). Ahora el contexto se captura cuando empieza la llamada.
 - **El rate limiter con contención, más lento desde 1.1.0.** Una corrección de 1.1.0 (el estado se lee antes que el reloj, para que una espera nunca se juzgue con una hora más antigua) puso la lectura del reloj donde cuatro threads se disputaban el permiso: un permiso libre costaba 513 ns en vez de 184 ns, uno async 1208 ns en vez de 275 ns, con mediciones dispersas. El reloj se lee primero otra vez, y de nuevo antes de una espera o un rechazo, así que la corrección de 1.1.0 se mantiene; un rechazo ahora lee el reloj dos veces, 34 → 68 ns ([benchmarks](benchmarks.md#rate-limiter-clock-first)).
 
-## [1.3.0] - 2026-12-03 :id=1.3.0
+## [1.3.0] - 2026-12-03 :id=v1-3-0
 
 Dos módulos nuevos para la generación anterior de los frameworks, Spring Boot 3.5 y Micronaut 4.10, y soporte de Quarkus 4. La API existente no cambia: el código generado por un procesador 1.x sigue funcionando sobre 1.3.0, y la configuración no cambia.
 
@@ -49,7 +49,7 @@ Dos módulos nuevos para la generación anterior de los frameworks, Spring Boot 
 
 - **Quarkus: beans por defecto sin `@DefaultBean`.** Los beans `ResilienceConfig` y `ResilienceRegistry` de la extensión se siguen sustituyendo por los de la aplicación, pero ahora se marcan en tiempo de build: como beans de reserva de CDI en Quarkus 4, donde `@DefaultBean` está marcado para eliminación, y con `@DefaultBean` en Quarkus 3.
 
-## [1.2.0] - 2026-12-01 :id=1.2.0
+## [1.2.0] - 2026-12-01 :id=v1-2-0
 
 API nueva desde 1.1.1, toda aditiva: el código generado por un procesador 1.0.x o 1.1.x sigue funcionando sobre 1.2.0, y la configuración no cambia. Un build que antes pasaba ahora puede fallar: una imagen nativa de Spring Boot con beans de resilience4cata y sin sus clases generadas falla durante el procesamiento AOT, donde antes los ejecutaba sin protección.
 
@@ -64,7 +64,7 @@ API nueva desde 1.1.1, toda aditiva: el código generado por un procesador 1.0.x
 - **Imágenes nativas de Spring Boot: si falta el procesador de anotaciones, el build falla.** La comprobación R4C-SPR-006 ahora también se ejecuta durante el procesamiento AOT de Spring, así que un bean con anotaciones de resilience4cata y sin clase generada hace fallar el build nativo en lugar de ejecutarse sin protección en la imagen ([R4C-SPR-006](errors.md#r4c-spr-006)).
 - **Los ticks del watchdog de timeouts y del timer async vuelven a crecer** cuando ya no quedan los timeouts que necesitaban uno corto (su registry se descartó, su aplicación se recargó), en lugar de quedarse en el más corto que se usó ([Timeout](policies/timeout.md)).
 
-## [1.1.1] - 2026-11-25 :id=1.1.1
+## [1.1.1] - 2026-11-25 :id=v1-1-1
 
 Correcciones desde 1.1.0, todas compatibles: la API, el código generado y la configuración no cambian. Una importa al arrancar: en Micronaut, un `verify-instances: off` sin comillas en YAML, como lo muestra la guía, impedía arrancar la aplicación.
 
@@ -75,7 +75,7 @@ Correcciones desde 1.1.0, todas compatibles: la API, el código generado y la co
 - `resilience4cata-opentelemetry`: conectar un registry lo mantenía vivo hasta `close()`, así que un registry que la aplicación descartaba nunca se recolectaba y sus gauges seguían reportando. Ahora dejan de hacerlo cuando se recolecta ([OpenTelemetry](guides/opentelemetry.md)).
 - `resilience4cata-micrometer`: cuando un registry conectado se recolectaba, un registry conectado después con una instancia del mismo id nunca recibía gauges; su estado se quedaba en NaN. Ahora reemplaza los gauges obsoletos ([Micrometer](guides/micrometer.md)).
 
-## [1.1.0] - 2026-11-24 :id=1.1.0
+## [1.1.0] - 2026-11-24 :id=v1-1-0
 
 Correcciones desde 1.0.0, todas compatibles: el código generado por un procesador 1.0.x sigue funcionando. Cambia un comportamiento: un `Flux` que su suscriptor cancela después del primer elemento ahora cuenta como éxito para el circuit breaker.
 
@@ -87,7 +87,7 @@ Correcciones desde 1.0.0, todas compatibles: el código generado por un procesad
 - El rate limiter podía juzgar una llamada con una lectura del reloj anterior al permiso de otro hilo, lo que alargaba su espera en el tiempo entre las dos lecturas y, con `maxWait = 0`, podía rechazarla sin necesidad.
 - Una espera de retry cercana a `Long.MAX_VALUE` nanosegundos ya no se desborda: el jitter completo lanzaba `IllegalArgumentException`, y `maxDuration` podía dejar pasar un reintento más allá de su límite.
 
-## [1.0.0] - 2026-11-21 :id=1.0.0
+## [1.0.0] - 2026-11-21 :id=v1-0-0
 
 La primera versión estable. La API es la misma que en 1.0.0-RC4, y desde esta versión rige la promesa de [compatibilidad](reference/compatibility.md): dentro de 1.x, la API Java se mantiene compatible en binario y en código fuente, el código generado por un procesador funciona en todo runtime 1.x posterior, y se mantienen las anotaciones, las claves de configuración, las propiedades de las integraciones, los nombres y etiquetas de las métricas, el JSON de los snapshots y los códigos de error. Desde 1.0.0-RC4 solo hay correcciones, abajo. Si vienes de 0.13.0, lee también los candidatos a release: 1.0.0-RC1 tiene los dos cambios pequeños de API (un evento renombrado, dos constantes que dejan de ser públicas), y cambian cuatro comportamientos: un procesador de anotaciones ausente se reporta en vez de dejar beans sin proteger (1.0.0-RC2), el circuit breaker registra los `Error` como fallos y las anotaciones a nivel de tipo que no protegen nada son un error de compilación (1.0.0-RC3), y el circuit breaker ya no registra los rechazos del propio bulkhead, rate limiter o adaptive limit del método (1.0.0-RC4).
 
@@ -104,7 +104,7 @@ La primera versión estable. La API es la misma que en 1.0.0-RC4, y desde esta v
 - Tests: la CI construye una imagen nativa de una aplicación Java pura, sin framework, y ejecuta sus tests dentro de ella, junto a las de Spring Boot, Micronaut y Quarkus ([Imagen nativa](start/installation.md#imagen-nativa)).
 - Documentación: la precisión de un timeout supone que el proceso tiene CPU, porque con un límite de CPU de contenedor una JVM con throttling solo se interrumpe cuando vuelve a ejecutarse; un arranque en frío sin CPU puede abrir el circuit breaker con timeouts reales ([Solución de problemas](guides/troubleshooting.md#breaker-opens-at-startup)). Las dos cosas las midió el piloto con límite de CPU ([Benchmarks](benchmarks.md#cpu-limit)).
 
-## [1.0.0-RC4] - 2026-11-14 :id=1.0.0-rc4
+## [1.0.0-RC4] - 2026-11-14 :id=v1-0-0-rc4
 
 El cuarto candidato a release de 1.0.0. La API es la misma que en 1.0.0-RC3; cambia un comportamiento, encontrado por el [piloto](https://github.com/fabiangftech/resilience4cata/tree/main/pilot): el circuit breaker ya no registra los rechazos del propio bulkhead, rate limiter o adaptive limit del método.
 
@@ -112,7 +112,7 @@ El cuarto candidato a release de 1.0.0. La API es la misma que en 1.0.0-RC3; cam
 
 - **El circuit breaker nunca registra el rechazo de un límite local**: `BulkheadFullException`, `RateLimitExceededException` y `AdaptiveLimitFullException` no cuentan ni como fallas ni como éxitos (una prueba half-open recupera su permiso), digan lo que digan `recordOn`, `ignoreOn` o un clasificador. Una ráfaga que llenaba el propio bulkhead del método podía abrir el breaker sin ninguna falla de la dependencia, y mandar todas las llamadas al fallback: el [piloto](https://github.com/fabiangftech/resilience4cata/tree/main/pilot) lo encontró en un arranque en frío. `CallTimeoutException` y el `CallNotPermittedException` de un breaker interno siguen siendo fallas. Un `ignoreOn` con esos tres rechazos ya no hace falta.
 
-## [1.0.0-RC3] - 2026-11-05 :id=1.0.0-rc3
+## [1.0.0-RC3] - 2026-11-05 :id=v1-0-0-rc3
 
 El tercer candidato a release de 1.0.0, después de una tercera revisión de 1.0.0-RC2 por los mismos cuatro revisores ([plan hacia la 1.0](plan-1.0.md#third-review)). La API es la misma que en 1.0.0-RC2; cambian dos comportamientos: el circuit breaker registra los `Error` como fallas, y las anotaciones a nivel de tipo que no protegen nada son un error de compilación.
 
@@ -125,7 +125,7 @@ El tercer candidato a release de 1.0.0, después de una tercera revisión de 1.0
 - Los jars de la extensión de Quarkus nombran sus módulos automáticos `dev.resilience4cata.quarkus` y `dev.resilience4cata.quarkus.deployment` (`Automatic-Module-Name`), como los demás módulos, en vez de nombres derivados del nombre del archivo.
 - Documentación: el release candidate y la API congelada en la portada y en el FAQ; los errores de procesador ausente de cada framework en el FAQ, la instalación y la página de problemas; qué builds nativos se prueban; qué escribe `-Ar4c.inject=micronaut`; una sola fuente para las cifras principales, con sus matices (solo ARM, la fila del breaker sin fallos, las llamadas síncronas no asignan memoria); la interrupción de un timeout cierra la E/S interrumpible; qué paquetes de los módulos de Spring, Micronaut y Quarkus son API.
 
-## [1.0.0-RC2] - 2026-11-04 :id=1.0.0-rc2
+## [1.0.0-RC2] - 2026-11-04 :id=v1-0-0-rc2
 
 El segundo candidato a release de 1.0.0. La API es la misma que en 1.0.0-RC1; el único cambio es que la falta del procesador de anotaciones ahora se reporta en vez de dejar beans sin protección.
 
@@ -133,7 +133,7 @@ El segundo candidato a release de 1.0.0. La API es la misma que en 1.0.0-RC1; el
 
 - **La falta del procesador de anotaciones hace fallar el arranque en vez de dejar beans sin protección.** En Spring Boot, un bean cuya clase (o una superclase), o una interfaz que implementa, tiene anotaciones de resilience4cata pero no tiene clase generada hace fallar el arranque con [R4C-SPR-006](errors.md#r4c-spr-006); en Micronaut, un bean de una clase así con [R4C-MN-007](errors.md#r4c-mn-007); en Quarkus, el build con [R4C-QK-008](errors.md#r4c-qk-008). Las anotaciones tienen retención `CLASS`, así que hasta ahora nada lo notaba. `resilience4cata.spring.allow-missing-processor`, `resilience4cata.micronaut.allow-missing-processor` y `quarkus.resilience4cata.allow-missing-processor` desactivan la comprobación; los beans excluidos no se comprueban. Spring y Micronaut leen los archivos de clase, así que la comprobación no se ejecuta en una imagen nativa.
 
-## [1.0.0-RC1] - 2026-11-02 :id=1.0.0-rc1
+## [1.0.0-RC1] - 2026-11-02 :id=v1-0-0-rc1
 
 La primera release candidate de 1.0.0, tras la revisión del [plan hacia 1.0](plan-1.0.md): los últimos cambios de API antes de congelarla (dos incompatibles y pequeños: un evento renombrado, dos constantes que dejan de ser públicas), promesas más claras sobre lo que puede crecer, documentación comprobada contra las mediciones y cuatro carreras corregidas. Pruébala antes de 1.0.0: salvo que algo tenga que cambiar, 1.0.0 llegará con la misma API, y desde entonces se aplica la promesa de [compatibilidad](reference/compatibility.md).
 
@@ -172,7 +172,7 @@ La primera release candidate de 1.0.0, tras la revisión del [plan hacia 1.0](pl
 - Spring: una clase anotada con una anotación de qualifier propia (meta-anotada con `@Qualifier`, sin `@Inherited`, como `@Email`) no se podía inyectar por ese qualifier, porque su bean es la subclase generada, que no repite las anotaciones de la clase. Ahora esos qualifiers se copian a la definición del bean, también con AOT.
 - Javadoc: las páginas de cada módulo llevaban el nombre del proyecto de Gradle ("core 0.13.0 API", "runtime 0.13.0 API" en la extensión de Quarkus), y así las muestra javadoc.io. Ahora llevan el nombre del artefacto: "resilience4cata-core 0.13.0 API", "resilience4cata-quarkus 0.13.0 API".
 
-## [0.13.0] - 2026-10-31 :id=0.13.0
+## [0.13.0] - 2026-10-31 :id=v0-13-0
 
 Los últimos cambios de API previstos antes de 1.0, todos en el circuit breaker y la configuración. El código generado por 0.12.0 se debe compilar de nuevo con este procesador: las tasas del circuit breaker ahora son `double`.
 
@@ -182,7 +182,7 @@ Los últimos cambios de API previstos antes de 1.0, todos en el circuit breaker 
 - **Una ventana por tiempo tiene su propia duración: `windowDuration`** (`"60s"`, segundos enteros; 60 s por defecto), en `@CircuitBreaker`, `CircuitBreakerConfig` y la clave `*.circuitBreaker.windowDuration`. `windowSize` ahora es solo el número de llamadas de una ventana por conteo. Cada ventana ignora el otro atributo; en una anotación, un tamaño con `windowType = TIME`, una duración con `COUNT`, o los dos, es el error nuevo del procesador [R4C-ATR-010](errors.md#r4c-atr-010). Una ventana por tiempo que tomaba su duración de `windowSize` (100 s por defecto) debe poner `windowDuration`.
 - Una propiedad del sistema o variable de entorno con el prefijo corto (`r4c.`, `R4C_`) cuyo primer segmento no es uno de los nuestros (`defaults`, `configs`, `instances`, `profiles`) ni se parece a uno se ignora como de otra herramienta, en vez de detener la aplicación con [R4C-CFG-001](errors.md#r4c-cfg-001): un prefijo de tres letras se comparte con facilidad. Los errores de escritura en nuestras claves (`R4C_DEFUALTS_…`) y las claves desconocidas con el prefijo largo `resilience4cata.`/`RESILIENCE4CATA_` siguen fallando ([Formas de clave](reference/configuration.md#key-forms)).
 
-## [0.12.0] - 2026-10-31 :id=0.12.0
+## [0.12.0] - 2026-10-31 :id=v0-12-0
 
 La revisión de la API antes de 1.0: esta versión cambia la API en muchos puntos, así que lee **Cambiado** antes de actualizar. El código generado por 0.11.0 o antes se debe compilar de nuevo con este procesador.
 
@@ -211,7 +211,7 @@ La revisión de la API antes de 1.0: esta versión cambia la API en muchos punto
 - Spring Boot: las claves que empiezan con `r4c.` (el prefijo corto que documenta la referencia de configuración, y que leen Micronaut y Quarkus) se ignoraban en silencio; ahora se leen como las claves `resilience4cata.`. `r4c.spring.*` se salta, como `resilience4cata.spring.*`.
 - La descripción de `r4c.hedge.failed` es "Calls through a hedge that failed": cuenta cada llamada fallida a través de un hedge, se haya lanzado un hedge o no.
 
-## [0.11.0] - 2026-10-30 :id=0.11.0
+## [0.11.0] - 2026-10-30 :id=v0-11-0
 
 ### Agregado
 
@@ -232,13 +232,13 @@ La revisión de la API antes de 1.0: esta versión cambia la API en muchos punto
 - **Spring Boot: un bean del que depende un post-procesador de la aplicación ya no pierde sus políticas en silencio.** Spring crea ese bean antes de registrar el post-procesador de resilience4cata, así que un bean que implementaba una interfaz anotada nunca se envolvía. Ahora el arranque se detiene con el nuevo error [R4C-SPR-005](errors.md#r4c-spr-005), que nombra el post-procesador e indica inyectar el bean de forma diferida (`ObjectProvider` o `@Lazy`).
 - **Micronaut: un método `@EventListener` de una clase anotada recibe cada evento una sola vez.** Micronaut genera un bean adaptador por método listener, para la clase y para su subclase generada; los dos llamaban al bean de la subclase, así que cada evento se procesaba dos veces. Ahora los adaptadores de la clase se descartan junto con la clase.
 
-## [0.10.0] - 2026-10-27 :id=0.10.0
+## [0.10.0] - 2026-10-27 :id=v0-10-0
 
 ### Agregado
 
 - **`@PolicyOrder`: cambia el orden de las políticas de un método.** Nombra capas (`Layer.RETRY`, `TIMEOUT`, `CIRCUIT_BREAKER`, …) que se mueven juntas, en el orden indicado, al lugar de la más exterior de ellas; las demás conservan su orden por defecto. `@PolicyOrder({TIMEOUT, RETRY})` pone un único timeout alrededor de todo el bucle del retry, `{CIRCUIT_BREAKER, RETRY}` registra un resultado por operación en el breaker, `{BULKHEAD, RETRY}` mantiene el slot entre reintentos. En un método, un tipo o un bundle; se decide al compilar, y el fallback sigue siendo la capa más exterior. Nombrar una capa dos veces es [R4C-ORD-001](errors.md#r4c-ord-001). Sin ella, o cuando no cambia nada, el código generado no cambia. Un `Pipeline` mantiene el orden por defecto. Consulta [Cambiar el orden](policies/README.md#changing-the-order).
 
-## [0.9.0] - 2026-10-27 :id=0.9.0
+## [0.9.0] - 2026-10-27 :id=v0-9-0
 
 ### Cambiado
 
@@ -256,20 +256,20 @@ La revisión de la API antes de 1.0: esta versión cambia la API en muchos punto
 - **Quarkus: interfaces anotadas genéricas.** `@Inject Store<String>` de un `Store<T>` anotado recibía el bean sin proteger, porque los tipos del bean wrapper eran raw; ahora conservan los argumentos de tipo del bean.
 - **Las clases anotadas conservan los nombres de sus parámetros.** Los overrides de una subclase generada llamaban a sus parámetros `p0`, `p1`, …, así que fallaban en las clases anotadas las funciones que leen los nombres en el método invocado: `@Cacheable(key = "#sku")` y `@EventListener(condition = "#event.urgent")` de Spring, `@PathVariable`/`@QueryValue` sin nombre explícito en controladores de Spring MVC y Micronaut, y Bean Validation, que reportaba cada violación dos veces (`p0` y el nombre real). Ahora conservan los nombres declarados; solo se renombra un parámetro llamado `java`, `dev`, como la primera parte del paquete de un fallback estático, o que empiece por `r4c$`. Un método heredado de un archivo de clase solo tiene sus nombres si esa clase se compiló con `-parameters`, como hacen los builds de Spring Boot, Micronaut y Quarkus. Los wrappers de interfaces no cambian.
 
-## [0.8.0] - 2026-10-27 :id=0.8.0
+## [0.8.0] - 2026-10-27 :id=v0-8-0
 
 ### Agregado
 
 - **`resilience4cata-all`: una sola dependencia para empezar.** Depende de `core`, `annotations` y `config` y no tiene código propio, así que un proyecto necesita dos líneas: `resilience4cata-all` y el procesador en el path de procesadores de anotaciones (ninguna dependencia puede llevar un procesador ahí). También es un módulo JPMS, `dev.resilience4cata.all`, que lee los tres de forma transitiva. Los módulos por separado y el BOM funcionan como antes; úsalos para dejar las anotaciones solo en compilación. Incluido en el BOM. Ver [La forma corta](start/installation.md#la-forma-corta).
 
-## [0.7.0] - 2026-10-27 :id=0.7.0
+## [0.7.0] - 2026-10-27 :id=v0-7-0
 
 ### Añadido
 
 - **`locked = true`** en `@Retry`, `@Hedge`, `@CircuitBreaker`, `@RateLimiter`, `@AdaptiveLimit`, `@Timeout` y `@Bulkhead` (y `Pipeline.Builder.locked()`): los valores que fija la anotación ganan sobre los overrides por instancia (`instances.<id>.*`, `retryInstance(...)` y similares); los atributos que deja sin fijar se pueden seguir sobrescribiendo. Un override ignorado se escribe en el log al crear la instancia, lo lista el nuevo `registry.lockedOverrides()` (`LockedOverride`), y `config.verifyInstances(registry)` lo reporta clave por clave con el nuevo código [R4C-CFG-014](errors.md#r4c-cfg-014), así que las integraciones de Spring, Micronaut y Quarkus lo reportan al arrancar. El código generado solo cambia en las anotaciones con `locked = true`. Ver [Bloquear una instancia](guides/configuration.md#bloquear-una-instancia).
 - El build compara la API pública de cada módulo publicado con la última versión (`./gradlew apiCompatibility`, parte de `check`), con japicmp.
 
-## [0.6.0] - 2026-10-26 :id=0.6.0
+## [0.6.0] - 2026-10-26 :id=v0-6-0
 
 ### Agregado
 
@@ -281,7 +281,7 @@ La revisión de la API antes de 1.0: esta versión cambia la API en muchos punto
 
 - El endpoint `resilience4cata` del actuator de Spring Boot ahora incluye los hedges cuando reporta una sola instancia (`/actuator/resilience4cata/{instance}`).
 
-## [0.5.0] - 2026-10-26 :id=0.5.0
+## [0.5.0] - 2026-10-26 :id=v0-5-0
 
 ### Agregado
 
@@ -294,7 +294,7 @@ La revisión de la API antes de 1.0: esta versión cambia la API en muchos punto
 - Con un ticker manual (`ManualClock`), un retry asincrónico cuyo siguiente delay es cero (`delay = 0`, o un jitter `FULL` que sortea cero) lanzaba el siguiente intento en un hilo virtual nuevo en lugar de en el reloj, así que los tests competían con él. Ahora todo delay que una política programa en un ticker pasa por `Ticker.schedule`, también el cero, y se ejecuta en el hilo que avanza el reloj la próxima vez (también con `advance(Duration.ZERO)`), como ya hacían los hedges tras una falla. Sin ticker no cambia nada. `Ticker.schedule` puede recibir ahora un delay de cero.
 - [R4C-RT-003](errors.md#r4c-rt-003) en una imagen nativa de GraalVM ahora también señala los metadatos de alcanzabilidad que escribe el procesador (`META-INF/native-image/dev.resilience4cata.generated/<clase>/reachability-metadata.json`), que deben estar en el class path del build de la imagen. En la JVM el mensaje no cambia.
 
-## [0.4.0] - 2026-10-25 :id=0.4.0
+## [0.4.0] - 2026-10-25 :id=v0-4-0
 
 ### Agregado
 
@@ -314,7 +314,7 @@ La revisión de la API antes de 1.0: esta versión cambia la API en muchos punto
 
 - **Cancelar una llamada async ahora cancela el trabajo que hay dentro.** Cancelar el future que devuelve un método async generado o `Pipeline.executeAsync` (o completarlo con una `CancellationException`) se detenía en la política más externa: el stage interno seguía corriendo, un slot del bulkhead quedaba ocupado hasta que ese stage terminara, un retry podía empezar otro intento, un fallback podía correr, y el circuit breaker podía registrar la cancelación como una falla. Ahora la cancelación baja por todas las capas hasta el stage del método: el retry cancela su backoff y no empieza más intentos, el timeout cancela su plazo, el bulkhead libera su slot en cuanto termina el stage (de inmediato para un `CompletableFuture`) y una llamada en cola sale de la cola, el breaker no registra nada (un permiso de half-open se devuelve), el fallback no corre, y una llamada que todavía espera un permiso del rate limiter lo devuelve y nunca empieza. Una cancelación no publica eventos. Un timeout que vence cancela las capas internas de la misma forma, así que un bulkhead dentro de un timeout libera su slot cuando la llamada vence. Cada política crea por llamada la misma cantidad de objetos que antes. Ver [Métodos async](guides/async.md#cancelación).
 
-## [0.3.0] - 2026-10-25 :id=0.3.0
+## [0.3.0] - 2026-10-25 :id=v0-3-0
 
 ### Agregado
 
@@ -327,7 +327,7 @@ La revisión de la API antes de 1.0: esta versión cambia la API en muchos punto
 - Códigos de error para los módulos de pruebas: `R4C-TK-001`…`003` (`ManualClock`, `ResilienceTesting`) y `R4C-JU-001`…`003` (la extensión de JUnit), cada uno documentado en la [referencia de errores](errors.md#pruebas-testkit-r4c-tk) con su corrección.
 - Los módulos de Micrometer y OpenTelemetry dan a cada métrica la misma descripción (el texto `# HELP` de Prometheus), comprobado por un test.
 
-## [0.2.0] - 2026-10-25 :id=0.2.0
+## [0.2.0] - 2026-10-25 :id=v0-2-0
 
 Corrige tres errores de comportamiento de la 0.1.0; uno de los arreglos cambia un valor por defecto (ver Actualizar).
 
@@ -348,7 +348,7 @@ Corrige tres errores de comportamiento de la 0.1.0; uno de los arreglos cambia u
 - El descriptor de módulo del procesador declara también `AnnotationClaimer`, así que `-Xlint:processing` no avisa cuando el procesador corre desde el module path de procesadores junto a otros procesadores.
 - Un classifier que lanza dentro de `@CircuitBreaker` (o del breaker de un `Pipeline`) ahora termina la llamada enseguida, sync y async: el retry que lo rodea ya no clasifica la excepción del classifier como la falla del método ni la reintenta (lo que podía abrir el breaker y mostrar `CallNotPermittedException` en su lugar). El breaker registra una falla, el retry publica `GaveUp(CLASSIFIER_FAILED)` una vez, y el fallback o quien llama recibe la excepción del classifier. Ver [Un classifier que lanza](guides/classifiers.md#un-classifier-que-lanza).
 
-## [0.1.0] - 2026-10-25 :id=0.1.0
+## [0.1.0] - 2026-10-25 :id=v0-1-0
 
 Primera versión. Artefactos en Maven Central bajo el groupId `dev.resilience4cata`: `resilience4cata-annotations`, `-core`, `-processor`, `-config`, `-testkit` y `-bom`. Requiere Java 21 o posterior; probado en Java 21 y 25.
 

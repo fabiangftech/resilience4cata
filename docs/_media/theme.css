@@ -517,6 +517,15 @@ section.content {
 /* 404 */
 .r4c-404 { padding-block: var(--s7); }
 .r4c-404 .code { font: 600 96px/1 var(--font-display); color: var(--ink-3); margin: 0 0 var(--s4); }
+.r4c-404-search { margin-top: var(--s2); padding: 9px 16px; font: 500 15px var(--font-body); color: var(--ink); cursor: pointer;
+  background: var(--surface); border: 1px solid var(--rule-strong); border-radius: 6px; transition: border-color .15s; }
+.r4c-404-search:hover { border-color: var(--ink-2); }
+/* The 404 is not part of any section: no sidebar beside it. */
+@media (min-width: 1081px) { .r4c-nf .sidebar { display: none; } .r4c-nf section.content { margin-left: 0; } }
+/* In a table, inline code wraps only where r4c.js put a <wbr> (after a dot, before a capital), not inside a word. */
+.r4c-doc .markdown-section .r4c-table code { overflow-wrap: normal; word-break: normal; }
+/* search: the page a result is on */
+.search .matching-post .r4c-hit-where { display: block; margin-bottom: 2px; font: 400 12px/1.3 var(--font-mono); color: var(--ink-3); }
 
 /* zoom-image plugin */
 .medium-zoom-overlay { background: var(--bg) !important; z-index: 40; }

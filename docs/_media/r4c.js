@@ -27,7 +27,7 @@
       system: 'System', light: 'Light', dark: 'Dark', themeLabel: 'Color theme: ',
       nav: { learn: 'Learn', policies: 'Policies', frameworks: 'Frameworks', reference: 'Reference', project: 'Project' },
       framework: 'Framework',
-      menu: 'Navigation', language: 'Language', skip: 'Skip to content', copy: 'Copy', copied: 'Copied'
+      menu: 'Navigation', language: 'Language', skip: 'Skip to content', copy: 'Copy', copied: 'Copied', searchFor: 'Search for'
     },
     es: {
       note: 'Nota', tip: 'Consejo', important: 'Importante', warning: 'Advertencia', caution: 'Precaución', measured: 'Medido',
@@ -37,7 +37,7 @@
       system: 'Sistema', light: 'Claro', dark: 'Oscuro', themeLabel: 'Tema de color: ',
       nav: { learn: 'Aprender', policies: 'Políticas', frameworks: 'Frameworks', reference: 'Referencia', project: 'Proyecto' },
       framework: 'Framework',
-      menu: 'Navegación', language: 'Idioma', skip: 'Saltar al contenido', copy: 'Copiar', copied: 'Copiado'
+      menu: 'Navegación', language: 'Idioma', skip: 'Saltar al contenido', copy: 'Copiar', copied: 'Copiado', searchFor: 'Buscar'
     },
     pt: {
       note: 'Nota', tip: 'Dica', important: 'Importante', warning: 'Atenção', caution: 'Cuidado', measured: 'Medido',
@@ -47,7 +47,7 @@
       system: 'Sistema', light: 'Claro', dark: 'Escuro', themeLabel: 'Tema de cores: ',
       nav: { learn: 'Aprender', policies: 'Políticas', frameworks: 'Frameworks', reference: 'Referência', project: 'Projeto' },
       framework: 'Framework',
-      menu: 'Navegação', language: 'Idioma', skip: 'Pular para o conteúdo', copy: 'Copiar', copied: 'Copiado'
+      menu: 'Navegação', language: 'Idioma', skip: 'Pular para o conteúdo', copy: 'Copiar', copied: 'Copiado', searchFor: 'Buscar'
     },
     zh: {
       note: '注意', tip: '提示', important: '重要', warning: '警告', caution: '小心', measured: '实测',
@@ -57,7 +57,7 @@
       system: '跟随系统', light: '浅色', dark: '深色', themeLabel: '颜色主题：',
       nav: { learn: '学习', policies: '策略', frameworks: '框架', reference: '参考', project: '项目' },
       framework: '框架',
-      menu: '导航', language: '语言', skip: '跳到正文', copy: '复制', copied: '已复制'
+      menu: '导航', language: '语言', skip: '跳到正文', copy: '复制', copied: '已复制', searchFor: '搜索'
     }
   };
   var LANGS = ['en', 'es', 'pt', 'zh'];
@@ -364,6 +364,22 @@
       w.className = 'r4c-table';
       t.parentNode.insertBefore(w, t);
       w.appendChild(t);
+      breakableCode(t);
+    });
+  }
+
+  // A long identifier in a table cell may wrap after a dot or before a capital letter, never inside a word
+  // (CallNotPermitted|Exception, configs.external.|timeout.value); the CSS turns off breaking anywhere else.
+  function breakableCode(table) {
+    $$('code', table).forEach(function (c) {
+      if (c.children.length || c.textContent.length < 12) return;
+      var parts = c.textContent.split(/(?<=[.=,])|(?<=[a-z0-9])(?=[A-Z])/);
+      if (parts.length < 2) return;
+      c.textContent = '';
+      parts.forEach(function (t, i) {
+        if (i) c.appendChild(document.createElement('wbr'));
+        c.appendChild(document.createTextNode(t));
+      });
     });
   }
 
@@ -384,6 +400,65 @@
     var s = li.firstElementChild;
     if (s && (s.tagName === 'STRONG' || s.tagName === 'P')) return s.textContent.trim();
     return null;
+  }
+
+  // Docsify's search shows the raw markdown around a match. Show it as text, with the words searched for
+  // highlighted again, and say which page each result is on: several pages share a heading such as "Circuit breaker".
+  function plainExcerpt(text) {
+    return text
+      .replace(/<!--[\s\S]*?-->/g, ' ').replace(/^[^<]*?-->/, ' ').replace(/<!--[\s\S]*$/, ' ')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/!?\[([^\]]*)\]\([^)]*\)?/g, '$1')
+      .replace(/^[^\s\[]*\.md\)?[,;:]?/, '').replace(/\]\([^)\s]*\)?/g, '').replace(/\(\.{0,2}\/[^)\s]*\)?/g, '')
+      .replace(/\s*\|\s*(?:-{3,}\s*\|\s*)*/g, ' · ').replace(/:-{3,}:?|-{3,}/g, '')
+      .replace(/:id=\S+/g, '').replace(/[`*_]{1,3}|^#+\s|\[|\]/g, '')
+      .replace(/\s+/g, ' ').replace(/(\s·)+\s*$/, '').trim();
+  }
+  function pageLabel(href) {
+    var path = hrefPath(href);
+    var link = sidebarLinks().filter(function (a) { return samePath(hrefPath(a.getAttribute('href')), path); })[0];
+    if (!link) return '';
+    var parentLi = link.closest('li') && link.closest('li').parentNode.closest('li');
+    var parent = parentLi && parentLi.parentNode.closest('li') ? $('a', parentLi) : null;
+    var group = groupOf(link);
+    return [parent ? parent.textContent.trim() : group, link.textContent.trim()].filter(Boolean).join(' › ');
+  }
+  function polishResults(panel, query) {
+    var words = query.trim().split(/\s+/).filter(function (w) { return w.length > 1; })
+      .map(function (w) { return w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); });
+    var mark = words.length ? new RegExp('(' + words.join('|') + ')', 'gi') : null;
+    $$('.matching-post', panel).forEach(function (post) {
+      if (post.getAttribute('data-r4c')) return;
+      post.setAttribute('data-r4c', '1');
+      var a = $('a', post), p = $('p', post), h = $('h2', post);
+      if (p) {
+        var text = escapeHtml(plainExcerpt(p.textContent));
+        p.innerHTML = mark ? text.replace(mark, '<em class="search-keyword">$1</em>') : text;
+      }
+      var where = a && pageLabel(a.getAttribute('href'));
+      if (where && h) {
+        var small = document.createElement('span');
+        small.className = 'r4c-hit-where';
+        small.textContent = where;
+        h.parentNode.insertBefore(small, h);
+      }
+    });
+  }
+
+  function searchButton(article, path, L) {
+    var button = $('.r4c-404-search', article);
+    var words = decodeURIComponent(path.replace(/^\/(en|es|pt|zh)\//, '').split('/').pop() || '')
+      .replace(/\.md$/, '').split(/[-_.]+/).filter(Boolean).join(' ');
+    if (!button || !words) return;
+    button.textContent = L.searchFor + ' “' + words + '”';
+    button.hidden = false;
+    button.addEventListener('click', function () {
+      var input = $('.search input');
+      if (!input) return;
+      input.value = words;
+      input.dispatchEvent(new Event('input'));
+      input.focus();
+    });
   }
 
   function titleBlock(article, path, L) {
@@ -437,6 +512,9 @@
     var heads = $$('h2, h3', article).filter(function (h) {
       return h.id && !h.closest('.docsify-tabs, .r4c-callout, .r4c-home');
     });
+    if (heads.filter(function (h) { return h.tagName === 'H3'; }).length > 40) {
+      heads = heads.filter(function (h) { return h.tagName === 'H2'; });
+    }
     nav.setAttribute('aria-label', L.onThisPage);
     if (heads.length < 2) { nav.innerHTML = ''; nav.hidden = true; tocState = null; return; }
     nav.hidden = false;
@@ -886,6 +964,8 @@
       wrapTables(article);
       factsStrips(article);
       var notFound = !!$('.r4c-404', article);
+      document.body.classList.toggle('r4c-nf', notFound);
+      if (notFound) searchButton(article, path, L);
       if (!notFound) titleBlock(article, path, L);
       // Same title as the pre-rendered page (site/…/SiteGenerator), not Docsify's sidebar label.
       var h1 = $('h1', article);
@@ -899,6 +979,13 @@
       var slot = $('.r4c-search-slot');
       var search = $('.sidebar .search') || $('div.search');
       if (slot && search) slot.appendChild(search);
+      var panel = $('.results-panel');
+      if (panel) {
+        new MutationObserver(function () {
+          var input = $('.search input');
+          polishResults(panel, input ? input.value : '');
+        }).observe(panel, { childList: true });
+      }
       var theme = $('.r4c-theme');
       if (theme) theme.addEventListener('click', cycleTheme);
       var menu = $('.r4c-menu');

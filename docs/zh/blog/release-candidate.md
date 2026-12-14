@@ -36,7 +36,7 @@ resilience4cata 是一个面向 Java 21+ 的弹性库：重试、熔断器、限
 - **文档。** 新增了一份 [HTTP 调用的配方](../guides/http-calls.md)，带有重试和熔断器，并针对真实服务器做了测试；快速入门中新增了一个展示熔断器打开的步骤。[迁移指南](../migrate/from-resilience4j.md)现在把 Resilience4j 的指标名称对应到我们的指标名称。
 - **RC2：缺少注解处理器会报错。** 注解是 `CLASS` 保留策略，所以如果处理器没有运行，没有任何东西会察觉，bean 会在不受保护的情况下运行。现在 Spring Boot 会以 [R4C-SPR-006](../errors.md#r4c-spr-006) 让启动失败，Micronaut 会以 [R4C-MN-007](../errors.md#r4c-mn-007) 让 bean 创建失败，Quarkus 会以 [R4C-QK-008](../errors.md#r4c-qk-008) 让构建失败。每条消息都会指出类型以及需要添加的依赖。
 
-完整列表见变更日志：[RC2](../changelog.md#1.0.0-rc2) 和 [RC1](../changelog.md#1.0.0-rc1)。
+完整列表见变更日志：[RC2](../changelog.md#v1-0-0-rc2) 和 [RC1](../changelog.md#v1-0-0-rc1)。
 
 ## 试一试 :id=try-it
 
