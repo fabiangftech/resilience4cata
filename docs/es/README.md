@@ -12,10 +12,11 @@
       </div>
     </div>
     <ul class="facts">
-      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Java 21+</li>
-      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Funciona sin Spring, CDI ni AspectJ</li>
-      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Síncrono, <code>CompletionStage</code>, <code>Mono</code> y <code>Flux</code></li>
-      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Apache 2.0</li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Java 21+</span></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Funciona sin Spring, CDI ni AspectJ</span></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Síncrono, <code>CompletionStage</code>, <code>Mono</code> y <code>Flux</code></span></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Imagen nativa de GraalVM</span></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Apache 2.0</span></li>
     </ul>
     <div class="r4c-board">
       <div class="r4c-rail" role="group" aria-labelledby="r4c-rail-cap">
@@ -199,6 +200,7 @@ at CheckoutService.pay</pre>
         <p style="margin-top:12px"><a href="/es/errors?id=r4c-atr-001">Cada código de error, con su solución</a></p>
       </div>
     </div>
+    <p class="why-more">¿Vienes de Resilience4j? <a href="/es/migrate/from-resilience4j">Cómo se corresponden sus registries, configs, decoradores y anotaciones con resilience4cata</a></p>
   </div>
 </section>
 <section id="benchmarks" aria-labelledby="bench-h">
@@ -209,6 +211,7 @@ at CheckoutService.pay</pre>
       <dl>
         <dt>Máquina</dt><dd>AWS c7g.4xlarge, 16 núcleos Graviton3</dd>
         <dt>JMH</dt><dd>6 forks × 5 × 1 s, <code>-prof gc</code></dd>
+        <dt>Medido</dt><dd>1.4.0-SNAPSHOT, la próxima versión (la última publicada es 1.3.0)</dd>
         <dt>Comparado con</dt><dd>Resilience4j 2.4.0</dd>
         <dt>Fecha</dt><dd>2026-12-10</dd>
       </dl>
@@ -275,6 +278,17 @@ at CheckoutService.pay</pre>
       <a class="breaker" href="/es/policies/fallback"><span class="handle"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h10"/><path d="M15.5 5.5l3 3"/><path d="M18.5 5.5l-3 3"/><path d="M7.5 7c0 6 3 10 8.5 10H21"/><path d="M18 14l3 3-3 3"/></svg></span><span><h3>@Fallback</h3><p>Devuelve una respuesta útil cuando todo lo demás falló, desde un método hermano o una clase handler.</p><span class="attrs">value · method</span></span></a>
     </div>
     <p class="order">Orden, de afuera hacia adentro: Fallback, Retry o Hedge, CircuitBreaker, RateLimiter, AdaptiveLimit, Timeout, Bulkhead y luego tu método. <a href="/es/policies/">Cómo se combinan</a></p>
+  </div>
+</section>
+<section id="frameworks" aria-labelledby="fw-h">
+  <div class="wrap">
+    <h2 class="h2" id="fw-h">Spring Boot, Micronaut, Quarkus</h2>
+    <p class="lead">Una integración para cada uno, sin proxies, aspectos ni interceptores: un bean protegido es la clase que generó el procesador, así que una llamada cuesta lo mismo que sin el framework. Cada una se compila y se prueba también como imagen nativa de GraalVM.</p>
+    <div class="fw-grid">
+      <a class="fw" href="/es/guides/spring"><span class="fw-head"><span class="r4c-fw__lever" aria-hidden="true"></span><b>Spring Boot</b></span><span class="fw-text">Una auto-configuración: beans anotados, el registry desde <code>application.yml</code>, y el indicador de salud, el endpoint y las métricas de Actuator.</span><span class="fw-meta"><span>Spring Boot 4.1+</span><span>3.5 con resilience4cata-spring-boot3</span></span></a>
+      <a class="fw" href="/es/guides/micronaut"><span class="fw-head"><span class="r4c-fw__lever" aria-hidden="true"></span><b>Micronaut</b></span><span class="fw-text">Beans anotados, el registry desde <code>application.yml</code>, y el indicador de salud, el endpoint y las métricas del módulo de management.</span><span class="fw-meta"><span>Micronaut 5.2+ con Java 25</span><span>4.10 con resilience4cata-micronaut4</span></span></a>
+      <a class="fw" href="/es/guides/quarkus"><span class="fw-head"><span class="r4c-fw__lever" aria-hidden="true"></span><b>Quarkus</b></span><span class="fw-text">Una extensión de Quarkus: beans anotados, el registry desde <code>application.properties</code>, SmallRye Health, Micrometer u OpenTelemetry, y una tarjeta en la Dev UI.</span><span class="fw-meta"><span>Quarkus 3.40+ y 4</span></span></a>
+    </div>
   </div>
 </section>
 <section aria-labelledby="qs-h">
