@@ -3,12 +3,12 @@
 Every error that resilience4cata reports starts with a stable code in brackets, for example:
 
 ```text
-error: [R4C-FB-002] @Fallback(method = "findFallbak") on find: no method named findFallbak in UserClient. Did you mean findFallback? Expected a default or static method java.lang.String findFallbak(java.lang.String, <a Throwable type> e), where the exception parameter is optional.
+error: [R4C-FB-002] @Fallback(method = "findFallbak") on find: no method named findFallbak in UserClient. Did you mean findFallback? Expected a default or static method java.lang.String findFallbak(java.lang.String, <a Throwable type> e), where the exception parameter is optional. See https://resilience4cata.dev/en/errors?id=r4c-fb-002
 ```
 
 The code tells you which section of this page explains the error. The rest of the message says where (the
 compiler points at the annotated element; class, method and attribute are named in the text), what is wrong
-and how to fix it.
+and how to fix it. A compile error ends with a link to its section of this page, which shows a wrong example and its fix.
 
 The page is long: search it for the code (the site search, or your browser's find), or start from the area in the table below. Every code has its own section, so a link such as `errors.md#r4c-atr-001` opens it directly.
 

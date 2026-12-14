@@ -161,10 +161,21 @@ record Compilation(boolean success, List<Diagnostic<? extends JavaFileObject>> d
     }
 
     List<String> errors() {
+        return fullErrors().stream().map(Compilation::withoutReference).toList();
+    }
+
+    /** The errors as javac prints them, each ending with the link to its section of the error reference. */
+    List<String> fullErrors() {
         return diagnostics.stream()
                 .filter(d -> d.getKind() == Diagnostic.Kind.ERROR)
                 .map(d -> d.getMessage(Locale.ROOT))
                 .toList();
+    }
+
+    /** An error without the {@code " See https://…"} that {@link ProcessorError#message} ends it with. */
+    private static String withoutReference(String error) {
+        int see = error.lastIndexOf(" See https://resilience4cata.dev/");
+        return see < 0 ? error : error.substring(0, see);
     }
 
     /** The code of each error, in order: {@code R4C-FB-002} for {@code [R4C-FB-002] @Fallback(...)}. */
