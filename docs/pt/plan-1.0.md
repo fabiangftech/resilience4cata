@@ -230,4 +230,4 @@ Aditivo, então não bloqueia o congelamento. Aproximadamente em ordem de valor.
   - [ ] R2-METRICS-3: `contract/metrics.txt` lista cada transição e cada motivo pelo qual um retry ou um hedge desiste.
   - [ ] R2-POLICY-1: um timeout por tentativa e um limite para a operação inteira no mesmo método, construído com os [deadlines](roadmap.md#deadlines) acima.
   - [ ] R2-POLICY-2: `Pipeline` aceita uma ordem, como `@PolicyOrder`, verificado por `PipelineEquivalenceTest`.
-  - [ ] R2-COMPILER-1: cada erro de compilação diz como corrigi-lo, ou aponta para sua seção na referência de erros, verificado por `ErrorCodeTest`.
+  - [x] R2-COMPILER-1: cada erro de compilação diz como corrigi-lo, ou aponta para sua seção na referência de erros, verificado por `ErrorCodeTest` (#285).
