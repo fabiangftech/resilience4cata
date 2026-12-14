@@ -232,6 +232,122 @@ class FeaturesTest {
         assertThat(registry.snapshot().retries()).extracting(r -> r.id()).contains("feature-taxes");
     }
 
+    @Test
+    void combinedRetryRetriesAnAttemptThatTimedOut() throws Exception {
+        partner.hold();
+        CompletableFuture<HttpResponse<String>> quote = send("/features/fx/eur-usd");
+        await(() -> partner.held() == 1, "the first attempt in flight");
+
+        clock.advance(Duration.ofSeconds(1)); // the first attempt's timeout
+        await(() -> partner.calls() == 2 && partner.held() == 1, "the second attempt in flight");
+        partner.release();
+
+        assertThat(body(quote)).isEqualTo("/fx/eur-usd");
+        assertThat(partner.calls()).isEqualTo(2);
+    }
+
+    @Test
+    void combinedCircuitBreakerFallsBackOnlyWhileOpen() {
+        partner.fail(5);
+        for (int i = 0; i < 5; i++) {
+            given().get("/features/delivery/75001").then().statusCode(500); // failures still reach the caller
+        }
+        given().get("/features/delivery/75001").then().statusCode(200).body(equalTo("75001: 3 to 5 days"));
+        assertThat(partner.calls()).as("an open breaker does not call").isEqualTo(5);
+    }
+
+    @Test
+    void combinedRateLimiterQueuesOverTheQuotaAndAnOpenBreakerSpendsNoPermits() {
+        clock.advance(Duration.ofSeconds(1)); // a full period: 2 permits
+        given().post("/features/push/d1").then().statusCode(200).body(equalTo("/push/d1")); // permit 1
+        registry.circuitBreaker("feature-push").forceOpen();
+        given().post("/features/push/d2").then().statusCode(503); // rejected before the limiter: no permit spent
+        registry.circuitBreaker("feature-push").reset();
+
+        given().post("/features/push/d2").then().statusCode(200).body(equalTo("/push/d2")); // permit 2
+        given().post("/features/push/d3").then().statusCode(200).body(equalTo("d3: queued"));
+        assertThat(partner.calls()).isEqualTo(2);
+    }
+
+    @Test
+    void combinedBulkheadFreesTheSlotWhenTheTimeoutFires() throws Exception {
+        partner.hold();
+        CompletableFuture<HttpResponse<String>> first = send("/features/exports/1", "POST");
+        await(() -> partner.held() == 1, "the first export in the bulkhead");
+
+        given().post("/features/exports/2").then().statusCode(503); // one at a time
+        assertThat(partner.calls()).isEqualTo(1);
+
+        clock.advance(Duration.ofSeconds(5));
+        assertThat(first.get(WAIT.toSeconds(), TimeUnit.SECONDS).statusCode()).isEqualTo(504);
+        partner.release();
+        given().post("/features/exports/3").then().statusCode(200).body(equalTo("/exports/3"));
+    }
+
+    @Test
+    void combinedAdaptiveLimitRetriesFailuresButNotRejections() throws Exception {
+        partner.fail(2);
+        given().get("/features/geo/main-st").then().statusCode(200).body(equalTo("/geo/main-st"));
+        assertThat(partner.calls()).isEqualTo(3);
+
+        partner.reset();
+        partner.hold(); // the %test profile pins this limit at 1
+        CompletableFuture<HttpResponse<String>> first = send("/features/geo/a");
+        await(() -> partner.held() == 1, "one lookup in flight");
+        given().get("/features/geo/b").then().statusCode(503); // rejected, and not retried
+        assertThat(partner.calls()).isEqualTo(1);
+        partner.release();
+        assertThat(body(first)).isEqualTo("/geo/a");
+    }
+
+    @Test
+    void combinedTimeoutEndsTheCallWhileFailuresAreRetried() throws Exception {
+        partner.fail(2);
+        given().get("/features/tracking/p-1").then().statusCode(200).body(equalTo("/tracking/p-1"));
+        assertThat(partner.calls()).isEqualTo(3);
+
+        partner.reset();
+        partner.hold();
+        CompletableFuture<HttpResponse<String>> track = send("/features/tracking/p-2");
+        await(() -> partner.held() == 1, "the tracking call in flight");
+        clock.advance(Duration.ofSeconds(2));
+        HttpResponse<String> response = track.get(WAIT.toSeconds(), TimeUnit.SECONDS);
+        assertThat(response.statusCode()).isEqualTo(504);
+        assertThat(partner.calls()).as("a timeout is not retried").isEqualTo(1);
+    }
+
+    @Test
+    void combinedHedgeTimesOutEachAttemptThenFallsBack() throws Exception {
+        partner.leaveUnanswered(2); // neither attempt answers
+        int pending = clock.pendingTasks();
+        CompletableFuture<HttpResponse<String>> price = send("/features/prices/sku-1");
+        await(() -> partner.calls() == 1 && clock.pendingTasks() > pending, "the hedge scheduled");
+
+        clock.advance(Duration.ofMillis(100));
+        await(() -> partner.calls() == 2, "the second attempt");
+        clock.advance(Duration.ofSeconds(1)); // both attempts' timeouts
+
+        assertThat(body(price)).isEqualTo("sku-1: list price");
+    }
+
+    @Test
+    void combinedFallbackAnswersOnlyAfterTheLastAttempt() {
+        partner.fail(1);
+        given().get("/features/reviews/sku-1").then().statusCode(200).body(equalTo("/reviews/sku-1"));
+        assertThat(partner.calls()).isEqualTo(2);
+
+        partner.reset();
+        partner.fail(2);
+        given().get("/features/reviews/sku-1").then().statusCode(200).body(equalTo("sku-1: no reviews yet"));
+        assertThat(partner.calls()).isEqualTo(2);
+    }
+
+    private CompletableFuture<HttpResponse<String>> send(String path, String method) {
+        return http.sendAsync(HttpRequest.newBuilder(URI.create("http://localhost:" + RestAssured.port + path))
+                .timeout(WAIT).method(method, HttpRequest.BodyPublishers.noBody()).build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
     private CompletableFuture<HttpResponse<String>> send(String path) {
         return http.sendAsync(HttpRequest.newBuilder(URI.create("http://localhost:" + RestAssured.port + path))
                 .timeout(WAIT).build(), HttpResponse.BodyHandlers.ofString());

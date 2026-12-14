@@ -72,3 +72,23 @@ resilience4cata:
       circuit-breaker.failure-rate-threshold: 25
       bulkhead.max-concurrent: 50
 # end::spring-feature-combining-yaml[]
+---
+# tag::spring-feature-circuit-breaker-combined-yaml[]
+resilience4cata:
+  instances:
+    warehouse:               # one name: the retry and the breaker keys sit together
+      retry.max-attempts: 2
+      circuit-breaker:
+        window-size: 10
+        minimum-calls: 4
+        wait-in-open: 20s
+# end::spring-feature-circuit-breaker-combined-yaml[]
+---
+resilience4cata:
+  instances:
+    crm:
+      rate-limiter:
+        permits: 2
+        period: 1s
+    product-search:
+      adaptive-limit.initial-limit: 1

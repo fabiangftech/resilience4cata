@@ -4,7 +4,7 @@
 
 ## 每个功能的 Micronaut 用法 :id=features
 
-下面每个策略都放在一个 bean 上，写法与 Micronaut 应用一致：用 `-Ar4c.inject=micronaut` 编译的注解类（[注解类](micronaut-beans.md#classes)），或者实现类标记了 `@ResilientBean` 的注解接口（[注解接口](micronaut-beans.md#interfaces)）。实例在 `application.yml` 的 `resilience4cata.instances.<id>` 下调整（[配置](micronaut-configuration.md#configuration)），每个实例都会出现在指标、健康指示器和 `/resilience4cata` 端点中（[管理](micronaut-observability.md#management)）。完整的属性列表见各策略的页面。示例中的 `RemoteApi` 代表你的 HTTP 客户端。
+下面每个策略都放在一个 bean 上，写法与 Micronaut 应用一致：用 `-Ar4c.inject=micronaut` 编译的注解类（[注解类](micronaut-beans.md#classes)），或者实现类标记了 `@ResilientBean` 的注解接口（[注解接口](micronaut-beans.md#interfaces)）。实例在 `application.yml` 的 `resilience4cata.instances.<id>` 下调整（[配置](micronaut-configuration.md#configuration)），每个实例都会出现在指标、健康指示器和 `/resilience4cata` 端点中（[管理](micronaut-observability.md#management)）。完整的属性列表见各策略的页面。示例中的 `RemoteApi` 代表你的 HTTP 客户端。每一节先单独展示该策略（有 YAML 时附上 YAML），再展示它与常用策略的组合。
 
 ### Retry :id=feature-retry
 
@@ -43,6 +43,34 @@ resilience4cata:
 ```
 
 不要在注解类的同一个方法上再加 `@Transactional`：Micronaut 的事务会包住所有尝试，因此启动会以 [`R4C-MN-005`](../errors.md#r4c-mn-005) 失败。把事务移到被重试方法所调用的 bean 上，或者把重试声明在接口上（[注解类](micronaut-beans.md#classes)）。
+
+**组合使用。**通过 Micronaut 的 HTTP 客户端查询库存，连接可能断开，也可能卡住。
+
+<!-- snippet: micronaut-feature-retry-combined -->
+```java
+@Singleton
+public class InventoryService {
+
+    private final RemoteApi inventory;
+
+    public InventoryService(RemoteApi inventory) {
+        this.inventory = inventory;
+    }
+
+    // no response (connection refused, reset) or no answer in time: try again; an HTTP error response: do not
+    @Retry(name = "inventory", maxAttempts = 3, delay = "200ms",
+            retryOn = {HttpClientException.class, CallTimeoutException.class},
+            abortOn = HttpClientResponseException.class)
+    @Timeout("1s") // per attempt
+    public String stock(String sku) {
+        return inventory.get("/stock/" + sku);
+    }
+}
+```
+
+`HttpClientResponseException` 是 `HttpClientException` 的子类，而 `abortOn` 优先于 `retryOn`：404 这样的错误响应不会重复，被拒绝或被重置的连接则会重试。超时位于重试之内，所以每次尝试都有自己的一秒；`CallTimeoutException` 不是 `HttpClientException`，因此把它列入 `retryOn`，卡住的尝试才会再试。要重试某些状态码（例如 503），请使用[分类器](classifiers.md)。
+
+从默认值开始：[重试](../policies/retry.md#simple-to-complete)。逐步搭建：[组合策略](combining.md#retry)。
 
 ### Circuit breaker :id=feature-circuit-breaker
 
@@ -90,6 +118,36 @@ resilience4cata:
 
 `GET /resilience4cata/payments` 显示断路器的状态，`POST /resilience4cata/payments` 发送 `{"circuitBreaker": "force-open"}` 或 `{"circuitBreaker": "reset"}` 可以手动打开或关闭它。健康指示器会列出它，并在它打开时保持 UP，除非 `payments` 出现在 `resilience4cata.micronaut.health.down-when-open` 中；gauge `r4c.circuitbreaker.state` 和计数器 `r4c.circuitbreaker.transitions` 会跟踪它（[管理](micronaut-observability.md#management)）。
 
+**组合使用。**仓库服务时不时宕机：前面有重试，熔断器打开时还有一个备用结果。
+
+<!-- snippet: micronaut-feature-circuit-breaker-combined -->
+```java
+@Singleton
+public class StockService {
+
+    private final RemoteApi warehouse;
+
+    public StockService(RemoteApi warehouse) {
+        this.warehouse = warehouse;
+    }
+
+    @Fallback(method = "unknownStock")
+    @Retry(maxAttempts = 2, delay = "100ms")
+    @CircuitBreaker(name = "warehouse", windowSize = 10, minimumCalls = 4) // records every attempt
+    public String level(String sku) {
+        return warehouse.get("/levels/" + sku);
+    }
+
+    protected String unknownStock(String sku, CallNotPermittedException open) { // only while the breaker is open
+        return "unknown";
+    }
+}
+```
+
+熔断器位于重试之内，所以记录每一次尝试：服务宕机时，第二次调用的两次尝试是第三和第四次失败，熔断器随即打开。此后 fallback 直接返回 "unknown"，不调用服务。它只接收 `CallNotPermittedException`，所以熔断器关闭时，失败仍会到达调用方。
+
+从默认值开始：[熔断器](../policies/circuit-breaker.md#simple-to-complete)。逐步搭建：[组合策略](combining.md#circuit-breaker)。
+
 ### Rate limiter :id=feature-rate-limiter
 
 单例 bean 上的限流器是整个应用实例共用的一份配额：调用该 bean 的每个请求、控制器和任务共享它的许可。超出配额的调用会立即以 `RateLimitExceededException` 失败，[处理器](#feature-rejections)会把它转换为 `429 Too Many Requests`；设置 `maxWait` 则让调用方改为等待下一个许可（[Rate limiter](../policies/rate-limiter.md)）。拒绝计入 `r4c.calls.rejected`，标签为 `kind=ratelimiter`。
@@ -114,6 +172,31 @@ public class GeocodingService {
 
 配额按 JVM 计算：服务有三个副本时，提供方看到的调用速率最多是三倍。在每个环境的 `application-<环境>.yml` 中把 `permits` 除以副本数（`resilience4cata.instances.geocoding.rate-limiter.permits`）。
 
+**组合使用。**推送服务商时不时失败，配额为每秒三次调用。
+
+<!-- snippet: micronaut-feature-rate-limiter-combined -->
+```java
+@Singleton
+public class NotificationService {
+
+    private final RemoteApi provider;
+
+    public NotificationService(RemoteApi provider) {
+        this.provider = provider;
+    }
+
+    @Retry(maxAttempts = 2, delay = "100ms", abortOn = RateLimitExceededException.class) // over the quota: final
+    @RateLimiter(name = "notifications", permits = 3, period = "1s") // inside the retry: every attempt takes a permit
+    public String push(String device) {
+        return provider.get("/push/" + device);
+    }
+}
+```
+
+限流器位于重试之内，所以每次尝试（包括重试）都要拿一个许可：一次需要两次尝试的调用用掉了三个许可中的两个。超出配额的调用立即以 `RateLimitExceededException` 失败，`abortOn` 让重试不会在等待后再试。经过 controller 时它会变成 429（[见下文](#feature-rejections)）。
+
+从默认值开始：[限流器](../policies/rate-limiter.md#simple-to-complete)。逐步搭建：[组合策略](combining.md#rate-limiter)。
+
 ### Bulkhead :id=feature-bulkhead
 
 舱壁限制同时进入一个慢依赖的请求数，使它无法占满 Micronaut 阻塞执行器的所有线程。它是调用方线程上的信号量，没有自己的线程池。舱壁满时立即以 `BulkheadFullException` 拒绝（配合[下面的处理器](#feature-rejections)返回 503），或最多等待 `maxWait`（[Bulkhead](../policies/bulkhead.md)）。gauge `r4c.bulkhead.concurrent.calls` 和 `r4c.bulkhead.max.concurrent` 显示它离满还有多远。
@@ -135,6 +218,31 @@ public class ReportService {
     }
 }
 ```
+
+**组合使用。**存储服务同时有舱壁和熔断器，两者共用一个名字。
+
+<!-- snippet: micronaut-feature-bulkhead-combined -->
+```java
+@Singleton
+public class ExportService {
+
+    private final RemoteApi storage;
+
+    public ExportService(RemoteApi storage) {
+        this.storage = storage;
+    }
+
+    @CircuitBreaker(name = "exports", windowSize = 10, minimumCalls = 5) // counts the storage's failures...
+    @Bulkhead(name = "exports", maxConcurrent = 2)                     // ...never a full bulkhead
+    public String upload(String file) {
+        return storage.get("/uploads/" + file);
+    }
+}
+```
+
+熔断器位于舱壁之外，从不记录 `BulkheadFullException`：占满两个名额的突发流量是你自己的负载，不会让它打开，而存储服务的失败会。共用一个 `name` 后，两个策略都在 `resilience4cata.instances.exports` 下调整。
+
+从默认值开始：[舱壁隔离](../policies/bulkhead.md#simple-to-complete)。逐步搭建：[组合策略](combining.md#bulkhead)。
 
 ### Adaptive limit :id=feature-adaptive-limit
 
@@ -171,6 +279,36 @@ public class HttpSearchClient implements SearchClient {
 
 Micronaut 的声明式 `@Client` 接口本身也可以带策略（[声明式 HTTP 客户端](micronaut-beans.md#declarative-clients)）。
 
+**组合使用。**搜索建议：服务饱和时，空列表比错误更好。
+
+<!-- snippet: micronaut-feature-adaptive-limit-combined -->
+```java
+@Singleton
+public class SuggestionService {
+
+    private final RemoteApi suggester;
+
+    public SuggestionService(RemoteApi suggester) {
+        this.suggester = suggester;
+    }
+
+    @AdaptiveLimit(name = "suggestions", initialLimit = 2, maxLimit = 50)
+    @Timeout("300ms")
+    @Fallback(method = "noSuggestions")
+    public CompletableFuture<List<String>> suggest(String prefix) {
+        return suggester.getAsync("/suggest/" + prefix).thenApply(List::of);
+    }
+
+    protected CompletableFuture<List<String>> noSuggestions(String prefix, AdaptiveLimitFullException overloaded) {
+        return CompletableFuture.completedFuture(List.of()); // over the limit: an empty list, at once
+    }
+}
+```
+
+超过当前上限的调用立即得到 fallback 的空列表，不会到达服务，正在进行的调用照常继续。上限之内的超时告诉它服务何时过载。Fallback 只接收 `AdaptiveLimitFullException`，其他失败不归它处理。
+
+从默认值开始：[自适应限流](../policies/adaptive-limit.md#simple-to-complete)。逐步搭建：[组合策略](combining.md#adaptive-limit)。
+
 ### Timeout :id=feature-timeout
 
 同步的 `@Timeout` 在调用耗时过长时中断调用线程。在控制器中，这个线程必须来自阻塞执行器，而绝不能是 Netty 的事件循环：给控制器加上 `@ExecuteOn(TaskExecutors.BLOCKING)`（[见下文](#feature-rejections)）。异步方法则是 future 以 `CallTimeoutException` 失败，方法返回的 future 被取消。如果你的 HTTP 客户端有自己的读取超时，把它设得比 `@Timeout` 短（[Timeout](../policies/timeout.md)）。
@@ -205,6 +343,32 @@ public class PricingService {
 
 超时没有 `name`：它的实例 id 是 `<类型>#<方法>(<参数类型>)`，在 YAML 键中要写在双引号内（[配置](micronaut-configuration.md#configuration)）。
 
+**组合使用。**天气服务：最多尝试两次，每次都有上限，总时长由编译器检查。
+
+<!-- snippet: micronaut-feature-timeout-combined -->
+```java
+@Singleton
+public class ForecastService {
+
+    private final RemoteApi weather;
+
+    public ForecastService(RemoteApi weather) {
+        this.weather = weather;
+    }
+
+    @TimeBudget("3s")                         // 2 × 1s + a wait of 500ms = 2.5s: checked when it compiles
+    @Retry(maxAttempts = 2, delay = "500ms")
+    @Timeout("1s")                            // per attempt
+    public String forecast(String city) {
+        return weather.get("/forecast/" + city);
+    }
+}
+```
+
+超时位于重试之内，所以每次尝试都有自己的一秒，默认的 `retryOn`（`Exception`）会重试 `CallTimeoutException`：卡住的服务会耗掉两次被截断的尝试，然后调用方收到 `CallTimeoutException`。`@TimeBudget` 在类编译时累加最坏情况，创建 bean 时再用 YAML 中的值检查一次（[时间预算](../policies/README.md#time-budget)）。
+
+从默认值开始：[超时](../policies/timeout.md#simple-to-complete)。逐步搭建：[组合策略](combining.md#timeout)。
+
 ### Hedge :id=feature-hedge
 
 `@Hedge` 需要异步方法和幂等的调用：第一次尝试在 `delay` 之后仍无结果时，它会发起第二次，并采用最先成功的结果。控制器可以原样返回 `CompletableFuture`，因此没有线程在等待任何一次尝试。对冲次数受预算限制（端点的快照中可以看到），并计入 `r4c.hedge.hedged` 和 `r4c.hedge.won`（[Hedge](../policies/hedge.md)）。
@@ -227,6 +391,36 @@ public class QuoteService {
     }
 }
 ```
+
+**组合使用。**从副本读取票价，前面有熔断器。
+
+<!-- snippet: micronaut-feature-hedge-combined -->
+```java
+@Singleton
+public class FareService {
+
+    private final RemoteApi replicas;
+
+    public FareService(RemoteApi replicas) {
+        this.replicas = replicas;
+    }
+
+    @Hedge(delay = "100ms")
+    @CircuitBreaker(name = "fares") // each attempt, the hedge included, goes through the breaker
+    @Fallback(method = "faresPaused")
+    public CompletableFuture<String> fare(String route) {
+        return replicas.getAsync("/fares/" + route);
+    }
+
+    protected CompletableFuture<String> faresPaused(String route, CallNotPermittedException open) {
+        return CompletableFuture.completedFuture("fares are paused");
+    }
+}
+```
+
+熔断器位于对冲之内，所以每次尝试（包括对冲的那次）都要经过它。熔断器打开期间不会调用任何副本，由 fallback 给出结果。
+
+从默认值开始：[对冲请求](../policies/hedge.md#simple-to-complete)。逐步搭建：[组合策略](combining.md#hedge)。
 
 ### Fallback :id=feature-fallback
 
@@ -259,6 +453,40 @@ public class RecommendationService {
     }
 }
 ```
+
+**组合使用。**资料服务有时慢、有时宕机，每种情况给出不同的结果。
+
+<!-- snippet: micronaut-feature-fallback-combined -->
+```java
+@Singleton
+public class ProfileService {
+
+    private final RemoteApi profiles;
+
+    public ProfileService(RemoteApi profiles) {
+        this.profiles = profiles;
+    }
+
+    @Fallback(method = "degraded")
+    @CircuitBreaker(name = "profiles")
+    @Timeout("1s")
+    public String profile(String user) {
+        return profiles.get("/profiles/" + user);
+    }
+
+    protected String degraded(String user, CallTimeoutException slow) {
+        return "basic profile of " + user;        // the service is slow: a smaller answer
+    }
+
+    protected String degraded(String user, CallNotPermittedException open) {
+        return "profiles are paused";             // the breaker is open: say so
+    }
+}
+```
+
+重载按异常类型选择：`CallTimeoutException` 得到一个精简的结果，`CallNotPermittedException` 表示服务已暂停。其他失败（例如 I/O 错误）没有重载接收，所以会到达调用方。
+
+从默认值开始：[降级](../policies/fallback.md#simple-to-complete)。逐步搭建：[组合策略](combining.md#fallback)。
 
 ### 组合与排序 :id=feature-combining
 
