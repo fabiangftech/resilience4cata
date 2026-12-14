@@ -173,9 +173,10 @@ CompletableFuture<String> build(String reportId);
 
 ## 与其他策略配合 :id=with-other-policies
 
-超时是第五层：在 RateLimiter 内部，包住 Bulkhead。
+超时是 7 层中的第 6 层：在 AdaptiveLimit 内部，包住 Bulkhead。
 
 - **按每次尝试生效。** 在 `@Retry` 内部，每次尝试都获得完整的超时时间。要限制整个操作（包括所有尝试和延迟），请设置 `@Retry(maxDuration = …)`。
+- **包住重试。** `@PolicyOrder({TIMEOUT, RETRY})` 把超时移到重试外层：所有尝试及其间的等待共用一个截止时间。对一个总是失败的操作使用 `@Timeout("1s")` 和 `@Retry(maxAttempts = 10, delay = "300ms")` 时，尝试分别在 0、300 和 900 ms 开始，调用在 1 秒时以 `CallTimeoutException` 失败，还剩七次尝试未用（`PolicyOrderTest`）。参见[改变顺序](README.md#changing-the-order)。
 - `CallTimeoutException` 是一个 `Exception`：默认情况下，外层的 `@Retry` 会重试它，外层的 `@CircuitBreaker` 会把它记录为失败。
 - 等待限流器许可的时间不计入（限流器在外层）；等待舱壁槽位的时间计入（舱壁在内层）。被中断的舱壁等待会变成 `CallTimeoutException`。
 - `@Fallback` 会像对待其他失败一样看到 `CallTimeoutException`。

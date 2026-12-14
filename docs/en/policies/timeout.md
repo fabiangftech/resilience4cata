@@ -173,9 +173,10 @@ There is **no handle** either: `registry` has no `timeout(id)`. `registry.snapsh
 
 ## With other policies
 
-The timeout is the fifth layer: inside RateLimiter, around Bulkhead.
+The timeout is layer 6 of 7: inside AdaptiveLimit, around Bulkhead.
 
 - **Per attempt.** Inside `@Retry`, each attempt gets the full timeout. To bound the whole operation, attempts and delays included, set `@Retry(maxDuration = …)`.
+- **Around the retry.** `@PolicyOrder({TIMEOUT, RETRY})` moves the timeout outside the retry: one deadline for every attempt and the waits between them. With `@Timeout("1s")` and `@Retry(maxAttempts = 10, delay = "300ms")` on an operation that always fails, the attempts start at 0, 300 and 900 ms and the call fails with `CallTimeoutException` at one second, with seven attempts left (`PolicyOrderTest`). See [Changing the order](README.md#changing-the-order).
 - `CallTimeoutException` is an `Exception`: an outer `@Retry` retries it and an outer `@CircuitBreaker` records it as a failure, by default.
 - Time spent waiting for a rate-limiter permit is not counted (the limiter is outside); time spent waiting for a bulkhead slot is (the bulkhead is inside). An interrupted bulkhead wait becomes `CallTimeoutException`.
 - `@Fallback` sees `CallTimeoutException` like any other failure.

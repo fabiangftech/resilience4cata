@@ -173,9 +173,10 @@ Tampoco hay **handle**: `registry` no tiene `timeout(id)`. `registry.snapshot().
 
 ## Con otras políticas
 
-El timeout es la quinta capa: dentro de RateLimiter, alrededor de Bulkhead.
+El timeout es la capa 6 de 7: dentro de AdaptiveLimit, alrededor de Bulkhead.
 
 - **Por intento.** Dentro de `@Retry`, cada intento tiene el timeout completo. Para acotar toda la operación, intentos y esperas incluidos, define `@Retry(maxDuration = …)`.
+- **Alrededor del retry.** `@PolicyOrder({TIMEOUT, RETRY})` saca el timeout fuera del retry: un solo plazo para todos los intentos y las esperas entre ellos. Con `@Timeout("1s")` y `@Retry(maxAttempts = 10, delay = "300ms")` sobre una operación que siempre falla, los intentos empiezan a los 0, 300 y 900 ms y la llamada falla con `CallTimeoutException` al segundo, con siete intentos sin usar (`PolicyOrderTest`). Ver [Cambiar el orden](README.md#changing-the-order).
 - `CallTimeoutException` es una `Exception`: por defecto, un `@Retry` externo la reintenta y un `@CircuitBreaker` externo la registra como falla.
 - El tiempo esperando un permiso del rate limiter no cuenta (el limiter está afuera); el tiempo esperando un slot del bulkhead sí (el bulkhead está adentro). Una espera del bulkhead interrumpida termina como `CallTimeoutException`.
 - `@Fallback` ve `CallTimeoutException` como cualquier otra falla.
