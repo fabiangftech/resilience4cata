@@ -3,10 +3,10 @@
 resilience4cata 报告的每个错误都以方括号中的稳定错误码开头，例如：
 
 ```text
-error: [R4C-FB-002] @Fallback(method = "findFallbak") on find: no method named findFallbak in UserClient. Did you mean findFallback? Expected a default or static method java.lang.String findFallbak(java.lang.String, <a Throwable type> e), where the exception parameter is optional.
+error: [R4C-FB-002] @Fallback(method = "findFallbak") on find: no method named findFallbak in UserClient. Did you mean findFallback? Expected a default or static method java.lang.String findFallbak(java.lang.String, <a Throwable type> e), where the exception parameter is optional. See https://resilience4cata.dev/en/errors?id=r4c-fb-002
 ```
 
-错误码告诉你本页哪一节解释了该错误。消息的其余部分说明出错的位置（编译器会指向带注解的元素；文本中会给出类、方法和属性的名称）、出了什么问题以及如何修复。
+错误码告诉你本页哪一节解释了该错误。消息的其余部分说明出错的位置（编译器会指向带注解的元素；文本中会给出类、方法和属性的名称）、出了什么问题以及如何修复。编译错误的末尾带有指向本页对应一节的链接，那里有一个错误示例及其修复方法。
 
 本页很长：可以搜索错误码（站内搜索或浏览器的页内查找），或者从下表中的领域开始。每个错误码都有自己的一节，因此像 `errors.md#r4c-atr-001` 这样的链接会直接打开它。
 

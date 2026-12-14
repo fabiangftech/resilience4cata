@@ -230,4 +230,4 @@
   - [x] R2-METRICS-3：`contract/metrics.txt` 列出每一种状态转换，以及重试或对冲放弃的每一种原因（#283）。
   - [ ] R2-POLICY-1：在同一个方法上同时设置每次尝试的超时和整个操作的上限，基于上面的[截止时间](roadmap.md#deadlines)实现。
   - [ ] R2-POLICY-2：`Pipeline` 可以接受一个顺序，就像 `@PolicyOrder`，由 `PipelineEquivalenceTest` 检查。
-  - [ ] R2-COMPILER-1：每个编译错误都说明如何修正，或链接到错误参考中对应的小节，由 `ErrorCodeTest` 检查。
+  - [x] R2-COMPILER-1：每个编译错误都说明如何修正，或链接到错误参考中对应的小节，由 `ErrorCodeTest` 检查（#285）。

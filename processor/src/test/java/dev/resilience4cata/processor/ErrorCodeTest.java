@@ -114,6 +114,9 @@ class ErrorCodeTest {
                                     OPTIONS.get(error).toArray(String[]::new))
                             : Compilation.compile(dir.resolve("wrong"), wrong);
                     assertThat(failing.errorCodes()).as("errors of the wrong example").contains(error.code());
+                    // R2-COMPILER-1: every error links to its section, which shows a wrong example and its fix
+                    assertThat(failing.fullErrors()).filteredOn(e -> e.startsWith("[" + error.code() + "]"))
+                            .isNotEmpty().allSatisfy(e -> assertThat(e).endsWith(" See " + error.reference()));
                     if (blocks.size() == 2) {
                         Compilation fixed = Compilation.compile(dir.resolve("fixed"), unit(blocks.get(1)));
                         assertThat(fixed.diagnostics()).as("diagnostics of the fix").isEmpty();
@@ -146,6 +149,7 @@ class ErrorCodeTest {
         Compilation result = Compilation.compile(workDir, sources);
         assertThat(result.errors()).containsExactly("[R4C-APT-004] Unknown attribute @Retry.hedges. The processor and"
                 + " the annotations jar have different versions.");
+        assertThat(result.fullErrors().get(0)).endsWith(" See " + ProcessorError.UNKNOWN_ATTRIBUTE.reference());
         assertThat(section(pageUnchecked(), ProcessorError.UNKNOWN_ATTRIBUTE.code())).contains("@Retry");
     }
 
@@ -161,6 +165,7 @@ class ErrorCodeTest {
                 """), new FailingFiler(new ResilienceProcessor()), List.of());
         assertThat(result.errorCodes()).containsExactly(ProcessorError.WRITE_FAILED.code());
         assertThat(result.errors().get(0)).contains("Could not write demo.Client$Resilient: disk full.");
+        assertThat(result.fullErrors().get(0)).endsWith(" See https://resilience4cata.dev/en/errors?id=r4c-apt-005");
     }
 
     @Test

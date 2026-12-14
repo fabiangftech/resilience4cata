@@ -3,12 +3,12 @@
 Todo erro que o resilience4cata reporta começa com um código estável entre colchetes, por exemplo:
 
 ```text
-error: [R4C-FB-002] @Fallback(method = "findFallbak") on find: no method named findFallbak in UserClient. Did you mean findFallback? Expected a default or static method java.lang.String findFallbak(java.lang.String, <a Throwable type> e), where the exception parameter is optional.
+error: [R4C-FB-002] @Fallback(method = "findFallbak") on find: no method named findFallbak in UserClient. Did you mean findFallback? Expected a default or static method java.lang.String findFallbak(java.lang.String, <a Throwable type> e), where the exception parameter is optional. See https://resilience4cata.dev/en/errors?id=r4c-fb-002
 ```
 
 O código indica qual seção desta página explica o erro. O resto da mensagem diz onde (o compilador
 aponta para o elemento anotado; classe, método e atributo são nomeados no texto), o que está errado
-e como corrigir.
+e como corrigir. Um erro de compilação termina com um link para a sua seção desta página, que mostra um exemplo errado e a correção.
 
 A página é longa: procure nela pelo código (a busca do site, ou a busca do navegador), ou comece pela área na tabela abaixo. Cada código tem sua própria seção, então um link como `errors.md#r4c-atr-001` a abre diretamente.
 

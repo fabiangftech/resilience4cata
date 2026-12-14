@@ -104,8 +104,16 @@ enum ProcessorError {
         return summary;
     }
 
-    /** The diagnostic text: {@code [code] } followed by {@code detail}, which says where, what and how to fix. */
+    /**
+     * The diagnostic text: {@code [code] } followed by {@code detail}, which says where, what and how to fix, then a
+     * link to the code's section of the error reference, which has a wrong example and its fix.
+     */
     String message(String detail) {
-        return "[" + code + "] " + detail;
+        return "[" + code + "] " + detail + " See " + reference();
+    }
+
+    /** The code's section of the error reference, for example {@code https://resilience4cata.dev/en/errors?id=r4c-fb-002}. */
+    String reference() {
+        return "https://resilience4cata.dev/en/errors?id=" + code.toLowerCase(java.util.Locale.ROOT);
     }
 }

@@ -230,4 +230,4 @@ Additive, so not blocking the freeze. Roughly in order of value. Items marked *(
   - [x] R2-METRICS-3: `contract/metrics.txt` lists every transition and every reason a retry or a hedge gives up (#283).
   - [ ] R2-POLICY-1: a timeout per attempt and a bound on the whole operation on one method, built with the [deadlines](roadmap.md#deadlines) above.
   - [ ] R2-POLICY-2: `Pipeline` takes an order, like `@PolicyOrder`, checked by `PipelineEquivalenceTest`.
-  - [ ] R2-COMPILER-1: every compile error says how to fix it, or links to its section of the error reference, checked by `ErrorCodeTest`.
+  - [x] R2-COMPILER-1: every compile error says how to fix it, or links to its section of the error reference, checked by `ErrorCodeTest` (#285).
