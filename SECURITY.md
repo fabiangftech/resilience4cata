@@ -6,9 +6,11 @@
 |---|---|
 | 1.x, latest minor | yes: security fixes, released as a patch of the latest minor |
 | older 1.x minors | upgrade to the latest minor; it stays compatible ([compatibility](https://resilience4cata.dev/en/reference/compatibility)) |
+| 1.x once 2.0.0 is out | yes, on the latest 1.x minor, for 12 months after 2.0.0 |
 | 0.x | no: upgrade to 1.x |
 
-Before 1.0.0 is released, only the latest 0.x version gets fixes.
+Bug fixes, supported Java and framework versions, and what to expect when you ask for help:
+[support policy](https://resilience4cata.dev/en/reference/support).
 
 ## Reporting a vulnerability
 
@@ -25,5 +27,9 @@ resilience4cata runs inside your application and opens no network port of its ow
 particular for:
 
 - the Spring Boot and Micronaut endpoints and the Quarkus Dev UI, which expose policy state (read-only);
+- the event history endpoints (`resilience4cataevents`, from 1.4.0), off unless you set a buffer size and expose
+  them: they show each failure's class and message, and an exception message can carry data from the call, so
+  expose them only where you would expose the actuator's other sensitive endpoints;
+- the manifest the processor writes with `-Ar4c.manifest=true`, which lists the protected methods inside your jar;
 - external configuration (`resilience4cata-config`): sources, profiles and the values it accepts;
 - the annotation processor, which runs in your build and generates code from your sources.

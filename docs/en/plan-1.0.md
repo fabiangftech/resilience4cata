@@ -202,6 +202,7 @@ Additive, so not blocking the freeze. Roughly in order of value. Items marked *(
 - Optional success and latency metrics, measured before adding (per-call shared writes), for parity with Resilience4j dashboards: [roadmap, phase 1](roadmap.md#call-metrics). *(asked before 1.0)*
 - ~~Spring Boot 3 support, or a documented reason and migration path.~~ Done for 1.3.0: `resilience4cata-spring-boot3`, the same auto-configuration on Spring Boot 3.5 ([Spring Boot 3](guides/spring.md#spring-boot-3)). *(asked before 1.0)*
 - Project health: a second maintainer with release rights, a security policy (`SECURITY.md`) and a support policy. *(asked before 1.0)*
+  - **Outcome:** (#286) for 1.4.0, `SECURITY.md` brought up to date and a [support policy](reference/support.md): fixes on the latest 1.x minor, security fixes for 12 months after 2.0.0, best effort with no deadline for questions and bugs. A second maintainer is still missing.
 - Additive API gaps the API reviewer listed:
   - `Ticker.onAdvance` has no way to unregister.
   - Events carry only `nanoTime`, no wall-clock time.

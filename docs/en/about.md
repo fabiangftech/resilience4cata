@@ -61,6 +61,8 @@ I am Fabián G, the author and maintainer of resilience4cata. You can find me on
 - **Security problems:** a
   [private vulnerability report](https://github.com/fabiangftech/resilience4cata/security/advisories/new), not a
   public issue.
+- **What is supported:** which versions get fixes, on which Java and framework versions, and what to expect from
+  the maintainer: [Support](reference/support.md).
 - **Code and documentation:** pull requests are welcome; the
   [contributing guide](https://github.com/fabiangftech/resilience4cata/blob/main/CONTRIBUTING.md) explains how to
   build, test and measure a change.

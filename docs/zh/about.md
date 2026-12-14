@@ -35,6 +35,7 @@ resilience4cata 改为让编译器来读取注解。这样，策略可以在任�
 - **问题和想法：** [GitHub Discussions](https://github.com/fabiangftech/resilience4cata/discussions)。
 - **Bug：** 提交一个 [issue](https://github.com/fabiangftech/resilience4cata/issues)，如果有 `R4C-…` 错误码请附上，同时说明涉及的注解或配置，以及 Java 和 resilience4cata 的版本。
 - **安全问题：** 请提交[私密漏洞报告](https://github.com/fabiangftech/resilience4cata/security/advisories/new)，而不是公开的 issue。
+- **支持范围：** 哪些版本会得到修复、支持哪些 Java 和框架版本，以及可以对维护者有什么期待：[支持](reference/support.md)。
 - **代码和文档：** 欢迎提交 pull request；[贡献指南](https://github.com/fabiangftech/resilience4cata/blob/main/CONTRIBUTING.md)说明了如何构建、测试和度量一项改动。
 
 如果 resilience4cata 对你有用，在 [GitHub](https://github.com/fabiangftech/resilience4cata) 上点个 star 可以帮助更多人发现它。

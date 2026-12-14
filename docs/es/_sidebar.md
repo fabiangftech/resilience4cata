@@ -50,6 +50,7 @@
 - **Referencia**
   - [Claves de configuración](/es/reference/configuration.md)
   - [Compatibilidad](/es/reference/compatibility.md)
+  - [Soporte](/es/reference/support.md)
   - [Códigos de error](/es/errors.md)
   - [Javadoc](https://javadoc.io/doc/dev.resilience4cata)
   - [Cambios](/es/changelog.md)
