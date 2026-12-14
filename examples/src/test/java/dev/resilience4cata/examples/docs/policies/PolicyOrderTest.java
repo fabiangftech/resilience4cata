@@ -50,4 +50,26 @@ class PolicyOrderTest {
         assertThat(calls).as("three attempts").hasValue(3);
         assertThat(registry.circuitBreaker("settlement").snapshot().failedCalls()).as("one recorded failure").isEqualTo(1);
     }
+
+    /** R1-TEST-2: the same failing operation, the breaker inside the retry by default and outside it reordered. */
+    @Test
+    void theSameFailureIsRecordedThreeTimesInsideTheRetryAndOnceOutside() {
+        SettlementInsideApi inside = Resilient.of(SettlementInsideApi.class, this::failingSettle, registry);
+        SettlementApi outside = Resilient.of(SettlementApi.class, this::failingSettle, registry);
+
+        assertThatThrownBy(() -> inside.settle("s-1")).isInstanceOf(IllegalStateException.class);
+        assertThat(calls).as("three attempts inside").hasValue(3);
+        assertThatThrownBy(() -> outside.settle("s-1")).isInstanceOf(IllegalStateException.class);
+        assertThat(calls).as("three more attempts outside").hasValue(6);
+
+        assertThat(registry.circuitBreaker("settlement-inside").snapshot().failedCalls())
+                .as("inside: every attempt recorded").isEqualTo(3);
+        assertThat(registry.circuitBreaker("settlement").snapshot().failedCalls())
+                .as("outside: the whole operation recorded once").isEqualTo(1);
+    }
+
+    private String failingSettle(String id) {
+        calls.incrementAndGet();
+        throw new IllegalStateException("down");
+    }
 }
