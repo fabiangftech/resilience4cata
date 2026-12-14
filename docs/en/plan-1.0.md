@@ -227,7 +227,7 @@ Additive, so not blocking the freeze. Roughly in order of value. Items marked *(
   - [x] R1-TEST-2: one test runs the same failing operation with the breaker inside and outside the retry: three failures recorded inside, one outside (#282).
   - [x] R2-METRICS-1: the acceptance test in the Micrometer and OpenTelemetry modules: an operation fails twice and succeeds on the third attempt, and the metrics show one logical call, three attempts and a success (#282).
   - [ ] R2-METRICS-2: attempts as a metric of their own, added beside the existing metrics, with JMH numbers before and after.
-  - [ ] R2-METRICS-3: `contract/metrics.txt` lists every transition and every reason a retry or a hedge gives up.
+  - [x] R2-METRICS-3: `contract/metrics.txt` lists every transition and every reason a retry or a hedge gives up (#283).
   - [ ] R2-POLICY-1: a timeout per attempt and a bound on the whole operation on one method, built with the [deadlines](roadmap.md#deadlines) above.
   - [ ] R2-POLICY-2: `Pipeline` takes an order, like `@PolicyOrder`, checked by `PipelineEquivalenceTest`.
   - [ ] R2-COMPILER-1: every compile error says how to fix it, or links to its section of the error reference, checked by `ErrorCodeTest`.
