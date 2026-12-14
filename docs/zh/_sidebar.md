@@ -50,6 +50,7 @@
 - **参考**
   - [配置键](/zh/reference/configuration.md)
   - [兼容性](/zh/reference/compatibility.md)
+  - [支持](/zh/reference/support.md)
   - [错误码](/zh/errors.md)
   - [Javadoc](https://javadoc.io/doc/dev.resilience4cata)
   - [更新日志](/zh/changelog.md)
