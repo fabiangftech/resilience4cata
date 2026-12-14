@@ -4,7 +4,7 @@
 
 ## 每个功能的 Spring 用法 :id=features
 
-本节的每个策略都放在一个贴近实际的 Spring bean 上：一个[带注解的类](spring-beans.md#classes)，运维需要调整的值写在 `application.yml` 的 `resilience4cata.instances.<name>` 下。那里的键优先于注解中的值（除非注解写了 `locked = true`），因此注解保存合理的默认值，YAML 保存随环境变化的部分；键、id 和优先级见[配置](spring-configuration.md#configuration)，每个策略的页面列出了它的全部属性。本节的所有代码都在该模块的测试中运行，运行在同一个 Spring MVC 应用里，使用文中所示的 YAML。
+本节的每个策略都放在一个贴近实际的 Spring bean 上：一个[带注解的类](spring-beans.md#classes)，运维需要调整的值写在 `application.yml` 的 `resilience4cata.instances.<name>` 下。那里的键优先于注解中的值（除非注解写了 `locked = true`），因此注解保存合理的默认值，YAML 保存随环境变化的部分；键、id 和优先级见[配置](spring-configuration.md#configuration)，每个策略的页面列出了它的全部属性。本节的所有代码都在该模块的测试中运行，运行在同一个 Spring MVC 应用里，使用文中所示的 YAML。每一节中，策略都从注解开始，然后是它的 YAML，最后与通常搭配使用的策略组合在一起。
 
 ### 重试 :id=feature-retry
 
@@ -39,6 +39,22 @@ resilience4cata:
         max-attempts: 4      # beats the annotation's 3
         delay: 500ms
 ```
+
+**组合使用。** 某承运商的追踪接口有时会卡住，而不是失败。
+
+<!-- snippet: spring-feature-retry-combined -->
+```java
+@Retry(name = "tracking", maxAttempts = 3, delay = "200ms",
+        retryOn = {ResourceAccessException.class, HttpServerErrorException.class, CallTimeoutException.class})
+@Timeout("1s")   // per attempt: a hung attempt is cut and the next one starts
+public String track(String parcelId) {
+    return carrier.track(parcelId);
+}
+```
+
+超时位于重试之内，所以每次尝试都有自己的一秒：卡住的尝试被中断，以 `CallTimeoutException` 失败，而它在 `retryOn` 中，于是开始下一次尝试。4xx 仍然不会重试。
+
+从默认值开始：[重试](../policies/retry.md#simple-to-complete)。逐步搭建：[组合策略](combining.md#timeout)。
 
 ### 熔断器 :id=feature-circuit-breaker
 
@@ -75,6 +91,33 @@ resilience4cata:
         half-open-calls: 2
 ```
 
+**组合使用。** 某仓库 API 偶尔断开连接，有时还会宕机几分钟。
+
+<!-- snippet: spring-feature-circuit-breaker-combined -->
+```java
+@Retry(name = "warehouse", maxAttempts = 2, delay = "100ms", retryOn = ResourceAccessException.class)
+@CircuitBreaker(name = "warehouse")   // inside the retry: it records every attempt
+public int available(String sku) {
+    return warehouse.available(sku);
+}
+```
+
+<!-- snippet: spring-feature-circuit-breaker-combined-yaml -->
+```yaml
+resilience4cata:
+  instances:
+    warehouse:               # one name: the retry and the breaker keys sit together
+      retry.max-attempts: 2
+      circuit-breaker:
+        window-size: 10
+        minimum-calls: 4
+        wait-in-open: 20s
+```
+
+熔断器位于重试之内，所以记录每一次尝试。按 YAML 中的 `minimum-calls: 4`，两次各尝试两次的失败调用就会让它打开。下一次调用立即以 `CallNotPermittedException` 失败，重试从不重试这个异常，也不会到达客户端。两个策略都叫 `warehouse`，所以它们的键位于同一个条目下。
+
+从默认值开始：[熔断器](../policies/circuit-breaker.md#simple-to-complete)。逐步搭建：[组合策略](combining.md#circuit-breaker)。
+
 ### 限流器 :id=feature-rate-limiter
 
 限流器让应用保持在某个配额之内，例如合作方 API 允许的每秒调用数。它只统计一个 JVM 的调用，所以应用有多个副本时，给每个副本分配它那一份配额。`max-wait: 0s`（默认值）时，超出配额的调用会立即以 `RateLimitExceededException` 失败，[下文](#feature-rejections)的 advice 会把它变成 429；更长的 `max-wait` 会让调用方等待许可，在此期间占用它的请求线程。拒绝次数计入带 `kind=ratelimiter` 的 `r4c.calls.rejected`（[限流器](../policies/rate-limiter.md)）。
@@ -108,6 +151,21 @@ resilience4cata:
         max-wait: 0s         # over the quota: rejected at once, no request thread held
 ```
 
+**组合使用。** 某 CRM 每秒只允许几次调用（`resilience4cata.instances.crm` 下的 `rate-limiter.permits`），偶尔返回 503。
+
+<!-- snippet: spring-feature-rate-limiter-combined -->
+```java
+@Retry(name = "crm", maxAttempts = 2, delay = "100ms", retryOn = HttpServerErrorException.class)
+@RateLimiter(name = "crm")   // inside the retry: every attempt takes a permit
+public String contact(String id) {
+    return crm.contact(id);
+}
+```
+
+限流器位于重试之内，所以每次尝试都占用一个许可：503 之后重试的调用用掉两个。超过配额的调用以 `RateLimitExceededException` 失败，它不在 `retryOn` 中，所以不会重试；在 controller 后面，[`ResilienceErrors`](#feature-rejections) 会把它转换为 429。
+
+从默认值开始：[限流器](../policies/rate-limiter.md#simple-to-complete)。逐步搭建：[组合策略](combining.md#rate-limiter)。
+
 ### 舱壁隔离 :id=feature-bulkhead
 
 舱壁隔离限制一个方法中同时运行的调用数，使一个慢依赖无法占满 Tomcat 的所有请求线程，或者在 `spring.threads.virtual.enabled=true` 时无限制地堆积。在 Web 应用中让 `max-wait` 保持为 0：等待槽位的请求会一直占着它的线程。舱壁满时抛出 `BulkheadFullException`，它是一个 `CallRejectedException`（[下文](#feature-rejections)映射为 503）；gauge `r4c.bulkhead.concurrent.calls` 和端点会显示它的占用情况（[舱壁隔离](../policies/bulkhead.md)）。
@@ -139,6 +197,26 @@ resilience4cata:
         max-concurrent: 2
         max-wait: 0s
 ```
+
+**组合使用。** 生成大文件的导出：最多同时两个，且每个不超过十秒。
+
+<!-- snippet: spring-feature-bulkhead-combined -->
+```java
+@Bulkhead(name = "exports", maxConcurrent = 2)
+@Timeout("10s")                      // outside the bulkhead: a slot is held only while the export runs
+@Fallback(method = "exportLater")
+public String export(String id) {
+    return exports.export(id);
+}
+
+protected String exportLater(String id, BulkheadFullException full) {
+    return "export " + id + " queued";   // only when both slots are taken
+}
+```
+
+超时位于舱壁之外（默认顺序），所以名额只在导出运行时占用。两个正在运行时的第三个导出得到 fallback，它只接收 `BulkheadFullException`：超时仍以 `CallTimeoutException` 到达调用方。
+
+从默认值开始：[舱壁隔离](../policies/bulkhead.md#simple-to-complete)。逐步搭建：[组合策略](combining.md#bulkhead)。
 
 ### 自适应限流 :id=feature-adaptive-limit
 
@@ -172,6 +250,26 @@ resilience4cata:
         min-limit: 2
         max-limit: 64
 ```
+
+**组合使用。** 在共享索引上的商品搜索，返回空页面比返回错误更好。
+
+<!-- snippet: spring-feature-adaptive-limit-combined -->
+```java
+@AdaptiveLimit(name = "product-search")
+@Timeout("500ms")                    // inside the limit: a timeout is a drop that lowers it
+@Fallback(method = "emptyPage")
+public List<String> search(String query) {
+    return index.search(query);
+}
+
+protected List<String> emptyPage(String query, AdaptiveLimitFullException overloaded) {
+    return List.of();                // an empty page instead of a 503
+}
+```
+
+超时位于限流之内，所以慢于 500 ms 的搜索计为丢弃，并降低上限（`dropOn` 默认包含 `CallTimeoutException`）。超过当前上限的搜索立即被拒绝，fallback 返回空页面，而不是 [`ResilienceErrors`](#feature-rejections) 的 503。
+
+从默认值开始：[自适应限流](../policies/adaptive-limit.md#simple-to-complete)。逐步搭建：[组合策略](combining.md#adaptive-limit)。
 
 ### 超时 :id=feature-timeout
 
@@ -217,6 +315,23 @@ resilience4cata:
       timeout.value: 3s
 ```
 
+**组合使用。** 某税务服务有时会卡住，调用它的请求必须在三秒内返回。
+
+<!-- snippet: spring-feature-timeout-combined -->
+```java
+@TimeBudget("3s")                    // 2 × 1s + a wait of 200ms = 2.2s: checked when you compile
+@Retry(name = "tax", maxAttempts = 2, delay = "200ms",
+        retryOn = {ResourceAccessException.class, CallTimeoutException.class})
+@Timeout("1s")
+public String rate(String region) {
+    return taxes.rate(region);
+}
+```
+
+超时位于重试之内，所以每次尝试都有自己的一秒，卡住的尝试会被重试。`@TimeBudget` 在编译时累加最坏情况，即 2 × 1 s 加上 200 ms 的等待，并在创建 bean 时用 YAML 中的值再检查一次（[时间预算](../policies/README.md#time-budget)）。
+
+从默认值开始：[超时](../policies/timeout.md#simple-to-complete)。逐步搭建：[组合策略](combining.md#timeout)。
+
 ### 对冲请求 :id=feature-hedge
 
 对冲适用于对副本的幂等读取，且这些副本最慢的响应远慢于平常的响应：第一次尝试在 `delay` 之后仍无响应时，开始第二次尝试，最先到达的响应胜出，另一次尝试的 future 被取消。方法必须返回 `CompletableFuture`（或 `Mono`）；从控制器原样返回它。根据你测得的延迟在 YAML 中设置 `delay`，并关注 `r4c.hedge.hedged` 和 `r4c.hedge.won`。与重试一样，带注解类中 `@Transactional` 方法上的对冲会使启动以 [`R4C-SPR-004`](../errors.md#r4c-spr-004) 失败（[对冲请求](../policies/hedge.md)）。
@@ -247,6 +362,26 @@ resilience4cata:
       hedge.delay: 80ms      # about the replicas' p95 latency
 ```
 
+**组合使用。** 从两个副本读取库存量，每次尝试都有上限，两个都失败时也有结果。
+
+<!-- snippet: spring-feature-hedge-combined -->
+```java
+@Hedge(name = "stock-levels", delay = "50ms")
+@Timeout("300ms")                    // per attempt: the hedge's second attempt gets its own 300 ms
+@Fallback(method = "unknownLevel")
+public CompletableFuture<Integer> level(String sku) {
+    return replicas.level(sku);
+}
+
+protected Integer unknownLevel(String sku, Exception failure) {
+    return -1;                       // both attempts failed or timed out
+}
+```
+
+超时位于对冲之内，所以每次尝试都有自己的 300 ms：第二次尝试在第一次之后 50 ms 开始，也在它之后 50 ms 超时。最先返回的尝试胜出；两次都失败或超时时，fallback 返回 `-1`。
+
+从默认值开始：[对冲请求](../policies/hedge.md#simple-to-complete)。逐步搭建：[组合策略](combining.md#hedge)。
+
 ### 降级 :id=feature-fallback
 
 降级是最外层，所以它看到的是最终结果：重试放弃后的最后一次失败，以及每一次拒绝和超时。把它写成 bean 的同级方法（不能是 `private`）：它在 bean 上运行，因此可以使用注入的协作者。处理器类（`@Fallback(value = …)`）通过它的无参构造器创建，而不是由 Spring 创建，所以不会注入任何东西。用 `skipOn` 放过那些应当由你的 `@ExceptionHandler` 处理的失败，例如表示 bug 的 4xx；每次降级给出结果都会计入 `r4c.fallback.applied`（[降级](../policies/fallback.md)）。
@@ -275,6 +410,25 @@ public class RecommendationService {
     }
 }
 ```
+
+**组合使用。** 某用户资料服务偶尔断开连接，此时返回访客资料就够了，而 4xx 说明有 bug。
+
+<!-- snippet: spring-feature-fallback-combined -->
+```java
+@Fallback(method = "guestProfile", skipOn = HttpClientErrorException.class)
+@Retry(name = "profiles", maxAttempts = 3, delay = "100ms", retryOn = ResourceAccessException.class)
+public String profile(String userId) {
+    return profiles.profile(userId);
+}
+
+protected String guestProfile(String userId, Exception lastFailure) {
+    return "guest profile";          // after the last attempt, with its failure
+}
+```
+
+Fallback 是最外层，所以在重试放弃后运行，并拿到最后一次失败。4xx 不在 `retryOn` 中，所以不会重试，`skipOn` 让它穿过 fallback 到达调用方。
+
+从默认值开始：[降级](../policies/fallback.md#simple-to-complete)。逐步搭建：[组合策略](combining.md#fallback)。
 
 ### 组合与顺序 :id=feature-combining
 

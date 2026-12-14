@@ -6,7 +6,7 @@ Each policy on a realistic Quarkus bean, with the values operators tune in the c
 
 One bean per policy, as a Quarkus application writes it: an annotated class served by a Quarkus REST resource, its
 settings in `application.properties`, and its rejections turned into HTTP statuses. The attributes are on each
-policy's page; this section is about what changes in Quarkus. Every bean below runs in the project's tests, over HTTP.
+policy's page; this section is about what changes in Quarkus. Every bean below runs in the project's tests, over HTTP. Each policy goes the same way: the annotation, its configuration, then a combined step with the policies it is usually used with.
 
 ### Retry :id=feature-retry
 
@@ -39,6 +39,28 @@ annotated class cannot also be `@Transactional` ([R4C-QK-002](../errors.md#r4c-q
 repository bean it calls, so that each attempt gets its own transaction ([annotated classes](quarkus-beans.md#classes)). Attributes:
 [Retry](../policies/retry.md).
 
+**Combined.** An exchange quote that sometimes hangs instead of failing.
+
+<!-- snippet: quarkus-feature-retry-combined -->
+```java
+@ApplicationScoped
+public class FxQuotes {
+
+    @Inject
+    PartnerApi partner;
+
+    @Retry(name = "feature-fx", maxAttempts = 3, delay = "100ms", abortOn = IllegalArgumentException.class)
+    @Timeout("1s")                          // per attempt: a hung attempt is interrupted, then retried
+    public String quote(String pair) {
+        return partner.get("/fx/" + pair);
+    }
+}
+```
+
+The timeout is inside the retry, so each attempt gets its own second: a hung attempt is interrupted on its worker thread, and the next one starts. The default `retryOn` (`Exception`) includes the `CallTimeoutException`; `abortOn` still ends the call at once for a bad currency pair.
+
+From the defaults up: [Retry](../policies/retry.md#simple-to-complete). Step by step: [Combining policies](combining.md#retry).
+
 ### Circuit breaker :id=feature-circuit-breaker
 
 <!-- snippet: quarkus-feature-circuit-breaker -->
@@ -67,6 +89,32 @@ The readiness check on `/q/health/ready` shows each breaker's state and stays UP
 `quarkus.resilience4cata.health.down-when-open` only if the instance is useless without that dependency
 ([metrics and health](quarkus-observability.md#observability)). Attributes: [Circuit breaker](../policies/circuit-breaker.md).
 
+**Combined.** A delivery estimate, where the usual answer is better than a 503 while the carrier is down.
+
+<!-- snippet: quarkus-feature-circuit-breaker-combined -->
+```java
+@ApplicationScoped
+public class DeliveryEstimates {
+
+    @Inject
+    PartnerApi partner;
+
+    @CircuitBreaker(name = "feature-delivery", windowSize = 10, minimumCalls = 5, waitInOpen = "30s")
+    @Fallback(method = "usualEstimate")
+    public String estimate(String zip) {
+        return partner.get("/delivery/" + zip);
+    }
+
+    String usualEstimate(String zip, CallNotPermittedException open) { // only while the breaker is open
+        return zip + ": 3 to 5 days";
+    }
+}
+```
+
+Failures still reach the caller, as a 500 here, and count toward the breaker. Once it is open, the fallback answers instead of the mapper's 503, without calling the carrier: it takes `CallNotPermittedException` only.
+
+From the defaults up: [Circuit breaker](../policies/circuit-breaker.md#simple-to-complete). Step by step: [Combining policies](combining.md#circuit-breaker).
+
 ### Rate limiter :id=feature-rate-limiter
 
 <!-- snippet: quarkus-feature-rate-limiter -->
@@ -90,6 +138,33 @@ mapped to a 429 [below](#feature-rejections). A `maxWait` makes the call wait fo
 thread that blocks the thread, so for an endpoint on the event loop return a `CompletionStage`, whose wait blocks
 nothing. Attributes: [Rate limiter](../policies/rate-limiter.md).
 
+**Combined.** Push notifications to a provider with a quota, where a message over the quota can wait in a queue.
+
+<!-- snippet: quarkus-feature-rate-limiter-combined -->
+```java
+@ApplicationScoped
+public class PushNotifications {
+
+    @Inject
+    PartnerApi partner;
+
+    @CircuitBreaker(name = "feature-push")
+    @RateLimiter(name = "feature-push", permits = 2, period = "1s")
+    @Fallback(method = "queued")
+    public String push(String device) {
+        return partner.get("/push/" + device);
+    }
+
+    String queued(String device, RateLimitExceededException limited) { // over the quota: no 429
+        return device + ": queued";
+    }
+}
+```
+
+Past the permits, the fallback queues the message instead of the 429. The breaker is outside the limiter, so a call it rejects spends no permit; the fallback takes `RateLimitExceededException` only, so an open breaker still answers 503.
+
+From the defaults up: [Rate limiter](../policies/rate-limiter.md#simple-to-complete). Step by step: [Combining policies](combining.md#rate-limiter).
+
 ### Bulkhead :id=feature-bulkhead
 
 <!-- snippet: quarkus-feature-bulkhead -->
@@ -112,6 +187,28 @@ dependency from taking all of its threads, and the call past the limit fails at 
 (a 503 with the [mapper](#feature-rejections)). With a `maxWait`, a sync call waits on its worker thread. It replaces
 SmallRye's `@Bulkhead(10)`, without `@Asynchronous` ([comparison](quarkus.md#smallrye)). Attributes:
 [Bulkhead](../policies/bulkhead.md).
+
+**Combined.** Exports that hold a worker thread while a slow service builds the file.
+
+<!-- snippet: quarkus-feature-bulkhead-combined -->
+```java
+@ApplicationScoped
+public class ExportJobs {
+
+    @Inject
+    PartnerApi partner;
+
+    @Bulkhead(name = "feature-exports", maxConcurrent = 1) // one export at a time
+    @Timeout("5s")                                         // and never longer than 5 s in the slot
+    public String export(String id) {
+        return partner.get("/exports/" + id);
+    }
+}
+```
+
+One export runs at a time, and another one gets a 503 at once. The timeout is outside the bulkhead (the default order), so it bounds the time in the slot: after five seconds it interrupts the worker thread, the export answers 504, and the slot is free for the next one.
+
+From the defaults up: [Bulkhead](../policies/bulkhead.md#simple-to-complete). Step by step: [Combining policies](combining.md#bulkhead).
 
 ### Adaptive limit :id=feature-adaptive-limit
 
@@ -143,6 +240,28 @@ fills the limit needs to know it, so pin it in the `%test` profile:
 
 The Dev UI card shows the current limit while you load the application in dev mode ([Dev UI](quarkus-observability.md#dev-ui)). Attributes:
 [Adaptive limit](../policies/adaptive-limit.md).
+
+**Combined.** A geocoding service whose capacity changes, called with retries.
+
+<!-- snippet: quarkus-feature-adaptive-limit-combined -->
+```java
+@ApplicationScoped
+public class GeoLookup {
+
+    @Inject
+    PartnerApi partner;
+
+    @Retry(name = "feature-geo", maxAttempts = 3, delay = "100ms", abortOn = AdaptiveLimitFullException.class)
+    @AdaptiveLimit(name = "feature-geo", maxLimit = 50)
+    public String locate(String address) {
+        return partner.get("/geo/" + address);
+    }
+}
+```
+
+A failure of the service is retried; a rejection by the limit is not, because `abortOn` lists `AdaptiveLimitFullException`: retrying a call the limit has just shed would add the load it is shedding. The rejection becomes a 503 with the mapper.
+
+From the defaults up: [Adaptive limit](../policies/adaptive-limit.md#simple-to-complete). Step by step: [Combining policies](combining.md#adaptive-limit).
 
 ### Timeout :id=feature-timeout
 
@@ -195,6 +314,28 @@ public CompletionStage<String> week(@PathParam("city") String city) { // a stage
 Without a fallback, the [mapper](#feature-rejections) turns the timeout into a 504. Attributes:
 [Timeout](../policies/timeout.md).
 
+**Combined.** Parcel tracking, where an error is worth another attempt but a slow answer is not.
+
+<!-- snippet: quarkus-feature-timeout-combined -->
+```java
+@ApplicationScoped
+public class ParcelTracking {
+
+    @Inject
+    PartnerApi partner;
+
+    @Retry(name = "feature-tracking", maxAttempts = 3, delay = "100ms", abortOn = CallTimeoutException.class)
+    @Timeout("2s")
+    public String track(String parcel) {
+        return partner.get("/tracking/" + parcel);
+    }
+}
+```
+
+Failures are retried. A timeout ends the call at once, a 504 with the mapper, because the retry is around the timeout and `abortOn` lists `CallTimeoutException`. The combined retry above does the opposite and retries its timeouts.
+
+From the defaults up: [Timeout](../policies/timeout.md#simple-to-complete). Step by step: [Combining policies](combining.md#timeout).
+
 ### Hedge :id=feature-hedge
 
 <!-- snippet: quarkus-feature-hedge -->
@@ -218,6 +359,33 @@ request twice. Later attempts start on a new virtual thread, without the caller'
 `@RequestScoped` beans inside the method; a [`ContextPropagator`](async.md#context) bean carries the MDC and other
 thread-locals there. SmallRye Fault Tolerance has no hedging. Attributes:
 [Hedge](../policies/hedge.md).
+
+**Combined.** A price read from replicas, with a list price when none of them answers.
+
+<!-- snippet: quarkus-feature-hedge-combined -->
+```java
+@ApplicationScoped
+public class PriceQuotes {
+
+    @Inject
+    PartnerApi partner;
+
+    @Hedge(name = "feature-prices", delay = "100ms")
+    @Timeout("1s")                          // per attempt: fails the stage, blocks nothing
+    @Fallback(method = "listPrice")
+    public CompletableFuture<String> price(String sku) {
+        return partner.getAsync("/prices/" + sku);
+    }
+
+    String listPrice(String sku, Exception failure) {
+        return sku + ": list price";
+    }
+}
+```
+
+The timeout is inside the hedge, so each attempt gets its own second, and an attempt that never completes fails its stage without blocking anything. When every attempt has failed, the fallback answers with the list price: for a method that returns a `CompletableFuture`, the fallback may return the plain value.
+
+From the defaults up: [Hedge](../policies/hedge.md#simple-to-complete). Step by step: [Combining policies](combining.md#hedge).
 
 ### Fallback :id=feature-fallback
 
@@ -245,6 +413,32 @@ because the generated subclass calls it; its exception parameter chooses the fai
 so `Error`s propagate). It also answers rejections, such as an open breaker, which is usually what you want for a
 page fragment. It replaces SmallRye's `@Fallback(fallbackMethod = …)` ([comparison](quarkus.md#smallrye)). Attributes:
 [Fallback](../policies/fallback.md).
+
+**Combined.** Product reviews, where an empty section is better than an error, but only once another attempt has not helped.
+
+<!-- snippet: quarkus-feature-fallback-combined -->
+```java
+@ApplicationScoped
+public class Reviews {
+
+    @Inject
+    PartnerApi partner;
+
+    @Fallback(method = "noReviewsYet")       // after the last attempt, not after the first failure
+    @Retry(name = "feature-reviews", maxAttempts = 2, delay = "100ms")
+    public String forProduct(String sku) {
+        return partner.get("/reviews/" + sku);
+    }
+
+    String noReviewsYet(String sku, Exception failure) {
+        return sku + ": no reviews yet";
+    }
+}
+```
+
+The fallback is outermost, so it answers after the retry's last attempt: one failure is retried and the real reviews come back; two failures give the fallback's answer.
+
+From the defaults up: [Fallback](../policies/fallback.md#simple-to-complete). Step by step: [Combining policies](combining.md#fallback).
 
 ### Combining and ordering :id=feature-combining
 

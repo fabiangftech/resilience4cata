@@ -9,7 +9,7 @@ Each policy below is shown on a bean as a Micronaut application would write it: 
 `@ResilientBean` ([annotated interfaces](micronaut-beans.md#interfaces)). Instance ids are tuned in `application.yml` under
 `resilience4cata.instances.<id>` ([configuration](micronaut-configuration.md#configuration)), and every instance shows up in the metrics, the
 health indicator and the `/resilience4cata` endpoint ([management](micronaut-observability.md#management)). The policy pages have the full list
-of attributes. `RemoteApi` in the snippets stands for your HTTP client.
+of attributes. `RemoteApi` in the snippets stands for your HTTP client. Each section shows the policy on its own, with its YAML where it has one, and then combined with the policies it is usually used with.
 
 ### Retry :id=feature-retry
 
@@ -53,6 +53,34 @@ resilience4cata:
 Do not put `@Transactional` on the same method of an annotated class: Micronaut's transaction would wrap every
 attempt, so the startup fails with [`R4C-MN-005`](../errors.md#r4c-mn-005). Move the transaction to the bean that the
 retried method calls, or declare the retry on an interface ([annotated classes](micronaut-beans.md#classes)).
+
+**Combined.** A stock lookup through Micronaut's HTTP client, which can lose the connection or hang.
+
+<!-- snippet: micronaut-feature-retry-combined -->
+```java
+@Singleton
+public class InventoryService {
+
+    private final RemoteApi inventory;
+
+    public InventoryService(RemoteApi inventory) {
+        this.inventory = inventory;
+    }
+
+    // no response (connection refused, reset) or no answer in time: try again; an HTTP error response: do not
+    @Retry(name = "inventory", maxAttempts = 3, delay = "200ms",
+            retryOn = {HttpClientException.class, CallTimeoutException.class},
+            abortOn = HttpClientResponseException.class)
+    @Timeout("1s") // per attempt
+    public String stock(String sku) {
+        return inventory.get("/stock/" + sku);
+    }
+}
+```
+
+`HttpClientResponseException` is a subclass of `HttpClientException`, and `abortOn` wins over `retryOn`: an error response such as a 404 is not repeated, while a refused or reset connection is. The timeout is inside the retry, so each attempt gets its own second, and `CallTimeoutException`, which is not an `HttpClientException`, is listed in `retryOn` so that an attempt that hangs is tried again. To retry some statuses, such as a 503, use a [classifier](classifiers.md).
+
+From the defaults up: [Retry](../policies/retry.md#simple-to-complete). Step by step: [Combining policies](combining.md#retry).
 
 ### Circuit breaker :id=feature-circuit-breaker
 
@@ -106,6 +134,36 @@ resilience4cata:
 lists it and stays UP while it is open, unless `payments` is in `resilience4cata.micronaut.health.down-when-open`; the
 gauge `r4c.circuitbreaker.state` and the counter `r4c.circuitbreaker.transitions` follow it ([management](micronaut-observability.md#management)).
 
+**Combined.** A warehouse service that is down now and then, with a retry in front and an answer for when the breaker is open.
+
+<!-- snippet: micronaut-feature-circuit-breaker-combined -->
+```java
+@Singleton
+public class StockService {
+
+    private final RemoteApi warehouse;
+
+    public StockService(RemoteApi warehouse) {
+        this.warehouse = warehouse;
+    }
+
+    @Fallback(method = "unknownStock")
+    @Retry(maxAttempts = 2, delay = "100ms")
+    @CircuitBreaker(name = "warehouse", windowSize = 10, minimumCalls = 4) // records every attempt
+    public String level(String sku) {
+        return warehouse.get("/levels/" + sku);
+    }
+
+    protected String unknownStock(String sku, CallNotPermittedException open) { // only while the breaker is open
+        return "unknown";
+    }
+}
+```
+
+The breaker is inside the retry, so it records every attempt: with the service down, the second call's two attempts are the third and fourth failures, and the breaker opens. From then on the fallback answers "unknown" without calling the service. It takes only `CallNotPermittedException`, so while the breaker is closed a failure still reaches the caller.
+
+From the defaults up: [Circuit breaker](../policies/circuit-breaker.md#simple-to-complete). Step by step: [Combining policies](combining.md#circuit-breaker).
+
 ### Rate limiter :id=feature-rate-limiter
 
 A rate limiter on a singleton bean is one quota for the whole application instance: every request, controller and job
@@ -136,6 +194,31 @@ The quota is per JVM: with three replicas of the service, the provider sees up t
 `permits` by the number of replicas in each environment's `application-<environment>.yml`
 (`resilience4cata.instances.geocoding.rate-limiter.permits`).
 
+**Combined.** A push provider that fails now and then, with a quota of three calls per second.
+
+<!-- snippet: micronaut-feature-rate-limiter-combined -->
+```java
+@Singleton
+public class NotificationService {
+
+    private final RemoteApi provider;
+
+    public NotificationService(RemoteApi provider) {
+        this.provider = provider;
+    }
+
+    @Retry(maxAttempts = 2, delay = "100ms", abortOn = RateLimitExceededException.class) // over the quota: final
+    @RateLimiter(name = "notifications", permits = 3, period = "1s") // inside the retry: every attempt takes a permit
+    public String push(String device) {
+        return provider.get("/push/" + device);
+    }
+}
+```
+
+The limiter is inside the retry, so every attempt takes a permit, retries included: a call that needed two attempts used two of the three. A call over the quota fails at once with `RateLimitExceededException`, and `abortOn` keeps the retry from trying again after its delay. Through a controller it becomes a 429 ([below](#feature-rejections)).
+
+From the defaults up: [Rate limiter](../policies/rate-limiter.md#simple-to-complete). Step by step: [Combining policies](combining.md#rate-limiter).
+
 ### Bulkhead :id=feature-bulkhead
 
 A bulkhead caps how many requests are inside a slow dependency at the same time, so that it cannot take every thread
@@ -161,6 +244,31 @@ public class ReportService {
     }
 }
 ```
+
+**Combined.** A storage service behind both a bulkhead and a breaker, with one name for both.
+
+<!-- snippet: micronaut-feature-bulkhead-combined -->
+```java
+@Singleton
+public class ExportService {
+
+    private final RemoteApi storage;
+
+    public ExportService(RemoteApi storage) {
+        this.storage = storage;
+    }
+
+    @CircuitBreaker(name = "exports", windowSize = 10, minimumCalls = 5) // counts the storage's failures...
+    @Bulkhead(name = "exports", maxConcurrent = 2)                     // ...never a full bulkhead
+    public String upload(String file) {
+        return storage.get("/uploads/" + file);
+    }
+}
+```
+
+The breaker is outside the bulkhead and never records a `BulkheadFullException`: a burst that fills the two slots is your own load and does not open it, while failures of the storage do. With one `name`, both policies are tuned under `resilience4cata.instances.exports`.
+
+From the defaults up: [Bulkhead](../policies/bulkhead.md#simple-to-complete). Step by step: [Combining policies](combining.md#bulkhead).
 
 ### Adaptive limit :id=feature-adaptive-limit
 
@@ -202,6 +310,36 @@ public class HttpSearchClient implements SearchClient {
 A Micronaut declarative `@Client` interface can carry the policies itself
 ([Declarative HTTP clients](micronaut-beans.md#declarative-clients)).
 
+**Combined.** Search suggestions, where an empty list is better than an error when the service is saturated.
+
+<!-- snippet: micronaut-feature-adaptive-limit-combined -->
+```java
+@Singleton
+public class SuggestionService {
+
+    private final RemoteApi suggester;
+
+    public SuggestionService(RemoteApi suggester) {
+        this.suggester = suggester;
+    }
+
+    @AdaptiveLimit(name = "suggestions", initialLimit = 2, maxLimit = 50)
+    @Timeout("300ms")
+    @Fallback(method = "noSuggestions")
+    public CompletableFuture<List<String>> suggest(String prefix) {
+        return suggester.getAsync("/suggest/" + prefix).thenApply(List::of);
+    }
+
+    protected CompletableFuture<List<String>> noSuggestions(String prefix, AdaptiveLimitFullException overloaded) {
+        return CompletableFuture.completedFuture(List.of()); // over the limit: an empty list, at once
+    }
+}
+```
+
+A call over the current limit gets the fallback's empty list at once, without reaching the service, and the calls in flight go on. The timeout inside the limit tells it when the service is overloaded. The fallback takes only `AdaptiveLimitFullException`: other failures are not its business.
+
+From the defaults up: [Adaptive limit](../policies/adaptive-limit.md#simple-to-complete). Step by step: [Combining policies](combining.md#adaptive-limit).
+
 ### Timeout :id=feature-timeout
 
 A synchronous `@Timeout` interrupts the calling thread when the call runs too long. In a controller that thread must be
@@ -241,6 +379,32 @@ public class PricingService {
 A timeout has no `name`: its instance id is `<type>#<method>(<parameter types>)`, written in double quotes inside YAML
 keys ([configuration](micronaut-configuration.md#configuration)).
 
+**Combined.** A weather service: two tries at most, each one bounded, and a total that the compiler checks.
+
+<!-- snippet: micronaut-feature-timeout-combined -->
+```java
+@Singleton
+public class ForecastService {
+
+    private final RemoteApi weather;
+
+    public ForecastService(RemoteApi weather) {
+        this.weather = weather;
+    }
+
+    @TimeBudget("3s")                         // 2 × 1s + a wait of 500ms = 2.5s: checked when it compiles
+    @Retry(maxAttempts = 2, delay = "500ms")
+    @Timeout("1s")                            // per attempt
+    public String forecast(String city) {
+        return weather.get("/forecast/" + city);
+    }
+}
+```
+
+The timeout is inside the retry, so each attempt gets its own second, and the default `retryOn` (`Exception`) retries a `CallTimeoutException`: a service that hangs costs two cut attempts, then the caller gets the `CallTimeoutException`. `@TimeBudget` adds up the worst case when the class compiles, and again with the YAML values when the bean is created ([time budget](../policies/README.md#time-budget)).
+
+From the defaults up: [Timeout](../policies/timeout.md#simple-to-complete). Step by step: [Combining policies](combining.md#timeout).
+
 ### Hedge :id=feature-hedge
 
 `@Hedge` needs an asynchronous method and an idempotent call: when the first attempt has no answer after `delay`, it
@@ -266,6 +430,36 @@ public class QuoteService {
     }
 }
 ```
+
+**Combined.** Fares read from replicas, behind a breaker.
+
+<!-- snippet: micronaut-feature-hedge-combined -->
+```java
+@Singleton
+public class FareService {
+
+    private final RemoteApi replicas;
+
+    public FareService(RemoteApi replicas) {
+        this.replicas = replicas;
+    }
+
+    @Hedge(delay = "100ms")
+    @CircuitBreaker(name = "fares") // each attempt, the hedge included, goes through the breaker
+    @Fallback(method = "faresPaused")
+    public CompletableFuture<String> fare(String route) {
+        return replicas.getAsync("/fares/" + route);
+    }
+
+    protected CompletableFuture<String> faresPaused(String route, CallNotPermittedException open) {
+        return CompletableFuture.completedFuture("fares are paused");
+    }
+}
+```
+
+The breaker is inside the hedge, so every attempt, the hedged one included, goes through it. While it is open, no replica is called and the fallback answers.
+
+From the defaults up: [Hedge](../policies/hedge.md#simple-to-complete). Step by step: [Combining policies](combining.md#hedge).
 
 ### Fallback :id=feature-fallback
 
@@ -302,6 +496,40 @@ public class RecommendationService {
     }
 }
 ```
+
+**Combined.** A profile service that is sometimes slow and sometimes down, with a different answer for each.
+
+<!-- snippet: micronaut-feature-fallback-combined -->
+```java
+@Singleton
+public class ProfileService {
+
+    private final RemoteApi profiles;
+
+    public ProfileService(RemoteApi profiles) {
+        this.profiles = profiles;
+    }
+
+    @Fallback(method = "degraded")
+    @CircuitBreaker(name = "profiles")
+    @Timeout("1s")
+    public String profile(String user) {
+        return profiles.get("/profiles/" + user);
+    }
+
+    protected String degraded(String user, CallTimeoutException slow) {
+        return "basic profile of " + user;        // the service is slow: a smaller answer
+    }
+
+    protected String degraded(String user, CallNotPermittedException open) {
+        return "profiles are paused";             // the breaker is open: say so
+    }
+}
+```
+
+The overloads choose by exception type: a `CallTimeoutException` gets a smaller answer, and a `CallNotPermittedException` says that the service is paused. No overload takes any other failure, such as an I/O error, so it reaches the caller.
+
+From the defaults up: [Fallback](../policies/fallback.md#simple-to-complete). Step by step: [Combining policies](combining.md#fallback).
 
 ### Combining and ordering :id=feature-combining
 

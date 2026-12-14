@@ -50,6 +50,30 @@ public class FeatureResource {
     TaxRates taxes;
 
     @Inject
+    FxQuotes fx;
+
+    @Inject
+    DeliveryEstimates delivery;
+
+    @Inject
+    PushNotifications push;
+
+    @Inject
+    ExportJobs exports;
+
+    @Inject
+    GeoLookup geo;
+
+    @Inject
+    ParcelTracking tracking;
+
+    @Inject
+    PriceQuotes prices;
+
+    @Inject
+    Reviews reviews;
+
+    @Inject
     PartnerApi partner;
 
     @GET
@@ -124,6 +148,54 @@ public class FeatureResource {
     @Path("/taxes/{country}")
     public String tax(@PathParam("country") String country) {
         return taxes.rate(country);
+    }
+
+    @GET
+    @Path("/fx/{pair}")
+    public String fx(@PathParam("pair") String pair) {
+        return fx.quote(pair);
+    }
+
+    @GET
+    @Path("/delivery/{zip}")
+    public String delivery(@PathParam("zip") String zip) {
+        return delivery.estimate(zip);
+    }
+
+    @POST
+    @Path("/push/{device}")
+    public String push(@PathParam("device") String device) {
+        return push.push(device);
+    }
+
+    @POST
+    @Path("/exports/{id}")
+    public String export(@PathParam("id") String id) {
+        return exports.export(id);
+    }
+
+    @GET
+    @Path("/geo/{address}")
+    public String geo(@PathParam("address") String address) {
+        return geo.locate(address);
+    }
+
+    @GET
+    @Path("/tracking/{parcel}")
+    public String tracking(@PathParam("parcel") String parcel) {
+        return tracking.track(parcel);
+    }
+
+    @GET
+    @Path("/prices/{sku}")
+    public CompletionStage<String> price(@PathParam("sku") String sku) {
+        return prices.price(sku);
+    }
+
+    @GET
+    @Path("/reviews/{sku}")
+    public String reviews(@PathParam("sku") String sku) {
+        return reviews.forProduct(sku);
     }
 
     @POST

@@ -9,7 +9,7 @@ operadores ajustam no `application.yml`, sob `resilience4cata.instances.<name>`.
 anotação (a menos que a anotação diga `locked = true`), então a anotação guarda defaults sensatos e o YAML o que muda
 por ambiente; [configuração](spring-configuration.md#configuration) explica as chaves, os ids e a precedência, e a página de cada policy
 lista todos os seus atributos. Todo este código roda nos testes do módulo, numa única aplicação Spring MVC com o YAML
-mostrado.
+mostrado. Em cada seção a política vai da anotação, ao seu YAML, a combinada com as políticas com que costuma ser usada.
 
 ### Retry :id=feature-retry
 
@@ -50,6 +50,22 @@ resilience4cata:
         max-attempts: 4      # beats the annotation's 3
         delay: 500ms
 ```
+
+**Combinada.** O endpoint de rastreio de uma transportadora que às vezes trava em vez de falhar.
+
+<!-- snippet: spring-feature-retry-combined -->
+```java
+@Retry(name = "tracking", maxAttempts = 3, delay = "200ms",
+        retryOn = {ResourceAccessException.class, HttpServerErrorException.class, CallTimeoutException.class})
+@Timeout("1s")   // per attempt: a hung attempt is cut and the next one starts
+public String track(String parcelId) {
+    return carrier.track(parcelId);
+}
+```
+
+O timeout fica dentro do retry, então cada tentativa tem seu próprio segundo: uma tentativa travada é interrompida, falha com `CallTimeoutException` e, como ele está em `retryOn`, a próxima tentativa começa. Um 4xx continua sem ser repetido.
+
+A partir dos valores padrão: [Retry](../policies/retry.md#simple-to-complete). Passo a passo: [Combinar políticas](combining.md#timeout).
 
 ### Circuit breaker :id=feature-circuit-breaker
 
@@ -92,6 +108,33 @@ resilience4cata:
         half-open-calls: 2
 ```
 
+**Combinada.** Uma API de armazém que derruba conexões de vez em quando, e às vezes fica fora por minutos.
+
+<!-- snippet: spring-feature-circuit-breaker-combined -->
+```java
+@Retry(name = "warehouse", maxAttempts = 2, delay = "100ms", retryOn = ResourceAccessException.class)
+@CircuitBreaker(name = "warehouse")   // inside the retry: it records every attempt
+public int available(String sku) {
+    return warehouse.available(sku);
+}
+```
+
+<!-- snippet: spring-feature-circuit-breaker-combined-yaml -->
+```yaml
+resilience4cata:
+  instances:
+    warehouse:               # one name: the retry and the breaker keys sit together
+      retry.max-attempts: 2
+      circuit-breaker:
+        window-size: 10
+        minimum-calls: 4
+        wait-in-open: 20s
+```
+
+O breaker fica dentro do retry, então registra cada tentativa. Com `minimum-calls: 4` do YAML, duas chamadas falhas de duas tentativas cada o abrem. A chamada seguinte falha na hora com `CallNotPermittedException`, que um retry nunca repete, sem chegar ao cliente. As duas políticas se chamam `warehouse`, então suas chaves ficam sob uma única entrada.
+
+A partir dos valores padrão: [Circuit breaker](../policies/circuit-breaker.md#simple-to-complete). Passo a passo: [Combinar políticas](combining.md#circuit-breaker).
+
 ### Rate limiter :id=feature-rate-limiter
 
 Um rate limiter mantém a aplicação dentro de uma cota, como as chamadas por segundo que a API de um parceiro permite.
@@ -130,6 +173,21 @@ resilience4cata:
         max-wait: 0s         # over the quota: rejected at once, no request thread held
 ```
 
+**Combinada.** Um CRM que permite poucas chamadas por segundo (`rate-limiter.permits` sob `resilience4cata.instances.crm`) e responde 503 de vez em quando.
+
+<!-- snippet: spring-feature-rate-limiter-combined -->
+```java
+@Retry(name = "crm", maxAttempts = 2, delay = "100ms", retryOn = HttpServerErrorException.class)
+@RateLimiter(name = "crm")   // inside the retry: every attempt takes a permit
+public String contact(String id) {
+    return crm.contact(id);
+}
+```
+
+O limiter fica dentro do retry, então cada tentativa pega uma permissão: uma chamada repetida depois de um 503 usa duas. Uma chamada acima da cota falha com `RateLimitExceededException`, que não está em `retryOn`, então não é repetida; atrás de um controller, [`ResilienceErrors`](#feature-rejections) a transforma em um 429.
+
+A partir dos valores padrão: [Rate limiter](../policies/rate-limiter.md#simple-to-complete). Passo a passo: [Combinar políticas](combining.md#rate-limiter).
+
 ### Bulkhead :id=feature-bulkhead
 
 Um bulkhead limita as chamadas que rodam ao mesmo tempo num método, para que uma dependência lenta não tome todas as
@@ -165,6 +223,26 @@ resilience4cata:
         max-concurrent: 2
         max-wait: 0s
 ```
+
+**Combinada.** Uma exportação que gera um arquivo grande: no máximo duas ao mesmo tempo, e nenhuma por mais de dez segundos.
+
+<!-- snippet: spring-feature-bulkhead-combined -->
+```java
+@Bulkhead(name = "exports", maxConcurrent = 2)
+@Timeout("10s")                      // outside the bulkhead: a slot is held only while the export runs
+@Fallback(method = "exportLater")
+public String export(String id) {
+    return exports.export(id);
+}
+
+protected String exportLater(String id, BulkheadFullException full) {
+    return "export " + id + " queued";   // only when both slots are taken
+}
+```
+
+O timeout fica fora do bulkhead (a ordem padrão), então uma vaga é ocupada só enquanto a exportação roda. Uma terceira exportação enquanto duas rodam recebe o fallback, que recebe só `BulkheadFullException`: um timeout continua chegando a quem chama como `CallTimeoutException`.
+
+A partir dos valores padrão: [Bulkhead](../policies/bulkhead.md#simple-to-complete). Passo a passo: [Combinar políticas](combining.md#bulkhead).
 
 ### Adaptive limit :id=feature-adaptive-limit
 
@@ -203,6 +281,26 @@ resilience4cata:
         min-limit: 2
         max-limit: 64
 ```
+
+**Combinada.** Uma busca de produtos num índice compartilhado, onde uma página vazia é melhor que um erro.
+
+<!-- snippet: spring-feature-adaptive-limit-combined -->
+```java
+@AdaptiveLimit(name = "product-search")
+@Timeout("500ms")                    // inside the limit: a timeout is a drop that lowers it
+@Fallback(method = "emptyPage")
+public List<String> search(String query) {
+    return index.search(query);
+}
+
+protected List<String> emptyPage(String query, AdaptiveLimitFullException overloaded) {
+    return List.of();                // an empty page instead of a 503
+}
+```
+
+O timeout fica dentro do limite, então uma busca mais lenta que 500 ms conta como descarte e baixa o limite (`dropOn` inclui `CallTimeoutException` por padrão). Uma busca acima do limite atual é rejeitada na hora, e o fallback devolve uma página vazia em vez do 503 de [`ResilienceErrors`](#feature-rejections).
+
+A partir dos valores padrão: [Adaptive limit](../policies/adaptive-limit.md#simple-to-complete). Passo a passo: [Combinar políticas](combining.md#adaptive-limit).
 
 ### Timeout :id=feature-timeout
 
@@ -254,6 +352,23 @@ resilience4cata:
       timeout.value: 3s
 ```
 
+**Combinada.** Um serviço de impostos que às vezes trava, chamado de um request que precisa responder em três segundos.
+
+<!-- snippet: spring-feature-timeout-combined -->
+```java
+@TimeBudget("3s")                    // 2 × 1s + a wait of 200ms = 2.2s: checked when you compile
+@Retry(name = "tax", maxAttempts = 2, delay = "200ms",
+        retryOn = {ResourceAccessException.class, CallTimeoutException.class})
+@Timeout("1s")
+public String rate(String region) {
+    return taxes.rate(region);
+}
+```
+
+O timeout fica dentro do retry, então cada tentativa tem seu próprio segundo e uma tentativa travada é repetida. `@TimeBudget` soma o pior caso, 2 × 1 s mais a espera de 200 ms, na compilação, e de novo com os valores do YAML quando o bean é criado ([orçamento de tempo](../policies/README.md#time-budget)).
+
+A partir dos valores padrão: [Timeout](../policies/timeout.md#simple-to-complete). Passo a passo: [Combinar políticas](combining.md#timeout).
+
 ### Hedge :id=feature-hedge
 
 Hedge é para leituras idempotentes de réplicas cujas respostas mais lentas demoram muito mais que as normais: quando a
@@ -289,6 +404,26 @@ resilience4cata:
       hedge.delay: 80ms      # about the replicas' p95 latency
 ```
 
+**Combinada.** Um nível de estoque lido de duas réplicas, com um teto por tentativa e uma resposta quando ambas falham.
+
+<!-- snippet: spring-feature-hedge-combined -->
+```java
+@Hedge(name = "stock-levels", delay = "50ms")
+@Timeout("300ms")                    // per attempt: the hedge's second attempt gets its own 300 ms
+@Fallback(method = "unknownLevel")
+public CompletableFuture<Integer> level(String sku) {
+    return replicas.level(sku);
+}
+
+protected Integer unknownLevel(String sku, Exception failure) {
+    return -1;                       // both attempts failed or timed out
+}
+```
+
+O timeout fica dentro do hedge, então cada tentativa tem seus próprios 300 ms: a segunda, iniciada 50 ms depois da primeira, expira 50 ms depois dela. Vence a primeira tentativa que responder; quando ambas falharam ou expiraram, o fallback responde `-1`.
+
+A partir dos valores padrão: [Hedge](../policies/hedge.md#simple-to-complete). Passo a passo: [Combinar políticas](combining.md#hedge).
+
 ### Fallback :id=feature-fallback
 
 O fallback é a camada mais externa, então vê o resultado final: a última falha quando os retries desistem, e cada
@@ -322,6 +457,25 @@ public class RecommendationService {
     }
 }
 ```
+
+**Combinada.** Um serviço de perfis que derruba conexões de vez em quando, onde um perfil de visitante é uma boa resposta e um 4xx é um bug.
+
+<!-- snippet: spring-feature-fallback-combined -->
+```java
+@Fallback(method = "guestProfile", skipOn = HttpClientErrorException.class)
+@Retry(name = "profiles", maxAttempts = 3, delay = "100ms", retryOn = ResourceAccessException.class)
+public String profile(String userId) {
+    return profiles.profile(userId);
+}
+
+protected String guestProfile(String userId, Exception lastFailure) {
+    return "guest profile";          // after the last attempt, with its failure
+}
+```
+
+O fallback é a camada mais externa, então roda quando as repetições desistem, com a última falha. Um 4xx não está em `retryOn`, então não é repetido, e `skipOn` o deixa passar pelo fallback até quem chama.
+
+A partir dos valores padrão: [Fallback](../policies/fallback.md#simple-to-complete). Passo a passo: [Combinar políticas](combining.md#fallback).
 
 ### Combinando e ordenando :id=feature-combining
 

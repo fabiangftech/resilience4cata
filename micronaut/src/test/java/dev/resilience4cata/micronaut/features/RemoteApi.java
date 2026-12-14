@@ -13,6 +13,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -32,6 +33,7 @@ public class RemoteApi {
     private final Semaphore entered = new Semaphore(0);
     private final List<CompletableFuture<String>> pending = new CopyOnWriteArrayList<>();
     private volatile @Nullable Duration delay;
+    private volatile Function<String, RuntimeException> failure = RemoteApi::badGateway;
     private volatile boolean holding;
     private volatile CountDownLatch release = new CountDownLatch(1);
 
@@ -63,7 +65,7 @@ public class RemoteApi {
             }
         }
         if (failures.getAndUpdate(n -> Math.max(0, n - 1)) > 0) {
-            throw new UncheckedIOException(new IOException(path + ": 502 Bad Gateway"));
+            throw failure.apply(path);
         }
         return path + " ok";
     }
@@ -85,6 +87,16 @@ public class RemoteApi {
 
     void fail(int count) {
         failures.set(count);
+    }
+
+    /** Fails the next {@code count} calls with what {@code failure} makes of the path. */
+    void fail(int count, Function<String, RuntimeException> failure) {
+        this.failure = failure;
+        failures.set(count);
+    }
+
+    private static RuntimeException badGateway(String path) {
+        return new UncheckedIOException(new IOException(path + ": 502 Bad Gateway"));
     }
 
     void delay(@Nullable Duration wait) {
@@ -124,6 +136,7 @@ public class RemoteApi {
         release();
         entered.drainPermits();
         failures.set(0);
+        failure = RemoteApi::badGateway;
         calls.set(0);
         pendingNext.set(0);
         delay = null;
