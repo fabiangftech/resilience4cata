@@ -77,16 +77,18 @@ O método gerado é um loop simples em volta da sua chamada. Nada é alocado e n
 
 ```mermaid
 flowchart TD
-    attempt["Chama o método"] --> threw{"Lançou exceção?"}
+    attempt["Chama o método"] --> threw{{"Lançou exceção?"}}
     threw -- não --> done["Retorna o resultado"]
-    threw -- sim --> retryable{"Pode repetir?<br/>em retryOn, fora de abortOn, não é um breaker aberto,<br/>restam tentativas, thread não interrompida"}
+    threw -- sim --> retryable{{"Pode repetir?<br/>em retryOn, fora de abortOn, não é um breaker aberto,<br/>restam tentativas, thread não interrompida"}}
     retryable -- não --> fail["Relança a última falha<br/>(ou roda o fallback)"]
     retryable -- sim --> delay["Calcula o delay:<br/>backoff, limitado a maxDelay, depois jitter"]
-    delay --> budget{"maxDuration definido e<br/>decorrido + delay > maxDuration?"}
+    delay --> budget{{"maxDuration definido e<br/>decorrido + delay > maxDuration?"}}
     budget -- sim --> fail
-    budget -- não --> retryBudget{"Retry budget definido<br/>e esgotado?"}
+    budget -- não --> retryBudget{{"Retry budget definido<br/>e esgotado?"}}
     retryBudget -- sim --> fail
     retryBudget -- não --> sleep["Espera o delay"] --> attempt
+    class done closed
+    class fail open
 ```
 
 - **O que é repetido.** Uma exceção que é instância de um tipo de `retryOn` (padrão: `Exception`) e de nenhum tipo de `abortOn` (padrão: nenhum). `abortOn` vence `retryOn`. Uma `CallNotPermittedException` (um circuit breaker aberto) nunca é repetida, digam o que disserem as listas. Qualquer outra coisa é relançada na hora, então `Error`s (`OutOfMemoryError`, `AssertionError`, …) nunca são repetidos por padrão. Um método que retorna normalmente nunca é repetido, a menos que um [classifier](../guides/classifiers.md) diga que o resultado dele é uma falha.

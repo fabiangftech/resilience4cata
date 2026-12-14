@@ -60,16 +60,18 @@ public final class SearchClient$Resilient implements SearchClient {
 
 ```mermaid
 flowchart TD
-    arrives["调用到达"] --> free{"正在运行的调用<br/>少于当前上限？"}
+    arrives["调用到达"] --> free{{"正在运行的调用<br/>少于当前上限？"}}
     free -- 否 --> reject["AdaptiveLimitFullException<br/>（方法未被调用）"]
     free -- 是 --> run["占用一个槽位，记下时间，<br/>运行方法"]
-    run --> outcome{"如何结束？"}
+    run --> outcome{{"如何结束？"}}
     outcome -- "正常返回" --> sample["释放槽位，<br/>把延迟加入窗口"]
     outcome -- "以 dropOn 中的失败结束" --> drop["释放槽位，<br/>把延迟作为丢弃（drop）加入"]
     outcome -- "其他任何失败" --> ignore["仅释放槽位"]
-    sample --> over{"窗口结束且<br/>调用数足够？"}
+    sample --> over{{"窗口结束且<br/>调用数足够？"}}
     drop --> over
     over -- 是 --> recompute["重新计算上限"]:::signal
+    class run closed
+    class reject open
 ```
 
 - **槽位。** 调用在运行前占用一个槽位，返回或抛出异常时归还。同一时刻最多有*当前上限*个调用持有槽位。上限从 `initialLimit` 开始，始终保持在 `minLimit` 与 `maxLimit` 之间。

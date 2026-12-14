@@ -70,22 +70,22 @@ This breaker looks at the last 10 calls. Once it has seen 10, it opens when 50% 
 
 ## How it behaves
 
-```mermaid
-stateDiagram-v2
-    [*] --> CLOSED
-    CLOSED --> OPEN: failure rate or slow-call rate ≥ threshold<br/>(after minimumCalls)
-    OPEN --> HALF_OPEN: first call after waitInOpen
-    HALF_OPEN --> CLOSED: all probes done,<br/>rates below the thresholds
-    HALF_OPEN --> OPEN: all probes done, rate ≥ threshold,<br/>or maxWaitInHalfOpen passed
-    CLOSED --> FORCED_OPEN: forceOpen()
-    OPEN --> FORCED_OPEN: forceOpen()
-    HALF_OPEN --> FORCED_OPEN: forceOpen()
-    CLOSED --> DISABLED: disable()
-    OPEN --> DISABLED: disable()
-    HALF_OPEN --> DISABLED: disable()
-    FORCED_OPEN --> CLOSED: reset()
-    DISABLED --> CLOSED: reset()
-```
+<figure class="r4c-states" role="img" aria-label="CLOSED → OPEN: failure rate or slow-call rate ≥ threshold (after minimumCalls); OPEN → HALF_OPEN: first call after waitInOpen; HALF_OPEN → CLOSED: all probes done, rates below the thresholds; HALF_OPEN → OPEN: all probes done, rate ≥ threshold, or maxWaitInHalfOpen passed; from any state: forceOpen() → FORCED_OPEN, disable() → DISABLED; reset() → CLOSED">
+<div class="cb-main">
+<div class="cb-loop cb-loop--up"><span>all probes done, rate ≥ threshold,<br>or maxWaitInHalfOpen passed</span></div>
+<div class="cb-state cb-closed"><i></i><b>CLOSED</b></div>
+<div class="cb-edge"><span>failure rate or slow-call rate ≥ threshold<br>(after minimumCalls)</span></div>
+<div class="cb-state cb-open"><i></i><b>OPEN</b></div>
+<div class="cb-edge"><span>first call after waitInOpen</span></div>
+<div class="cb-state cb-half"><i></i><b>HALF_OPEN</b></div>
+<div class="cb-loop cb-loop--down"><span>all probes done,<br>rates below the thresholds</span></div>
+</div>
+<div class="cb-manual">
+<div class="cb-state cb-forced"><i></i><b>FORCED_OPEN</b><small><code>forceOpen()</code> from any state</small></div>
+<div class="cb-state cb-disabled"><i></i><b>DISABLED</b><small><code>disable()</code> from any state</small></div>
+<p class="cb-reset"><code>reset()</code> → CLOSED</p>
+</div>
+</figure>
 
 - **Closed.** Calls go through and their outcomes go into a sliding window. With `COUNT` (the default) the window holds the last `windowSize` calls; with `TIME` it holds the calls of the last `windowDuration`, in one-second buckets.
 - **What counts as a failure.** A throwable that is an instance of a `recordOn` type (default: `Throwable`, so `Error`s included, as in Resilience4j) and of no `ignoreOn` type. `ignoreOn` wins: those calls count neither way. Any other throwable counts as a **success**: with `recordOn = IOException.class`, an `IllegalArgumentException` does not open the breaker. A rejection by a local limit (`BulkheadFullException`, `RateLimitExceededException`, `AdaptiveLimitFullException`) is never recorded, whatever `recordOn`, `ignoreOn` or a classifier say (see [With other policies](#with-other-policies)). With slow-call detection on (`slowCallDuration` > 0), a call that takes `slowCallDuration` or longer also counts as slow, whether it succeeded or failed.

@@ -60,16 +60,18 @@ Abreviado: el archivo real usa nombres totalmente calificados.
 
 ```mermaid
 flowchart TD
-    arrives["Llega una llamada"] --> free{"¿Corren menos llamadas<br/>que el límite actual?"}
+    arrives["Llega una llamada"] --> free{{"¿Corren menos llamadas<br/>que el límite actual?"}}
     free -- no --> reject["AdaptiveLimitFullException<br/>(no se llama al método)"]
     free -- sí --> run["Toma un lugar, anota la hora,<br/>ejecuta el método"]
-    run --> outcome{"¿Cómo terminó?"}
+    run --> outcome{{"¿Cómo terminó?"}}
     outcome -- "devolvió" --> sample["Libera el lugar,<br/>suma su latencia a la ventana"]
     outcome -- "falló con un fallo de dropOn" --> drop["Libera el lugar,<br/>suma su latencia como descarte"]
     outcome -- "cualquier otro fallo" --> ignore["Solo libera el lugar"]
-    sample --> over{"¿Terminó la ventana y<br/>tiene suficientes llamadas?"}
+    sample --> over{{"¿Terminó la ventana y<br/>tiene suficientes llamadas?"}}
     drop --> over
     over -- sí --> recompute["Recalcula el límite"]:::signal
+    class run closed
+    class reject open
 ```
 
 - **Lugares.** Una llamada toma un lugar antes de ejecutarse y lo devuelve cuando retorna o lanza. Como mucho *el límite actual* de llamadas tienen un lugar al mismo tiempo. El límite empieza en `initialLimit` y siempre queda entre `minLimit` y `maxLimit`.

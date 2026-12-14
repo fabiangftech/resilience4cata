@@ -60,13 +60,16 @@ Abreviado: el archivo real usa nombres totalmente calificados.
 
 ```mermaid
 flowchart TD
-    call["Llega una llamada"] --> slot{"¿Hay un slot libre?<br/>(corren menos de maxConcurrent)"}
+    call["Llega una llamada"] --> slot{{"¿Hay un slot libre?<br/>(corren menos de maxConcurrent)"}}
     slot -- sí --> run["Tomar el slot, ejecutar el método,<br/>devolver el slot"]
-    slot -- no --> mode{"¿maxWait > 0?"}
+    slot -- no --> mode{{"¿maxWait > 0?"}}
     mode -- no --> reject["BulkheadFullException<br/>(el método no se llama)"]
     mode -- sí --> wait["Esperar un slot"]
     wait -- "se libera un slot a tiempo" --> run
     wait -- "pasa maxWait, o el thread se interrumpe" --> reject
+    class run closed
+    class reject open
+    class wait half
 ```
 
 - **Slots.** Una llamada toma un slot antes de correr y lo devuelve cuando retorna o lanza. Como máximo `maxConcurrent` llamadas tienen un slot al mismo tiempo.

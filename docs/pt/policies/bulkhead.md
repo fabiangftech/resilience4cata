@@ -60,13 +60,16 @@ Resumido: o arquivo real usa nomes totalmente qualificados.
 
 ```mermaid
 flowchart TD
-    call["Chega uma chamada"] --> slot{"Slot livre?<br/>(menos de maxConcurrent rodando)"}
+    call["Chega uma chamada"] --> slot{{"Slot livre?<br/>(menos de maxConcurrent rodando)"}}
     slot -- sim --> run["Ocupa o slot, executa o método,<br/>devolve o slot"]
-    slot -- não --> mode{"maxWait > 0?"}
+    slot -- não --> mode{{"maxWait > 0?"}}
     mode -- não --> reject["BulkheadFullException<br/>(método não chamado)"]
     mode -- sim --> wait["Espera um slot"]
     wait -- "um slot é liberado a tempo" --> run
     wait -- "maxWait passa, ou a thread é interrompida" --> reject
+    class run closed
+    class reject open
+    class wait half
 ```
 
 - **Slots.** Uma chamada ocupa um slot antes de rodar e o devolve quando retorna ou lança. No máximo `maxConcurrent` chamadas ocupam um slot ao mesmo tempo.

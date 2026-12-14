@@ -70,22 +70,22 @@ public final class PaymentGateway$Resilient implements PaymentGateway {
 
 ## 行为方式 :id=how-it-behaves
 
-```mermaid
-stateDiagram-v2
-    [*] --> CLOSED
-    CLOSED --> OPEN: 失败率或慢调用率 ≥ 阈值<br/>（达到 minimumCalls 之后）
-    OPEN --> HALF_OPEN: waitInOpen 之后的第一次调用
-    HALF_OPEN --> CLOSED: 所有试探完成，<br/>比率低于阈值
-    HALF_OPEN --> OPEN: 所有试探完成且比率 ≥ 阈值，<br/>或超过 maxWaitInHalfOpen
-    CLOSED --> FORCED_OPEN: forceOpen()
-    OPEN --> FORCED_OPEN: forceOpen()
-    HALF_OPEN --> FORCED_OPEN: forceOpen()
-    CLOSED --> DISABLED: disable()
-    OPEN --> DISABLED: disable()
-    HALF_OPEN --> DISABLED: disable()
-    FORCED_OPEN --> CLOSED: reset()
-    DISABLED --> CLOSED: reset()
-```
+<figure class="r4c-states" role="img" aria-label="CLOSED → OPEN: 失败率或慢调用率 ≥ 阈值 （达到 minimumCalls 之后）; OPEN → HALF_OPEN: waitInOpen 之后的第一次调用; HALF_OPEN → CLOSED: 所有试探完成， 比率低于阈值; HALF_OPEN → OPEN: 所有试探完成且比率 ≥ 阈值， 或超过 maxWaitInHalfOpen; 从任一状态: forceOpen() → FORCED_OPEN, disable() → DISABLED; reset() → CLOSED">
+<div class="cb-main">
+<div class="cb-loop cb-loop--up"><span>所有试探完成且比率 ≥ 阈值，<br>或超过 maxWaitInHalfOpen</span></div>
+<div class="cb-state cb-closed"><i></i><b>CLOSED</b></div>
+<div class="cb-edge"><span>失败率或慢调用率 ≥ 阈值<br>（达到 minimumCalls 之后）</span></div>
+<div class="cb-state cb-open"><i></i><b>OPEN</b></div>
+<div class="cb-edge"><span>waitInOpen 之后的第一次调用</span></div>
+<div class="cb-state cb-half"><i></i><b>HALF_OPEN</b></div>
+<div class="cb-loop cb-loop--down"><span>所有试探完成，<br>比率低于阈值</span></div>
+</div>
+<div class="cb-manual">
+<div class="cb-state cb-forced"><i></i><b>FORCED_OPEN</b><small><code>forceOpen()</code> 从任一状态</small></div>
+<div class="cb-state cb-disabled"><i></i><b>DISABLED</b><small><code>disable()</code> 从任一状态</small></div>
+<p class="cb-reset"><code>reset()</code> → CLOSED</p>
+</div>
+</figure>
 
 - **关闭（Closed）。** 调用通过，其结果进入滑动窗口。使用 `COUNT`（默认）时，窗口保存最近 `windowSize` 次调用；使用 `TIME` 时，窗口以一秒为桶，保存最近 `windowDuration` 内的调用。
 - **什么算失败。** 是 `recordOn` 中某个类型的实例（默认：`Throwable`，因此包括 `Error`，与 Resilience4j 相同），且不是任何 `ignoreOn` 类型实例的 throwable。`ignoreOn` 优先：这些调用不计入任何一方。其他任何 throwable 都算作**成功**：当 `recordOn = IOException.class` 时，`IllegalArgumentException` 不会打开熔断器。本地限制的拒绝（`BulkheadFullException`、`RateLimitExceededException`、`AdaptiveLimitFullException`）永远不会被记录，无论 `recordOn`、`ignoreOn` 或分类器怎么说（见[与其他策略配合](#with-other-policies)）。开启慢调用检测时（`slowCallDuration` > 0），耗时达到或超过 `slowCallDuration` 的调用也算作慢调用，无论成功还是失败。

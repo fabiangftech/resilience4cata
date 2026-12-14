@@ -60,16 +60,18 @@ Resumido: o arquivo real usa nomes totalmente qualificados.
 
 ```mermaid
 flowchart TD
-    arrives["Chega uma chamada"] --> free{"Menos chamadas rodando<br/>que o limite atual?"}
+    arrives["Chega uma chamada"] --> free{{"Menos chamadas rodando<br/>que o limite atual?"}}
     free -- não --> reject["AdaptiveLimitFullException<br/>(método não chamado)"]
     free -- sim --> run["Ocupa um slot, anota a hora,<br/>executa o método"]
-    run --> outcome{"Como terminou?"}
+    run --> outcome{{"Como terminou?"}}
     outcome -- "retornou" --> sample["Libera o slot,<br/>soma a latência à janela"]
     outcome -- "falhou com uma falha de dropOn" --> drop["Libera o slot,<br/>soma a latência como drop"]
     outcome -- "qualquer outra falha" --> ignore["Só libera o slot"]
-    sample --> over{"Janela encerrada e<br/>com chamadas suficientes?"}
+    sample --> over{{"Janela encerrada e<br/>com chamadas suficientes?"}}
     drop --> over
     over -- sim --> recompute["Recalcula o limite"]:::signal
+    class run closed
+    class reject open
 ```
 
 - **Slots.** Uma chamada ocupa um slot antes de rodar e o devolve quando retorna ou lança. No máximo *o limite atual* de chamadas ocupa um slot ao mesmo tempo. O limite começa em `initialLimit` e fica sempre entre `minLimit` e `maxLimit`.

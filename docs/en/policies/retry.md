@@ -77,16 +77,18 @@ The generated method is a plain loop around your call. Nothing is allocated and 
 
 ```mermaid
 flowchart TD
-    attempt["Call the method"] --> threw{"Did it throw?"}
+    attempt["Call the method"] --> threw{{"Did it throw?"}}
     threw -- no --> done["Return the result"]
-    threw -- yes --> retryable{"Retryable?<br/>in retryOn, not in abortOn, not an open breaker,<br/>attempts left, thread not interrupted"}
+    threw -- yes --> retryable{{"Retryable?<br/>in retryOn, not in abortOn, not an open breaker,<br/>attempts left, thread not interrupted"}}
     retryable -- no --> fail["Rethrow the last failure<br/>(or run the fallback)"]
     retryable -- yes --> delay["Compute the delay:<br/>backoff, capped at maxDelay, then jitter"]
-    delay --> budget{"maxDuration set and<br/>elapsed + delay > maxDuration?"}
+    delay --> budget{{"maxDuration set and<br/>elapsed + delay > maxDuration?"}}
     budget -- yes --> fail
-    budget -- no --> retryBudget{"Retry budget set<br/>and used up?"}
+    budget -- no --> retryBudget{{"Retry budget set<br/>and used up?"}}
     retryBudget -- yes --> fail
     retryBudget -- no --> sleep["Wait for the delay"] --> attempt
+    class done closed
+    class fail open
 ```
 
 - **What is retried.** An exception that is an instance of a `retryOn` type (default: `Exception`) and of no `abortOn` type (default: none). `abortOn` wins over `retryOn`. A `CallNotPermittedException` (an open circuit breaker) is never retried, whatever the lists say. Anything else is rethrown at once, so `Error`s (`OutOfMemoryError`, `AssertionError`, …) are never retried by default. A method that returns normally is never retried, unless a [classifier](../guides/classifiers.md) says its result is a failure.

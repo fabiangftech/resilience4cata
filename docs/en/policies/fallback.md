@@ -67,13 +67,16 @@ A fallback is either a **sibling method** (`method = "…"`) in the same interfa
 
 ```mermaid
 flowchart TD
-    call["Call, through the inner policies<br/>(after all retries)"] --> ok{"Failed?"}
+    call["Call, through the inner policies<br/>(after all retries)"] --> ok{{"Failed?"}}
     ok -- no --> result["Return the result"]
-    ok -- yes --> applies{"Instance of an applyOn type<br/>and of no skipOn type?"}
+    ok -- yes --> applies{{"Instance of an applyOn type<br/>and of no skipOn type?"}}
     applies -- no --> rethrow["Rethrow the failure"]
-    applies -- yes --> fits{"A sibling overload or the handler<br/>accepts this failure?"}
+    applies -- yes --> fits{{"A sibling overload or the handler<br/>accepts this failure?"}}
     fits -- no --> rethrow
     fits -- yes --> fallback["Return the fallback's result"]
+    class result closed
+    class fallback half
+    class rethrow open
 ```
 
 - **Which failures.** Those that are an instance of an `applyOn` type (default: `Throwable`, so `Error`s too) and of no `skipOn` type. `skipOn` wins.

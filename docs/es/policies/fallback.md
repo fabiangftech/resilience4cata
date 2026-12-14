@@ -67,13 +67,16 @@ Un fallback es un **método hermano** (`method = "…"`) en la misma interfaz o 
 
 ```mermaid
 flowchart TD
-    call["Llamada, a través de las políticas internas<br/>(después de todos los reintentos)"] --> ok{"¿Falló?"}
+    call["Llamada, a través de las políticas internas<br/>(después de todos los reintentos)"] --> ok{{"¿Falló?"}}
     ok -- no --> result["Devolver el resultado"]
-    ok -- sí --> applies{"¿Instancia de un tipo de applyOn<br/>y de ningún tipo de skipOn?"}
+    ok -- sí --> applies{{"¿Instancia de un tipo de applyOn<br/>y de ningún tipo de skipOn?"}}
     applies -- no --> rethrow["Relanzar la falla"]
-    applies -- sí --> fits{"¿Una sobrecarga hermana o el handler<br/>acepta esta falla?"}
+    applies -- sí --> fits{{"¿Una sobrecarga hermana o el handler<br/>acepta esta falla?"}}
     fits -- no --> rethrow
     fits -- sí --> fallback["Devolver el resultado del fallback"]
+    class result closed
+    class fallback half
+    class rethrow open
 ```
 
 - **Qué fallas.** Las que son instancia de un tipo de `applyOn` (por defecto: `Throwable`, así que también los `Error`) y de ningún tipo de `skipOn`. `skipOn` gana.

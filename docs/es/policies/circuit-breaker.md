@@ -70,22 +70,22 @@ Este breaker mira las últimas 10 llamadas. Una vez que vio 10, abre cuando el 5
 
 ## Cómo se comporta
 
-```mermaid
-stateDiagram-v2
-    [*] --> CLOSED
-    CLOSED --> OPEN: tasa de fallas o de llamadas lentas ≥ umbral<br/>(después de minimumCalls)
-    OPEN --> HALF_OPEN: primera llamada después de waitInOpen
-    HALF_OPEN --> CLOSED: pruebas terminadas,<br/>tasas bajo los umbrales
-    HALF_OPEN --> OPEN: pruebas terminadas, tasa ≥ umbral,<br/>o pasó maxWaitInHalfOpen
-    CLOSED --> FORCED_OPEN: forceOpen()
-    OPEN --> FORCED_OPEN: forceOpen()
-    HALF_OPEN --> FORCED_OPEN: forceOpen()
-    CLOSED --> DISABLED: disable()
-    OPEN --> DISABLED: disable()
-    HALF_OPEN --> DISABLED: disable()
-    FORCED_OPEN --> CLOSED: reset()
-    DISABLED --> CLOSED: reset()
-```
+<figure class="r4c-states" role="img" aria-label="CLOSED → OPEN: tasa de fallas o de llamadas lentas ≥ umbral (después de minimumCalls); OPEN → HALF_OPEN: primera llamada después de waitInOpen; HALF_OPEN → CLOSED: pruebas terminadas, tasas bajo los umbrales; HALF_OPEN → OPEN: pruebas terminadas, tasa ≥ umbral, o pasó maxWaitInHalfOpen; desde cualquier estado: forceOpen() → FORCED_OPEN, disable() → DISABLED; reset() → CLOSED">
+<div class="cb-main">
+<div class="cb-loop cb-loop--up"><span>pruebas terminadas, tasa ≥ umbral,<br>o pasó maxWaitInHalfOpen</span></div>
+<div class="cb-state cb-closed"><i></i><b>CLOSED</b></div>
+<div class="cb-edge"><span>tasa de fallas o de llamadas lentas ≥ umbral<br>(después de minimumCalls)</span></div>
+<div class="cb-state cb-open"><i></i><b>OPEN</b></div>
+<div class="cb-edge"><span>primera llamada después de waitInOpen</span></div>
+<div class="cb-state cb-half"><i></i><b>HALF_OPEN</b></div>
+<div class="cb-loop cb-loop--down"><span>pruebas terminadas,<br>tasas bajo los umbrales</span></div>
+</div>
+<div class="cb-manual">
+<div class="cb-state cb-forced"><i></i><b>FORCED_OPEN</b><small><code>forceOpen()</code> desde cualquier estado</small></div>
+<div class="cb-state cb-disabled"><i></i><b>DISABLED</b><small><code>disable()</code> desde cualquier estado</small></div>
+<p class="cb-reset"><code>reset()</code> → CLOSED</p>
+</div>
+</figure>
 
 - **Cerrado.** Las llamadas pasan y sus resultados entran en una ventana deslizante. Con `COUNT` (por defecto) la ventana guarda las últimas `windowSize` llamadas; con `TIME` guarda las llamadas del último `windowDuration`, en buckets de un segundo.
 - **Qué cuenta como falla.** Un throwable que es instancia de un tipo de `recordOn` (por defecto: `Throwable`, así que también los `Error`, como en Resilience4j) y de ningún tipo de `ignoreOn`. `ignoreOn` gana: esas llamadas no cuentan para ningún lado. Cualquier otro throwable cuenta como **éxito**: con `recordOn = IOException.class`, una `IllegalArgumentException` no abre el breaker. Un rechazo de un límite local (`BulkheadFullException`, `RateLimitExceededException`, `AdaptiveLimitFullException`) nunca se registra, digan lo que digan `recordOn`, `ignoreOn` o un clasificador (ver [Con otras políticas](#con-otras-políticas)). Con la detección de llamadas lentas activa (`slowCallDuration` > 0), una llamada que tarda `slowCallDuration` o más también cuenta como lenta, haya tenido éxito o no.
