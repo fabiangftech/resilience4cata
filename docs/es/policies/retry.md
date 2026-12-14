@@ -77,16 +77,18 @@ El método generado es un bucle simple alrededor de tu llamada. Mientras las lla
 
 ```mermaid
 flowchart TD
-    attempt["Llamar al método"] --> threw{"¿Lanzó una excepción?"}
+    attempt["Llamar al método"] --> threw{{"¿Lanzó una excepción?"}}
     threw -- no --> done["Devolver el resultado"]
-    threw -- sí --> retryable{"¿Reintentable?<br/>en retryOn, no en abortOn, no es un breaker abierto,<br/>quedan intentos, thread no interrumpido"}
+    threw -- sí --> retryable{{"¿Reintentable?<br/>en retryOn, no en abortOn, no es un breaker abierto,<br/>quedan intentos, thread no interrumpido"}}
     retryable -- no --> fail["Relanzar la última falla<br/>(o ejecutar el fallback)"]
     retryable -- sí --> delay["Calcular la espera:<br/>backoff, tope maxDelay, luego jitter"]
-    delay --> budget{"¿maxDuration definido y<br/>transcurrido + espera > maxDuration?"}
+    delay --> budget{{"¿maxDuration definido y<br/>transcurrido + espera > maxDuration?"}}
     budget -- sí --> fail
-    budget -- no --> retryBudget{"¿Hay presupuesto de reintentos<br/>y está agotado?"}
+    budget -- no --> retryBudget{{"¿Hay presupuesto de reintentos<br/>y está agotado?"}}
     retryBudget -- sí --> fail
     retryBudget -- no --> sleep["Esperar"] --> attempt
+    class done closed
+    class fail open
 ```
 
 - **Qué se reintenta.** Una excepción que es instancia de un tipo de `retryOn` (por defecto: `Exception`) y de ningún tipo de `abortOn` (por defecto: ninguno). `abortOn` gana sobre `retryOn`. Una `CallNotPermittedException` (un circuit breaker abierto) nunca se reintenta, digan lo que digan las listas. Todo lo demás se relanza enseguida, así que por defecto los `Error` (`OutOfMemoryError`, `AssertionError`, …) nunca se reintentan. Un método que termina normalmente nunca se reintenta, salvo que un [classifier](../guides/classifiers.md) diga que su resultado es una falla.

@@ -60,13 +60,16 @@ public final class ReportRenderer$Resilient implements ReportRenderer {
 
 ```mermaid
 flowchart TD
-    call["调用到达"] --> slot{"有空闲槽位？<br/>（运行中的调用少于 maxConcurrent）"}
+    call["调用到达"] --> slot{{"有空闲槽位？<br/>（运行中的调用少于 maxConcurrent）"}}
     slot -- 是 --> run["占用槽位，运行方法，<br/>归还槽位"]
-    slot -- 否 --> mode{"maxWait > 0？"}
+    slot -- 否 --> mode{{"maxWait > 0？"}}
     mode -- 否 --> reject["BulkheadFullException<br/>（方法未被调用）"]
     mode -- 是 --> wait["等待槽位"]
     wait -- "及时释放了一个槽位" --> run
     wait -- "超过 maxWait，或线程被中断" --> reject
+    class run closed
+    class reject open
+    class wait half
 ```
 
 - **槽位。** 调用在运行前占用一个槽位，返回或抛出异常时归还。同一时刻最多有 `maxConcurrent` 个调用持有槽位。

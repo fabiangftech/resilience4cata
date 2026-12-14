@@ -59,11 +59,14 @@ public final class SearchApi$Resilient implements SearchApi {
 
 ```mermaid
 flowchart TD
-    call["调用到达"] --> free{"现在有可用许可？"}
+    call["调用到达"] --> free{{"现在有可用许可？"}}
     free -- 是 --> run["取得许可，运行方法"]
-    free -- 否 --> wait{"下一个许可在<br/>maxWait 之内到期？"}
+    free -- 否 --> wait{{"下一个许可在<br/>maxWait 之内到期？"}}
     wait -- 否 --> reject["RateLimitExceededException<br/>（方法未被调用）"]
     wait -- 是 --> reserve["预留该许可，<br/>等到它到期"] --> run
+    class run closed
+    class reject open
+    class reserve half
 ```
 
 - **拒绝。** 当 `maxWait = "0"`（默认）时，没有可用许可的调用会立即以 `dev.resilience4cata.RateLimitExceededException` 失败（一个带 `id()` 的 `RuntimeException`；每个限流器一个，无堆栈跟踪）。方法不会被调用。

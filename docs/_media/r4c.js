@@ -247,7 +247,7 @@
       securityLevel: 'strict',
       theme: 'base',
       fontFamily: '"IBM Plex Sans", system-ui, sans-serif',
-      flowchart: { curve: 'basis', htmlLabels: true, padding: 12 },
+      flowchart: { curve: 'basis', htmlLabels: true, padding: 12, nodeSpacing: 36, rankSpacing: 40 },
       themeVariables: {
         darkMode: dark,
         fontFamily: '"IBM Plex Sans", system-ui, sans-serif',
@@ -776,6 +776,16 @@
       });
       // The page arrives with the static default; render once so the panes match the switches exactly.
       render(null);
+      // Once per load, the breakers that start on are thrown in order, outermost first: the order a call meets them.
+      if (smooth && !board.hasAttribute('data-booted')) {
+        board.setAttribute('data-booted', '');
+        board.classList.add('is-booting');
+        switches.forEach(function (b, i) { b.style.setProperty('--boot-i', String(i)); });
+        requestAnimationFrame(function () { requestAnimationFrame(function () {
+          board.classList.remove('is-booting');
+          setTimeout(function () { board.setAttribute('data-boot-done', ''); }, switches.length * 90 + 500);
+        }); });
+      }
     }
     $$('.r4c-install', article).forEach(function (group) {
       var tabs = $$('[role="tab"]', group);

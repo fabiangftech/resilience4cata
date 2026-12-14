@@ -67,13 +67,16 @@ public final class PriceApi$Resilient implements PriceApi {
 
 ```mermaid
 flowchart TD
-    call["调用，经过内层策略<br/>（在所有重试之后）"] --> ok{"失败了？"}
+    call["调用，经过内层策略<br/>（在所有重试之后）"] --> ok{{"失败了？"}}
     ok -- 否 --> result["返回结果"]
-    ok -- 是 --> applies{"是某个 applyOn 类型的实例<br/>且不是任何 skipOn 类型的实例？"}
+    ok -- 是 --> applies{{"是某个 applyOn 类型的实例<br/>且不是任何 skipOn 类型的实例？"}}
     applies -- 否 --> rethrow["重新抛出该失败"]
-    applies -- 是 --> fits{"某个同级重载或处理器<br/>接受这个失败？"}
+    applies -- 是 --> fits{{"某个同级重载或处理器<br/>接受这个失败？"}}
     fits -- 否 --> rethrow
     fits -- 是 --> fallback["返回降级的结果"]
+    class result closed
+    class fallback half
+    class rethrow open
 ```
 
 - **哪些失败。** 是某个 `applyOn` 类型的实例（默认：`Throwable`，因此也包括 `Error`）且不是任何 `skipOn` 类型实例的失败。`skipOn` 优先。

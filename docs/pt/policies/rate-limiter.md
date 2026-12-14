@@ -59,11 +59,14 @@ Pense nas permissões como espaçadas igualmente: com `permits = 10` e `period =
 
 ```mermaid
 flowchart TD
-    call["Chega uma chamada"] --> free{"Permissão disponível agora?"}
+    call["Chega uma chamada"] --> free{{"Permissão disponível agora?"}}
     free -- sim --> run["Pega-a, executa o método"]
-    free -- não --> wait{"Próxima permissão chega<br/>dentro de maxWait?"}
+    free -- não --> wait{{"Próxima permissão chega<br/>dentro de maxWait?"}}
     wait -- não --> reject["RateLimitExceededException<br/>(método não chamado)"]
     wait -- sim --> reserve["Reserva essa permissão,<br/>espera até ela chegar"] --> run
+    class run closed
+    class reject open
+    class reserve half
 ```
 
 - **Rejeição.** Com `maxWait = "0"` (o padrão), uma chamada sem permissão disponível falha na hora com `dev.resilience4cata.RateLimitExceededException` (uma `RuntimeException` com `id()`; uma por limiter, sem stack trace). O método não é chamado.

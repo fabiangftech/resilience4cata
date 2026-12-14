@@ -59,11 +59,14 @@ Think of the permits as evenly spaced: with `permits = 10` and `period = "1s"`, 
 
 ```mermaid
 flowchart TD
-    call["Call arrives"] --> free{"Permit available now?"}
+    call["Call arrives"] --> free{{"Permit available now?"}}
     free -- yes --> run["Take it, run the method"]
-    free -- no --> wait{"Next permit due<br/>within maxWait?"}
+    free -- no --> wait{{"Next permit due<br/>within maxWait?"}}
     wait -- no --> reject["RateLimitExceededException<br/>(method not called)"]
     wait -- yes --> reserve["Reserve that permit,<br/>wait until it is due"] --> run
+    class run closed
+    class reject open
+    class reserve half
 ```
 
 - **Rejection.** With `maxWait = "0"` (the default), a call with no permit available fails at once with `dev.resilience4cata.RateLimitExceededException` (a `RuntimeException` with `id()`; one per limiter, no stack trace). The method is not called.

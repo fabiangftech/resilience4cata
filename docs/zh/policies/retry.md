@@ -77,16 +77,18 @@ int units = inventory.stock("sku-1");   // up to 3 attempts
 
 ```mermaid
 flowchart TD
-    attempt["调用方法"] --> threw{"抛出异常了？"}
+    attempt["调用方法"] --> threw{{"抛出异常了？"}}
     threw -- 否 --> done["返回结果"]
-    threw -- 是 --> retryable{"可重试？<br/>在 retryOn 中、不在 abortOn 中、不是打开的熔断器，<br/>还有剩余尝试、线程未被中断"}
+    threw -- 是 --> retryable{{"可重试？<br/>在 retryOn 中、不在 abortOn 中、不是打开的熔断器，<br/>还有剩余尝试、线程未被中断"}}
     retryable -- 否 --> fail["重新抛出最后一次失败<br/>（或运行降级）"]
     retryable -- 是 --> delay["计算延迟：<br/>退避，以 maxDelay 为上限，再加抖动"]
-    delay --> budget{"设置了 maxDuration 且<br/>已用时间 + 延迟 > maxDuration？"}
+    delay --> budget{{"设置了 maxDuration 且<br/>已用时间 + 延迟 > maxDuration？"}}
     budget -- 是 --> fail
-    budget -- 否 --> retryBudget{"设置了重试预算<br/>且已用完？"}
+    budget -- 否 --> retryBudget{{"设置了重试预算<br/>且已用完？"}}
     retryBudget -- 是 --> fail
     retryBudget -- 否 --> sleep["等待该延迟"] --> attempt
+    class done closed
+    class fail open
 ```
 
 - **重试什么。** 是某个 `retryOn` 类型（默认：`Exception`）的实例、且不是任何 `abortOn` 类型（默认：无）实例的异常。`abortOn` 优先于 `retryOn`。`CallNotPermittedException`（打开的熔断器）无论列表怎么写都永远不会被重试。其他任何异常都会被立即重新抛出，所以默认情况下 `Error`（`OutOfMemoryError`、`AssertionError` 等）永远不会被重试。正常返回的方法永远不会被重试，除非[分类器](../guides/classifiers.md)判定其结果是失败。
