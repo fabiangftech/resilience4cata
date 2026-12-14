@@ -63,6 +63,70 @@ public final class PriceApi$Resilient implements PriceApi {
 
 降级要么是同一接口或类中的**同级方法**（`method = "…"`），要么是**处理器类**（`value = SomeHandler.class`）。两者必须且只能设置一个（[`R4C-FB-001`](../errors.md#r4c-fb-001)）。两者都在编译时检查：错误的名称、签名或返回类型是编译错误，而不是运行时的意外。
 
+## 从简单到完整 :id=simple-to-complete
+
+三个步骤，每一步都建立在上一步之上：默认值、针对真实场景调整的值，以及该策略与常与之搭配的策略组合。
+
+### 1. 默认值 :id=step-defaults
+
+商品页面没有推荐也能正常显示：
+
+<!-- snippet: fallback-step-1 -->
+```java
+@Fallback(method = "noRecommendations")
+List<String> recommendations(String customerId);
+
+default List<String> noRecommendations(String customerId) {
+    return List.of();
+}
+```
+
+`applyOn` 默认是 `Throwable`，而没有异常参数的方法接收所有失败，所以任何失败（包括 `Error`）都会得到一个空列表。这适合页面中可选的部分；其他情况请像下一步那样收窄范围。
+
+### 2. 针对真实场景调整 :id=step-tuned
+
+当资料服务失败时，资料查询可以退回到访客资料，但调用方传入无效 id 时不应如此：
+
+<!-- snippet: fallback-step-2 -->
+```java
+@Fallback(method = "guestProfile", skipOn = IllegalArgumentException.class)
+String profile(String userId);
+
+default String guestProfile(String userId, RuntimeException failure) {
+    return "guest";
+}
+```
+
+- **参数类型决定处理哪些失败。** `RuntimeException` 接收资料服务的失败；`Error` 不匹配，会到达调用方。
+- **`skipOn` 优先。** `IllegalArgumentException` 是 `RuntimeException`，但它表示输入有误，而不是依赖失败，所以会被重新抛出。
+
+### 3. 与其他策略组合 :id=step-combined
+
+汇率组件在汇率服务变慢时和熔断器打开时给出不同的结果：
+
+<!-- snippet: fallback-step-3 -->
+```java
+@Fallback(method = "ratesUnavailable")
+@Retry(maxAttempts = 2, delay = "100ms")
+@CircuitBreaker(name = "fx-rates")
+@Timeout("300ms")
+String rates(String currency);
+
+default String ratesUnavailable(String currency, CallTimeoutException slow) {
+    return "rates delayed, showing the last published ones";
+}
+
+default String ratesUnavailable(String currency, CallNotPermittedException open) {
+    return "rates paused";
+}
+```
+
+- **Fallback 在最外层**，所以它在重试放弃之后运行：两次尝试都超时，得到 `CallTimeoutException` 的重载。
+- **打开的熔断器** 用 `CallNotPermittedException` 拒绝调用，重试不会重试它，由另一个重载给出结果，不调用服务。
+- **没有任何重载接收的失败**，例如 `IllegalStateException`，会被重试，然后重新抛出。
+
+[组合策略](../guides/combining.md#fallback) 一次一个策略地搭建了同样的组合。
+
 ## 行为方式 :id=how-it-behaves
 
 ```mermaid

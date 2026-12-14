@@ -53,6 +53,63 @@ public final class SearchApi$Resilient implements SearchApi {
 
 有删节：真实文件使用全限定名。
 
+## 从简单到完整 :id=simple-to-complete
+
+三个步骤，每一步都建立在上一步之上：默认值、针对真实场景调整的值，以及该策略与通常搭配它的策略组合。
+
+### 1. 默认值 :id=step-defaults
+
+一个内部查询不应被某一个繁忙的调用方淹没。开始时只用注解本身就够了：
+
+<!-- snippet: rate-limiter-step-1 -->
+```java
+@RateLimiter
+String lookup(String id);
+```
+
+- **每秒 50 次调用**：最多一次突发 50 个，之后每 20 ms 一个许可。
+- **不等待。** `maxWait` 为 0，所以没有许可的调用立即以 `RateLimitExceededException` 失败，方法不会被调用。
+- **独立的限流器。** 不设 `name` 时，每个方法都有自己的限流器。
+
+### 2. 针对真实场景调整 :id=step-tuned
+
+某 CRM 对你的账号每分钟允许 120 个请求，不论哪个端点：
+
+<!-- snippet: rate-limiter-step-2 -->
+```java
+@RateLimiter(name = "crm", permits = 120, period = "60s", maxWait = "2s")
+String findContact(String email);
+
+@RateLimiter(name = "crm", permits = 120, period = "60s", maxWait = "2s")
+String updateContact(String email, String phone);
+```
+
+- **两个方法共用一个配额。** 它们共享 `name`，所以从同一个限流器取许可。
+- **每 500 ms 一个许可**（60 s / 120），在前 120 个用完之后。
+- **短暂等待而不是报错。** 许可在 2 s 内到达的调用会等待它；许可更远的调用立即被拒绝，不会等待。
+
+### 3. 与其他策略组合 :id=step-combined
+
+某推送通知服务每秒接受 100 条消息，有时会宕机：
+
+<!-- snippet: rate-limiter-step-3 -->
+```java
+@Fallback(method = "deferred")
+@CircuitBreaker(name = "push")
+@RateLimiter(name = "push", permits = 100, period = "1s")
+String send(String deviceId, String message);
+
+default String deferred(String deviceId, String message, Exception failure) {
+    return "deferred";
+}
+```
+
+- **熔断器位于限流器之外**，所以它在打开期间拒绝的调用不会消耗许可：关闭后，完整的配额都还在。
+- **配额用完不是失败。** 熔断器从不记录 `RateLimitExceededException`：你自己的限制与服务是否健康无关。
+- **一个 fallback 兼顾两者。** 它为打开的熔断器和没有许可的调用给出结果。
+
+先在 `maxWait` 内等待、再转到 fallback 的限流器见[组合策略](../guides/combining.md#rate-limiter)。
+
 ## 行为方式 :id=how-it-behaves
 
 可以把许可想象成均匀间隔的：当 `permits = 10`、`period = "1s"` 时，每 100 ms 出现一个许可。未使用的许可会被保存，最多保存 `permits` 个，所以一段空闲之后，最多 10 个调用的突发可以一次性通过；之后调用以稳定速率通过，每 100 ms 一个。

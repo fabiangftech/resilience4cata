@@ -56,6 +56,56 @@ public final class ReportRenderer$Resilient implements ReportRenderer {
 
 Resumido: o arquivo real usa nomes totalmente qualificados.
 
+## Do simples ao completo :id=simple-to-complete
+
+Três passos, cada um sobre o anterior: os valores padrão, valores ajustados a um caso real, e a política junto com as que costumam acompanhá-la.
+
+### 1. Os valores padrão :id=step-defaults
+
+Uma exportação de relatórios que nunca deveria ocupar todas as threads do serviço:
+
+<!-- snippet: bulkhead-step-1 -->
+```java
+@Bulkhead
+String export(String reportId);
+```
+
+Sem atributos, o método tem seu próprio bulkhead de 25 vagas e sem espera: enquanto 25 chamadas rodam, a 26ª falha na hora com `BulkheadFullException`, e o método não é chamado para ela.
+
+### 2. Ajustado a um caso real :id=step-tuned
+
+Duas consultas usam um mesmo pool de 10 conexões com o banco, e quem chama pode esperar um instante por uma:
+
+<!-- snippet: bulkhead-step-2 -->
+```java
+@Bulkhead(name = "orders-db", maxConcurrent = 10, maxWait = "100ms")
+String find(String orderId);
+
+@Bulkhead(name = "orders-db", maxConcurrent = 10, maxWait = "100ms")
+List<String> byCustomer(String customerId);
+```
+
+- **Um `name`, um só conjunto de vagas.** Os dois métodos pegam vagas do bulkhead `orders-db`, então juntos nunca rodam mais de 10 consultas.
+- **`maxWait = "100ms"`.** Uma chamada que encontra o bulkhead cheio espera até 100 ms. Se uma vaga é liberada a tempo, ela roda; senão, falha com `BulkheadFullException`.
+- **Mantenha `maxConcurrent` igual ou abaixo do tamanho do pool**, para que quem chama espere no bulkhead, onde `maxWait` o limita, e não dentro do pool.
+
+### 3. Com outras políticas :id=step-combined
+
+Um serviço de exportação aceita 5 jobs em andamento, e um job repetido continua sendo um job:
+
+<!-- snippet: bulkhead-step-3 -->
+```java
+@Bulkhead(name = "export-jobs", maxConcurrent = 5)
+@Retry(maxAttempts = 3, delay = "1s")
+@PolicyOrder({BULKHEAD, RETRY})   // one slot per job, held across its attempts
+String submit(String reportId);
+```
+
+- **O bulkhead fica em volta do retry.** Por padrão ele fica dentro: conta chamadas em andamento, libera a vaga durante a espera do retry, e o retry repete um `BulkheadFullException`. Com `@PolicyOrder({BULKHEAD, RETRY})` ele segura uma vaga durante o job inteiro, esperas entre tentativas incluídas.
+- **Um job rejeitado não é repetido.** O bulkhead fica fora do retry, então um job que o encontra cheio falha na hora.
+
+[Combinar políticas](../guides/combining.md#bulkhead) mostra um bulkhead com timeout e fallback, para uma dependência lenta.
+
 ## Como se comporta :id=how-it-behaves
 
 ```mermaid

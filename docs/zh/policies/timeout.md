@@ -58,6 +58,57 @@ public final class ReportApi$Resilient implements ReportApi {
 
 有删节：真实文件使用全限定名。
 
+## 从简单到完整 :id=simple-to-complete
+
+三个步骤，每一步都建立在上一步之上：默认值、针对真实场景调整的值，以及该策略与通常搭配它的策略一起使用。
+
+### 1. 默认值 :id=step-defaults
+
+对依赖的健康检查应该要么很快回答，要么不回答。
+
+<!-- snippet: timeout-step-1 -->
+```java
+@Timeout
+boolean ping();
+```
+
+不写值时，超时为一秒。耗时更长的 `ping` 会被中断，并以 `CallTimeoutException` 失败，其 `timeout()` 为一秒。
+
+### 2. 针对真实场景调整 :id=step-tuned
+
+一次导出要花几十秒，而可接受的时长因环境而异。用具名配置把这个数字移出代码：
+
+<!-- snippet: timeout-step-2 -->
+```java
+@Timeout(config = "exports")   // the duration lives in the named config "exports"
+String export(String exportId);
+```
+
+- **时长来自 `exports`**，在 registry 中定义（`.timeout("exports", t -> t.timeout(Duration.ofSeconds(30)))`），或在外部配置中定义（`configs.exports.timeout.value=30s`）。设为 30 秒时，耗时 20 秒的导出正常返回，耗时 40 秒的以 `CallTimeoutException` 失败。
+- **所有 `config = "exports"` 的方法** 都从相同的值开始。超时没有 `name`，所以每个方法仍然有自己的策略（[属性](#attributes)）。
+
+### 3. 与其他策略组合 :id=step-combined
+
+一份报表某次超过两秒，下一次尝试也会一样慢；而断开的连接值得再试一次。重试 I/O 错误，不重试超时，并用一个承诺来回应超时：
+
+<!-- snippet: timeout-step-3 -->
+```java
+@Fallback(method = "renderLater")
+@Retry(maxAttempts = 3, delay = "200ms", abortOn = CallTimeoutException.class)
+@Timeout("2s")
+String render(String reportId) throws IOException;
+
+default String renderLater(String reportId, CallTimeoutException slow) {
+    return "report " + reportId + " will be emailed when ready";
+}
+```
+
+- **超时位于重试之内**，所以每次尝试都有自己的两秒。
+- **`abortOn = CallTimeoutException.class`** 在第一次超时时结束重试，由 fallback 给出结果。`IOException` 会被重试，最多三次尝试。
+- **Fallback 只接收 `CallTimeoutException`。** 三次尝试后仍然存在的 `IOException` 会到达调用方。
+
+更多组合见[组合策略](../guides/combining.md#timeout)。
+
 ## 行为方式 :id=how-it-behaves
 
 ### 同步：调用被中断 :id=sync-the-call-is-interrupted

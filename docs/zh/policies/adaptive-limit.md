@@ -56,6 +56,57 @@ public final class SearchClient$Resilient implements SearchClient {
 
 有删节：真实文件使用全限定名。
 
+## 从简单到完整 :id=simple-to-complete
+
+三个步骤，每一步都建立在上一步之上：默认值、针对真实场景调整的值，以及该策略与通常搭配它的策略一起使用。
+
+### 1. 默认值 :id=step-defaults
+
+某库存服务与其他团队共享，所以它能承受的并发查询数在一天中不断变化。
+
+<!-- snippet: adaptive-limit-step-1 -->
+```java
+@AdaptiveLimit(name = "stock")
+int stock(String sku);
+```
+
+- **Gradient2，从 20 开始。** 二十个调用同时运行；第二十一个立即被 `AdaptiveLimitFullException` 拒绝。此后上限随延迟变化在 1 到 200 之间移动，每个至少一秒的窗口调整一次。
+- **`name` 是可选的。** 它给实例一个简短的 id `stock`，用于配置和 `registry.adaptiveLimit("stock")`。
+
+### 2. 针对真实场景调整 :id=step-tuned
+
+某定价后端的延迟噪声太大，说明不了什么，但你知道它同时处理的调用从不少于两个，也从不多于五十个。
+
+<!-- snippet: adaptive-limit-step-2 -->
+```java
+@AdaptiveLimit(name = "pricing", algorithm = LimitAlgorithm.AIMD,
+        initialLimit = 8, minLimit = 2, maxLimit = 50, window = "2s",
+        ignoreOn = IllegalArgumentException.class)   // a bad request says nothing about load
+long price(String sku);
+```
+
+- **`AIMD` 忽略延迟。** 在出现丢弃（`dropOn` 中的失败，默认是超时）的窗口之后后退，在没有丢弃的繁忙窗口之后加一（[算法](#the-algorithms)）。
+- **从 8 开始，保持在 2 到 50 之间**，至少每两秒决定一次。
+- **`ignoreOn`**：`IllegalArgumentException` 从不作为样本，所以错误的请求不会改变上限。
+
+### 3. 与其他策略组合 :id=step-combined
+
+某地理编码客户端会重试断开的连接。被上限拒绝是另一种信号：后端此刻已满载，100 ms 后重试只会在没有余量的地方增加负载。
+
+<!-- snippet: adaptive-limit-step-3 -->
+```java
+@Retry(maxAttempts = 3, delay = "100ms", abortOn = AdaptiveLimitFullException.class)
+@AdaptiveLimit(name = "geo", maxLimit = 50)
+@Timeout("1s")
+String locate(String address) throws IOException;
+```
+
+- **`abortOn = AdaptiveLimitFullException.class`** 让拒绝成为最终结果：调用方立即收到它，不重试也不等待。`IOException` 仍会被重试，最多三次尝试。
+- **重试位于上限之外**，所以它的等待不占名额，每次尝试单独计量。
+- **超时位于之内**，所以卡住的调用会变成降低上限的丢弃。
+
+更多组合见[组合策略](../guides/combining.md#adaptive-limit)。
+
 ## 行为方式 :id=how-it-behaves
 
 ```mermaid

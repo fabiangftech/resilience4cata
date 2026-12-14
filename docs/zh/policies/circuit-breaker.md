@@ -68,6 +68,59 @@ public final class PaymentGateway$Resilient implements PaymentGateway {
 
 这个熔断器观察最近 10 次调用。看到 10 次之后，若其中 50% 或以上失败，它就打开，在 30 s 内拒绝所有调用，然后放行 2 次试探调用：若其中失败少于 50%，它就关闭，否则再次打开。
 
+## 从简单到完整 :id=simple-to-complete
+
+三个步骤，每一步都建立在上一步之上：默认值、针对真实场景调整的值，以及该策略与通常搭配它的策略组合。
+
+### 1. 默认值 :id=step-defaults
+
+每次页面浏览都会调用一个用户资料服务。开始时只用注解本身就够了：
+
+<!-- snippet: circuit-breaker-step-1 -->
+```java
+@CircuitBreaker
+String profile(String userId);
+```
+
+- **独立的熔断器。** 不设 `name` 时，每个方法都有自己的熔断器。
+- **最近 100 次调用**，并且要攒满 100 次才会判断：连续 99 次失败它仍然关闭。
+- **失败率达到 50% 时打开**，在 60 s 内拒绝所有调用，然后放行 10 个试探调用：如果顺利，就关闭。
+
+### 2. 针对真实场景调整 :id=step-tuned
+
+一个推荐服务每秒只有几次调用，有时在失败前先变慢，并且对未知用户返回 `IllegalArgumentException`，这与它是否健康无关：
+
+<!-- snippet: circuit-breaker-step-2 -->
+```java
+@CircuitBreaker(name = "recommendations", windowSize = 20, minimumCalls = 10, failureRateThreshold = 50,
+        slowCallDuration = "2s", slowCallRateThreshold = 80, waitInOpen = "15s",
+        ignoreOn = IllegalArgumentException.class)
+List<String> recommendations(String userId);
+```
+
+- **更早判断。** 看最近 20 次调用，从第 10 次开始判断：10 次中 5 次失败就打开。
+- **慢调用也算。** 当 80% 的调用耗时 2 s 或更久时也会打开，即使它们都返回了结果。
+- **忽略错误输入。** `IllegalArgumentException` 既不算失败也不算成功。
+- **更短的暂停。** 打开 15 s 后再试探。`name` 给它一个简短的 id，用于[配置](../guides/configuration.md)和指标。
+
+### 3. 与其他策略组合 :id=step-combined
+
+一个有时会卡住的价格服务，在熔断器内加超时，在外加重试：
+
+<!-- snippet: circuit-breaker-step-3 -->
+```java
+@Retry(maxAttempts = 2, delay = "100ms")
+@CircuitBreaker(name = "pricing", windowSize = 20, minimumCalls = 10, waitInOpen = "30s")
+@Timeout("800ms")
+long price(String sku);
+```
+
+- **超时就是失败。** 超时位于熔断器之内，所以每次卡住超过 800 ms 的尝试都记为一次失败。
+- **每次尝试都计数。** 重试位于外层，所以熔断器记录每次尝试，而不是每次调用。
+- **打开的熔断器会停止重试。** 当某次尝试使熔断器打开后，下一次尝试被 `CallNotPermittedException` 拒绝，重试从不重试它：调用立即结束，不会白白等待。
+
+需要降级结果时再加 fallback（[搭配 fallback](#with-a-fallback)），逐步搭建同样组合的过程见[组合策略](../guides/combining.md#circuit-breaker)。
+
 ## 行为方式 :id=how-it-behaves
 
 <figure class="r4c-states" role="img" aria-label="CLOSED → OPEN: 失败率或慢调用率 ≥ 阈值 （达到 minimumCalls 之后）; OPEN → HALF_OPEN: waitInOpen 之后的第一次调用; HALF_OPEN → CLOSED: 所有试探完成， 比率低于阈值; HALF_OPEN → OPEN: 所有试探完成且比率 ≥ 阈值， 或超过 maxWaitInHalfOpen; 从任一状态: forceOpen() → FORCED_OPEN, disable() → DISABLED; reset() → CLOSED">

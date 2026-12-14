@@ -53,6 +53,63 @@ public final class SearchApi$Resilient implements SearchApi {
 
 Resumido: o arquivo real usa nomes totalmente qualificados.
 
+## Do simples ao completo :id=simple-to-complete
+
+Três passos, cada um sobre o anterior: os valores padrão, valores ajustados a um caso real, e a política junto com as que costumam acompanhá-la.
+
+### 1. Os valores padrão :id=step-defaults
+
+Uma consulta interna não deveria ser inundada por um único cliente muito ativo. Para começar, basta a anotação sozinha:
+
+<!-- snippet: rate-limiter-step-1 -->
+```java
+@RateLimiter
+String lookup(String id);
+```
+
+- **50 chamadas por segundo**: uma rajada de até 50, depois uma permissão a cada 20 ms.
+- **Sem espera.** `maxWait` é 0, então uma chamada sem permissão falha na hora com `RateLimitExceededException`, e o método não é chamado.
+- **Um limiter próprio.** Sem `name`, cada método tem um limiter só seu.
+
+### 2. Ajustado a um caso real :id=step-tuned
+
+Um CRM permite 120 requisições por minuto para a sua conta, seja qual for o endpoint:
+
+<!-- snippet: rate-limiter-step-2 -->
+```java
+@RateLimiter(name = "crm", permits = 120, period = "60s", maxWait = "2s")
+String findContact(String email);
+
+@RateLimiter(name = "crm", permits = 120, period = "60s", maxWait = "2s")
+String updateContact(String email, String phone);
+```
+
+- **Uma cota para os dois métodos.** Eles compartilham o `name`, então pegam permissões do mesmo limiter.
+- **Uma permissão a cada 500 ms** (60 s / 120) depois que as primeiras 120 são usadas.
+- **Uma espera curta em vez de um erro.** Uma chamada cuja permissão chega em até 2 s espera por ela; uma cuja permissão está mais longe é rejeitada na hora, sem esperar.
+
+### 3. Com outras políticas :id=step-combined
+
+Um serviço de notificações push aceita 100 mensagens por segundo e às vezes fica fora:
+
+<!-- snippet: rate-limiter-step-3 -->
+```java
+@Fallback(method = "deferred")
+@CircuitBreaker(name = "push")
+@RateLimiter(name = "push", permits = 100, period = "1s")
+String send(String deviceId, String message);
+
+default String deferred(String deviceId, String message, Exception failure) {
+    return "deferred";
+}
+```
+
+- **O breaker fica fora do limiter**, então as chamadas que ele rejeita enquanto está aberto não gastam permissões: quando ele fecha, a cota inteira está lá.
+- **Cota esgotada não é falha.** O breaker nunca registra `RateLimitExceededException`: o seu próprio limite não diz nada sobre a saúde do serviço.
+- **Um fallback para os dois.** Ele responde por um breaker aberto e por uma chamada sem permissão.
+
+Veja [Combinar políticas](../guides/combining.md#rate-limiter) para um limiter que espera dentro de `maxWait` antes de cair no fallback.
+
 ## Como se comporta :id=how-it-behaves
 
 Pense nas permissões como espaçadas igualmente: com `permits = 10` e `period = "1s"`, uma permissão fica disponível a cada 100 ms. As permissões que você não usa são guardadas, até `permits` delas, então depois de um momento tranquilo uma rajada de até 10 chamadas passa de uma vez; depois as chamadas passam na taxa constante, uma a cada 100 ms.

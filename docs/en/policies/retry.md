@@ -73,6 +73,58 @@ int units = inventory.stock("sku-1");   // up to 3 attempts
 
 The generated method is a plain loop around your call. Nothing is allocated and no clock is read while calls succeed; the policy is consulted only after a failure.
 
+## From simple to complete :id=simple-to-complete
+
+Three steps, each one building on the last: the defaults, values tuned for a real case, and the policy together with the ones it is usually combined with.
+
+### 1. The defaults :id=step-defaults
+
+An exchange-rate lookup that fails now and then because the upstream is busy.
+
+<!-- snippet: retry-step-1 -->
+```java
+@Retry
+String exchangeRate(String currency);
+```
+
+- Three attempts, the first one included: at most two retries
+- Waits of up to 200 ms, then up to 400 ms: exponential backoff ×2, and full jitter picks each wait between 0 and that value
+- Every `Exception` is retried. An `Error` reaches the caller after one attempt
+
+### 2. Tuned for a real case :id=step-tuned
+
+A shipping-label service behind a flaky network. Only I/O errors are worth another attempt, an unknown host will not resolve on the next one, and the caller cannot wait long.
+
+<!-- snippet: retry-step-2 -->
+```java
+@Retry(name = "labels", maxAttempts = 6, delay = "250ms", maxDuration = "2s",
+        retryOn = IOException.class, abortOn = UnknownHostException.class)
+byte[] label(String parcelId) throws IOException;
+```
+
+- **`retryOn = IOException.class`**: an exception that is not an `IOException`, such as an `IllegalStateException`, fails after one call
+- **`abortOn = UnknownHostException.class`**: it is an `IOException` too, but `abortOn` wins, so it fails after one call
+- **`maxDuration = "2s"`**: six attempts at most, and none starts more than 2 s after the first. It never cuts an attempt short: that is the timeout's job (step 3)
+- **`name = "labels"`**: the instance id, so `instances.labels.retry.…` keys change it without recompiling
+
+### 3. With other policies :id=step-combined
+
+A rate service that sometimes hangs, and sometimes is down for minutes.
+
+<!-- snippet: retry-step-3 -->
+```java
+@Retry(name = "rates", maxAttempts = 3, delay = "100ms")
+@CircuitBreaker(name = "rates", windowSize = 10, minimumCalls = 5)
+@Timeout("800ms")
+String rate(String currency);
+```
+
+- **The timeout is innermost**, so each attempt gets its own 800 ms. A hang becomes a `CallTimeoutException`, which the default `retryOn` (`Exception`) retries
+- **The circuit breaker sits between them**, so it records every attempt, timeouts included. After five failures it opens: the next attempt gets `CallNotPermittedException`, which a retry never retries, and the call ends at once instead of waiting through its backoff. Later calls fail at once, without reaching the service
+- **One name for both**: their keys sit together under `instances.rates`
+
+Step by step, with a fallback as well: [Combining policies](../guides/combining.md#circuit-breaker).
+
 ## How it behaves
 
 ```mermaid

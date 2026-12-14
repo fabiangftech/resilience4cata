@@ -56,6 +56,57 @@ public final class SearchClient$Resilient implements SearchClient {
 
 Abridged: the real file uses fully qualified names.
 
+## From simple to complete :id=simple-to-complete
+
+Three steps, each one building on the last: the defaults, values tuned for a real case, and the policy together with the ones it is usually combined with.
+
+### 1. The defaults :id=step-defaults
+
+A stock service is shared with other teams, so how many concurrent lookups it can take changes during the day.
+
+<!-- snippet: adaptive-limit-step-1 -->
+```java
+@AdaptiveLimit(name = "stock")
+int stock(String sku);
+```
+
+- **Gradient2, starting at 20.** Twenty calls run at once; the twenty-first is rejected at once with `AdaptiveLimitFullException`. From there the limit moves between 1 and 200, once per window of at least one second, as latency changes.
+- **`name` is optional.** It gives the instance a short id, `stock`, for configuration and for `registry.adaptiveLimit("stock")`.
+
+### 2. Tuned for a real case :id=step-tuned
+
+A pricing backend's latency is too noisy to mean anything, but you know it never serves fewer than two calls at once or more than fifty.
+
+<!-- snippet: adaptive-limit-step-2 -->
+```java
+@AdaptiveLimit(name = "pricing", algorithm = LimitAlgorithm.AIMD,
+        initialLimit = 8, minLimit = 2, maxLimit = 50, window = "2s",
+        ignoreOn = IllegalArgumentException.class)   // a bad request says nothing about load
+long price(String sku);
+```
+
+- **`AIMD` ignores latency.** It backs off after a window with a drop (a failure in `dropOn`, a timeout by default) and grows by one after a busy window without one ([The algorithms](#the-algorithms)).
+- **Starts at 8, stays between 2 and 50**, and decides every two seconds at least.
+- **`ignoreOn`**: an `IllegalArgumentException` is never a sample, so bad requests do not move the limit.
+
+### 3. With other policies :id=step-combined
+
+A geocoding client retries dropped connections. A rejection by the limit is a different signal: the backend is at its capacity right now, and retrying in 100 ms adds load where there is none to spare.
+
+<!-- snippet: adaptive-limit-step-3 -->
+```java
+@Retry(maxAttempts = 3, delay = "100ms", abortOn = AdaptiveLimitFullException.class)
+@AdaptiveLimit(name = "geo", maxLimit = 50)
+@Timeout("1s")
+String locate(String address) throws IOException;
+```
+
+- **`abortOn = AdaptiveLimitFullException.class`** makes the rejection final: the caller gets it at once, with no retry and no wait. An `IOException` is still retried, up to three attempts.
+- **The retry is outside the limit**, so its delay holds no slot, and each attempt is measured on its own.
+- **The timeout is inside**, so a call that hangs becomes a drop that lowers the limit.
+
+More stacks in [Combining policies](../guides/combining.md#adaptive-limit).
+
 ## How it behaves
 
 ```mermaid

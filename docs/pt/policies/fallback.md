@@ -63,6 +63,70 @@ Resumido: o arquivo real usa nomes totalmente qualificados.
 
 Um fallback é um **método irmão** (`method = "…"`) na mesma interface ou classe, ou uma **classe handler** (`value = SomeHandler.class`). Defina exatamente um ([`R4C-FB-001`](../errors.md#r4c-fb-001)). Os dois são verificados quando você compila: um nome, assinatura ou tipo de retorno errado é um erro de compilação, não uma surpresa em tempo de execução.
 
+## Do simples ao completo :id=simple-to-complete
+
+Três passos, cada um sobre o anterior: os valores padrão, valores ajustados a um caso real, e a política junto com as que costumam acompanhá-la.
+
+### 1. Os valores padrão :id=step-defaults
+
+Uma página de produto pode viver sem suas recomendações:
+
+<!-- snippet: fallback-step-1 -->
+```java
+@Fallback(method = "noRecommendations")
+List<String> recommendations(String customerId);
+
+default List<String> noRecommendations(String customerId) {
+    return List.of();
+}
+```
+
+`applyOn` é `Throwable` por padrão, e um método sem parâmetro de exceção recebe todas as falhas, então qualquer falha, um `Error` incluído, dá uma lista vazia. Isso serve para uma parte opcional de uma página; para todo o resto, restrinja como no próximo passo.
+
+### 2. Ajustado a um caso real :id=step-tuned
+
+Uma consulta de perfil pode cair para um perfil de convidado quando o serviço de perfis falha, mas não quando quem chama passou um id inválido:
+
+<!-- snippet: fallback-step-2 -->
+```java
+@Fallback(method = "guestProfile", skipOn = IllegalArgumentException.class)
+String profile(String userId);
+
+default String guestProfile(String userId, RuntimeException failure) {
+    return "guest";
+}
+```
+
+- **O tipo do parâmetro escolhe as falhas.** `RuntimeException` recebe as falhas do serviço de perfis; um `Error` não se encaixa e chega a quem chama.
+- **`skipOn` vence.** Um `IllegalArgumentException` é um `RuntimeException`, mas significa uma entrada inválida, não uma dependência falhando, então é relançado.
+
+### 3. Com outras políticas :id=step-combined
+
+Um widget de câmbio responde de um jeito quando o serviço de cotações está lento e de outro quando o breaker dele está aberto:
+
+<!-- snippet: fallback-step-3 -->
+```java
+@Fallback(method = "ratesUnavailable")
+@Retry(maxAttempts = 2, delay = "100ms")
+@CircuitBreaker(name = "fx-rates")
+@Timeout("300ms")
+String rates(String currency);
+
+default String ratesUnavailable(String currency, CallTimeoutException slow) {
+    return "rates delayed, showing the last published ones";
+}
+
+default String ratesUnavailable(String currency, CallNotPermittedException open) {
+    return "rates paused";
+}
+```
+
+- **O fallback é a camada mais externa**, então roda depois que o retry desistiu: duas tentativas que estouraram o timeout dão a sobrecarga de `CallTimeoutException`.
+- **Um breaker aberto** rejeita a chamada com `CallNotPermittedException`, que o retry não repete, e a outra sobrecarga responde sem chamar o serviço.
+- **Uma falha que nenhuma sobrecarga recebe**, como um `IllegalStateException`, é repetida e depois relançada.
+
+[Combinar políticas](../guides/combining.md#fallback) monta o mesmo stack uma política por vez.
+
 ## Como se comporta :id=how-it-behaves
 
 ```mermaid

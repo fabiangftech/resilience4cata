@@ -53,6 +53,63 @@ public final class SearchApi$Resilient implements SearchApi {
 
 Abridged: the real file uses fully qualified names.
 
+## From simple to complete :id=simple-to-complete
+
+Three steps, each one building on the last: the defaults, values tuned for a real case, and the policy together with the ones it is usually combined with.
+
+### 1. The defaults :id=step-defaults
+
+An internal lookup should not be flooded by one busy caller. A bare annotation is enough to start:
+
+<!-- snippet: rate-limiter-step-1 -->
+```java
+@RateLimiter
+String lookup(String id);
+```
+
+- **50 calls per second**: a burst of up to 50, then one permit every 20 ms.
+- **No waiting.** `maxWait` is 0, so a call with no permit fails at once with `RateLimitExceededException`, and the method is not called.
+- **Its own limiter.** Without a `name`, each method gets a limiter of its own.
+
+### 2. Tuned for a real case :id=step-tuned
+
+A CRM allows 120 requests per minute for your account, whatever the endpoint:
+
+<!-- snippet: rate-limiter-step-2 -->
+```java
+@RateLimiter(name = "crm", permits = 120, period = "60s", maxWait = "2s")
+String findContact(String email);
+
+@RateLimiter(name = "crm", permits = 120, period = "60s", maxWait = "2s")
+String updateContact(String email, String phone);
+```
+
+- **One quota for both methods.** They share the `name`, so they take permits from the same limiter.
+- **One permit every 500 ms** (60 s / 120) once the first 120 are used.
+- **A short wait instead of an error.** A call whose permit comes within 2 s waits for it; one whose permit is further away is rejected at once, without waiting.
+
+### 3. With other policies :id=step-combined
+
+A push notification service takes 100 messages per second and is sometimes down:
+
+<!-- snippet: rate-limiter-step-3 -->
+```java
+@Fallback(method = "deferred")
+@CircuitBreaker(name = "push")
+@RateLimiter(name = "push", permits = 100, period = "1s")
+String send(String deviceId, String message);
+
+default String deferred(String deviceId, String message, Exception failure) {
+    return "deferred";
+}
+```
+
+- **The breaker is outside the limiter**, so calls it rejects while open spend no permits: once it closes, the whole quota is there.
+- **A full quota is not a failure.** The breaker never records `RateLimitExceededException`: your own limit says nothing about the service's health.
+- **One fallback for both.** It answers for an open breaker and for a call with no permit.
+
+See [Combining policies](../guides/combining.md#rate-limiter) for a limiter that waits within `maxWait` before falling back.
+
 ## How it behaves
 
 Think of the permits as evenly spaced: with `permits = 10` and `period = "1s"`, one permit becomes available every 100 ms. Permits you don't use are saved, up to `permits` of them, so after a quiet moment a burst of up to 10 calls passes at once; then calls pass at the steady rate, one every 100 ms.
