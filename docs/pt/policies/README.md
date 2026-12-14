@@ -155,6 +155,8 @@ Uma política desabilitada não soma nada, e um timeout desabilitado não limita
 
 ## Combinando políticas :id=combining-them
 
+O stack abaixo mostra todas as políticas de uma vez. Para montar um passo a passo, com o motivo de cada política, veja [Combinar políticas](../guides/combining.md).
+
 <!-- compare:start -->
 <!-- snippet: policies-stack -->
 ```java

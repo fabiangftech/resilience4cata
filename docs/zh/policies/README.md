@@ -134,6 +134,8 @@ error: [R4C-BUD-001] quote has @TimeBudget("3s"), but with the annotations' valu
 
 ## 组合使用 :id=combining-them
 
+下面的组合一次展示了所有策略。要一步步搭建组合，并了解每个策略的理由，请看[组合策略](../guides/combining.md)。
+
 <!-- compare:start -->
 <!-- snippet: policies-stack -->
 ```java

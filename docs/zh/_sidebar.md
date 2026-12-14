@@ -14,6 +14,7 @@
   - [舱壁隔离 (Bulkhead)](/zh/policies/bulkhead.md)
   - [降级 (Fallback)](/zh/policies/fallback.md)
 - **指南**
+  - [组合策略](/zh/guides/combining.md)
   - [HTTP 调用的重试与熔断](/zh/guides/http-calls.md)
   - [配置](/zh/guides/configuration.md)
   - [异步方法](/zh/guides/async.md)

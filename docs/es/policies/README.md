@@ -159,6 +159,8 @@ Una política desactivada no suma nada, y un timeout desactivado no acota nada.
 
 ## Combinarlas
 
+El stack de abajo muestra todas las políticas a la vez. Para armar uno paso a paso, con la razón de cada política, mira [Combinar políticas](../guides/combining.md).
+
 <!-- compare:start -->
 <!-- snippet: policies-stack -->
 ```java

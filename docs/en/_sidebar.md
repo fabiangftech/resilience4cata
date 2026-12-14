@@ -14,6 +14,7 @@
   - [Bulkhead](/en/policies/bulkhead.md)
   - [Fallback](/en/policies/fallback.md)
 - **Guides**
+  - [Combining policies](/en/guides/combining.md)
   - [Retry and breaker for HTTP](/en/guides/http-calls.md)
   - [Configuration](/en/guides/configuration.md)
   - [Async methods](/en/guides/async.md)

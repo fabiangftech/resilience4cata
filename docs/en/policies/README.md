@@ -155,6 +155,8 @@ A disabled policy adds nothing, and a disabled timeout bounds nothing.
 
 ## Combining them
 
+The full stack below shows every policy at once. To build one up step by step, with the reason for each policy, see [Combining policies](../guides/combining.md).
+
 <!-- compare:start -->
 <!-- snippet: policies-stack -->
 ```java
