@@ -36,7 +36,7 @@ Before the API froze, four reviewers went through the library: an API designer, 
 - **Documentation.** There is a [recipe for an HTTP call](../guides/http-calls.md) with a retry and a circuit breaker, tested against a real server, and a step in the quickstart that shows the breaker open. The [migration guide](../migrate/from-resilience4j.md) now maps Resilience4j's metric names to ours.
 - **RC2: a missing annotation processor is an error.** The annotations have `CLASS` retention, so if the processor did not run, nothing noticed and the beans ran unprotected. Now Spring Boot fails the startup with [R4C-SPR-006](../errors.md#r4c-spr-006), Micronaut fails the bean with [R4C-MN-007](../errors.md#r4c-mn-007), and Quarkus fails the build with [R4C-QK-008](../errors.md#r4c-qk-008). Each message names the type and the dependency to add.
 
-The changelog has the full list: [RC2](../changelog.md#1.0.0-rc2) and [RC1](../changelog.md#1.0.0-rc1).
+The changelog has the full list: [RC2](../changelog.md#v1-0-0-rc2) and [RC1](../changelog.md#v1-0-0-rc1).
 
 ## Try it
 

@@ -19,10 +19,10 @@
 - `main` 只通过检查全部通过的 pull request 接受改动（管理员在发布提交时绕过该规则），且每个候选版本都有一个 GitHub release；1.0.0-RC3 为 *Latest*，与安装代码片段一致（2026-11-06）。
 - 1.0.0-RC4（2026-11-14）：试点发现，冷启动时熔断器会因方法自身已满的舱壁隔离 (bulkhead) 而打开；现在熔断器从不记录本地限制的拒绝（#100）。API 与 RC3 相同。安装代码片段显示该版本，且它为 *Latest*。
 - 1.0.0（2026-11-21）：第一个稳定版本，API 与 RC4 相同。安装代码片段显示该版本，且它为 *Latest*。`main` 为 1.1.0-SNAPSHOT，API 基线为 1.0.0，因此兼容性承诺以它为基准进行检查。
-- 1.1.0（2026-11-24）：五处兼容的修复，部分是通过与 Resilience4j 的测试对比发现的（[更新日志](changelog.md#1.1.0)）。安装代码片段显示该版本，且它为 *Latest*。`main` 为 1.2.0-SNAPSHOT，API 基线为 1.1.0。
-- 1.1.1（2026-11-25 打标签，2026-12-01 发布到 Maven Central）：四处兼容的修复，其中包括 Micronaut 在 YAML 中使用不带引号的 `verify-instances: off` 时无法启动的问题（[更新日志](changelog.md#1.1.1)）。它的第一次部署没有到达 Maven Central；`release.yml` 于 2026-12-01 重新上传（运行 46641337397）。安装代码片段显示该版本，且它为 *Latest*。`main` 为 1.2.0-SNAPSHOT，API 基线为 1.1.1。
-- 1.2.0（2026-12-01 打标签，2026-12-02 发布到 Maven Central）：增量的 API（重试、对冲和超时的 handle，实例监听器，结构化的配置问题，可移除的 ticker 监听器），Spring Boot 和 Micronaut 端点上的熔断器操作，`Resilient.shutdownThreads`，Spring AOT 阶段的注解处理器缺失检查，以及会重新变长的 tick（#167、#169 和 #170，[更新日志](changelog.md#1.2.0)）。`release.yml` 运行 46786148750。安装代码片段显示该版本，且它为 *Latest*。`main` 为 1.3.0-SNAPSHOT，API 基线为 1.2.0。
-- 1.3.0（2026-12-03 打标签，同日发布到 Maven Central）：面向 Spring Boot 3.5 的 `resilience4cata-spring-boot3` 和面向 Java 21 上 Micronaut 4.10 的 `resilience4cata-micronaut4`，由 Spring Boot 4 和 Micronaut 5 模块的源码编译，支持 Quarkus 4，Quarkus 默认 bean 不再使用 `@DefaultBean`（#176、#177、#179 和 #188，[更新日志](changelog.md#1.3.0)）。`release.yml` 运行 47217540034。安装代码片段显示该版本，且它为 *Latest*。`main` 为 1.4.0-SNAPSHOT，API 基线为 1.3.0。
+- 1.1.0（2026-11-24）：五处兼容的修复，部分是通过与 Resilience4j 的测试对比发现的（[更新日志](changelog.md#v1-1-0)）。安装代码片段显示该版本，且它为 *Latest*。`main` 为 1.2.0-SNAPSHOT，API 基线为 1.1.0。
+- 1.1.1（2026-11-25 打标签，2026-12-01 发布到 Maven Central）：四处兼容的修复，其中包括 Micronaut 在 YAML 中使用不带引号的 `verify-instances: off` 时无法启动的问题（[更新日志](changelog.md#v1-1-1)）。它的第一次部署没有到达 Maven Central；`release.yml` 于 2026-12-01 重新上传（运行 46641337397）。安装代码片段显示该版本，且它为 *Latest*。`main` 为 1.2.0-SNAPSHOT，API 基线为 1.1.1。
+- 1.2.0（2026-12-01 打标签，2026-12-02 发布到 Maven Central）：增量的 API（重试、对冲和超时的 handle，实例监听器，结构化的配置问题，可移除的 ticker 监听器），Spring Boot 和 Micronaut 端点上的熔断器操作，`Resilient.shutdownThreads`，Spring AOT 阶段的注解处理器缺失检查，以及会重新变长的 tick（#167、#169 和 #170，[更新日志](changelog.md#v1-2-0)）。`release.yml` 运行 46786148750。安装代码片段显示该版本，且它为 *Latest*。`main` 为 1.3.0-SNAPSHOT，API 基线为 1.2.0。
+- 1.3.0（2026-12-03 打标签，同日发布到 Maven Central）：面向 Spring Boot 3.5 的 `resilience4cata-spring-boot3` 和面向 Java 21 上 Micronaut 4.10 的 `resilience4cata-micronaut4`，由 Spring Boot 4 和 Micronaut 5 模块的源码编译，支持 Quarkus 4，Quarkus 默认 bean 不再使用 `@DefaultBean`（#176、#177、#179 和 #188，[更新日志](changelog.md#v1-3-0)）。`release.yml` 运行 47217540034。安装代码片段显示该版本，且它为 *Latest*。`main` 为 1.4.0-SNAPSHOT，API 基线为 1.3.0。
 
 ## 评审 :id=the-review
 

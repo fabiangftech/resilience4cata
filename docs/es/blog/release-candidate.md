@@ -36,7 +36,7 @@ Antes de congelar la API, cuatro revisores recorrieron la librería: alguien que
 - **Documentación.** Hay una [receta para una llamada HTTP](../guides/http-calls.md) con retry y circuit breaker, probada contra un servidor real, y un paso en el quickstart que muestra el breaker abierto. La [guía de migración](../migrate/from-resilience4j.md) ahora traduce los nombres de métricas de Resilience4j a los nuestros.
 - **RC2: la falta del procesador de anotaciones es un error.** Las anotaciones tienen retención `CLASS`, así que si el procesador no corría, nada lo notaba y los beans corrían sin protección. Ahora Spring Boot hace fallar el arranque con [R4C-SPR-006](../errors.md#r4c-spr-006), Micronaut hace fallar el bean con [R4C-MN-007](../errors.md#r4c-mn-007) y Quarkus hace fallar el build con [R4C-QK-008](../errors.md#r4c-qk-008). Cada mensaje nombra el tipo y la dependencia que hay que añadir.
 
-El changelog tiene la lista completa: [RC2](../changelog.md#1.0.0-rc2) y [RC1](../changelog.md#1.0.0-rc1).
+El changelog tiene la lista completa: [RC2](../changelog.md#v1-0-0-rc2) y [RC1](../changelog.md#v1-0-0-rc1).
 
 ## Pruébalo
 

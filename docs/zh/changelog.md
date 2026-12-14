@@ -35,7 +35,7 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 - **重试或对冲请求下一次尝试的类加载器。** 当某次尝试的 stage 在另一个线程（例如 HTTP 客户端的线程）上失败时，异步重试的下一次尝试，或由该失败启动的对冲请求，使用的是那个线程的上下文类加载器，而不是调用方的，而后者正是[异步方法](guides/async.md)所承诺的。现在上下文在调用开始时捕获。
 - **竞争下的限流器自 1.1.0 起变慢。** 1.1.0 的一项修复（先读状态再读时钟，使等待永远不会按较早的时间来判断）把读取时钟放到了四个线程争夺许可的位置：空闲许可的开销从 184 ns 变为 513 ns，异步许可从 275 ns 变为 1208 ns，且测量结果分散。现在重新先读时钟，并在等待或拒绝之前再读一次，因此 1.1.0 的修复依然成立；一次拒绝现在读取两次时钟，从 34 ns 变为 68 ns（[基准测试](benchmarks.md#rate-limiter-clock-first)）。
 
-## [1.3.0] - 2026-12-03 :id=1.3.0
+## [1.3.0] - 2026-12-03 :id=v1-3-0
 
 为上一代框架 Spring Boot 3.5 和 Micronaut 4.10 新增两个模块，并支持 Quarkus 4。现有 API 没有任何变化：1.x 注解处理器生成的代码可以继续在 1.3.0 上运行，配置也没有变化。
 
@@ -49,7 +49,7 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 
 - **Quarkus：不再使用 `@DefaultBean` 的默认 bean。** 扩展的 `ResilienceConfig` 和 `ResilienceRegistry` bean 仍会被应用自己的 bean 替换，但现在在构建时标记：在 Quarkus 4 上作为 CDI 预留（reserve）bean，因为 `@DefaultBean` 在那里已被标记为将移除；在 Quarkus 3 上仍使用 `@DefaultBean`。
 
-## [1.2.0] - 2026-12-01 :id=1.2.0
+## [1.2.0] - 2026-12-01 :id=v1-2-0
 
 自 1.1.1 以来新增的 API 全部是增量的：1.0.x 或 1.1.x 注解处理器生成的代码可以继续在 1.2.0 上运行，配置也没有变化。一个以前能通过的构建现在可能会失败：带有 resilience4cata bean 但缺少生成类的 Spring Boot 原生镜像，会在 AOT 处理阶段失败，而以前会在镜像中无保护地运行这些 bean。
 
@@ -64,7 +64,7 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 - **Spring Boot 原生镜像：缺少注解处理器会让构建失败。** R4C-SPR-006 检查现在也会在 Spring AOT 处理阶段运行，因此带有 resilience4cata 注解但没有生成类的 bean 会让原生构建失败，而不是在镜像中无保护地运行（[R4C-SPR-006](errors.md#r4c-spr-006)）。
 - **超时 watchdog 和异步定时器的 tick 会重新变长**：当需要短 tick 的超时都已不在（其注册表被丢弃、其应用被重新加载）时，它不再停留在用过的最短值（[超时](policies/timeout.md)）。
 
-## [1.1.1] - 2026-11-25 :id=1.1.1
+## [1.1.1] - 2026-11-25 :id=v1-1-1
 
 自 1.1.0 以来的修复，全部保持兼容：API、生成的代码和配置均未改变。其中一处影响启动：在 Micronaut 上，按指南所示在 YAML 中写不带引号的 `verify-instances: off`，会导致应用无法启动。
 
@@ -75,7 +75,7 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 - `resilience4cata-opentelemetry`：绑定注册表会让它一直存活到 `close()`，因此应用丢弃的注册表永远不会被回收，其仪表也会继续上报。现在它被回收后仪表即停止上报（[OpenTelemetry](guides/opentelemetry.md)）。
 - `resilience4cata-micrometer`：当已绑定的注册表被回收后，之后绑定的、含有相同 id 实例的注册表永远得不到仪表，其状态一直为 NaN。现在它会接管这些过期的仪表（[Micrometer](guides/micrometer.md)）。
 
-## [1.1.0] - 2026-11-24 :id=1.1.0
+## [1.1.0] - 2026-11-24 :id=v1-1-0
 
 自 1.0.0 以来的修复，全部保持兼容：由 1.0.x 注解处理器生成的代码可以继续运行。有一处行为变化：订阅者在第一个元素之后取消的 `Flux`，现在对熔断器算作成功。
 
@@ -87,7 +87,7 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 - 限流器可能使用早于另一线程许可的时钟读数来判断调用，使等待时间多出两次读取之间的间隔；在 `maxWait = 0` 时可能造成不必要的拒绝。
 - 接近 `Long.MAX_VALUE` 纳秒的重试延迟不再溢出：完全抖动此前会抛出 `IllegalArgumentException`，而 `maxDuration` 可能放行超出限制的重试。
 
-## [1.0.0] - 2026-11-21 :id=1.0.0
+## [1.0.0] - 2026-11-21 :id=v1-0-0
 
 第一个稳定版本。API 与 1.0.0-RC4 相同，从此版本起适用[兼容性](reference/compatibility.md)承诺：在 1.x 内，Java API 保持二进制和源码兼容，由某个注解处理器生成的代码可以在之后每个 1.x 运行时上运行，注解、配置键、集成属性、指标名称和标签、快照 JSON 以及错误代码都会保留。自 1.0.0-RC4 以来只有修复，见下文。如果从 0.13.0 升级，也请阅读各候选版本：1.0.0-RC1 有两处小的 API 改动（一个事件被重命名，两个常量不再是 public），另有四处行为变化：缺失的注解处理器会被报告，而不是让 bean 处于无保护状态（1.0.0-RC2）；熔断器把 `Error` 记录为失败，且不保护任何东西的类型级注解成为编译错误（1.0.0-RC3）；熔断器不再记录方法自身的舱壁隔离 (bulkhead)、限流器或自适应限流的拒绝（1.0.0-RC4）。
 
@@ -104,7 +104,7 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 - 测试：CI 为一个不使用任何框架的纯 Java 应用构建原生镜像，并在其中运行它的测试，与 Spring Boot、Micronaut 和 Quarkus 的测试并列（[原生镜像](start/installation.md#native-image)）。
 - 文档：超时的精度以进程能获得 CPU 为前提，因为在容器 CPU 限制下，被限流的 JVM 只有在再次运行时才会被中断；资源不足的冷启动可能因真实的超时而打开熔断器（[故障排查](guides/troubleshooting.md#breaker-opens-at-startup)）。两者都由试点在 CPU 限制下测量（[基准测试](benchmarks.md#cpu-limit)）。
 
-## [1.0.0-RC4] - 2026-11-14 :id=1.0.0-rc4
+## [1.0.0-RC4] - 2026-11-14 :id=v1-0-0-rc4
 
 1.0.0 的第四个候选版本。API 与 1.0.0-RC3 相同；由[试点](https://github.com/fabiangftech/resilience4cata/tree/main/pilot)发现的一处行为变化：熔断器不再记录方法自身的舱壁隔离、限流器或自适应限流的拒绝。
 
@@ -112,7 +112,7 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 
 - **熔断器从不记录本地限制的拒绝**：无论 `recordOn`、`ignoreOn` 或分类器怎么说，`BulkheadFullException`、`RateLimitExceededException` 和 `AdaptiveLimitFullException` 既不算失败也不算成功（半开探测会拿回它的许可）。一次填满方法自身舱壁隔离的突发流量可能在依赖没有任何失败的情况下打开熔断器，并把每次调用都送到降级：[试点](https://github.com/fabiangftech/resilience4cata/tree/main/pilot)在冷启动时遇到了这个问题。`CallTimeoutException` 和内层熔断器的 `CallNotPermittedException` 仍然算失败。不再需要列出这三种拒绝的 `ignoreOn`。
 
-## [1.0.0-RC3] - 2026-11-05 :id=1.0.0-rc3
+## [1.0.0-RC3] - 2026-11-05 :id=v1-0-0-rc3
 
 1.0.0 的第三个候选版本，在同样四位评审者对 1.0.0-RC2 进行第三次评审之后发布（[1.0 计划](plan-1.0.md#third-review)）。API 与 1.0.0-RC2 相同；两处行为变化：熔断器把 `Error` 记录为失败，以及不保护任何东西的类型级注解成为编译错误。
 
@@ -125,7 +125,7 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 - Quarkus 扩展的 jar 把它们的自动模块命名为 `dev.resilience4cata.quarkus` 和 `dev.resilience4cata.quarkus.deployment`（`Automatic-Module-Name`），与其他模块一致，而不是使用从文件名推导出的名称。
 - 文档：首页和 FAQ 中的候选版本和已冻结的 API；FAQ、安装和故障排查页面中每个框架的注解处理器缺失错误；哪些原生构建经过测试；`-Ar4c.inject=micronaut` 会写入什么；头条数字的单一来源及其注意事项（仅 ARM、熔断器那一行没有失败、同步调用不分配内存）；超时的中断会关闭可中断的 I/O；Spring、Micronaut 和 Quarkus 模块中哪些包属于 API。
 
-## [1.0.0-RC2] - 2026-11-04 :id=1.0.0-rc2
+## [1.0.0-RC2] - 2026-11-04 :id=v1-0-0-rc2
 
 1.0.0 的第二个候选版本。API 与 1.0.0-RC1 相同；唯一的变化是缺失的注解处理器现在会被报告，而不是让 bean 处于无保护状态。
 
@@ -133,7 +133,7 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 
 - **缺失的注解处理器会让启动失败，而不是让 bean 处于无保护状态。** 在 Spring Boot 中，一个 bean 的类（或某个超类）或它实现的某个接口带有 resilience4cata 注解却没有生成的类时，启动会以 [R4C-SPR-006](errors.md#r4c-spr-006) 失败；在 Micronaut 中，这样一个类的 bean 以 [R4C-MN-007](errors.md#r4c-mn-007) 失败；在 Quarkus 中，构建以 [R4C-QK-008](errors.md#r4c-qk-008) 失败。这些注解的保留策略是 `CLASS`，因此此前没有任何东西察觉。`resilience4cata.spring.allow-missing-processor`、`resilience4cata.micronaut.allow-missing-processor` 和 `quarkus.resilience4cata.allow-missing-processor` 可以关闭该检查；被排除的 bean 不受检查。Spring 和 Micronaut 读取 class 文件，因此该检查不在原生镜像中运行。
 
-## [1.0.0-RC1] - 2026-11-02 :id=1.0.0-rc1
+## [1.0.0-RC1] - 2026-11-02 :id=v1-0-0-rc1
 
 1.0.0 的第一个候选版本，在 [1.0 计划](plan-1.0.md)中的评审之后发布：冻结前最后的 API 改动（两处小的不兼容改动：一个事件被重命名，两个常量不再是 public）、关于哪些东西可能增长的更清晰承诺、对照测量结果核实过的文档，以及修复的四处竞争。请在 1.0.0 之前试用它：除非有什么必须修改，1.0.0 会以相同的 API 随后发布，从那时起适用[兼容性](reference/compatibility.md)承诺。
 
@@ -172,7 +172,7 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 - Spring：带有自定义限定符注解（以 `@Qualifier` 为元注解、不是 `@Inherited`，例如 `@Email`）的注解类无法通过该限定符注入，因为它的 bean 是生成的子类，而子类不会重复类上的注解。现在这类限定符会被复制到 bean 定义中，包括 AOT。
 - Javadoc：每个模块的页面标题都用的是 Gradle 项目名（"core 0.13.0 API"，Quarkus 扩展则是 "runtime 0.13.0 API"），javadoc.io 也是这样显示的。现在它们带有 artifact 名称："resilience4cata-core 0.13.0 API"、"resilience4cata-quarkus 0.13.0 API"。
 
-## [0.13.0] - 2026-10-31 :id=0.13.0
+## [0.13.0] - 2026-10-31 :id=v0-13-0
 
 1.0 之前计划的最后一批 API 改动，全部在熔断器和配置中。由 0.12.0 生成的代码必须用此注解处理器重新编译：熔断器的比率现在是 `double`。
 
@@ -182,7 +182,7 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 - **时间窗口有自己的长度：`windowDuration`**（`"60s"`，整数秒；默认 60 s），位于 `@CircuitBreaker`、`CircuitBreakerConfig` 以及键 `*.circuitBreaker.windowDuration` 上。`windowSize` 现在只表示计数窗口的调用数。每种窗口忽略另一个属性；在同一个注解上，`windowType = TIME` 时设置大小、`COUNT` 时设置时长，或两者都设置，是新的注解处理器错误 [R4C-ATR-010](errors.md#r4c-atr-010)。原先从 `windowSize` 获取长度（默认 100 s）的时间窗口必须改为设置 `windowDuration`。
 - 带短前缀（`r4c.`、`R4C_`）的系统属性或环境变量，如果其第一段不是我们的（`defaults`、`configs`、`instances`、`profiles`）也不接近其中之一，会被当作其他工具的配置而忽略，而不是以 [R4C-CFG-001](errors.md#r4c-cfg-001) 中止应用：三个字母的前缀很容易被共用。我们自己的键的拼写错误（`R4C_DEFUALTS_…`）以及带长前缀 `resilience4cata.`/`RESILIENCE4CATA_` 的未知键仍会失败（[键的形式](reference/configuration.md#key-forms)）。
 
-## [0.12.0] - 2026-10-31 :id=0.12.0
+## [0.12.0] - 2026-10-31 :id=v0-12-0
 
 1.0 之前的 API 评审：此版本在许多地方改变了 API，因此升级前请阅读**变更**。由 0.11.0 或更早版本生成的代码必须用此注解处理器重新编译。
 
@@ -211,7 +211,7 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 - Spring Boot：以 `r4c.` 开头的键（配置参考文档中记载、Micronaut 和 Quarkus 也会读取的短前缀）曾被静默忽略；现在它们像 `resilience4cata.` 键一样被读取。`r4c.spring.*` 会被跳过，与 `resilience4cata.spring.*` 一样。
 - `r4c.hedge.failed` 的描述是 "Calls through a hedge that failed"：它统计经过对冲请求的每一次失败调用，无论是否发起了对冲。
 
-## [0.11.0] - 2026-10-30 :id=0.11.0
+## [0.11.0] - 2026-10-30 :id=v0-11-0
 
 ### 新增 :id=added-1
 
@@ -232,13 +232,13 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 - **Spring Boot：应用的 post-processor 所依赖的 bean 不再悄悄失去其策略。** Spring 会在注册 resilience4cata 的 post-processor 之前创建这样的 bean，因此实现了注解接口的 bean 从未被包装。现在启动会以新错误 [R4C-SPR-005](errors.md#r4c-spr-005) 失败，该错误会指出那个 post-processor，并建议延迟注入该 bean（`ObjectProvider` 或 `@Lazy`）。
 - **Micronaut：注解类的 `@EventListener` 方法每个事件只收到一次。** Micronaut 会为每个监听方法生成一个适配器 bean，类和它的生成子类各一个；两者都调用子类 bean，因此每个事件都被处理了两次。现在类的适配器会与类本身一起被排除。
 
-## [0.10.0] - 2026-10-27 :id=0.10.0
+## [0.10.0] - 2026-10-27 :id=v0-10-0
 
 ### 新增 :id=added-2
 
 - **`@PolicyOrder`：改变方法上策略的顺序。** 它列出若干层（`Layer.RETRY`、`TIMEOUT`、`CIRCUIT_BREAKER`……），这些层按列出的顺序一起移到其中最外层所在的位置；其他层保持默认顺序。`@PolicyOrder({TIMEOUT, RETRY})` 在整个重试循环外加一个超时，`{CIRCUIT_BREAKER, RETRY}` 让熔断器对每个操作只记录一个结果，`{BULKHEAD, RETRY}` 在多次重试之间一直占用槽位。可用于方法、类型或组合注解；在编译期决定，降级始终在最外层。把一个层列出两次是 [R4C-ORD-001](errors.md#r4c-ord-001)。没有它，或者它不改变任何东西时，生成的代码不变。`Pipeline` 保持默认顺序。见[改变顺序](policies/README.md#changing-the-order)。
 
-## [0.9.0] - 2026-10-27 :id=0.9.0
+## [0.9.0] - 2026-10-27 :id=v0-9-0
 
 ### 变更 :id=changed-8
 
@@ -256,20 +256,20 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 - **Quarkus：泛型注解接口。** 对注解的 `Store<T>` 执行 `@Inject Store<String>` 会得到未受保护的 bean，因为包装器的 bean 类型是原始类型；现在它们保留 bean 的类型参数。
 - **注解类保留参数名。** 生成子类的重写方法曾把参数命名为 `p0`、`p1`……，因此在被调用方法上读取名称的功能在注解类上会失效：Spring 的 `@Cacheable(key = "#sku")` 和 `@EventListener(condition = "#event.urgent")`、Spring MVC 和 Micronaut 控制器中没有显式名称的 `@PathVariable`/`@QueryValue`，以及 Bean Validation（它会把一个违规报告两次：`p0` 和真实名称）。现在它们保留声明的名称；只有名为 `java`、`dev`、静态降级的包名第一部分，或以 `r4c$` 开头的参数会被重命名。从 class 文件继承的方法只有在该类以 `-parameters` 编译时才有名称，Spring Boot、Micronaut 和 Quarkus 的构建都会这样做。接口包装器不变。
 
-## [0.8.0] - 2026-10-27 :id=0.8.0
+## [0.8.0] - 2026-10-27 :id=v0-8-0
 
 ### 新增 :id=added-3
 
 - **`resilience4cata-all`：一个依赖即可开始。** 它依赖 `core`、`annotations` 和 `config`，自身没有代码，因此项目只需要两行：`resilience4cata-all`，以及注解处理器路径上的注解处理器（任何依赖都无法把注解处理器带到那里）。它也是一个 JPMS 模块 `dev.resilience4cata.all`，以传递方式读取这三个模块。单独的模块和 BOM 照常可用；使用它们可以让注解保持 compile-only。已加入 BOM。见[简便方式](start/installation.md#the-short-way)。
 
-## [0.7.0] - 2026-10-27 :id=0.7.0
+## [0.7.0] - 2026-10-27 :id=v0-7-0
 
 ### 新增 :id=added-4
 
 - **`@Retry`、`@Hedge`、`@CircuitBreaker`、`@RateLimiter`、`@AdaptiveLimit`、`@Timeout` 和 `@Bulkhead` 上的 `locked = true`**（以及 `Pipeline.Builder.locked()`）：注解设置的值优先于每实例覆盖（`instances.<id>.*`、`retryInstance(...)` 等）；注解没有设置的属性仍然可以覆盖。被忽略的覆盖会在实例创建时记录日志，由新的 `registry.lockedOverrides()`（`LockedOverride`）列出，并由 `config.verifyInstances(registry)` 以新代码 [R4C-CFG-014](errors.md#r4c-cfg-014) 逐键报告，因此 Spring、Micronaut 和 Quarkus 的集成会在启动时报告它。只有带 `locked = true` 的注解的生成代码会改变。见[锁定实例](guides/configuration.md#locking-an-instance)。
 - 构建会用 japicmp 把每个已发布模块的公共 API 与上一个版本进行对比（`./gradlew apiCompatibility`，属于 `check` 的一部分）。
 
-## [0.6.0] - 2026-10-26 :id=0.6.0
+## [0.6.0] - 2026-10-26 :id=v0-6-0
 
 ### 新增 :id=added-5
 
@@ -281,7 +281,7 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 
 - Spring Boot 的 `resilience4cata` actuator 端点在报告单个实例时（`/actuator/resilience4cata/{instance}`）现在也包含对冲请求。
 
-## [0.5.0] - 2026-10-26 :id=0.5.0
+## [0.5.0] - 2026-10-26 :id=v0-5-0
 
 ### 新增 :id=added-6
 
@@ -294,7 +294,7 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 - 在手动 ticker（`ManualClock`）上，下一次延迟为零（`delay = 0`，或抽到零的 `FULL` 抖动）的异步重试会在一个新的虚拟线程上而不是在时钟上开始下一次尝试，因此测试会与之竞争。现在策略在 ticker 上调度的每个延迟（包括零）都经过 `Ticker.schedule`，并在下一次推进时钟的线程上运行（包括 `advance(Duration.ZERO)`），与失败后的对冲请求已有的做法一样。没有 ticker 时没有任何变化。现在可以用零延迟调用 `Ticker.schedule`。
 - GraalVM 原生镜像中的 [R4C-RT-003](errors.md#r4c-rt-003) 现在还会指向注解处理器写出的 reachability metadata（`META-INF/native-image/dev.resilience4cata.generated/<class>/reachability-metadata.json`），它必须位于镜像构建的 class path 上。在 JVM 上该消息不变。
 
-## [0.4.0] - 2026-10-25 :id=0.4.0
+## [0.4.0] - 2026-10-25 :id=v0-4-0
 
 ### 新增 :id=added-7
 
@@ -314,7 +314,7 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 
 - **取消异步调用现在会取消其内部的工作。** 取消由生成的异步方法或 `Pipeline.executeAsync` 返回的 future（或以 `CancellationException` 异常完成它），以前只会停在最外层的策略：内部的 stage 继续运行，舱壁隔离的槽位一直被占用直到该 stage 结束，重试可能发起另一次尝试，降级可能运行，熔断器可能把取消记录为失败。现在取消会穿过每一层一直传到方法的 stage：重试取消其退避并不再发起新的尝试，超时取消其截止时间，舱壁隔离在 stage 结束时立即释放槽位（对 `CompletableFuture` 是立刻），排队的调用离开队列，熔断器不记录任何东西（半开许可会被归还），降级不运行，仍在等待限流器许可的调用会归还许可且永不开始。取消不会发布任何事件。到期的超时以同样的方式取消内层，因此超时内的舱壁隔离在调用超时时会释放其槽位。每个策略每次调用返回的对象数与以前相同。见[异步方法](guides/async.md#cancellation)。
 
-## [0.3.0] - 2026-10-25 :id=0.3.0
+## [0.3.0] - 2026-10-25 :id=v0-3-0
 
 ### 新增 :id=added-8
 
@@ -327,7 +327,7 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 - 测试模块的错误代码：`R4C-TK-001`…`003`（`ManualClock`、`ResilienceTesting`）和 `R4C-JU-001`…`003`（JUnit 扩展），每个都在[错误参考](errors.md#tests-testkit-r4c-tk)中记录了修正方法。
 - Micrometer 和 OpenTelemetry 模块为每个指标提供相同的描述（Prometheus 的 `# HELP` 文本），由一个测试检查。
 
-## [0.2.0] - 2026-10-25 :id=0.2.0
+## [0.2.0] - 2026-10-25 :id=v0-2-0
 
 修复 0.1.0 的三个行为 bug；其中一个修复改变了一个默认值（见"从 0.1.0 升级"）。
 
@@ -348,7 +348,7 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 - 注解处理器的模块描述符也声明了 `AnnotationClaimer`，因此当注解处理器与其他注解处理器一起从注解处理器模块路径运行时，`-Xlint:processing` 保持安静。
 - 在 `@CircuitBreaker`（或 `Pipeline` 的熔断器）内部抛出异常的分类器现在会立即结束调用，同步和异步都是：外层的重试不再把分类器的异常当作方法的失败进行分类并重试（这可能打开熔断器，转而抛出 `CallNotPermittedException`）。熔断器记录一次失败，重试发布一次 `GaveUp(CLASSIFIER_FAILED)`，降级或调用方得到分类器的异常。见[抛出异常的分类器](guides/classifiers.md#a-classifier-that-throws)。
 
-## [0.1.0] - 2026-10-25 :id=0.1.0
+## [0.1.0] - 2026-10-25 :id=v0-1-0
 
 第一个版本。Maven Central 上 groupId `dev.resilience4cata` 下的 artifact：`resilience4cata-annotations`、`-core`、`-processor`、`-config`、`-testkit` 和 `-bom`。需要 Java 21 或更高版本；在 Java 21 和 25 上测试。
 
