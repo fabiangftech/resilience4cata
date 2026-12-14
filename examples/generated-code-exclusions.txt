@@ -11,3 +11,6 @@ dev/resilience4cata/examples/docs/policies/TimeBudgetPageTest.java
 dev/resilience4cata/examples/EventJsonContractTest.java
 dev/resilience4cata/examples/docs/observability/EventHistoryGuideTest.java
 dev/resilience4cata/examples/docs/opentelemetry/ContextPropagationGuideTest.java
+dev/resilience4cata/examples/docs/combining/PartnerCall.java
+dev/resilience4cata/examples/docs/combining/PaymentsApi.java
+dev/resilience4cata/examples/docs/combining/CombiningBundleTest.java

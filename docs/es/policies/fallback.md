@@ -85,7 +85,7 @@ flowchart TD
 - **Qué lanza.** Si el propio fallback lanza una excepción, esa excepción le llega a quien llama. Una excepción checked que el método anotado no declara se envuelve en `java.lang.reflect.UndeclaredThrowableException`.
 - El fallback no cuesta nada mientras las llamadas tienen éxito: el código generado es un `try`/`catch` alrededor de la llamada.
 
-### Métodos hermanos
+### Métodos hermanos :id=sibling-methods
 
 Un método hermano recibe los parámetros del método anotado, opcionalmente seguidos de un parámetro de excepción, y devuelve un tipo asignable al tipo de retorno del método. En una interfaz es un método `default` o `static`; en una [clase anotada](../guides/annotated-classes.md) no puede ser `private`.
 
