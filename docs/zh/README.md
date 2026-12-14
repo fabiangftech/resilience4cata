@@ -12,10 +12,11 @@
       </div>
     </div>
     <ul class="facts">
-      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Java 21+</li>
-      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>无需 Spring、CDI 或 AspectJ</li>
-      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>同步、<code>CompletionStage</code>、<code>Mono</code> 和 <code>Flux</code></li>
-      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Apache 2.0</li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Java 21+</span></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>无需 Spring、CDI 或 AspectJ</span></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>同步、<code>CompletionStage</code>、<code>Mono</code> 和 <code>Flux</code></span></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>GraalVM 原生镜像</span></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Apache 2.0</span></li>
     </ul>
     <div class="r4c-board">
       <div class="r4c-rail" role="group" aria-labelledby="r4c-rail-cap">
@@ -199,6 +200,7 @@ at CheckoutService.pay</pre>
         <p style="margin-top:12px"><a href="/zh/errors?id=r4c-atr-001">所有错误码及修复方法</a></p>
       </div>
     </div>
+    <p class="why-more">从 Resilience4j 迁移？ <a href="/zh/migrate/from-resilience4j">它的 registry、配置、装饰器和注解如何对应到 resilience4cata</a></p>
   </div>
 </section>
 <section id="benchmarks" aria-labelledby="bench-h">
@@ -209,6 +211,7 @@ at CheckoutService.pay</pre>
       <dl>
         <dt>机器</dt><dd>AWS c7g.4xlarge，16 个 Graviton3 核心</dd>
         <dt>JMH</dt><dd>6 forks × 5 × 1 s, <code>-prof gc</code></dd>
+        <dt>测量版本</dt><dd>1.4.0-SNAPSHOT，即将发布的版本（最新发布的是 1.3.0）</dd>
         <dt>对比对象</dt><dd>Resilience4j 2.4.0</dd>
         <dt>日期</dt><dd>2026-12-10</dd>
       </dl>
@@ -275,6 +278,17 @@ at CheckoutService.pay</pre>
       <a class="breaker" href="/zh/policies/fallback"><span class="handle"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h10"/><path d="M15.5 5.5l3 3"/><path d="M18.5 5.5l-3 3"/><path d="M7.5 7c0 6 3 10 8.5 10H21"/><path d="M18 14l3 3-3 3"/></svg></span><span><h3>@Fallback</h3><p>在其他一切都失败时，通过同级方法或处理器类返回一个有用的结果。</p><span class="attrs">value · method</span></span></a>
     </div>
     <p class="order">顺序，从最外层开始：Fallback、Retry 或 Hedge、CircuitBreaker、RateLimiter、AdaptiveLimit、Timeout、Bulkhead，然后是你的方法。<a href="/zh/policies/">它们如何组合</a></p>
+  </div>
+</section>
+<section id="frameworks" aria-labelledby="fw-h">
+  <div class="wrap">
+    <h2 class="h2" id="fw-h">Spring Boot, Micronaut, Quarkus</h2>
+    <p class="lead">每个框架都有对应的集成，没有代理、切面或拦截器：受保护的 bean 就是处理器生成的类，所以一次调用的开销与不用框架时相同。每个集成也都会构建为 GraalVM 原生镜像并在其中测试。</p>
+    <div class="fw-grid">
+      <a class="fw" href="/zh/guides/spring"><span class="fw-head"><span class="r4c-fw__lever" aria-hidden="true"></span><b>Spring Boot</b></span><span class="fw-text">一个自动配置：带注解的 bean、来自 <code>application.yml</code> 的 registry，以及 Actuator 的健康指示器、端点和指标。</span><span class="fw-meta"><span>Spring Boot 4.1+</span><span>3.5 使用 resilience4cata-spring-boot3</span></span></a>
+      <a class="fw" href="/zh/guides/micronaut"><span class="fw-head"><span class="r4c-fw__lever" aria-hidden="true"></span><b>Micronaut</b></span><span class="fw-text">带注解的 bean、来自 <code>application.yml</code> 的 registry，以及 management 模块的健康指示器、端点和指标。</span><span class="fw-meta"><span>Micronaut 5.2+（Java 25）· 4.10 使用 resilience4cata-micronaut4</span></span></a>
+      <a class="fw" href="/zh/guides/quarkus"><span class="fw-head"><span class="r4c-fw__lever" aria-hidden="true"></span><b>Quarkus</b></span><span class="fw-text">一个 Quarkus 扩展：带注解的 bean、来自 <code>application.properties</code> 的 registry、SmallRye Health、Micrometer 或 OpenTelemetry，以及一张 Dev UI 卡片。</span><span class="fw-meta"><span>Quarkus 3.40+ 和 4</span></span></a>
+    </div>
   </div>
 </section>
 <section aria-labelledby="qs-h">

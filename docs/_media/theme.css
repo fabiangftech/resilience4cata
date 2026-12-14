@@ -638,6 +638,8 @@ section.content {
   font-size: 14px; color: var(--ink-2); }
 .r4c-home .facts li { display: flex; align-items: center; gap: 6px; margin: 0; }
 .r4c-home .facts svg { width: 14px; height: 14px; color: var(--ink-3); }
+/* identifiers in a fact read as part of the sentence, not as chips (no gap before a comma) */
+.r4c-home .facts code { background: none; border: 0; padding: 0; font-size: 0.9em; color: var(--ink); }
 
 /* The board: a row of miniature circuit breakers, one per policy, above the code they produce. Left to right is
    the policy order, outermost first. Switching one rewrites both panes (r4c.js, COMPOSE). */
@@ -743,6 +745,7 @@ section.content {
 .r4c-home .gate div { display: flex; justify-content: space-between; gap: var(--s3); padding: 6px var(--s3); }
 .r4c-home .gate div + div { border-top: 1px solid var(--rule); }
 .r4c-home .gate .ok { color: var(--closed); }
+.r4c-home .why-more { margin-top: var(--s6); font-size: 15px; color: var(--ink-2); }
 
 /* benchmarks */
 .r4c-home .bench { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr); gap: var(--s7); align-items: start; }
@@ -804,6 +807,19 @@ section.content {
 .r4c-home .attrs { font: 400 12.5px var(--font-mono); color: var(--ink-3); }
 .r4c-home .order { margin-top: var(--s4); font-size: 14px; color: var(--ink-2); }
 
+/* frameworks: one card per integration; its lever switches on under the pointer */
+.r4c-home .fw-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s5); margin-top: var(--s7); }
+.r4c-home .fw { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s5); color: inherit; text-decoration: none;
+  background: var(--surface); border: 1px solid var(--rule-strong); border-radius: var(--r-panel); transition: border-color .15s; }
+.r4c-home .fw:hover { border-color: var(--ink-3); }
+.r4c-home .fw-head { display: flex; align-items: center; gap: 10px; }
+.r4c-home .fw-head b { font: 600 22px/1.1 var(--font-display); color: var(--ink); }
+.r4c-home .fw-text { font-size: 15px; color: var(--ink-2); }
+.r4c-home .fw-meta { margin-top: auto; padding-top: var(--s2); font: 400 12.5px/1.5 var(--font-mono); color: var(--ink-3); }
+.r4c-home .fw-meta span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r4c-home .fw:hover .r4c-fw__lever::after, .r4c-home .fw:focus-visible .r4c-fw__lever::after { background: var(--signal); transform: translateY(-6px);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 25%, transparent); }
+
 /* quickstart */
 .r4c-home .steps { list-style: none; margin: var(--s7) 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--s5); counter-reset: step; }
@@ -839,7 +855,8 @@ section.content {
 @media (max-width: 860px) {
   .r4c-home .wrap { padding-inline: var(--s4); }
   .r4c-home section { padding-block: var(--s7); }
-  .r4c-home .hero-head, .r4c-home .why-grid, .r4c-home .steps, .r4c-home .foot { grid-template-columns: minmax(0, 1fr); gap: var(--s6); }
+  .r4c-home .hero-head, .r4c-home .why-grid, .r4c-home .steps, .r4c-home .foot, .r4c-home .fw-grid { grid-template-columns: minmax(0, 1fr); gap: var(--s6); }
+  .r4c-home .fw-grid { gap: var(--s4); }
   .r4c-home .hero-head { gap: var(--s5); }
   .r4c-home .panel { grid-template-columns: minmax(0, 1fr); }
   .r4c-home .breaker:nth-child(odd) { border-right: 0; }
