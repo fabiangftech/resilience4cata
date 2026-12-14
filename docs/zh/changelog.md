@@ -29,6 +29,7 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 - **Micronaut 应用会把它的 `PropagatedContext` 带入在另一个线程上启动的异步重试、hedge 和等待**，就像 Micronaut 自己的 executor 那样：尝试能看到调用方的 trace、MDC 和请求。之前什么也看不到。`micronaut.propagation=scoped-value` 时除外；`resilience4cata.micronaut.context-propagation.enabled=false` 保持之前的行为。
 - **`resilience4cata-processor` 依赖 `resilience4cata-core`**，用于时间预算的计算。构建工具会随处理器把它带到处理器路径上；应用的类路径没有任何变化。
 - **第一次尝试已经成功的异步重试**会像其他策略一样立即返回一个已完成的副本，而不再跟踪这次调用：单线程下快一倍，每次调用少分配 24 B，且不再依赖 JIT。仍在等待中的第一次尝试，或带 classifier 的重试，行为不变（[基准测试](benchmarks.md#async-retry-done)）。
+- **每个编译错误的末尾都带有指向错误参考中对应一节的链接**，那里有一个错误示例及其修复方法：`See https://resilience4cata.dev/en/errors?id=r4c-fb-002`。错误码不变；请按错误码匹配，而不是按文本（[错误参考](errors.md)）。
 
 ### 修复 :id=fixed-unreleased
 

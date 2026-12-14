@@ -29,6 +29,7 @@ O que quem migra do Resilience4j sente falta primeiro, e mais para o circuit bre
 - **As aplicações Micronaut levam o seu `PropagatedContext` aos retries, hedges e esperas assíncronos** que começam em outra thread, como fazem os executors do próprio Micronaut: a tentativa vê o trace, o MDC e a requisição de quem chama. Antes não via nada. Não com `micronaut.propagation=scoped-value`; `resilience4cata.micronaut.context-propagation.enabled=false` mantém o comportamento anterior.
 - **`resilience4cata-processor` depende de `resilience4cata-core`**, para a aritmética dos orçamentos de tempo. As ferramentas de build o trazem para o processor path junto com o processador; nada muda no class path da aplicação.
 - **Um retry assíncrono cuja primeira tentativa já terminou com sucesso** devolve na hora uma cópia completada, como as outras políticas, em vez de acompanhar a chamada: duas vezes mais rápido com uma thread e 24 B a menos por chamada, sem depender do JIT. Uma primeira tentativa ainda pendente, ou um retry com classifier, funciona como antes ([benchmarks](benchmarks.md#async-retry-done)).
+- **Todo erro de compilação termina com um link para a sua seção da referência de erros**, que mostra um exemplo errado e a correção: `See https://resilience4cata.dev/en/errors?id=r4c-fb-002`. Os códigos não mudam; compare com eles, não com o texto ([referência de erros](errors.md)).
 
 ### Corrigido :id=fixed-unreleased
 
