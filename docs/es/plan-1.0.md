@@ -202,6 +202,7 @@ Aditivo, así que no bloquea congelar la API. Más o menos en orden de valor. Lo
 - Métricas opcionales de éxito y latencia, medidas antes de añadirlas (escrituras compartidas por llamada), para tener paridad con los dashboards de Resilience4j: [hoja de ruta, fase 1](roadmap.md#call-metrics). *(pedido antes de 1.0)*
 - ~~Soporte de Spring Boot 3, o una razón documentada y una ruta de migración.~~ Hecho para 1.3.0: `resilience4cata-spring-boot3`, la misma autoconfiguración en Spring Boot 3.5 ([Spring Boot 3](guides/spring.md#spring-boot-3)). *(pedido antes de 1.0)*
 - Salud del proyecto: un segundo mantenedor con permisos de release, una política de seguridad (`SECURITY.md`) y una política de soporte. *(pedido antes de 1.0)*
+  - **Resultado:** (#286) para 1.4.0, `SECURITY.md` al día y una [política de soporte](reference/support.md): correcciones en la última minor de 1.x, correcciones de seguridad durante 12 meses después de 2.0.0, según disponibilidad y sin plazo para preguntas y bugs. Sigue faltando un segundo mantenedor.
 - Huecos aditivos de la API que listó su revisor:
   - `Ticker.onAdvance` no tiene forma de darse de baja.
   - Los eventos solo llevan `nanoTime`, no la hora de reloj.
