@@ -37,6 +37,7 @@ hedges[].budget.calls number
 hedges[].budget.hedges number
 hedges[].config object
 hedges[].config.abortOn array
+hedges[].config.abortOn[] string
 hedges[].config.budgetMinHedgesPerSecond number
 hedges[].config.budgetPercent number
 hedges[].config.budgetWindow string
@@ -60,6 +61,7 @@ retries[].budget.calls number
 retries[].budget.retries number
 retries[].config object
 retries[].config.abortOn array
+retries[].config.abortOn[] string
 retries[].config.backoff string
 retries[].config.budgetMinRetriesPerSecond number
 retries[].config.budgetPercent number
