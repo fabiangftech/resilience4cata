@@ -15,6 +15,140 @@ What Quarkus gets from the registry: metrics, health and a view of every instanc
   breakers that should turn it DOWN in `quarkus.resilience4cata.health.down-when-open` (`*` for all).
 - There is no HTTP endpoint (in dev mode there is the [Dev UI card](#dev-ui)): `registry.snapshot().toMap()` has everything, if you want to expose it, and `ResilienceEvents` the [event history](#dev-ui).
 
+### Prometheus :id=prometheus
+
+A complete example, from the dependencies to the scrape. Add Quarkus's Prometheus registry and the module; there is
+nothing to configure:
+
+<!-- tabs:start -->
+
+#### **Gradle**
+
+```groovy
+dependencies {
+    implementation 'io.quarkus:quarkus-micrometer-registry-prometheus'
+    implementation 'dev.resilience4cata:resilience4cata-micrometer'
+}
+```
+
+#### **Gradle (Kotlin)**
+
+```kotlin
+dependencies {
+    implementation("io.quarkus:quarkus-micrometer-registry-prometheus")
+    implementation("dev.resilience4cata:resilience4cata-micrometer")
+}
+```
+
+#### **Maven**
+
+```xml
+<dependency>
+  <groupId>io.quarkus</groupId>
+  <artifactId>quarkus-micrometer-registry-prometheus</artifactId>
+</dependency>
+<dependency>
+  <groupId>dev.resilience4cata</groupId>
+  <artifactId>resilience4cata-micrometer</artifactId>
+</dependency>
+```
+
+<!-- tabs:end -->
+
+Take a bean in front of an inventory service that is down:
+
+<!-- snippet: quarkus-prometheus-bean -->
+```java
+@ApplicationScoped
+public class Inventory {
+
+    @Retry(name = "inventory", maxAttempts = 2, delay = "10ms")
+    @CircuitBreaker(name = "inventory", windowSize = 4, minimumCalls = 4)
+    public int stock(String sku) {
+        throw new IllegalStateException("inventory service down"); // a call to the service, down here
+    }
+}
+```
+
+After two calls that fail twice each and a third that the open breaker rejects, `GET /q/metrics` contains these
+lines. They come from a real scrape in the project's tests, without the `# HELP` and `# TYPE` lines and the
+application's other meters:
+
+<!-- snippet: quarkus-prometheus -->
+```text
+r4c_calls_rejected_total{kind="circuitbreaker",name="inventory"} 1.0
+r4c_circuitbreaker_failure_rate_percent{name="inventory"} NaN
+r4c_circuitbreaker_slow_call_rate_percent{name="inventory"} NaN
+r4c_circuitbreaker_state{name="inventory",state="closed"} 0.0
+r4c_circuitbreaker_state{name="inventory",state="disabled"} 0.0
+r4c_circuitbreaker_state{name="inventory",state="forced_open"} 0.0
+r4c_circuitbreaker_state{name="inventory",state="half_open"} 0.0
+r4c_circuitbreaker_state{name="inventory",state="open"} 1.0
+r4c_circuitbreaker_transitions_total{from="closed",name="inventory",to="open"} 1.0
+r4c_retry_gave_up_total{name="inventory",reason="max_attempts"} 2.0
+r4c_retry_gave_up_total{name="inventory",reason="not_retryable"} 1.0
+r4c_retry_retries_total{name="inventory"} 2.0
+```
+
+Each call retried once (`r4c_retry_retries_total`) and gave up after its two attempts (`max_attempts`). The fourth
+failure opened the breaker, which rejected the third call (`r4c_calls_rejected_total`); the retry does not retry a
+rejection, so it gave up at once (`not_retryable`). The failure rate is NaN while the breaker is open. Every meter
+and its tags are in [Micrometer](micrometer.md#metrics), and the PromQL for a dashboard in
+[Grafana panels](micrometer.md#grafana).
+
+### OpenTelemetry :id=opentelemetry
+
+To export the [OpenTelemetry metrics](opentelemetry.md) instead, replace the Micrometer dependencies with Quarkus
+OpenTelemetry and the module:
+
+<!-- tabs:start -->
+
+#### **Gradle**
+
+```groovy
+dependencies {
+    implementation 'io.quarkus:quarkus-opentelemetry'
+    implementation 'dev.resilience4cata:resilience4cata-opentelemetry'
+}
+```
+
+#### **Gradle (Kotlin)**
+
+```kotlin
+dependencies {
+    implementation("io.quarkus:quarkus-opentelemetry")
+    implementation("dev.resilience4cata:resilience4cata-opentelemetry")
+}
+```
+
+#### **Maven**
+
+```xml
+<dependency>
+  <groupId>io.quarkus</groupId>
+  <artifactId>quarkus-opentelemetry</artifactId>
+</dependency>
+<dependency>
+  <groupId>dev.resilience4cata</groupId>
+  <artifactId>resilience4cata-opentelemetry</artifactId>
+</dependency>
+```
+
+<!-- tabs:end -->
+
+Quarkus OpenTelemetry exports only traces by default; turn its metrics on:
+
+<!-- snippet: quarkus-opentelemetry-properties -->
+```properties
+quarkus.otel.metrics.enabled=true
+```
+
+The extension then binds the registry to the application's `OpenTelemetry`, with no code: the counters and gauges
+have the same names and attributes as the Micrometer meters (`r4c.calls.rejected`, `r4c.circuitbreaker.state`, …),
+under the instrumentation scope `dev.resilience4cata`, and leave with Quarkus's exporter, OTLP to
+`quarkus.otel.exporter.otlp.endpoint` by default. With Micrometer on the class path too, the extension binds
+Micrometer only; `quarkus.resilience4cata.metrics.enabled=false` binds neither.
+
 ## Dev UI :id=dev-ui
 
 In dev mode (`quarkus dev`, or `./gradlew quarkusDev`), the Dev UI at `/q/dev-ui` has a resilience4cata card. Its

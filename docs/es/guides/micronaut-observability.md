@@ -24,6 +24,107 @@ Lo que Micronaut obtiene del registro: métricas, salud y una vista de cada inst
   valor. Como la operación de escritura del endpoint `loggers` de Micronaut, sigue siendo sensible aunque las
   lecturas no lo sean, hasta que `endpoints.resilience4cata.write-sensitive` sea `false`.
 
+### Prometheus :id=prometheus
+
+Un ejemplo completo, de las dependencias al scrape. Añade el registry de Prometheus de Micronaut, management (para el
+endpoint) y el módulo:
+
+<!-- tabs:start -->
+
+#### **Gradle**
+
+```groovy
+dependencies {
+    implementation 'io.micronaut.micrometer:micronaut-micrometer-registry-prometheus'
+    implementation 'io.micronaut:micronaut-management'
+    implementation 'dev.resilience4cata:resilience4cata-micrometer'
+}
+```
+
+#### **Gradle (Kotlin)**
+
+```kotlin
+dependencies {
+    implementation("io.micronaut.micrometer:micronaut-micrometer-registry-prometheus")
+    implementation("io.micronaut:micronaut-management")
+    implementation("dev.resilience4cata:resilience4cata-micrometer")
+}
+```
+
+#### **Maven**
+
+```xml
+<dependency>
+  <groupId>io.micronaut.micrometer</groupId>
+  <artifactId>micronaut-micrometer-registry-prometheus</artifactId>
+</dependency>
+<dependency>
+  <groupId>io.micronaut</groupId>
+  <artifactId>micronaut-management</artifactId>
+</dependency>
+<dependency>
+  <groupId>dev.resilience4cata</groupId>
+  <artifactId>resilience4cata-micrometer</artifactId>
+</dependency>
+```
+
+<!-- tabs:end -->
+
+Activa la exportación y abre el endpoint, que es sensible por defecto:
+
+<!-- snippet: micronaut-prometheus-yaml -->
+```yaml
+micronaut:
+  metrics:
+    export:
+      prometheus:
+        enabled: true
+endpoints:
+  prometheus:
+    sensitive: false
+```
+
+Toma un bean delante de un servicio de inventario que está caído:
+
+<!-- snippet: micronaut-prometheus-bean -->
+```java
+@Singleton
+public class Inventory {
+
+    @Retry(name = "inventory", maxAttempts = 2, delay = "10ms")
+    @CircuitBreaker(name = "inventory", windowSize = 4, minimumCalls = 4)
+    public int stock(String sku) {
+        throw new IllegalStateException("inventory service down"); // a call to the service, down here
+    }
+}
+```
+
+Tras dos llamadas que fallan dos veces cada una y una tercera que el breaker abierto rechaza, `GET /prometheus`
+contiene estas líneas. Salen de un scrape real en los tests del proyecto, sin las líneas `# HELP` y `# TYPE` ni los
+demás meters de la aplicación:
+
+<!-- snippet: micronaut-prometheus -->
+```text
+r4c_calls_rejected_total{kind="circuitbreaker",name="inventory"} 1.0
+r4c_circuitbreaker_failure_rate_percent{name="inventory"} NaN
+r4c_circuitbreaker_slow_call_rate_percent{name="inventory"} NaN
+r4c_circuitbreaker_state{name="inventory",state="closed"} 0.0
+r4c_circuitbreaker_state{name="inventory",state="disabled"} 0.0
+r4c_circuitbreaker_state{name="inventory",state="forced_open"} 0.0
+r4c_circuitbreaker_state{name="inventory",state="half_open"} 0.0
+r4c_circuitbreaker_state{name="inventory",state="open"} 1.0
+r4c_circuitbreaker_transitions_total{from="closed",name="inventory",to="open"} 1.0
+r4c_retry_gave_up_total{name="inventory",reason="max_attempts"} 2.0
+r4c_retry_gave_up_total{name="inventory",reason="not_retryable"} 1.0
+r4c_retry_retries_total{name="inventory"} 2.0
+```
+
+Cada llamada reintentó una vez (`r4c_retry_retries_total`) y se rindió tras sus dos intentos (`max_attempts`). El
+cuarto fallo abrió el breaker, que rechazó la tercera llamada (`r4c_calls_rejected_total`); el retry no reintenta un
+rechazo, así que se rindió enseguida (`not_retryable`). La tasa de fallos es NaN mientras el breaker está abierto.
+Todos los meters y sus tags están en [Micrometer](micrometer.md#metrics), y el PromQL para un dashboard en [Paneles de
+Grafana](micrometer.md#grafana).
+
 ### Historial de eventos :id=events
 
 Desde 1.4.0, `resilience4cata.micronaut.events.buffer-size` mayor que 0 guarda los últimos eventos de cada id de

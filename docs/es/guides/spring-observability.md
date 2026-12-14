@@ -24,6 +24,100 @@ Lo que Spring Boot obtiene del registro: métricas, salud y una vista de cada in
   valor. El acceso al endpoint es de solo lectura por defecto, así que la operación solo responde con
   `management.endpoint.resilience4cata.access=unrestricted`. Mantenla detrás de la seguridad del actuator.
 
+### Prometheus :id=prometheus
+
+Un ejemplo completo, de las dependencias al scrape. Añade Actuator, el registry de Prometheus de Micrometer y el
+módulo:
+
+<!-- tabs:start -->
+
+#### **Gradle**
+
+```groovy
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'io.micrometer:micrometer-registry-prometheus'
+    implementation 'dev.resilience4cata:resilience4cata-micrometer'
+}
+```
+
+#### **Gradle (Kotlin)**
+
+```kotlin
+dependencies {
+    implementation("org.springframework.boot:spring-boot-starter-actuator")
+    implementation("io.micrometer:micrometer-registry-prometheus")
+    implementation("dev.resilience4cata:resilience4cata-micrometer")
+}
+```
+
+#### **Maven**
+
+```xml
+<dependency>
+  <groupId>org.springframework.boot</groupId>
+  <artifactId>spring-boot-starter-actuator</artifactId>
+</dependency>
+<dependency>
+  <groupId>io.micrometer</groupId>
+  <artifactId>micrometer-registry-prometheus</artifactId>
+</dependency>
+<dependency>
+  <groupId>dev.resilience4cata</groupId>
+  <artifactId>resilience4cata-micrometer</artifactId>
+</dependency>
+```
+
+<!-- tabs:end -->
+
+Expón el endpoint del scrape:
+
+<!-- snippet: spring-prometheus-properties -->
+```properties
+management.endpoints.web.exposure.include=health,prometheus
+```
+
+Toma un bean delante de un servicio de inventario que está caído:
+
+<!-- snippet: spring-prometheus-bean -->
+```java
+@Service
+public class Inventory {
+
+    @Retry(name = "inventory", maxAttempts = 2, delay = "10ms")
+    @CircuitBreaker(name = "inventory", windowSize = 4, minimumCalls = 4)
+    public int stock(String sku) {
+        throw new IllegalStateException("inventory service down"); // a call to the service, down here
+    }
+}
+```
+
+Tras dos llamadas que fallan dos veces cada una y una tercera que el breaker abierto rechaza, `GET
+/actuator/prometheus` contiene estas líneas. Salen de un scrape real en los tests del proyecto, sin las líneas `#
+HELP` y `# TYPE` ni los demás meters de la aplicación:
+
+<!-- snippet: spring-prometheus -->
+```text
+r4c_calls_rejected_total{kind="circuitbreaker",name="inventory"} 1.0
+r4c_circuitbreaker_failure_rate_percent{name="inventory"} NaN
+r4c_circuitbreaker_slow_call_rate_percent{name="inventory"} NaN
+r4c_circuitbreaker_state{name="inventory",state="closed"} 0.0
+r4c_circuitbreaker_state{name="inventory",state="disabled"} 0.0
+r4c_circuitbreaker_state{name="inventory",state="forced_open"} 0.0
+r4c_circuitbreaker_state{name="inventory",state="half_open"} 0.0
+r4c_circuitbreaker_state{name="inventory",state="open"} 1.0
+r4c_circuitbreaker_transitions_total{from="closed",name="inventory",to="open"} 1.0
+r4c_retry_gave_up_total{name="inventory",reason="max_attempts"} 2.0
+r4c_retry_gave_up_total{name="inventory",reason="not_retryable"} 1.0
+r4c_retry_retries_total{name="inventory"} 2.0
+```
+
+Cada llamada reintentó una vez (`r4c_retry_retries_total`) y se rindió tras sus dos intentos (`max_attempts`). El
+cuarto fallo abrió el breaker, que rechazó la tercera llamada (`r4c_calls_rejected_total`); el retry no reintenta un
+rechazo, así que se rindió enseguida (`not_retryable`). La tasa de fallos es NaN mientras el breaker está abierto.
+Todos los meters y sus tags están en [Micrometer](micrometer.md#metrics), y el PromQL para un dashboard en [Paneles de
+Grafana](micrometer.md#grafana).
+
 ### Historial de eventos :id=events
 
 Desde 1.4.0, `resilience4cata.spring.events.buffer-size` mayor que 0 guarda los últimos eventos de cada id de

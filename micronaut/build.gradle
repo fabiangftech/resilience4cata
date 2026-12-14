@@ -20,6 +20,8 @@ def micronautTestLibraries = [
         libs.micronaut.inject,
         libs.micronaut.management,
         libs.micronaut.micrometer.core,
+        // PrometheusGuideTest: the Prometheus registry and its /prometheus endpoint, as the guide's example adds them.
+        libs.micronaut.micrometer.registry.prometheus,
         libs.micronaut.http.server.netty,
         libs.micronaut.http.client,
         libs.micronaut.serde.jackson,
