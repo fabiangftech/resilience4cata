@@ -2,8 +2,6 @@
 
 Cada política sobre um bean realista do Spring Boot, com os valores que se ajustam na configuração.
 
-## Cada recurso, do jeito do Spring :id=features
-
 Cada policy desta seção está num bean Spring realista: uma [classe anotada](spring-beans.md#classes), com os valores que os
 operadores ajustam no `application.yml`, sob `resilience4cata.instances.<name>`. Uma chave ali vence o valor da
 anotação (a menos que a anotação diga `locked = true`), então a anotação guarda defaults sensatos e o YAML o que muda

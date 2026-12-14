@@ -2,8 +2,6 @@
 
 Cada política sobre un bean realista de Spring Boot, con los valores que se ajustan desde la configuración.
 
-## Cada funcionalidad, al estilo de Spring :id=features
-
 Cada política de esta sección está en un bean de Spring realista: una [clase anotada](spring-beans.md#classes), con los valores que
 ajustan los operadores en `application.yml`, bajo `resilience4cata.instances.<name>`. Una clave ahí gana al valor de la
 anotación (salvo que la anotación diga `locked = true`), así que la anotación guarda valores por defecto razonables y

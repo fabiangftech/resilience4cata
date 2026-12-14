@@ -2,8 +2,6 @@
 
 Each policy on a realistic Quarkus bean, with the values operators tune in the configuration.
 
-## Every feature, the Quarkus way :id=features
-
 One bean per policy, as a Quarkus application writes it: an annotated class served by a Quarkus REST resource, its
 settings in `application.properties`, and its rejections turned into HTTP statuses. The attributes are on each
 policy's page; this section is about what changes in Quarkus. Every bean below runs in the project's tests, over HTTP. Each policy goes the same way: the annotation, its configuration, then a combined step with the policies it is usually used with.

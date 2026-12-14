@@ -2,8 +2,6 @@
 
 Each policy on a realistic Spring Boot bean, with the values operators tune in the configuration.
 
-## Every feature, the Spring way :id=features
-
 Each policy below sits on a realistic Spring bean: an [annotated class](spring-beans.md#classes), with the values operators tune in
 `application.yml` under `resilience4cata.instances.<name>`. A key there beats the annotation's value (unless the
 annotation says `locked = true`), so the annotation keeps sensible defaults and the YAML what changes per environment;

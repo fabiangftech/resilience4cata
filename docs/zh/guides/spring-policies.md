@@ -2,8 +2,6 @@
 
 每个策略都放在一个真实的 Spring Boot Bean 上，可调的值写在配置里。
 
-## 每个功能的 Spring 用法 :id=features
-
 本节的每个策略都放在一个贴近实际的 Spring bean 上：一个[带注解的类](spring-beans.md#classes)，运维需要调整的值写在 `application.yml` 的 `resilience4cata.instances.<name>` 下。那里的键优先于注解中的值（除非注解写了 `locked = true`），因此注解保存合理的默认值，YAML 保存随环境变化的部分；键、id 和优先级见[配置](spring-configuration.md#configuration)，每个策略的页面列出了它的全部属性。本节的所有代码都在该模块的测试中运行，运行在同一个 Spring MVC 应用里，使用文中所示的 YAML。每一节中，策略都从注解开始，然后是它的 YAML，最后与通常搭配使用的策略组合在一起。
 
 ### 重试 :id=feature-retry

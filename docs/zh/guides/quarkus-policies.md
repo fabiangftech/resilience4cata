@@ -2,8 +2,6 @@
 
 每个策略都放在一个真实的 Quarkus Bean 上，可调的值写在配置里。
 
-## 每个功能的 Quarkus 用法 :id=features
-
 每个策略一个 bean，按 Quarkus 应用的写法：一个由 Quarkus REST 资源提供服务的带注解类，设置放在 `application.properties` 中，拒绝转换成 HTTP 状态码。属性列在各个策略的页面上；本节讲的是在 Quarkus 中有什么不同。下面的每个 bean 都在项目的测试中通过 HTTP 运行。每个策略都按同样的顺序：先是注解，然后是配置，最后与通常搭配的策略组合使用。
 
 ### 重试 :id=feature-retry

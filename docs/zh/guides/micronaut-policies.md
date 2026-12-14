@@ -2,8 +2,6 @@
 
 每个策略都放在一个真实的 Micronaut Bean 上，可调的值写在配置里。
 
-## 每个功能的 Micronaut 用法 :id=features
-
 下面每个策略都放在一个 bean 上，写法与 Micronaut 应用一致：用 `-Ar4c.inject=micronaut` 编译的注解类（[注解类](micronaut-beans.md#classes)），或者实现类标记了 `@ResilientBean` 的注解接口（[注解接口](micronaut-beans.md#interfaces)）。实例在 `application.yml` 的 `resilience4cata.instances.<id>` 下调整（[配置](micronaut-configuration.md#configuration)），每个实例都会出现在指标、健康指示器和 `/resilience4cata` 端点中（[管理](micronaut-observability.md#management)）。完整的属性列表见各策略的页面。示例中的 `RemoteApi` 代表你的 HTTP 客户端。每一节先单独展示该策略（有 YAML 时附上 YAML），再展示它与常用策略的组合。
 
 ### Retry :id=feature-retry
