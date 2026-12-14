@@ -70,6 +70,23 @@ class CircuitBreakerPageTest {
     }
 
     @Test
+    void aFallbackAnswersOnlyWhileTheBreakerIsOpen() {
+        AtomicInteger quoteCalls = new AtomicInteger();
+        QuoteApi quotes = Resilient.of(QuoteApi.class, sku -> {
+            quoteCalls.incrementAndGet();
+            throw new IllegalStateException("quote service down");
+        }, registry);
+
+        for (int i = 0; i < 4; i++) {   // the dependency's own failures are still thrown, and counted
+            assertThatThrownBy(() -> quotes.quote("sku")).isInstanceOf(IllegalStateException.class);
+        }
+        assertThat(registry.circuitBreaker("quotes").state()).isEqualTo(CircuitBreakerState.OPEN);
+
+        assertThat(quotes.quote("sku")).isEqualTo("quotes are paused, try again shortly");
+        assertThat(quoteCalls).hasValue(4);   // the open breaker did not call the service
+    }
+
+    @Test
     void nothingIsEvaluatedBeforeMinimumCalls() {
         PaymentGateway payments = Resilient.of(PaymentGateway.class, backend, registry);
         down.set(true);

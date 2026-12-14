@@ -190,6 +190,23 @@ O breaker é a terceira camada: dentro do Retry, em volta do RateLimiter, do Tim
 - Chamadas rejeitadas nunca chegam ao rate limiter, então não gastam as permissões dele.
 - Um `@Fallback` no método vê `CallNotPermittedException` como qualquer outra falha; um método irmão pode recebê-la como parâmetro para responder de outro jeito enquanto o breaker está aberto.
 
+### Com um fallback :id=with-a-fallback
+
+Um `@Fallback` é sempre a camada mais externa, então vê `CallNotPermittedException` como qualquer outra falha. Um método irmão que recebe essa exceção como parâmetro responde só enquanto o breaker está aberto; as falhas da própria dependência continuam sendo lançadas, e o breaker continua contando:
+
+<!-- snippet: circuit-breaker-fallback -->
+```java
+@Fallback(method = "quoteWhileOpen")
+@CircuitBreaker(name = "quotes", windowSize = 4, minimumCalls = 4)
+String quote(String sku);
+
+default String quoteWhileOpen(String sku, CallNotPermittedException open) {
+    return "quotes are paused, try again shortly";   // the quote service is not called
+}
+```
+
+Receba `Throwable`, ou nenhum parâmetro de exceção, para responder a qualquer falha; adicione sobrecargas para responder de outro jeito a cada uma ([Fallback](fallback.md#sibling-methods)).
+
 ## Async
 
 Para um método que retorna `CompletionStage<T>` ou `CompletableFuture<T>`, o breaker pede uma permissão antes de chamar, registra o resultado quando o stage completa e transforma uma rejeição em um future com falha (nenhuma exceção é lançada pela chamada):

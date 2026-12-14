@@ -190,6 +190,23 @@ breaker.reset();       // back to CLOSED with an empty window
 - 被拒绝的调用永远不会到达限流器，所以不会消耗它的许可。
 - 方法上的 `@Fallback` 会像对待其他失败一样看到 `CallNotPermittedException`；同级方法可以把它作为参数，在熔断器打开时给出不同的结果。
 
+### 搭配 fallback :id=with-a-fallback
+
+`@Fallback` 始终是最外层，所以它会像对待其他失败一样看到 `CallNotPermittedException`。把这个异常作为参数的同级方法只在熔断器打开时给出结果；依赖本身的失败照常抛出，熔断器也照常计数：
+
+<!-- snippet: circuit-breaker-fallback -->
+```java
+@Fallback(method = "quoteWhileOpen")
+@CircuitBreaker(name = "quotes", windowSize = 4, minimumCalls = 4)
+String quote(String sku);
+
+default String quoteWhileOpen(String sku, CallNotPermittedException open) {
+    return "quotes are paused, try again shortly";   // the quote service is not called
+}
+```
+
+参数改为 `Throwable` 或不带异常参数，即可处理所有失败；添加重载可以为每种失败给出不同的结果（[Fallback](fallback.md#sibling-methods)）。
+
 ## 异步 :id=async
 
 对于返回 `CompletionStage<T>` 或 `CompletableFuture<T>` 的方法，熔断器在调用前申请许可，在 stage 完成时记录结果，并把拒绝转为一个失败的 future（调用本身不抛出异常）：
