@@ -190,6 +190,23 @@ The breaker is the third layer: inside Retry, around RateLimiter, Timeout and Bu
 - Rejected calls never reach the rate limiter, so they do not use up its permits.
 - A `@Fallback` on the method sees `CallNotPermittedException` like any other failure; a sibling method can take it as its parameter to answer differently while the breaker is open.
 
+### With a fallback :id=with-a-fallback
+
+A `@Fallback` is always the outermost layer, so it sees `CallNotPermittedException` like any other failure. A sibling method that takes that exception as its parameter answers only while the breaker is open; failures of the dependency itself are still thrown, and still counted by the breaker:
+
+<!-- snippet: circuit-breaker-fallback -->
+```java
+@Fallback(method = "quoteWhileOpen")
+@CircuitBreaker(name = "quotes", windowSize = 4, minimumCalls = 4)
+String quote(String sku);
+
+default String quoteWhileOpen(String sku, CallNotPermittedException open) {
+    return "quotes are paused, try again shortly";   // the quote service is not called
+}
+```
+
+Take `Throwable`, or no exception parameter, to answer every failure; add overloads to answer each one differently ([Fallback](fallback.md#sibling-methods)).
+
 ## Async
 
 For a method that returns `CompletionStage<T>` or `CompletableFuture<T>`, the breaker asks for a permit before calling, records the outcome when the stage completes, and turns a rejection into a failed future (no exception is thrown from the call):
