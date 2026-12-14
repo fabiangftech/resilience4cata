@@ -3,6 +3,7 @@ package dev.resilience4cata.examples;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.resilience4cata.CircuitBreakerHandle;
 import dev.resilience4cata.Pipeline;
 import dev.resilience4cata.ResilienceRegistry;
 import dev.resilience4cata.config.ResilienceConfig;
@@ -71,6 +72,47 @@ public class MetricsParityTest {
             throw new IOException("down");
         })).isInstanceOf(IOException.class);
 
+        // Every other reason a retry gives up (R2-METRICS-3).
+        Pipeline<String> aborted = Pipeline.builder(registry, "retry-not-retryable", String.class)
+                .retry(r -> r.abortOn(List.of(IllegalStateException.class))).build();
+        assertThatThrownBy(() -> aborted.execute(() -> {
+            throw new IllegalStateException("bad request");
+        })).isInstanceOf(IllegalStateException.class);
+        Pipeline<String> bounded = Pipeline.builder(registry, "retry-max-duration", String.class)
+                .retry(r -> r.maxAttempts(5).delay(Duration.ofSeconds(2)).maxDuration(Duration.ofSeconds(1))).build();
+        assertThatThrownBy(() -> bounded.execute(() -> {
+            throw new IOException("down");
+        })).isInstanceOf(IOException.class);
+        Pipeline<String> interrupted = Pipeline.builder(registry, "retry-interrupted", String.class).retry().build();
+        assertThatThrownBy(() -> interrupted.execute(() -> {
+            throw new InterruptedException("stopped");
+        })).isInstanceOf(InterruptedException.class);
+        Thread.interrupted();
+        Pipeline<String> classified = Pipeline.builder(registry, "retry-classifier-failed", String.class).retry()
+                .classifier((result, failure) -> {
+                    throw new IllegalArgumentException("classifier failed");
+                }).build();
+        assertThatThrownBy(() -> classified.execute(() -> "a")).isInstanceOf(IllegalArgumentException.class);
+        Pipeline<String> budgeted = Pipeline.builder(registry, "retry-budget", String.class)
+                .retry(r -> r.delay(Duration.ZERO).budgetPercent(1).budgetMinRetriesPerSecond(0)).build();
+        assertThatThrownBy(() -> budgeted.execute(() -> {
+            throw new IOException("down");
+        })).isInstanceOf(IOException.class);
+
+        // A breaker through every state: each from and each to of a transition (R2-METRICS-3).
+        Pipeline<String> cycled = Pipeline.builder(registry, "ledger", String.class)
+                .circuitBreaker(cb -> cb.windowSize(1).minimumCalls(1).waitInOpen(Duration.ofSeconds(1)).halfOpenCalls(1))
+                .build();
+        failOnce(cycled); // closed -> open
+        clock.advance(Duration.ofSeconds(1));
+        failOnce(cycled); // open -> half_open, then half_open -> open
+        clock.advance(Duration.ofSeconds(1));
+        cycled.execute(() -> "ok"); // open -> half_open, then half_open -> closed
+        CircuitBreakerHandle ledger = registry.circuitBreaker("ledger");
+        ledger.forceOpen(); // closed -> forced_open
+        ledger.disable(); // forced_open -> disabled
+        ledger.reset(); // disabled -> closed
+
         // A breaker whose window is full, with slow-call detection: both rates have a value.
         Pipeline<String> measured = Pipeline.builder(registry, "search", String.class)
                 .circuitBreaker(cb -> cb.windowSize(2).minimumCalls(2).slowCallDuration(Duration.ofSeconds(1)))
@@ -116,6 +158,22 @@ public class MetricsParityTest {
         clock.advance(Duration.ZERO); // the budget is asked when the hedge would start
         assertThat(skipped).isCompletedExceptionally();
 
+        // Every other reason a hedge is not started (R2-METRICS-3): a rejected attempt, and an aborting failure.
+        Pipeline<String> rejecting = Pipeline.builder(registry, "hedge-rejected", String.class)
+                .hedge(h -> h.delay(Duration.ofMillis(10)).budgetPercent(100))
+                .circuitBreaker().build();
+        registry.circuitBreaker("hedge-rejected").forceOpen();
+        CompletableFuture<String> rejected = rejecting.executeAsync(() -> CompletableFuture.completedFuture("never"));
+        clock.advance(Duration.ofMillis(10));
+        assertThat(rejected).isCompletedExceptionally();
+        Pipeline<String> aborting = Pipeline.builder(registry, "hedge-aborted", String.class)
+                .hedge(h -> h.delay(Duration.ofMillis(10)).budgetPercent(100).abortOn(List.of(IllegalStateException.class)))
+                .build();
+        CompletableFuture<String> abortedHedge = aborting.executeAsync(
+                () -> CompletableFuture.failedFuture(new IllegalStateException("bad request")));
+        clock.advance(Duration.ZERO);
+        assertThat(abortedHedge).isCompletedExceptionally();
+
         // An adaptive limit that rejects and moves its limit: rejections, limit changes, gauges.
         Pipeline<String> adaptive = Pipeline.builder(registry, "orders", String.class)
                 .adaptiveLimit(a -> a.algorithm(dev.resilience4cata.AdaptiveLimitConfig.Algorithm.AIMD).initialLimit(1)
@@ -137,6 +195,12 @@ public class MetricsParityTest {
                 .retry(r -> r.maxAttempts(2).delay(Duration.ZERO)).circuitBreaker()
                 .timeout(t -> t.timeout(Duration.ofSeconds(1))).build();
         counted.execute(() -> "a");
+    }
+
+    private static void failOnce(Pipeline<String> pipeline) {
+        assertThatThrownBy(() -> pipeline.execute(() -> {
+            throw new IOException("down");
+        })).isInstanceOf(IOException.class);
     }
 
     /** The pipeline id whose retry, breaker and timeout record their calls, set by {@link #withCallMetrics}. */

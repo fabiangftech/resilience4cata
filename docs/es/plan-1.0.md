@@ -227,7 +227,7 @@ Aditivo, así que no bloquea congelar la API. Más o menos en orden de valor. Lo
   - [x] R1-TEST-2: un test ejecuta la misma operación fallida con el breaker dentro y fuera del retry: tres fallos registrados dentro, uno fuera (#282).
   - [x] R2-METRICS-1: el test de aceptación en los módulos de Micrometer y OpenTelemetry: una operación falla dos veces y tiene éxito al tercer intento, y las métricas muestran una llamada lógica, tres intentos y un éxito (#282).
   - [ ] R2-METRICS-2: los intentos como métrica propia, añadida junto a las métricas existentes, con números de JMH antes y después.
-  - [ ] R2-METRICS-3: `contract/metrics.txt` lista cada transición y cada razón por la que un retry o un hedge se rinde.
+  - [x] R2-METRICS-3: `contract/metrics.txt` lista cada transición y cada razón por la que un retry o un hedge se rinde (#283).
   - [ ] R2-POLICY-1: un timeout por intento y un límite a toda la operación en un mismo método, construido con los [deadlines](roadmap.md#deadlines) de arriba.
   - [ ] R2-POLICY-2: `Pipeline` acepta un orden, como `@PolicyOrder`, comprobado por `PipelineEquivalenceTest`.
   - [ ] R2-COMPILER-1: cada error de compilación dice cómo corregirlo, o enlaza a su sección de la referencia de errores, comprobado por `ErrorCodeTest`.

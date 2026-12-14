@@ -1,11 +1,15 @@
 package dev.resilience4cata.examples;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.resilience4cata.BulkheadFullException;
+import dev.resilience4cata.CircuitBreakerState;
 import dev.resilience4cata.Pipeline;
 import dev.resilience4cata.RateLimitExceededException;
 import dev.resilience4cata.ResilienceRegistry;
+import dev.resilience4cata.event.HedgeEvent;
+import dev.resilience4cata.event.RetryEvent;
 import dev.resilience4cata.micrometer.MicrometerMetrics;
 import dev.resilience4cata.opentelemetry.OpenTelemetryMetrics;
 import dev.resilience4cata.testkit.ManualClock;
@@ -96,6 +100,34 @@ class ContractTest {
         }
         provider.close();
         Contract.check("metrics.txt", lines);
+        everyReasonAndTransition(lines);
+    }
+
+    /**
+     * R2-METRICS-3: the contract lists every state a breaker moves from and to, every reason a retry gives up, and
+     * every reason a hedge starts or is not started. A constant added to one of these enums fails here until {@link
+     * MetricsParityTest#produceEveryMetric} produces it and its line is added to the contract.
+     */
+    private static void everyReasonAndTransition(Set<String> lines) {
+        for (String module : List.of("micrometer", "opentelemetry")) {
+            for (CircuitBreakerState state : CircuitBreakerState.values()) {
+                assertThat(lines).contains(module + " r4c.circuitbreaker.transitions tag from=" + lower(state),
+                        module + " r4c.circuitbreaker.transitions tag to=" + lower(state));
+            }
+            for (RetryEvent.Reason reason : RetryEvent.Reason.values()) {
+                assertThat(lines).contains(module + " r4c.retry.gave.up tag reason=" + lower(reason));
+            }
+            for (HedgeEvent.Reason reason : HedgeEvent.Reason.values()) {
+                assertThat(lines).contains(module + " r4c.hedge.hedged tag reason=" + lower(reason));
+            }
+            for (HedgeEvent.SkipReason reason : HedgeEvent.SkipReason.values()) {
+                assertThat(lines).contains(module + " r4c.hedge.skipped tag reason=" + lower(reason));
+            }
+        }
+    }
+
+    private static String lower(Enum<?> constant) {
+        return constant.name().toLowerCase(Locale.ROOT);
     }
 
     private static void tag(Set<String> lines, String metric, String key, String value) {
