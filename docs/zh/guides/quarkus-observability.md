@@ -2,6 +2,17 @@
 
 Quarkus 从注册表得到什么：指标、健康检查和每个实例的视图。
 
+## 需要添加什么 :id=dependencies
+
+每项功能都需要一个 Quarkus 扩展，指标还需要一个 resilience4cata 模块。版本来自 Quarkus 平台和 resilience4cata BOM（[安装](quarkus.md#install)）。
+
+| 想要 | 添加 |
+| --- | --- |
+| `/q/health/ready` 上的健康检查 | `io.quarkus:quarkus-smallrye-health` |
+| `/q/metrics` 上的指标 | `dev.resilience4cata:resilience4cata-micrometer` 和 `io.quarkus:quarkus-micrometer-registry-prometheus`（[示例](#prometheus)） |
+| 通过 OTLP 推送的指标 | `dev.resilience4cata:resilience4cata-opentelemetry` 和 `io.quarkus:quarkus-opentelemetry`，并设置 `quarkus.otel.metrics.enabled=true`（[OpenTelemetry](#opentelemetry)） |
+| Dev UI 卡片 | 无需添加：开发模式下自带（[Dev UI](#dev-ui)） |
+
 ## 指标和健康检查 :id=observability
 
 - **指标**：有 `quarkus-micrometer`（以及 `quarkus-micrometer-registry-prometheus` 这样的注册表）和 `resilience4cata-micrometer` 时，[Micrometer meter](micrometer.md) 会自动注册并出现在 `/q/metrics` 上。没有 Micrometer 但有 `quarkus-opentelemetry` 和 `resilience4cata-opentelemetry` 时，改为注册 [OpenTelemetry 指标](opentelemetry.md)（两者都存在时优先使用 Micrometer，与 SmallRye Fault Tolerance 的做法相同）。成功的调用不发布事件，因此没有开销。

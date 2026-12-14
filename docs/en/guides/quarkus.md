@@ -89,6 +89,8 @@ dependencies {
 
 <!-- tabs:end -->
 
+What each of metrics, health and the endpoint needs is in [What to add](quarkus-observability.md#dependencies).
+
 > Without the annotation processor nothing is generated, so the build fails with
 > [`R4C-QK-008`](../errors.md#r4c-qk-008) for every bean whose class or interface has resilience4cata annotations but
 > no generated class, instead of running it unprotected. `quarkus.resilience4cata.allow-missing-processor=true` turns

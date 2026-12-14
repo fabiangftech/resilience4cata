@@ -90,6 +90,8 @@ dependencies {
 
 <!-- tabs:end -->
 
+Lo que necesitan las métricas, la salud y el endpoint está en [Qué añadir](quarkus-observability.md#dependencies).
+
 > Sin el procesador de anotaciones no se genera nada, así que el build falla con
 > [`R4C-QK-008`](../errors.md#r4c-qk-008) por cada bean cuya clase o interfaz tiene anotaciones de resilience4cata pero
 > no tiene clase generada, en vez de ejecutarlo sin protección. `quarkus.resilience4cata.allow-missing-processor=true`

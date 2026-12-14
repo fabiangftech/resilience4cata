@@ -111,6 +111,8 @@ tasks.withType<JavaCompile>().configureEach {
 
 <!-- tabs:end -->
 
+Lo que necesitan las métricas, la salud y el endpoint está en [Qué añadir](micronaut-observability.md#dependencies).
+
 Sin el plugin de Gradle de Micronaut, pon tú mismo `io.micronaut:micronaut-inject-java` en `annotationProcessor`,
 con el BOM de la plataforma Micronaut. **El orden de los dos procesadores no importa**: el de Micronaut nunca
 reclama anotaciones y el nuestro solo reclama las suyas, así que cada uno lo ve todo (el build del módulo compila

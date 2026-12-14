@@ -93,6 +93,8 @@ dependencies {
 
 <!-- tabs:end -->
 
+What each of metrics, health and the endpoint needs is in [What to add](spring-observability.md#dependencies).
+
 > Without the annotation processor nothing is generated, so the startup fails with
 > [`R4C-SPR-006`](../errors.md#r4c-spr-006): a bean whose class or interface has resilience4cata annotations but no
 > generated class would run unprotected. The check reads the class files of the beans' types (the annotations have
