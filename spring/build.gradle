@@ -24,6 +24,8 @@ def springTestLibraries = [
         libs.snakeyaml,
         libs.mockito.core,
         project(':micrometer'),
+        // PrometheusGuideTest: Boot's Prometheus registry and scrape endpoint, as the guide's example adds them.
+        libs.micrometer.registry.prometheus.managed,
         // ContextPropagationTest: Micrometer's context propagation library, as Micrometer Tracing brings it.
         libs.micrometer.context.propagation,
         // OpenTelemetryTest: the guide's OpenTelemetry wiring.

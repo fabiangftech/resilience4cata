@@ -1,0 +1,12 @@
+# The Micronaut guide's Prometheus example (docs/en/guides/micronaut-observability.md#prometheus), active in the
+# "prometheus" environment of PrometheusGuideTest.
+# tag::micronaut-prometheus-yaml[]
+micronaut:
+  metrics:
+    export:
+      prometheus:
+        enabled: true
+endpoints:
+  prometheus:
+    sensitive: false
+# end::micronaut-prometheus-yaml[]

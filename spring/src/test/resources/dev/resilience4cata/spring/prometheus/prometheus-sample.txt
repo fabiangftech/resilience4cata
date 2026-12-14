@@ -1,0 +1,15 @@
+# The data lines of a real scrape of /actuator/prometheus, compared by PrometheusGuideTest.
+# tag::spring-prometheus[]
+r4c_calls_rejected_total{kind="circuitbreaker",name="inventory"} 1.0
+r4c_circuitbreaker_failure_rate_percent{name="inventory"} NaN
+r4c_circuitbreaker_slow_call_rate_percent{name="inventory"} NaN
+r4c_circuitbreaker_state{name="inventory",state="closed"} 0.0
+r4c_circuitbreaker_state{name="inventory",state="disabled"} 0.0
+r4c_circuitbreaker_state{name="inventory",state="forced_open"} 0.0
+r4c_circuitbreaker_state{name="inventory",state="half_open"} 0.0
+r4c_circuitbreaker_state{name="inventory",state="open"} 1.0
+r4c_circuitbreaker_transitions_total{from="closed",name="inventory",to="open"} 1.0
+r4c_retry_gave_up_total{name="inventory",reason="max_attempts"} 2.0
+r4c_retry_gave_up_total{name="inventory",reason="not_retryable"} 1.0
+r4c_retry_retries_total{name="inventory"} 2.0
+# end::spring-prometheus[]

@@ -160,6 +160,8 @@ spring-webflux = { module = "org.springframework:spring-webflux" }
 tomcat-embed-core = { module = "org.apache.tomcat.embed:tomcat-embed-core" }
 reactor-netty-http = { module = "io.projectreactor.netty:reactor-netty-http" }
 micrometer-core-managed = { module = "io.micrometer:micrometer-core" }
+# The framework guides' Prometheus examples (spring tests): the version of the framework's BOM.
+micrometer-registry-prometheus-managed = { module = "io.micrometer:micrometer-registry-prometheus" }
 jackson2-databind = { module = "com.fasterxml.jackson.core:jackson-databind" }
 mockito-core-minimum = { module = "org.mockito:mockito-core", version.ref = "mockitoMinimum" }
 jackson-annotations = { module = "com.fasterxml.jackson.core:jackson-annotations", version.ref = "jacksonAnnotations" }
@@ -228,6 +230,7 @@ micronaut-inject = { module = "io.micronaut:micronaut-inject" }
 micronaut-inject-java = { module = "io.micronaut:micronaut-inject-java" }
 micronaut-management = { module = "io.micronaut:micronaut-management" }
 micronaut-micrometer-core = { module = "io.micronaut.micrometer:micronaut-micrometer-core" }
+micronaut-micrometer-registry-prometheus = { module = "io.micronaut.micrometer:micronaut-micrometer-registry-prometheus" }
 micronaut-http-server-netty = { module = "io.micronaut:micronaut-http-server-netty" }
 micronaut-http-client = { module = "io.micronaut:micronaut-http-client" }
 micronaut-serde-jackson = { module = "io.micronaut.serde:micronaut-serde-jackson" }

@@ -9,6 +9,93 @@ Spring Boot 从注册表得到什么：指标、健康检查和每个实例的�
 - **端点**：`GET /actuator/resilience4cata` 以 JSON 返回 `registry.snapshot()`（[它的结构](observability.md#snapshots)），`GET /actuator/resilience4cata/{instance}` 返回一个实例 id 的策略。最近的事件是一个单独的端点（[事件历史](#events)）。像任何端点一样暴露它：`management.endpoints.web.exposure.include=health,resilience4cata`。
 - **强制打开熔断器，或重置它**：向 `POST /actuator/resilience4cata/{instance}` 发送 `{"circuitBreaker": "force-open"}` 会调用该熔断器的 `forceOpen()`，在重置之前拒绝所有调用；发送 `{"circuitBreaker": "reset"}` 会调用它的 `reset()`，使其回到关闭状态并清空窗口。响应是变更之后该实例的快照：没有熔断器使用该 id 时返回 404，其他值返回 400。端点的访问权限默认是只读的，因此只有设置 `management.endpoint.resilience4cata.access=unrestricted` 后这个操作才会响应。请把它放在 actuator 的安全控制之后。
 
+### Prometheus :id=prometheus
+
+一个完整的示例，从依赖到抓取。添加 Actuator、Micrometer 的 Prometheus registry 和本模块：
+
+<!-- tabs:start -->
+
+#### **Gradle**
+
+```groovy
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'io.micrometer:micrometer-registry-prometheus'
+    implementation 'dev.resilience4cata:resilience4cata-micrometer'
+}
+```
+
+#### **Gradle (Kotlin)**
+
+```kotlin
+dependencies {
+    implementation("org.springframework.boot:spring-boot-starter-actuator")
+    implementation("io.micrometer:micrometer-registry-prometheus")
+    implementation("dev.resilience4cata:resilience4cata-micrometer")
+}
+```
+
+#### **Maven**
+
+```xml
+<dependency>
+  <groupId>org.springframework.boot</groupId>
+  <artifactId>spring-boot-starter-actuator</artifactId>
+</dependency>
+<dependency>
+  <groupId>io.micrometer</groupId>
+  <artifactId>micrometer-registry-prometheus</artifactId>
+</dependency>
+<dependency>
+  <groupId>dev.resilience4cata</groupId>
+  <artifactId>resilience4cata-micrometer</artifactId>
+</dependency>
+```
+
+<!-- tabs:end -->
+
+暴露抓取端点：
+
+<!-- snippet: spring-prometheus-properties -->
+```properties
+management.endpoints.web.exposure.include=health,prometheus
+```
+
+以一个调用已宕机库存服务的 bean 为例：
+
+<!-- snippet: spring-prometheus-bean -->
+```java
+@Service
+public class Inventory {
+
+    @Retry(name = "inventory", maxAttempts = 2, delay = "10ms")
+    @CircuitBreaker(name = "inventory", windowSize = 4, minimumCalls = 4)
+    public int stock(String sku) {
+        throw new IllegalStateException("inventory service down"); // a call to the service, down here
+    }
+}
+```
+
+两次调用各失败两次、第三次被打开的熔断器拒绝之后，`GET /actuator/prometheus` 包含以下几行。它们来自项目测试中的一次真实抓取，去掉了 `# HELP` 和 `# TYPE` 行以及应用的其他 meter：
+
+<!-- snippet: spring-prometheus -->
+```text
+r4c_calls_rejected_total{kind="circuitbreaker",name="inventory"} 1.0
+r4c_circuitbreaker_failure_rate_percent{name="inventory"} NaN
+r4c_circuitbreaker_slow_call_rate_percent{name="inventory"} NaN
+r4c_circuitbreaker_state{name="inventory",state="closed"} 0.0
+r4c_circuitbreaker_state{name="inventory",state="disabled"} 0.0
+r4c_circuitbreaker_state{name="inventory",state="forced_open"} 0.0
+r4c_circuitbreaker_state{name="inventory",state="half_open"} 0.0
+r4c_circuitbreaker_state{name="inventory",state="open"} 1.0
+r4c_circuitbreaker_transitions_total{from="closed",name="inventory",to="open"} 1.0
+r4c_retry_gave_up_total{name="inventory",reason="max_attempts"} 2.0
+r4c_retry_gave_up_total{name="inventory",reason="not_retryable"} 1.0
+r4c_retry_retries_total{name="inventory"} 2.0
+```
+
+每次调用重试了一次（`r4c_retry_retries_total`），两次尝试后放弃（`max_attempts`）。第四次失败打开了熔断器，它拒绝了第三次调用（`r4c_calls_rejected_total`）；重试不会重试被拒绝的调用，所以立即放弃（`not_retryable`）。熔断器打开期间失败率为 NaN。所有 meter 及其标签见 [Micrometer](micrometer.md#metrics)，仪表盘用的 PromQL 见 [Grafana 面板](micrometer.md#grafana)。
+
 ### 事件历史 :id=events
 
 从 1.4.0 起，`resilience4cata.spring.events.buffer-size` 大于 0 时，会在一个 [`EventHistory`](observability.md#history) bean 中保留每个实例 id 最近的事件，并添加只读的 `resilience4cataevents` 端点：`GET /actuator/resilience4cataevents` 返回所有实例的事件，`GET /actuator/resilience4cataevents/{instance}` 返回某一个实例的事件，最早的在前（没有策略使用该 id 时返回 404）。

@@ -35,12 +35,9 @@ class OpenTelemetryBindingTest {
     @RegisterExtension
     static final QuarkusExtensionTest TEST = new QuarkusExtensionTest()
             .withApplicationRoot(jar -> jar.addClasses(Tracked.class, Tracked$Resilient.class, InMemoryMetrics.class,
-                    MetricsAssertions.class))
-            .overrideConfigKey("quarkus.micrometer.enabled", "false")
-            .overrideConfigKey("quarkus.otel.metrics.enabled", "true")
-            .overrideConfigKey("quarkus.otel.traces.enabled", "false")
-            .overrideConfigKey("quarkus.otel.exporter.otlp.enabled", "false")
-            .overrideRuntimeConfigKey("quarkus.otel.metric.export.interval", "100ms");
+                    MetricsAssertions.class)
+                    // the guide's configuration, and the test's own (an in-memory exporter, no Micrometer)
+                    .addAsResource("opentelemetry-metrics.properties", "application.properties"));
 
     @Inject
     Instance<OpenTelemetryBinding> openTelemetry;

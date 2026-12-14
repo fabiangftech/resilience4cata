@@ -105,6 +105,8 @@ def springTestLibraries = [
         libs.tomcat.embed.core,
         libs.reactor.netty.http,
         libs.micrometer.core.managed,
+        // PrometheusGuideTest: Boot's Prometheus registry and scrape endpoint, as the guide's example adds them.
+        libs.micrometer.registry.prometheus.managed,
         libs.jackson2.databind,
         libs.jackson3.databind,
         libs.jakarta.transaction.api,
