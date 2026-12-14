@@ -202,6 +202,7 @@
 - 可选的成功和延迟指标，添加之前先测量（每次调用的共享写入），以便与 Resilience4j 的仪表板对等：[路线图，第 1 阶段](roadmap.md#call-metrics)。*（要求在 1.0 之前）*
 - ~~支持 Spring Boot 3，或给出有文档的理由和迁移路径。~~ 已在 1.3.0 完成：`resilience4cata-spring-boot3`，即 Spring Boot 3.5 上的同一个自动配置（[Spring Boot 3](guides/spring.md#spring-boot-3)）。*（要求在 1.0 之前）*
 - 项目健康：第二位拥有发布权限的维护者、一份安全策略（`SECURITY.md`）和一份支持策略。*（要求在 1.0 之前）*
+  - **结果：**（#286）在 1.4.0 中，更新了 `SECURITY.md` 并新增[支持策略](reference/support.md)：修复只发布到 1.x 的最新 minor 版本，2.0.0 发布后 12 个月内提供安全修复，问题和缺陷尽力回复、没有固定期限。仍缺少第二位维护者。
 - API 评审者列出的增量性 API 缺口：
   - `Ticker.onAdvance` 无法取消注册。
   - 事件只携带 `nanoTime`，没有挂钟时间。
