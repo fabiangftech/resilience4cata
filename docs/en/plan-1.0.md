@@ -224,8 +224,8 @@ Additive, so not blocking the freeze. Roughly in order of value. Items marked *(
   - **Outcome:** (#170) for 1.2.0, the Spring Boot missing-processor check also runs during AOT processing (Micronaut has no such build step: its native images still skip it); `Ticker.addAdvanceListener` and `addInstanceListener` (#169); `Resilient.shutdownThreads(Duration)` stops the shared daemon threads, with the server's class path documented as the alternative; the watchdog's and the async timer's ticks grow back once the policies that needed a short one are collected; the switch names are written down as deliberate in [design](design.md#api-decisions).
 - The 1.x tasks of [toward 2.0 and 3.0](vision.md#line-1), each with its ID for its issue, pull request and test. The tasks of 2.0 and 3.0 stay on that page.
   - [ ] R1-TEST-1: the docs say what the tests prove: cancelling an async call reaches the delegate (`design.md`), the timeout's layer number and the timeout around the whole retry (`policies/timeout.md`).
-  - [ ] R1-TEST-2: one test runs the same failing operation with the breaker inside and outside the retry: three failures recorded inside, one outside.
-  - [ ] R2-METRICS-1: the acceptance test in the Micrometer and OpenTelemetry modules: an operation fails twice and succeeds on the third attempt, and the metrics show one logical call, three attempts and a success.
+  - [x] R1-TEST-2: one test runs the same failing operation with the breaker inside and outside the retry: three failures recorded inside, one outside (#282).
+  - [x] R2-METRICS-1: the acceptance test in the Micrometer and OpenTelemetry modules: an operation fails twice and succeeds on the third attempt, and the metrics show one logical call, three attempts and a success (#282).
   - [ ] R2-METRICS-2: attempts as a metric of their own, added beside the existing metrics, with JMH numbers before and after.
   - [ ] R2-METRICS-3: `contract/metrics.txt` lists every transition and every reason a retry or a hedge gives up.
   - [ ] R2-POLICY-1: a timeout per attempt and a bound on the whole operation on one method, built with the [deadlines](roadmap.md#deadlines) above.
