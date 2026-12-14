@@ -2,6 +2,17 @@
 
 O que o Micronaut obtém do registro: métricas, saúde e uma visão de cada instância.
 
+## O que adicionar :id=dependencies
+
+Cada recurso precisa de um módulo do Micronaut, e as métricas também de um módulo do resilience4cata. As versões vêm da plataforma do Micronaut e do BOM do resilience4cata ([instalação](micronaut.md#install)). Cada registry do Micrometer traz o `micronaut-micrometer-core`, que fornece o bean `MeterRegistry`.
+
+| Para ter | Adicione |
+| --- | --- |
+| Health e o endpoint `resilience4cata` | `io.micronaut:micronaut-management` |
+| Métricas em `/prometheus` | `dev.resilience4cata:resilience4cata-micrometer`, `io.micronaut.micrometer:micronaut-micrometer-registry-prometheus` e management ([exemplo](#prometheus)) |
+| Métricas enviadas por OTLP | `dev.resilience4cata:resilience4cata-micrometer` e `io.micronaut.micrometer:micronaut-micrometer-registry-otlp` ([OTLP](#otlp)) |
+| Métricas em um SDK do OpenTelemetry que você monta | `dev.resilience4cata:resilience4cata-opentelemetry` e o seu bean `OpenTelemetry` ([OpenTelemetry](#opentelemetry)) |
+
 ## Métricas, health e o endpoint :id=management
 
 - **Métricas**: com `resilience4cata-micrometer` no class path e um bean `MeterRegistry` (de
@@ -125,6 +136,56 @@ retry não repete uma rejeição, então desistiu na hora (`not_retryable`). A t
 está aberto. Todos os meters e suas tags estão em [Micrometer](micrometer.md#metrics), e o PromQL para um dashboard em
 [Painéis do Grafana](micrometer.md#grafana).
 
+### OTLP :id=otlp
+
+Para enviar as métricas a um collector do OpenTelemetry, adicione o registry OTLP do Micronaut junto ao módulo do Micrometer. Ele exporta os meters do Micrometer por OTLP, e com eles os do resilience4cata, sem código:
+
+<!-- tabs:start -->
+
+#### **Gradle**
+
+```groovy
+dependencies {
+    implementation 'io.micronaut.micrometer:micronaut-micrometer-registry-otlp'
+    implementation 'dev.resilience4cata:resilience4cata-micrometer'
+}
+```
+
+#### **Gradle (Kotlin)**
+
+```kotlin
+dependencies {
+    implementation("io.micronaut.micrometer:micronaut-micrometer-registry-otlp")
+    implementation("dev.resilience4cata:resilience4cata-micrometer")
+}
+```
+
+#### **Maven**
+
+```xml
+<dependency>
+  <groupId>io.micronaut.micrometer</groupId>
+  <artifactId>micronaut-micrometer-registry-otlp</artifactId>
+</dependency>
+<dependency>
+  <groupId>dev.resilience4cata</groupId>
+  <artifactId>resilience4cata-micrometer</artifactId>
+</dependency>
+```
+
+<!-- tabs:end -->
+
+Ative a exportação e aponte-a para o seu collector (o endereço padrão do Micrometer é `http://localhost:4318/v1/metrics`):
+
+```yaml
+micronaut:
+  metrics:
+    export:
+      otlp:
+        enabled: true
+        url: http://collector:4318/v1/metrics
+```
+
 ### Histórico de eventos :id=events
 
 A partir da 1.4.0, `resilience4cata.micronaut.events.buffer-size` acima de 0 guarda os últimos eventos de cada id de
@@ -154,9 +215,38 @@ endpoint fica vazio, e a inicialização registra um aviso.
 
 ### OpenTelemetry :id=opentelemetry
 
-O módulo faz o bind apenas do Micrometer. Para exportar as [métricas do OpenTelemetry](opentelemetry.md) em vez disso, adicione
-`dev.resilience4cata:resilience4cata-opentelemetry` e estes beans a uma `@Factory`, ao lado do seu bean
-`OpenTelemetry`:
+O módulo liga só o Micrometer, e o caminho mais simples para o OpenTelemetry é a exportação [OTLP](#otlp) desses meters. As [métricas do OpenTelemetry](opentelemetry.md) são para uma aplicação que registra as suas métricas em um SDK do OpenTelemetry que ela mesma monta, com um meter provider, o seu reader e o seu exporter. Adicione o módulo:
+
+<!-- tabs:start -->
+
+#### **Gradle**
+
+```groovy
+dependencies {
+    implementation 'dev.resilience4cata:resilience4cata-opentelemetry'
+}
+```
+
+#### **Gradle (Kotlin)**
+
+```kotlin
+dependencies {
+    implementation("dev.resilience4cata:resilience4cata-opentelemetry")
+}
+```
+
+#### **Maven**
+
+```xml
+<dependency>
+  <groupId>dev.resilience4cata</groupId>
+  <artifactId>resilience4cata-opentelemetry</artifactId>
+</dependency>
+```
+
+<!-- tabs:end -->
+
+e estes beans a uma `@Factory`, junto ao seu bean `OpenTelemetry`:
 
 <!-- snippet: micronaut-opentelemetry -->
 ```java

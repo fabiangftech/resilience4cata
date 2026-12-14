@@ -101,6 +101,8 @@ tasks.withType<JavaCompile>().configureEach {
 
 <!-- tabs:end -->
 
+指标、健康检查和端点各自需要什么，见[需要添加什么](micronaut-observability.md#dependencies)。
+
 不使用 Micronaut 的 Gradle 插件时，请自行把 `io.micronaut:micronaut-inject-java` 连同 Micronaut platform BOM 放到 `annotationProcessor` 上。**两个处理器的顺序无关紧要**：Micronaut 的处理器从不声明（claim）注解，而我们的只声明自己的注解，因此每个处理器都能看到所有内容（该模块的构建会以两种顺序编译相同的源代码并比较输出）。如果你使用 Lombok，它要放在最前面，正如 Micronaut 自己的文档所述（[与 Lombok 一起使用](annotated-classes.md#with-lombok)）。
 
 > 没有注解处理器就不会生成任何内容，因此创建注解类的 bean 会以 [`R4C-MN-007`](../errors.md#r4c-mn-007) 失败，`@ResilientBean` 则以 [`R4C-RT-003`](../errors.md#r4c-rt-003) 失败，而不是在没有保护的情况下运行它们。该检查读取 class 文件（注解的保留策略为 `CLASS`），因此不会在原生镜像中运行。`resilience4cata.micronaut.allow-missing-processor=true` 可以关闭它。

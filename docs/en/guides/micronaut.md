@@ -112,6 +112,8 @@ tasks.withType<JavaCompile>().configureEach {
 
 <!-- tabs:end -->
 
+What each of metrics, health and the endpoint needs is in [What to add](micronaut-observability.md#dependencies).
+
 Without Micronaut's Gradle plugin, put `io.micronaut:micronaut-inject-java` on `annotationProcessor` yourself,
 with the Micronaut platform BOM. **The order of the two processors does not matter**: Micronaut's never claims
 annotations and ours claims only its own, so each sees everything (the module's build compiles the same sources

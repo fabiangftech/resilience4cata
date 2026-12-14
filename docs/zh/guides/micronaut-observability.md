@@ -2,6 +2,17 @@
 
 Micronaut 从注册表得到什么：指标、健康检查和每个实例的视图。
 
+## 需要添加什么 :id=dependencies
+
+每项功能都需要一个 Micronaut 模块，指标还需要一个 resilience4cata 模块。版本来自 Micronaut 平台和 resilience4cata BOM（[安装](micronaut.md#install)）。每个 Micrometer registry 都会带上 `micronaut-micrometer-core`，由它提供 `MeterRegistry` bean。
+
+| 想要 | 添加 |
+| --- | --- |
+| 健康检查和 `resilience4cata` 端点 | `io.micronaut:micronaut-management` |
+| `/prometheus` 上的指标 | `dev.resilience4cata:resilience4cata-micrometer`、`io.micronaut.micrometer:micronaut-micrometer-registry-prometheus` 和 management（[示例](#prometheus)） |
+| 通过 OTLP 推送的指标 | `dev.resilience4cata:resilience4cata-micrometer` 和 `io.micronaut.micrometer:micronaut-micrometer-registry-otlp`（[OTLP](#otlp)） |
+| 记录在你自己构建的 OpenTelemetry SDK 上的指标 | `dev.resilience4cata:resilience4cata-opentelemetry` 和你的 `OpenTelemetry` bean（[OpenTelemetry](#opentelemetry)） |
+
 ## 指标、健康检查与端点 :id=management
 
 - **指标**：当类路径上有 `resilience4cata-micrometer` 且存在 `MeterRegistry` bean（来自 `micronaut-micrometer-core`）时，[Micrometer meter](micrometer.md) 会自动注册。成功的调用不发布事件，因此没有任何开销。
@@ -103,6 +114,56 @@ r4c_retry_retries_total{name="inventory"} 2.0
 
 每次调用重试了一次（`r4c_retry_retries_total`），两次尝试后放弃（`max_attempts`）。第四次失败打开了熔断器，它拒绝了第三次调用（`r4c_calls_rejected_total`）；重试不会重试被拒绝的调用，所以立即放弃（`not_retryable`）。熔断器打开期间失败率为 NaN。所有 meter 及其标签见 [Micrometer](micrometer.md#metrics)，仪表盘用的 PromQL 见 [Grafana 面板](micrometer.md#grafana)。
 
+### OTLP :id=otlp
+
+要把指标推送到 OpenTelemetry collector，在 Micrometer 模块旁边加上 Micronaut 的 OTLP registry。它通过 OTLP 导出 Micrometer 的 meter，resilience4cata 的 meter 也随之导出，无需编写代码：
+
+<!-- tabs:start -->
+
+#### **Gradle**
+
+```groovy
+dependencies {
+    implementation 'io.micronaut.micrometer:micronaut-micrometer-registry-otlp'
+    implementation 'dev.resilience4cata:resilience4cata-micrometer'
+}
+```
+
+#### **Gradle (Kotlin)**
+
+```kotlin
+dependencies {
+    implementation("io.micronaut.micrometer:micronaut-micrometer-registry-otlp")
+    implementation("dev.resilience4cata:resilience4cata-micrometer")
+}
+```
+
+#### **Maven**
+
+```xml
+<dependency>
+  <groupId>io.micronaut.micrometer</groupId>
+  <artifactId>micronaut-micrometer-registry-otlp</artifactId>
+</dependency>
+<dependency>
+  <groupId>dev.resilience4cata</groupId>
+  <artifactId>resilience4cata-micrometer</artifactId>
+</dependency>
+```
+
+<!-- tabs:end -->
+
+开启导出并指向你的 collector（Micrometer 的默认地址是 `http://localhost:4318/v1/metrics`）：
+
+```yaml
+micronaut:
+  metrics:
+    export:
+      otlp:
+        enabled: true
+        url: http://collector:4318/v1/metrics
+```
+
 ### 事件历史 :id=events
 
 从 1.4.0 起，`resilience4cata.micronaut.events.buffer-size` 大于 0 时，会在一个 [`EventHistory`](observability.md#history) bean 中保留每个实例 id 最近的事件，并添加 `resilience4cataevents` 端点：`GET /resilience4cataevents` 返回所有实例的事件，`GET /resilience4cataevents/{instance}` 返回某一个实例的事件，最早的在前（没有策略使用该 id 时返回 404）。与 `resilience4cata` 端点一样，它默认是敏感的。
@@ -121,7 +182,38 @@ endpoints:
 
 ### OpenTelemetry :id=opentelemetry
 
-该模块只绑定 Micrometer。若要改为导出 [OpenTelemetry 指标](opentelemetry.md)，请添加 `dev.resilience4cata:resilience4cata-opentelemetry`，并在你的 `OpenTelemetry` bean 旁边的 `@Factory` 中添加以下 bean：
+该模块只绑定 Micrometer，通往 OpenTelemetry 最简单的路是把这些 meter 通过 [OTLP](#otlp) 导出。[OpenTelemetry 指标](opentelemetry.md)适用于把指标记录在自己构建的 OpenTelemetry SDK（带 meter provider、reader 和 exporter）上的应用。添加模块：
+
+<!-- tabs:start -->
+
+#### **Gradle**
+
+```groovy
+dependencies {
+    implementation 'dev.resilience4cata:resilience4cata-opentelemetry'
+}
+```
+
+#### **Gradle (Kotlin)**
+
+```kotlin
+dependencies {
+    implementation("dev.resilience4cata:resilience4cata-opentelemetry")
+}
+```
+
+#### **Maven**
+
+```xml
+<dependency>
+  <groupId>dev.resilience4cata</groupId>
+  <artifactId>resilience4cata-opentelemetry</artifactId>
+</dependency>
+```
+
+<!-- tabs:end -->
+
+并把这些 bean 放进一个 `@Factory`，与你的 `OpenTelemetry` bean 放在一起：
 
 <!-- snippet: micronaut-opentelemetry -->
 ```java

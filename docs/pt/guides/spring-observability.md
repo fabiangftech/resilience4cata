@@ -2,6 +2,17 @@
 
 O que o Spring Boot obtém do registro: métricas, saúde e uma visão de cada instância.
 
+## O que adicionar :id=dependencies
+
+Cada recurso precisa de uma parte do Spring Boot, e as métricas também de um módulo do resilience4cata. As versões vêm do Spring Boot e do BOM do resilience4cata ([instalação](spring.md#install)).
+
+| Para ter | Adicione |
+| --- | --- |
+| Health e o endpoint `resilience4cata` | `org.springframework.boot:spring-boot-starter-actuator` |
+| Métricas em `/actuator/prometheus` | `dev.resilience4cata:resilience4cata-micrometer`, o starter do Actuator e `io.micrometer:micrometer-registry-prometheus` ([exemplo](#prometheus)) |
+| Métricas enviadas por OTLP | `dev.resilience4cata:resilience4cata-micrometer` e `org.springframework.boot:spring-boot-starter-opentelemetry` ([OTLP](#otlp)) |
+| Métricas em um SDK do OpenTelemetry que você monta | `dev.resilience4cata:resilience4cata-opentelemetry` e um bean `SdkMeterProvider` ([OpenTelemetry](#opentelemetry)) |
+
 ## Métricas, health e o endpoint :id=actuator
 
 - **Métricas**: com `resilience4cata-micrometer` no class path e um bean `MeterRegistry` (o do Spring Boot
@@ -117,6 +128,47 @@ retry não repete uma rejeição, então desistiu na hora (`not_retryable`). A t
 está aberto. Todos os meters e suas tags estão em [Micrometer](micrometer.md#metrics), e o PromQL para um dashboard em
 [Painéis do Grafana](micrometer.md#grafana).
 
+### OTLP :id=otlp
+
+Para enviar as métricas a um collector do OpenTelemetry, adicione o starter de OpenTelemetry do Spring Boot junto ao módulo do Micrometer. O starter exporta os meters do Micrometer por OTLP, e com eles os do resilience4cata, sem código:
+
+<!-- tabs:start -->
+
+#### **Gradle**
+
+```groovy
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-opentelemetry'
+    implementation 'dev.resilience4cata:resilience4cata-micrometer'
+}
+```
+
+#### **Gradle (Kotlin)**
+
+```kotlin
+dependencies {
+    implementation("org.springframework.boot:spring-boot-starter-opentelemetry")
+    implementation("dev.resilience4cata:resilience4cata-micrometer")
+}
+```
+
+#### **Maven**
+
+```xml
+<dependency>
+  <groupId>org.springframework.boot</groupId>
+  <artifactId>spring-boot-starter-opentelemetry</artifactId>
+</dependency>
+<dependency>
+  <groupId>dev.resilience4cata</groupId>
+  <artifactId>resilience4cata-micrometer</artifactId>
+</dependency>
+```
+
+<!-- tabs:end -->
+
+Eles vão para o endereço padrão do Micrometer, `http://localhost:4318/v1/metrics`. Aponte `management.otlp.metrics.export.url` para o seu collector. No Spring Boot 3.5, que não tem starter de OpenTelemetry, adicione `io.micrometer:micrometer-registry-otlp` no lugar dele: vale a mesma propriedade.
+
 ### Histórico de eventos :id=events
 
 A partir da 1.4.0, `resilience4cata.spring.events.buffer-size` acima de 0 guarda os últimos eventos de cada id de
@@ -148,8 +200,38 @@ registra um aviso.
 
 ### OpenTelemetry :id=opentelemetry
 
-A auto-configuração vincula apenas o Micrometer. Para exportar as [métricas do OpenTelemetry](opentelemetry.md) em vez disso,
-adicione `dev.resilience4cata:resilience4cata-opentelemetry` e três beans ao lado do seu bean `OpenTelemetry`:
+A auto-configuração liga só o Micrometer, e o caminho mais simples para o OpenTelemetry é a exportação [OTLP](#otlp) desses meters. As [métricas do OpenTelemetry](opentelemetry.md) são para uma aplicação que registra as suas métricas em um SDK do OpenTelemetry que ela mesma monta: o bean `OpenTelemetry` do Spring Boot só registra métricas quando você declara um bean `SdkMeterProvider`, com o seu reader e o seu exporter. Adicione o módulo:
+
+<!-- tabs:start -->
+
+#### **Gradle**
+
+```groovy
+dependencies {
+    implementation 'dev.resilience4cata:resilience4cata-opentelemetry'
+}
+```
+
+#### **Gradle (Kotlin)**
+
+```kotlin
+dependencies {
+    implementation("dev.resilience4cata:resilience4cata-opentelemetry")
+}
+```
+
+#### **Maven**
+
+```xml
+<dependency>
+  <groupId>dev.resilience4cata</groupId>
+  <artifactId>resilience4cata-opentelemetry</artifactId>
+</dependency>
+```
+
+<!-- tabs:end -->
+
+e três beans junto ao seu bean `OpenTelemetry`:
 
 <!-- snippet: spring-opentelemetry -->
 ```java

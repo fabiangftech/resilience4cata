@@ -2,6 +2,17 @@
 
 Lo que Quarkus obtiene del registro: métricas, salud y una vista de cada instancia.
 
+## Qué añadir :id=dependencies
+
+Cada función necesita una extensión de Quarkus, y las métricas además un módulo de resilience4cata. Las versiones vienen de la plataforma de Quarkus y del BOM de resilience4cata ([instalación](quarkus.md#install)).
+
+| Para tener | Añade |
+| --- | --- |
+| Salud en `/q/health/ready` | `io.quarkus:quarkus-smallrye-health` |
+| Métricas en `/q/metrics` | `dev.resilience4cata:resilience4cata-micrometer` y `io.quarkus:quarkus-micrometer-registry-prometheus` ([ejemplo](#prometheus)) |
+| Métricas enviadas por OTLP | `dev.resilience4cata:resilience4cata-opentelemetry` y `io.quarkus:quarkus-opentelemetry`, con `quarkus.otel.metrics.enabled=true` ([OpenTelemetry](#opentelemetry)) |
+| La tarjeta de la Dev UI | nada: está en modo dev ([Dev UI](#dev-ui)) |
+
 ## Métricas y salud :id=observability
 
 - **Métricas**: con `quarkus-micrometer` (y un registro como `quarkus-micrometer-registry-prometheus`) y

@@ -82,6 +82,8 @@ dependencies {
 
 <!-- tabs:end -->
 
+指标、健康检查和端点各自需要什么，见[需要添加什么](quarkus-observability.md#dependencies)。
+
 > 没有注解处理器就不会生成任何东西，因此对于每一个类或接口带有 resilience4cata 注解但没有生成类的 bean，构建都会以 [`R4C-QK-008`](../errors.md#r4c-qk-008) 失败，而不是让它在没有保护的情况下运行。`quarkus.resilience4cata.allow-missing-processor=true` 可以关闭它。开启扩展的调试日志（`quarkus.log.category."dev.resilience4cata".level=DEBUG`）后，构建会列出它装配的每个 bean。
 
 生成的类与 bean 一样在应用的索引中查找：包含带注解类的库 jar 需要一个 Jandex 索引（或 `quarkus.index-dependency`），与它的 bean 一样。
