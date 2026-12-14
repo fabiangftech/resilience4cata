@@ -4,11 +4,11 @@ Cambios notables en cada versión de resilience4cata, de la más reciente a la m
 
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/spec/v2.0.0.html). Hasta 1.0.0, una versión menor puede cambiar la API.
 
-## [Unreleased] :id=unreleased
+## [1.4.0] - 2027-01-01 :id=v1-4-0
 
 Lo que primero echa de menos quien migra desde Resilience4j, y más para el circuit breaker y los endpoints: propagación de contexto a los arranques asíncronos, conteo y latencia de llamadas, paso automático a semiabierto, una espera creciente en el estado abierto, un manifiesto de los métodos protegidos, presupuestos de tiempo comprobados al compilar y un historial de eventos. La API existente no cambia, cada novedad está desactivada por defecto (salvo la propagación de contexto que Micronaut y Quarkus registran por su cuenta) y el código generado por un processor 1.x sigue funcionando en la 1.4.0.
 
-### Añadido :id=added-unreleased
+### Añadido :id=added-1-4-0
 
 - **Propagación de contexto a los arranques asíncronos.** `ResilienceRegistry.Builder.contextPropagator(ContextPropagator)` registra un propagador que captura un valor en el thread del llamador cuando empieza una llamada asíncrona, y lo restaura alrededor del trabajo que las políticas arrancan después en un thread virtual nuevo: el siguiente intento de un retry, un hedge, el arranque diferido de un rate limiter, una llamada encolada en un bulkhead, un timeout asíncrono que se dispara. El MDC, los spans de tracing y otros thread-locals llegan así al intento, al fallback y a los stages del llamador que se completan ahí. Sin propagador no se captura nada ([métodos async](guides/async.md#context), [diseño](design.md#context)).
 - **Los beans `ContextPropagator` en Spring Boot, Micronaut y Quarkus** se registran en el registro, en el orden del framework.
@@ -23,7 +23,7 @@ Lo que primero echa de menos quien migra desde Resilience4j, y más para el circ
 - **Presupuestos de tiempo.** `@TimeBudget("3s")` en un método, un tipo o un bundle dice cuánto puede tardar una llamada, políticas incluidas. El procesador suma lo máximo que puede tardar una llamada a partir de los intentos, las esperas de backoff, los timeouts, los hedges y las esperas, y hace fallar la compilación cuando supera el presupuesto, mostrando la suma término a término ([R4C-BUD-001](errors.md#r4c-bud-001)) o diciendo que ningún timeout acota el método ([R4C-BUD-002](errors.md#r4c-bud-002)). El constructor generado vuelve a comprobarlo con los valores configurados ([R4C-REG-010](errors.md#r4c-reg-010)); no se añade nada a una llamada. El manifiesto gana `worstCase` y `timeBudget` ([presupuesto de tiempo](policies/README.md#time-budget), [diseño](design.md#time-budgets)).
 - **Historial de eventos, opcional.** `EventHistory` es un listener que guarda los últimos eventos de cada id de instancia, del más antiguo al más reciente, y los escribe como JSON (`toMap`). `resilience4cata.spring.events.buffer-size` y `resilience4cata.micronaut.events.buffer-size` mayores que 0 registran uno y agregan el endpoint de solo lectura `resilience4cataevents` (`/` y `/{instance}`); `quarkus.resilience4cata.events.buffer-size` agrega una página *Events* a la tarjeta de la Dev UI. Apagado por defecto: con el historial encendido, cada rechazo, retry, timeout y fallback asigna su evento, y se conservan las fallas que llevan ([observabilidad](guides/observability.md#history), [diseño](design.md#event-history)). Un tamaño negativo en Spring Boot falla con [R4C-SPR-007](errors.md#r4c-spr-007).
 
-### Cambiado :id=changed-unreleased
+### Cambiado :id=changed-1-4-0
 
 - **Las aplicaciones Quarkus con `quarkus-opentelemetry` y `resilience4cata-opentelemetry` llevan el span actual a los retries, hedges y esperas asíncronos** que arrancan en otro hilo, y Quarkus pone sus ids de traza y de span en el MDC de estos. Antes, esos intentos empezaban trazas nuevas. `quarkus.resilience4cata.context-propagation.enabled=false` mantiene el comportamiento anterior.
 - **Las aplicaciones Micronaut llevan su `PropagatedContext` a los retries, hedges y esperas asíncronos** que arrancan en otro hilo, como hacen los executors del propio Micronaut: el intento ve la traza, el MDC y la petición del llamante. Antes no veía nada. No con `micronaut.propagation=scoped-value`; `resilience4cata.micronaut.context-propagation.enabled=false` mantiene el comportamiento anterior.
@@ -31,7 +31,7 @@ Lo que primero echa de menos quien migra desde Resilience4j, y más para el circ
 - **Un retry asíncrono cuyo primer intento ya terminó bien** devuelve enseguida una copia completada, como las demás políticas, en vez de seguir la llamada: el doble de rápido con un hilo y 24 B menos por llamada, sin depender del JIT. Un primer intento todavía pendiente, o un retry con classifier, funciona como antes ([benchmarks](benchmarks.md#async-retry-done)).
 - **Cada error de compilación termina con un enlace a su sección de la referencia de errores**, que muestra un ejemplo incorrecto y su corrección: `See https://resilience4cata.dev/en/errors?id=r4c-fb-002`. Los códigos no cambian; compara con ellos, no con el texto ([referencia de errores](errors.md)).
 
-### Corregido :id=fixed-unreleased
+### Corregido :id=fixed-1-4-0
 
 - **El class loader del siguiente intento de un retry o de un hedge.** Cuando el stage de un intento fallaba en otro thread (el de un cliente HTTP, por ejemplo), el siguiente intento de un retry asíncrono, o el hedge que ese fallo arrancaba, corría con el context class loader de ese thread en vez del del llamador, que es lo que promete [métodos asíncronos](guides/async.md). Ahora el contexto se captura cuando empieza la llamada.
 - **El rate limiter con contención, más lento desde 1.1.0.** Una corrección de 1.1.0 (el estado se lee antes que el reloj, para que una espera nunca se juzgue con una hora más antigua) puso la lectura del reloj donde cuatro threads se disputaban el permiso: un permiso libre costaba 513 ns en vez de 184 ns, uno async 1208 ns en vez de 275 ns, con mediciones dispersas. El reloj se lee primero otra vez, y de nuevo antes de una espera o un rechazo, así que la corrección de 1.1.0 se mantiene; un rechazo ahora lee el reloj dos veces, 34 → 68 ns ([benchmarks](benchmarks.md#rate-limiter-clock-first)).

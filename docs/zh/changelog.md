@@ -4,11 +4,11 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)，项目使用[语义化版本](https://semver.org/spec/v2.0.0.html)。在 1.0.0 之前，次版本可能会改变 API。
 
-## [Unreleased] :id=unreleased
+## [1.4.0] - 2027-01-01 :id=v1-4-0
 
 从 Resilience4j 迁移时最先需要的功能，以及断路器和端点的更多能力：异步启动的上下文传播、调用计数与延迟、自动转为半开、打开状态下递增的等待时间、受保护方法的清单、编译时检查的时间预算，以及事件历史。现有 API 没有任何变化，每项新功能默认关闭（Micronaut 和 Quarkus 自行注册的上下文传播除外），1.x 注解处理器生成的代码可以继续在 1.4.0 上运行。
 
-### 新增 :id=added-unreleased
+### 新增 :id=added-1-4-0
 
 - **把上下文传播到异步启动的工作中。** `ResilienceRegistry.Builder.contextPropagator(ContextPropagator)` 注册一个传播器：它在异步调用开始时于调用方线程上捕获一个值，并在策略之后于新虚拟线程上启动的工作周围恢复它：重试的下一次尝试、对冲请求、限流器的延迟启动、舱壁隔离中排队的调用、触发的异步超时。这样 MDC、追踪 span 和其他 thread-local 就能到达尝试、降级方法，以及在那里完成的调用方 stage。没有传播器时不会捕获任何东西（[异步方法](guides/async.md#context)、[设计](design.md#context)）。
 - **Spring Boot、Micronaut 和 Quarkus 中的 `ContextPropagator` bean** 会按框架的顺序注册到注册表中。
@@ -23,7 +23,7 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 - **时间预算。** 方法、类型或 bundle 上的 `@TimeBudget("3s")` 声明一次调用（包括策略在内）最多可以耗时多久。处理器根据尝试次数、退避等待、超时、对冲请求和等待时间累加出一次调用最长可能的耗时，超过预算时编译失败，并逐项列出求和过程（[R4C-BUD-001](errors.md#r4c-bud-001)），或指出没有任何超时限制该方法（[R4C-BUD-002](errors.md#r4c-bud-002)）。生成的构造函数会用配置后的值再次检查（[R4C-REG-010](errors.md#r4c-reg-010)）；不会给调用增加任何东西。清单新增 `worstCase` 和 `timeBudget`（[时间预算](policies/README.md#time-budget)、[设计](design.md#time-budgets)）。
 - **事件历史，按需启用。** `EventHistory` 是一个监听器，它为每个实例 id 保留最近的事件（最早的在前），并将它们写成 JSON（`toMap`）。`resilience4cata.spring.events.buffer-size` 和 `resilience4cata.micronaut.events.buffer-size` 大于 0 时会注册一个历史，并添加只读的 `resilience4cataevents` 端点（`/` 和 `/{instance}`）；`quarkus.resilience4cata.events.buffer-size` 会在 Dev UI 卡片中添加一个 *Events* 页面。默认关闭：开启历史后，每次拒绝、重试、超时和降级都会分配其事件，并保留事件携带的失败（[可观测性](guides/observability.md#history)、[设计](design.md#event-history)）。Spring Boot 中为负数的大小会以 [R4C-SPR-007](errors.md#r4c-spr-007) 失败。
 
-### 变更 :id=changed-unreleased
+### 变更 :id=changed-1-4-0
 
 - **带有 `quarkus-opentelemetry` 和 `resilience4cata-opentelemetry` 的 Quarkus 应用会把当前 span 带入在另一个线程上启动的异步重试、hedge 和等待**，Quarkus 还会把 trace 和 span 的 id 放进它们的 MDC。之前这些尝试会开始新的 trace。`quarkus.resilience4cata.context-propagation.enabled=false` 保持之前的行为。
 - **Micronaut 应用会把它的 `PropagatedContext` 带入在另一个线程上启动的异步重试、hedge 和等待**，就像 Micronaut 自己的 executor 那样：尝试能看到调用方的 trace、MDC 和请求。之前什么也看不到。`micronaut.propagation=scoped-value` 时除外；`resilience4cata.micronaut.context-propagation.enabled=false` 保持之前的行为。
@@ -31,7 +31,7 @@ resilience4cata 每个版本中值得注意的改动，最新的在前。
 - **第一次尝试已经成功的异步重试**会像其他策略一样立即返回一个已完成的副本，而不再跟踪这次调用：单线程下快一倍，每次调用少分配 24 B，且不再依赖 JIT。仍在等待中的第一次尝试，或带 classifier 的重试，行为不变（[基准测试](benchmarks.md#async-retry-done)）。
 - **每个编译错误的末尾都带有指向错误参考中对应一节的链接**，那里有一个错误示例及其修复方法：`See https://resilience4cata.dev/en/errors?id=r4c-fb-002`。错误码不变；请按错误码匹配，而不是按文本（[错误参考](errors.md)）。
 
-### 修复 :id=fixed-unreleased
+### 修复 :id=fixed-1-4-0
 
 - **重试或对冲请求下一次尝试的类加载器。** 当某次尝试的 stage 在另一个线程（例如 HTTP 客户端的线程）上失败时，异步重试的下一次尝试，或由该失败启动的对冲请求，使用的是那个线程的上下文类加载器，而不是调用方的，而后者正是[异步方法](guides/async.md)所承诺的。现在上下文在调用开始时捕获。
 - **竞争下的限流器自 1.1.0 起变慢。** 1.1.0 的一项修复（先读状态再读时钟，使等待永远不会按较早的时间来判断）把读取时钟放到了四个线程争夺许可的位置：空闲许可的开销从 184 ns 变为 513 ns，异步许可从 275 ns 变为 1208 ns，且测量结果分散。现在重新先读时钟，并在等待或拒绝之前再读一次，因此 1.1.0 的修复依然成立；一次拒绝现在读取两次时钟，从 34 ns 变为 68 ns（[基准测试](benchmarks.md#rate-limiter-clock-first)）。
