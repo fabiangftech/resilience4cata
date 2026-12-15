@@ -102,6 +102,11 @@ public final class Pipeline<T extends @Nullable Object> {
      * that a pipeline without a total runs exactly as before.
      */
     private final @Nullable Pipeline<T> withinTotal;
+    /**
+     * A hedge or a total: {@link #execute} takes its other path, after one field check, as it did with the hedge
+     * alone before totals.
+     */
+    private final boolean notPlainSync;
 
     private Pipeline(Builder<T> builder) {
         ResilienceRegistry registry = builder.registry;
@@ -154,6 +159,7 @@ public final class Pipeline<T extends @Nullable Object> {
             }
         }
         this.withinTotal = total == null ? null : new Pipeline<>(this);
+        this.notPlainSync = hedge != null || withinTotal != null;
     }
 
     /** {@code outer} without its fallback and its total: what runs inside the total ({@link #withinTotal}). */
@@ -175,6 +181,7 @@ public final class Pipeline<T extends @Nullable Object> {
         this.bulkhead = outer.bulkhead;
         this.total = null;
         this.withinTotal = null;
+        this.notPlainSync = hedge != null;
     }
 
     /** The policy's own classifier if it has one, else the pipeline's shared one. */
@@ -265,12 +272,8 @@ public final class Pipeline<T extends @Nullable Object> {
     // java:S1181: a resilience layer must see every failure the call throws, Errors included, and relay it unchanged
     @SuppressWarnings("java:S1181")
     public <X extends Throwable> T execute(PipelineCall<? extends T, X> call) throws X {
-        if (hedge != null) {
-            throw hedgeIsAsyncOnly();
-        }
-        Pipeline<T> totalled = this.withinTotal;
-        if (totalled != null) {
-            return withinTotal(totalled, call);
+        if (notPlainSync) {
+            return notPlain(call);
         }
         RetryPolicy retryPolicy = this.retry;
         if (retryPolicy != null) {
@@ -289,6 +292,14 @@ public final class Pipeline<T extends @Nullable Object> {
             }
             return fallback(e, 1);
         }
+    }
+
+    /** Cold path of {@link #execute}: a hedge, which needs an asynchronous call, or a total. */
+    private <X extends Throwable> T notPlain(PipelineCall<? extends T, X> call) throws X {
+        if (hedge != null) {
+            throw hedgeIsAsyncOnly();
+        }
+        return withinTotal(Objects.requireNonNull(withinTotal), call);
     }
 
     /**
@@ -600,11 +611,14 @@ public final class Pipeline<T extends @Nullable Object> {
      *     (never wrapped in a {@code CompletionException})
      */
     public CompletableFuture<T> executeAsync(PipelineCall<? extends CompletionStage<T>, ?> call) {
-        Objects.requireNonNull(call, "call");
+        // Small enough for the JIT to always inline: the body is the method below, as it was before totals.
         Pipeline<T> totalled = this.withinTotal;
-        if (totalled != null) {
-            return withinTotalAsync(totalled, call);
-        }
+        return totalled == null ? executeLayersAsync(call) : withinTotalAsync(totalled, call);
+    }
+
+    /** {@link #executeAsync} without a total. */
+    private CompletableFuture<T> executeLayersAsync(PipelineCall<? extends CompletionStage<T>, ?> call) {
+        Objects.requireNonNull(call, "call");
         AsyncCall<T> next = call::call;
         Layer<T> outer = null; // the outermost policy so far, returned as is so that cancelling it reaches the call
         BulkheadPolicy bulkheadPolicy = this.bulkhead;
@@ -663,6 +677,7 @@ public final class Pipeline<T extends @Nullable Object> {
      * fallback outside it, then the total, then every other policy.
      */
     private CompletableFuture<T> withinTotalAsync(Pipeline<T> inner, PipelineCall<? extends CompletionStage<T>, ?> call) {
+        Objects.requireNonNull(call, "call");
         TimeoutPolicy totalPolicy = Objects.requireNonNull(total);
         AsyncCall<T> totalled = () -> totalPolicy.executeTotalAsync(() -> inner.executeAsync(call));
         FallbackPolicy fallbackPolicy = this.fallback;

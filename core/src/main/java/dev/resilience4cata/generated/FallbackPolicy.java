@@ -217,10 +217,15 @@ public final class FallbackPolicy {
      * @return a future that completes with the call's or the fallback's outcome
      */
     public <T extends @Nullable Object> CompletableFuture<T> executeAsync(AsyncCall<T> call, Recovery<T> recovery) {
+        // Kept within the JIT's always-inline size (35 bytes of bytecode), as it was before deadlines: the work is
+        // in the two methods below.
         Deadlines.Expiry caller = Deadlines.current();
-        if (caller != null) {
-            return executeAsync(call, recovery, caller);
-        }
+        return caller == null ? executeAsyncWithout(call, recovery) : executeAsync(call, recovery, caller);
+    }
+
+    /** {@link #executeAsync(AsyncCall, Recovery)} for a caller without a deadline: the body it had before them. */
+    private <T extends @Nullable Object> CompletableFuture<T> executeAsyncWithout(AsyncCall<T> call,
+            Recovery<T> recovery) {
         CompletionStage<T> stage = AsyncSupport.call(call);
         LinkedFuture<T> result = new LinkedFuture<>(stage);
         stage.whenComplete((value, failure) -> {
