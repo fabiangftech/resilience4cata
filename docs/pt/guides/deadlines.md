@@ -142,4 +142,5 @@ O [guia de testes](testing.md) mostra como montar o registro sobre um `ManualClo
 
 ## Quanto custa :id=cost
 
-<!-- measured: filled from docs/en/benchmarks.md#deadlines -->
+> [!MEASURED]
+> No AWS Graviton3 (`c7g.xlarge`, JDK 21), com um retry em volta de um timeout: uma aplicação que nunca cria um prazo não paga nada. Depois que se usam prazos, uma chamada síncrona sem prazo custa o mesmo de antes (23.3 ns contra 22.8 ns); uma assíncrona custa uns 7 ns e 16 B a mais (31.9 ns, 64 B), por um motivo explicado nas notas do benchmark. Dentro de um prazo as políticas leem o relógio: 68 ns síncrona, 67 ns assíncrona, e o próprio `Deadline.call` 7.7 ns. [Benchmarks: prazos](../benchmarks.md#deadlines)

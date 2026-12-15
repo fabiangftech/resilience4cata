@@ -142,4 +142,5 @@ La [guía de testing](testing.md) muestra cómo construir el registro sobre un `
 
 ## Cuánto cuesta :id=cost
 
-<!-- measured: filled from docs/en/benchmarks.md#deadlines -->
+> [!MEASURED]
+> En AWS Graviton3 (`c7g.xlarge`, JDK 21), con un retry alrededor de un timeout: una aplicación que nunca crea un deadline no paga nada. Una vez que se usan deadlines, una llamada síncrona sin uno cuesta lo mismo que antes (23.3 ns contra 22.8 ns); una asíncrona cuesta unos 7 ns y 16 B más (31.9 ns, 64 B), por una razón que explican las notas del benchmark. Dentro de un deadline las políticas leen el reloj: 68 ns síncrona, 67 ns asíncrona, y `Deadline.call` mismo 7.7 ns. [Benchmarks: deadlines](../benchmarks.md#deadlines)
