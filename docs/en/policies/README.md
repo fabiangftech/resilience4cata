@@ -94,7 +94,7 @@ What else to know:
   over the type's, and a direct annotation over a bundle's. Listing a layer twice is
   [`R4C-ORD-001`](../errors.md#r4c-ord-001).
 - **It is decided at compile time**, like the rest of the generated code, so it cannot come from configuration. A
-  [`Pipeline`](../guides/pipeline.md) always uses the default order.
+  [`Pipeline`](../guides/pipeline.md#changing-the-order) takes the same order with `order(...)`.
 
 ## Time budget :id=time-budget
 
@@ -269,7 +269,7 @@ A rejection by an inner policy is an `Exception` like any other to the layers ou
 
 ## Programmatic use
 
-Code that cannot be annotated gets the same policies, in the default order, from a [`Pipeline`](../guides/pipeline.md). Each policy page shows its pipeline equivalent.
+Code that cannot be annotated gets the same policies, in the same order, from a [`Pipeline`](../guides/pipeline.md). Each policy page shows its pipeline equivalent.
 
 ## What it costs
 

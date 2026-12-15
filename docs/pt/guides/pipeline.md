@@ -52,7 +52,7 @@ charge.run(() -> client.cancel(order));                                  // a ca
 ```
 
 - **Policies:** `retry`, `hedge`, `circuitBreaker`, `rateLimiter`, `adaptiveLimit`, `timeout` e `bulkhead`, cada uma no máximo uma vez ([`R4C-RT-012`](../errors.md#r4c-rt-012)). Cada uma recebe nenhum argumento (os padrões), uma config nomeada, um `Consumer` do builder de config da policy (sobrescritas sobre os padrões) ou ambos (sobrescritas sobre a config nomeada). Os builders têm os mesmos atributos que as anotações; por exemplo, a duração do timeout é `t.timeout(Duration)`.
-- **Ordem:** as policies se aninham como com anotações, `Fallback → Retry | Hedge → CircuitBreaker → RateLimiter → AdaptiveLimit → Timeout → Bulkhead → call`, qualquer que seja a ordem em que você chama os métodos do builder. Cada tentativa do retry passa pelo breaker e tem seu próprio timeout.
+- **Ordem:** as policies se aninham como com anotações, `Fallback → Retry | Hedge → CircuitBreaker → RateLimiter → AdaptiveLimit → Timeout → Bulkhead → call`, qualquer que seja a ordem em que você chama os métodos do builder. Cada tentativa do retry passa pelo breaker e tem seu próprio timeout. `order(...)` a muda ([abaixo](#changing-the-order)).
 - **Hedge:** `hedge(h -> h.delay(Duration.ofMillis(50)))` inicia a chamada de novo enquanto a primeira tentativa está lenta e fica com o primeiro sucesso ([Hedge](../policies/hedge.md)); apenas para chamadas idempotentes, e apenas com `executeAsync`: `execute` e `run` em um pipeline com hedge lançam [`R4C-RT-018`](../errors.md#r4c-rt-018). Um pipeline não pode ter ao mesmo tempo um retry e um hedge ([`R4C-RT-019`](../errors.md#r4c-rt-019)).
 - **Fallback:** `fallback(failure -> value)` ou `fallbackHandler(context -> value)`; o `FallbackContext` do handler fornece a falha e `attempts()` (ele não tem argumentos: `argumentCount()` é 0). `fallbackApplyOn(List.of(...))` e `fallbackSkipOn(List.of(...))` escolhem as falhas que ele trata; sem um fallback, são um erro ([`R4C-RT-013`](../errors.md#r4c-rt-013)).
 - **Fallback assíncrono:** `fallbackAsync(...)` e `fallbackAsyncHandler(...)` devolvem um stage, para `executeAsync`. Com os dois tipos, cada modo usa o seu; com apenas um fallback assíncrono, `execute` e `run` esperam o stage dele.
@@ -67,6 +67,26 @@ Três formas de chamar:
 | `CompletableFuture<T> executeAsync(PipelineCall<? extends CompletionStage<T>, ?>)` | Uma chamada que devolve um stage: a forma não bloqueante de cada policy, como nos [métodos assíncronos](async.md) |
 
 `build()` verifica combinações que não podem funcionar: um classifier sem retry nem breaker ([`R4C-RT-014`](../errors.md#r4c-rt-014)), um classifier de retry sem retry ([`R4C-RT-015`](../errors.md#r4c-rt-015)), `onExhaustedResult` sem classifier de retry ([`R4C-RT-016`](../errors.md#r4c-rt-016)), um classifier de breaker sem breaker ([`R4C-RT-017`](../errors.md#r4c-rt-017)), um retry e um hedge juntos ([`R4C-RT-019`](../errors.md#r4c-rt-019)). Um id em branco é [`R4C-RT-011`](../errors.md#r4c-rt-011).
+
+## Mudar a ordem :id=changing-the-order
+
+`order(...)` move camadas como [`@PolicyOrder`](../policies/README.md#changing-the-order) faz em um método anotado,
+com as mesmas regras: as camadas listadas se movem juntas, da mais externa para a mais interna, para o lugar da mais
+externa delas, e as outras mantêm a ordem padrão. Aqui o breaker registra cada operação uma vez, não cada tentativa:
+
+<!-- snippet: pipeline-order -->
+```java
+Pipeline<String> geocode = Pipeline.builder(registry, "geocoder", String.class)
+        .retry(r -> r.maxAttempts(3).delay(Duration.ofMillis(50)))
+        .circuitBreaker()
+        .order(Pipeline.Layer.CIRCUIT_BREAKER, Pipeline.Layer.RETRY)   // like @PolicyOrder({CIRCUIT_BREAKER, RETRY})
+        .build();
+```
+
+As camadas são as de `Pipeline.Layer`, que tem os mesmos valores que o `Layer` das anotações. O fallback continua sendo
+o mais externo; com uma camada entre ele e o retry, `FallbackContext.attempts()` é `1`, como no código gerado. Listar
+uma camada duas vezes é [`R4C-RT-022`](../errors.md#r4c-rt-022), e uma pipeline cuja ordem mudou não pode proteger um
+`Flux` ([`R4C-RT-020`](../errors.md#r4c-rt-020)). Uma pipeline na ordem padrão executa o mesmo código de antes.
 
 ## O id é o id da instância :id=the-id-is-the-instance-id
 

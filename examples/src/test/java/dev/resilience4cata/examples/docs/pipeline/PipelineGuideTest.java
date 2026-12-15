@@ -116,6 +116,23 @@ class PipelineGuideTest {
     }
 
     @Test
+    void orderMovesTheBreakerOutsideTheRetry() throws IOException {
+        ResilienceRegistry registry = ResilienceRegistry.builder().build();
+        LegacyGeocoder legacyGeocoder = new LegacyGeocoder();
+        // tag::pipeline-order[]
+        Pipeline<String> geocode = Pipeline.builder(registry, "geocoder", String.class)
+                .retry(r -> r.maxAttempts(3).delay(Duration.ofMillis(50)))
+                .circuitBreaker()
+                .order(Pipeline.Layer.CIRCUIT_BREAKER, Pipeline.Layer.RETRY)   // like @PolicyOrder({CIRCUIT_BREAKER, RETRY})
+                .build();
+        // end::pipeline-order[]
+
+        assertThat(geocode.execute(() -> legacyGeocoder.city("10115"))).isEqualTo("Berlin");
+        assertThat(registry.circuitBreaker("geocoder").snapshot().bufferedCalls())
+                .as("the breaker, outside the retry, recorded the operation once").isEqualTo(1);
+    }
+
+    @Test
     void annotationsAndExternalConfigurationReachPipelineInstances() {
         java.util.Properties props = new java.util.Properties();
         props.setProperty("instances.search.circuitBreaker.minimumCalls", "7");

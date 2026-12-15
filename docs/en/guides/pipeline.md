@@ -52,7 +52,7 @@ charge.run(() -> client.cancel(order));                                  // a ca
 ```
 
 - **Policies:** `retry`, `hedge`, `circuitBreaker`, `rateLimiter`, `adaptiveLimit`, `timeout` and `bulkhead`, each at most once ([`R4C-RT-012`](../errors.md#r4c-rt-012)). Each takes no argument (the defaults), a named config, a `Consumer` of the policy's config builder (overrides on top of the defaults), or both (overrides on top of the named config). The builders have the same attributes as the annotations; for example the timeout's duration is `t.timeout(Duration)`.
-- **Order:** the policies nest as with annotations, `Fallback → Retry | Hedge → CircuitBreaker → RateLimiter → AdaptiveLimit → Timeout → Bulkhead → call`, whatever order you call the builder methods in. Each retry attempt goes through the breaker and gets its own timeout.
+- **Order:** the policies nest as with annotations, `Fallback → Retry | Hedge → CircuitBreaker → RateLimiter → AdaptiveLimit → Timeout → Bulkhead → call`, whatever order you call the builder methods in. Each retry attempt goes through the breaker and gets its own timeout. `order(...)` changes it ([below](#changing-the-order)).
 - **Hedge:** `hedge(h -> h.delay(Duration.ofMillis(50)))` starts the call again while the first attempt is slow and keeps the first success ([Hedge](../policies/hedge.md)); only for idempotent calls, and only with `executeAsync`: `execute` and `run` on a pipeline with a hedge throw [`R4C-RT-018`](../errors.md#r4c-rt-018). A pipeline cannot have both a retry and a hedge ([`R4C-RT-019`](../errors.md#r4c-rt-019)).
 - **Fallback:** `fallback(failure -> value)` or `fallbackHandler(context -> value)`; the handler's `FallbackContext` gives the failure and `attempts()` (it has no arguments: `argumentCount()` is 0). `fallbackApplyOn(List.of(...))` and `fallbackSkipOn(List.of(...))` choose the failures it handles; without a fallback they are an error ([`R4C-RT-013`](../errors.md#r4c-rt-013)).
 - **Async fallback:** `fallbackAsync(...)` and `fallbackAsyncHandler(...)` return a stage, for `executeAsync`. With both kinds, each mode uses its own; with only an async fallback, `execute` and `run` wait for its stage.
@@ -67,6 +67,26 @@ Three ways to call:
 | `CompletableFuture<T> executeAsync(PipelineCall<? extends CompletionStage<T>, ?>)` | A call that returns a stage: the non-blocking form of every policy, as for [async methods](async.md) |
 
 `build()` checks combinations that cannot work: a classifier without a retry or breaker ([`R4C-RT-014`](../errors.md#r4c-rt-014)), a retry classifier without a retry ([`R4C-RT-015`](../errors.md#r4c-rt-015)), `onExhaustedResult` without a retry classifier ([`R4C-RT-016`](../errors.md#r4c-rt-016)), a breaker classifier without a breaker ([`R4C-RT-017`](../errors.md#r4c-rt-017)), a retry and a hedge together ([`R4C-RT-019`](../errors.md#r4c-rt-019)). A blank id is [`R4C-RT-011`](../errors.md#r4c-rt-011).
+
+## Changing the order :id=changing-the-order
+
+`order(...)` moves layers as [`@PolicyOrder`](../policies/README.md#changing-the-order) does on an annotated method,
+with the same rules: the listed layers move together, outermost first, to the place of the outermost of them, and the
+others keep their default order. Here the breaker records each operation once, not each attempt:
+
+<!-- snippet: pipeline-order -->
+```java
+Pipeline<String> geocode = Pipeline.builder(registry, "geocoder", String.class)
+        .retry(r -> r.maxAttempts(3).delay(Duration.ofMillis(50)))
+        .circuitBreaker()
+        .order(Pipeline.Layer.CIRCUIT_BREAKER, Pipeline.Layer.RETRY)   // like @PolicyOrder({CIRCUIT_BREAKER, RETRY})
+        .build();
+```
+
+The layers are `Pipeline.Layer`'s, which has the same values as the annotations' `Layer`. The fallback stays outermost;
+with a layer between it and the retry, `FallbackContext.attempts()` is `1`, as in generated code. Listing a layer twice
+is [`R4C-RT-022`](../errors.md#r4c-rt-022), and a pipeline whose order changed cannot protect a `Flux`
+([`R4C-RT-020`](../errors.md#r4c-rt-020)). A pipeline in the default order runs the same code as before.
 
 ## The id is the instance id
 

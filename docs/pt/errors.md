@@ -2763,6 +2763,10 @@ streams, e um classifier julga um resultado enquanto um stream tem muitos.
 
 **Correção:** remova `.hedge(...)` ou o classifier, ou construa uma pipeline separada para o `Flux`.
 
+Também uma pipeline cujo `order(...)` muda o aninhamento das suas políticas: o retry e o fallback
+param no primeiro elemento do stream só na ordem padrão, como com [`@PolicyOrder` em um método
+`Flux`](#r4c-asy-004). Remova `.order(...)` ou construa uma pipeline separada para o `Flux`.
+
 ### R4C-RT-021
 
 **Causa:** uma classe gerada pelo annotation processor (`X$Resilient`) é construída sobre um
@@ -2775,6 +2779,15 @@ resilience4cata mais novo é usada por uma aplicação cuja árvore de dependên
 **Correção:** use um runtime pelo menos tão novo quanto o processor: importe a mesma versão de `resilience4cata-bom` para todos os
 artefatos do resilience4cata, ou verifique qual versão o seu build resolve (`./gradlew dependencyInsight --dependency
 resilience4cata-core`, `mvn dependency:tree`).
+
+### R4C-RT-022
+
+**Causa:** `Pipeline.Builder.order(...)` lista uma camada mais de uma vez (`IllegalStateException` de `build()`). Cada
+camada tem um só lugar na ordem, como em [`@PolicyOrder`](#r4c-ord-001).
+
+**Errado:** `Pipeline.builder(registry, "p").retry().timeout().order(TIMEOUT, RETRY, TIMEOUT).build()`
+
+**Correção:** liste cada camada uma vez, da mais externa para a mais interna: `.order(TIMEOUT, RETRY)`.
 
 ## Tempo de execução: registry e configuração das policies (R4C-REG) :id=runtime-registry-and-policy-configuration-r4c-reg
 

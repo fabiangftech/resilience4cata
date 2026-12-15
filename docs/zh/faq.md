@@ -116,7 +116,7 @@ Reactor 的 `Mono` 和 `Flux` 支持，需要 `resilience4cata-reactor`：每个
 | 自适应并发限流（`@AdaptiveLimit`） | 已在 0.6.0 完成 | Gradient2 和 AIMD，同步和异步（[自适应限流](policies/adaptive-limit.md)）；Vegas 和等待以后再做。Resilience4j 没有 |
 | OpenTelemetry 链路追踪 | 以后 | 指标从 0.3.0 起已在 `resilience4cata-opentelemetry` 中提供（[指南](guides/opentelemetry.md)） |
 | 纯 Java 的 YAML 文件 | 以后 | `config` 模块读取属性文件；Spring Boot、Micronaut 和 Quarkus 已经读取它们自己的 YAML。将作为单独的模块，使 `core` 保持无依赖 |
-| 可配置的执行顺序（`@PolicyOrder`） | 已在 0.10.0 完成 | 仅限注解；`Pipeline` 保持默认顺序（[改变顺序](policies/README.md#changing-the-order)） |
+| 可配置的执行顺序（`@PolicyOrder`） | 已在 0.10.0 完成 | 注解，以及带 `order(...)` 的 `Pipeline`（[改变顺序](policies/README.md#changing-the-order)） |
 | `locked` 属性（外部配置无法覆盖的注解值） | 已在 0.7.0 完成 | 注解上的 `locked = true`，`Pipeline.Builder.locked()`（[锁定实例](guides/configuration.md#locking-an-instance)） |
 | `@Cached`、Mutiny 和 RxJava、Kotlin 协程、故障注入、截止时间传播 | 以后 | |
 

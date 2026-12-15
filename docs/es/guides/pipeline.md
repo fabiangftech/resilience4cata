@@ -52,7 +52,7 @@ charge.run(() -> client.cancel(order));                                  // a ca
 ```
 
 - **Políticas:** `retry`, `hedge`, `circuitBreaker`, `rateLimiter`, `adaptiveLimit`, `timeout` y `bulkhead`, cada una a lo sumo una vez ([`R4C-RT-012`](../errors.md#r4c-rt-012)). Cada una acepta ningún argumento (los valores por defecto), una configuración con nombre, un `Consumer` del builder de configuración de la política (overrides sobre los valores por defecto), o ambos (overrides sobre la configuración con nombre). Los builders tienen los mismos atributos que las anotaciones; por ejemplo, la duración del timeout es `t.timeout(Duration)`.
-- **Orden:** las políticas se anidan como con anotaciones, `Fallback → Retry | Hedge → CircuitBreaker → RateLimiter → AdaptiveLimit → Timeout → Bulkhead → llamada`, sin importar en qué orden llames a los métodos del builder. Cada intento del retry pasa por el breaker y tiene su propio timeout.
+- **Orden:** las políticas se anidan como con anotaciones, `Fallback → Retry | Hedge → CircuitBreaker → RateLimiter → AdaptiveLimit → Timeout → Bulkhead → llamada`, sin importar en qué orden llames a los métodos del builder. Cada intento del retry pasa por el breaker y tiene su propio timeout. `order(...)` lo cambia ([abajo](#changing-the-order)).
 - **Hedge:** `hedge(h -> h.delay(Duration.ofMillis(50)))` vuelve a lanzar la llamada mientras el primer intento va lento y se queda con el primer éxito ([Hedge](../policies/hedge.md)); solo para llamadas idempotentes, y solo con `executeAsync`: `execute` y `run` sobre un pipeline con hedge lanzan [`R4C-RT-018`](../errors.md#r4c-rt-018). Un pipeline no puede tener a la vez un retry y un hedge ([`R4C-RT-019`](../errors.md#r4c-rt-019)).
 - **Fallback:** `fallback(failure -> value)` o `fallbackHandler(context -> value)`; el `FallbackContext` del handler da la falla y `attempts()` (no tiene argumentos: `argumentCount()` es 0). `fallbackApplyOn(List.of(...))` y `fallbackSkipOn(List.of(...))` eligen las fallas que maneja; sin fallback son un error ([`R4C-RT-013`](../errors.md#r4c-rt-013)).
 - **Fallback async:** `fallbackAsync(...)` y `fallbackAsyncHandler(...)` devuelven un stage, para `executeAsync`. Con los dos tipos, cada modo usa el suyo; con solo un fallback async, `execute` y `run` esperan su stage.
@@ -67,6 +67,28 @@ Tres formas de llamar:
 | `CompletableFuture<T> executeAsync(PipelineCall<? extends CompletionStage<T>, ?>)` | Una llamada que devuelve un stage: la forma no bloqueante de cada política, como en los [métodos async](async.md) |
 
 `build()` verifica las combinaciones que no pueden funcionar: un classifier sin retry ni breaker ([`R4C-RT-014`](../errors.md#r4c-rt-014)), un classifier de retry sin retry ([`R4C-RT-015`](../errors.md#r4c-rt-015)), `onExhaustedResult` sin classifier de retry ([`R4C-RT-016`](../errors.md#r4c-rt-016)), un classifier de breaker sin breaker ([`R4C-RT-017`](../errors.md#r4c-rt-017)), un retry y un hedge juntos ([`R4C-RT-019`](../errors.md#r4c-rt-019)). Un id en blanco es [`R4C-RT-011`](../errors.md#r4c-rt-011).
+
+## Cambiar el orden :id=changing-the-order
+
+`order(...)` mueve capas como lo hace [`@PolicyOrder`](../policies/README.md#changing-the-order) en un método anotado,
+con las mismas reglas: las capas listadas se mueven juntas, de la más externa a la más interna, al lugar de la más
+externa de ellas, y las demás mantienen su orden por defecto. Aquí el breaker registra cada operación una vez, no cada
+intento:
+
+<!-- snippet: pipeline-order -->
+```java
+Pipeline<String> geocode = Pipeline.builder(registry, "geocoder", String.class)
+        .retry(r -> r.maxAttempts(3).delay(Duration.ofMillis(50)))
+        .circuitBreaker()
+        .order(Pipeline.Layer.CIRCUIT_BREAKER, Pipeline.Layer.RETRY)   // like @PolicyOrder({CIRCUIT_BREAKER, RETRY})
+        .build();
+```
+
+Las capas son las de `Pipeline.Layer`, que tiene los mismos valores que el `Layer` de las anotaciones. El fallback sigue
+siendo la capa más externa; con una capa entre él y el retry, `FallbackContext.attempts()` es `1`, como en el código
+generado. Nombrar una capa dos veces es [`R4C-RT-022`](../errors.md#r4c-rt-022), y un pipeline cuyo orden cambió no
+puede proteger un `Flux` ([`R4C-RT-020`](../errors.md#r4c-rt-020)). Un pipeline en el orden por defecto ejecuta el
+mismo código que antes.
 
 ## El id es el id de instancia
 

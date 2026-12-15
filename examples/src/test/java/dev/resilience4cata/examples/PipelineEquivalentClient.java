@@ -8,7 +8,9 @@ import dev.resilience4cata.annotation.Bulkhead;
 import dev.resilience4cata.annotation.CircuitBreaker;
 import dev.resilience4cata.annotation.Fallback;
 import dev.resilience4cata.annotation.Jitter;
+import dev.resilience4cata.annotation.Layer;
 import dev.resilience4cata.annotation.LimitAlgorithm;
+import dev.resilience4cata.annotation.PolicyOrder;
 import dev.resilience4cata.annotation.RateLimiter;
 import dev.resilience4cata.annotation.Retry;
 import dev.resilience4cata.annotation.Timeout;
@@ -51,6 +53,26 @@ public interface PipelineEquivalentClient {
     @Timeout("1s")
     @Bulkhead(maxConcurrent = 10)
     CompletableFuture<String> everythingAsync(String order);
+
+    @Fallback(Pending.class)
+    @Retry(maxAttempts = 3, delay = "0", jitter = Jitter.NONE, classifier = Busy.class)
+    @CircuitBreaker(windowSize = 4, minimumCalls = 4, failureRateThreshold = 50, waitInOpen = "1h",
+            classifier = Busy.class)
+    @PolicyOrder({Layer.CIRCUIT_BREAKER, Layer.RETRY})
+    String breakerOutside(String order) throws IOException;
+
+    @Fallback(Pending.class)
+    @Retry(maxAttempts = 3, delay = "0", jitter = Jitter.NONE, classifier = Busy.class)
+    @CircuitBreaker(windowSize = 4, minimumCalls = 4, failureRateThreshold = 50, waitInOpen = "1h",
+            classifier = Busy.class)
+    @PolicyOrder({Layer.CIRCUIT_BREAKER, Layer.RETRY})
+    CompletableFuture<String> breakerOutsideAsync(String order);
+
+    @Retry(maxAttempts = 3, delay = "0", jitter = Jitter.NONE)
+    @RateLimiter(permits = 2, period = "1h")
+    @Timeout("1s")
+    @PolicyOrder({Layer.RATE_LIMITER, Layer.RETRY})
+    String limitedOutside(String order) throws IOException;
 
     /** A {@code "busy"} answer is a failure; an {@link IllegalStateException} is ignored; other exceptions fail. */
     final class Busy implements Classifier<String> {

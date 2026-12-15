@@ -47,6 +47,9 @@ import org.openjdk.jmh.annotations.Warmup;
  *   <li>{@code *All}: the six policies including timeout (1 s) and a fallback. Resilience4j has no
  *       synchronous timeout on the caller's thread ({@code TimeLimiter} needs a future), so it is not
  *       measured here.</li>
+ *   <li>{@code *AllOrdered}: the same six policies with the circuit breaker moved outside the retry
+ *       ({@code @PolicyOrder({CIRCUIT_BREAKER, RETRY})}, {@code Pipeline.Builder.order(...)}): the pipeline's
+ *       path for a changed order. Resilience4j is not measured here, as for {@code *All}.</li>
  *   <li>{@code *Capturing}: retry and breaker, with a lambda that captures an argument on every call,
  *       which is how a pipeline is usually called ({@code pipeline.execute(() -> client.charge(order))}).
  *       Whether the lambda is allocated depends on escape analysis inlining {@code execute}; {@code -prof
@@ -79,6 +82,7 @@ public class PipelineBenchmark {
     private Pipeline<String> pipelineRetryCircuitBreaker;
     private Pipeline<String> pipelineFour;
     private Pipeline<String> pipelineAll;
+    private Pipeline<String> pipelineAllOrdered;
     private PipelineCall<String, RuntimeException> pipelineCall;
     private PipelineRunnable<RuntimeException> pipelineRunnable;
     private Retry retry;
@@ -120,6 +124,11 @@ public class PipelineBenchmark {
         pipelineAll = Pipeline.builder(registry, "all", String.class)
                 .retry("bench").circuitBreaker("bench").rateLimiter("bench").timeout("bench").bulkhead("bench")
                 .fallbackHandler(new PipelineService.Constant())
+                .build();
+        pipelineAllOrdered = Pipeline.builder(registry, "all-ordered", String.class)
+                .retry("bench").circuitBreaker("bench").rateLimiter("bench").timeout("bench").bulkhead("bench")
+                .fallbackHandler(new PipelineService.Constant())
+                .order(Pipeline.Layer.CIRCUIT_BREAKER, Pipeline.Layer.RETRY)
                 .build();
         PipelineService.Impl target = forPipeline;
         pipelineCall = target::call;
@@ -201,6 +210,16 @@ public class PipelineBenchmark {
     @Benchmark
     public String pipelineAll() {
         return pipelineAll.execute(pipelineCall);
+    }
+
+    @Benchmark
+    public String generatedAllOrdered() {
+        return generated.allOrdered();
+    }
+
+    @Benchmark
+    public String pipelineAllOrdered() {
+        return pipelineAllOrdered.execute(pipelineCall);
     }
 
     @Benchmark
