@@ -218,18 +218,44 @@ public final class FallbackPolicy {
      */
     public <T extends @Nullable Object> CompletableFuture<T> executeAsync(AsyncCall<T> call, Recovery<T> recovery) {
         Deadlines.Expiry caller = Deadlines.current();
+        if (caller != null) {
+            return executeAsync(call, recovery, caller);
+        }
         CompletionStage<T> stage = AsyncSupport.call(call);
         LinkedFuture<T> result = new LinkedFuture<>(stage);
         stage.whenComplete((value, failure) -> {
             if (failure == null) {
                 result.complete(value);
-            } else if (Deadlines.current() == caller) {
-                recoverOrFail(AsyncSupport.unwrap(failure), 1, recovery, result);
             } else {
-                recoverWithin(caller, AsyncSupport.unwrap(failure), recovery, result);
+                recover(null, AsyncSupport.unwrap(failure), recovery, result);
             }
         });
         return result;
+    }
+
+    /** {@link #executeAsync(AsyncCall, Recovery)} for a caller with a deadline, which the recovery gets back. */
+    private <T extends @Nullable Object> CompletableFuture<T> executeAsync(AsyncCall<T> call, Recovery<T> recovery,
+            Deadlines.Expiry caller) {
+        CompletionStage<T> stage = AsyncSupport.call(call);
+        LinkedFuture<T> result = new LinkedFuture<>(stage);
+        stage.whenComplete((value, failure) -> {
+            if (failure == null) {
+                result.complete(value);
+            } else {
+                recover(caller, AsyncSupport.unwrap(failure), recovery, result);
+            }
+        });
+        return result;
+    }
+
+    /** Recovers a failure with the caller's deadline, {@code caller}, as the current one. */
+    private <T> void recover(Deadlines.@Nullable Expiry caller, Throwable failure, Recovery<T> recovery,
+            LinkedFuture<T> result) {
+        if (Deadlines.current() == caller) {
+            recoverOrFail(failure, 1, recovery, result);
+        } else {
+            recoverWithin(caller, failure, recovery, result);
+        }
     }
 
     /**
