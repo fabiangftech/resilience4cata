@@ -83,6 +83,9 @@ Pipeline<String> geocode = Pipeline.builder(registry, "geocoder", String.class)
 
 这些层来自 `Pipeline.Layer`，它的取值与注解的 `Layer` 相同。降级始终在最外层；当它和重试之间还有别的层时，`FallbackContext.attempts()` 为 `1`，与生成的代码一致。同一层列出两次会报 [`R4C-RT-022`](../errors.md#r4c-rt-022)，改变了顺序的 pipeline 不能保护 `Flux`（[`R4C-RT-020`](../errors.md#r4c-rt-020)）。保持默认顺序的 pipeline 运行的代码与之前相同。
 
+> [!MEASURED]
+> 在 `Pipeline` 中改变顺序，每次调用约多 15 ns：六个策略、熔断器在重试外面时，单线程 89.6 ns，默认顺序为 74.1 ns，且不分配内存；带 `@PolicyOrder` 的生成代码则没有这项开销（AWS Graviton3 `c7g.xlarge`）。[基准测试](../benchmarks.md#pipeline-order)
+
 ## id 就是实例 id :id=the-id-is-the-instance-id
 
 传给 `Pipeline.builder` 的 id 为 pipeline 的策略实例命名，就像注解的 `name` 属性那样：

@@ -88,6 +88,9 @@ o mais externo; com uma camada entre ele e o retry, `FallbackContext.attempts()`
 uma camada duas vezes é [`R4C-RT-022`](../errors.md#r4c-rt-022), e uma pipeline cuja ordem mudou não pode proteger um
 `Flux` ([`R4C-RT-020`](../errors.md#r4c-rt-020)). Uma pipeline na ordem padrão executa o mesmo código de antes.
 
+> [!MEASURED]
+> Uma ordem mudada custa cerca de 15 ns por chamada em um `Pipeline`: seis políticas com o breaker fora do retry, 89,6 ns contra 74,1 ns na ordem padrão com uma thread, sem alocar memória; o código gerado com `@PolicyOrder` não paga nada por isso (AWS Graviton3 `c7g.xlarge`). [Benchmarks](../benchmarks.md#pipeline-order)
+
 ## O id é o id da instância :id=the-id-is-the-instance-id
 
 O id passado a `Pipeline.builder` nomeia as instâncias de policies do pipeline, como o atributo `name` faz nas anotações:

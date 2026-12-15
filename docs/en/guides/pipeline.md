@@ -88,6 +88,9 @@ with a layer between it and the retry, `FallbackContext.attempts()` is `1`, as i
 is [`R4C-RT-022`](../errors.md#r4c-rt-022), and a pipeline whose order changed cannot protect a `Flux`
 ([`R4C-RT-020`](../errors.md#r4c-rt-020)). A pipeline in the default order runs the same code as before.
 
+> [!MEASURED]
+> A changed order costs about 15 ns per call in a `Pipeline`: six policies with the breaker outside the retry, 89.6 ns against 74.1 ns in the default order on one thread, nothing allocated; generated code with `@PolicyOrder` pays nothing for it (AWS Graviton3 `c7g.xlarge`). [Benchmarks](../benchmarks.md#pipeline-order)
+
 ## The id is the instance id
 
 The id passed to `Pipeline.builder` names the pipeline's policy instances, as the `name` attribute does for annotations:

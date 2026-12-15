@@ -90,6 +90,9 @@ generado. Nombrar una capa dos veces es [`R4C-RT-022`](../errors.md#r4c-rt-022),
 puede proteger un `Flux` ([`R4C-RT-020`](../errors.md#r4c-rt-020)). Un pipeline en el orden por defecto ejecuta el
 mismo código que antes.
 
+> [!MEASURED]
+> Un orden cambiado cuesta unos 15 ns por llamada en un `Pipeline`: seis políticas con el breaker fuera del retry, 89,6 ns frente a 74,1 ns en el orden por defecto con un hilo, sin asignar memoria; el código generado con `@PolicyOrder` no paga nada por ello (AWS Graviton3 `c7g.xlarge`). [Benchmarks](../benchmarks.md#pipeline-order)
+
 ## El id es el id de instancia
 
 El id que se pasa a `Pipeline.builder` nombra las instancias de las políticas del pipeline, como lo hace el atributo `name` en las anotaciones:

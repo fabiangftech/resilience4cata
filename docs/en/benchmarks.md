@@ -917,6 +917,24 @@ Whether Spring Boot, Micronaut and Quarkus should register a context propagator 
 - Retried on another thread, the hand-off dominates: the hand-written and Micronaut propagators are within the error. Micrometer's and OpenTelemetry's add 0.8 to 1.6 µs on one thread and 5 to 8 % with four, in both runs; their bytes differ too.
 - The first run of each benchmark is within 6 % of the second, except Micronaut's on a first attempt that succeeds with four threads (19.5 and 21.9 ns).
 
+## A policy order for `Pipeline`, 1.4.0 (2026-12-15, AWS Graviton3) :id=pipeline-order
+
+`Pipeline.Builder.order(...)` ([guide](guides/pipeline.md#changing-the-order)), measured with `infra/bench.sh` on 2 `c7g.xlarge` machines (JDK 21, `-prof gc`; the calibration benchmark spread 0.0 % between them), `main` (`d22aaac`) against the change (`e83779b`). `PipelineBenchmark`, success path; `*AllOrdered` has the same six policies as `*All` with the breaker moved outside the retry. ns/op with 1 / 4 threads; every row allocates 0 B/op:
+
+| Benchmark | Threads | `main` | `order(...)` change |
+|---|---:|---:|---:|
+| `pipelineRetryCircuitBreaker` | 1 / 4 | 3.2 / 3.4 | 3.4 / 3.4 |
+| `pipelineFour` | 1 / 4 | 59.8 / 341.0 ± 42.0 | 60.5 / 304.2 ± 20.8 |
+| `pipelineAll` | 1 / 4 | 74.4 / 347.2 ± 27.1 | 74.1 / 485.1 ± 69.3 |
+| `pipelinePolluted` | 1 / 4 | 8.5 / 8.6 | 8.6 / 8.8 |
+| `generatedAll` | 1 / 4 | 74.5 / 423.6 ± 24.2 | 73.4 / 459.3 ± 38.1 |
+| `pipelineAllOrdered` | 1 / 4 | — | 89.6 / 406.1 ± 72.6 |
+| `generatedAllOrdered` | 1 / 4 | — | 72.9 / 450.8 ± 27.4 |
+
+- **The default order runs the same code as before**: with 1 thread every pipeline row is within 0.2 ns or 2 %. With 4 threads `pipelineAll` measured 347 → 485 ns, with errors of ± 27 and ± 69 ns, while `pipelineFour` moved the other way (341 → 304 ns) and `generatedAll`, whose code the change does not touch, also rose 8 %: contention noise, not a cost of the change.
+- **A changed order costs about 15 ns per call in a `Pipeline`** with 1 thread (89.6 ns against 74.1 ns for the same six policies in the default order). The ordered path goes through one general layer method per policy instead of the fixed chain the default order compiles to. Generated code pays nothing for the order: `generatedAllOrdered` 72.9 ns, `generatedAll` 73.4 ns.
+- Nothing is allocated in any order.
+
 ## Allocation gate
 
 Timing on shared CI runners is noise, but bytes allocated per operation are not, so CI gates on them. `./gradlew :benchmark:allocationCheck` runs every benchmark listed in `benchmark/allocation-budgets.properties` with short settings in three forks (`-f 3 -wi 3 -w 200ms -i 3 -r 200ms -t 1 -prof gc`) and fails if the fork that allocates least reaches its budget + 1 B/op, or if a benchmark is missing from the results. Three forks because C2 decides once per JVM whether it scalar-replaces an object: a fork keeps the same bytes in every iteration, and the next one can allocate an object or two more. On the CI runner (x86), 21 runs of the one-fork gate measured `FluxBenchmark.resilience4cataPipelineStack` at 696, 728, 752 and 776 B and `resilience4cataTimeout` at 384 to 440 B, so the gate failed now and then on changes that allocate nothing; a longer warm-up put every fork on the higher value instead (Apple M1). An allocation the code starts making shows in every fork, so the lowest fork still catches it. The table shows every fork's bytes. It prints a table and writes `benchmark/build/jmh/allocation-report.md`; the `alloc-gate` workflow runs it on every PR. Adding a benchmark is one line: `<BenchmarkClass>.<method> = <bytes per op>`.
