@@ -14,3 +14,6 @@ dev/resilience4cata/examples/docs/opentelemetry/ContextPropagationGuideTest.java
 dev/resilience4cata/examples/docs/combining/PartnerCall.java
 dev/resilience4cata/examples/docs/combining/PaymentsApi.java
 dev/resilience4cata/examples/docs/combining/CombiningBundleTest.java
+dev/resilience4cata/examples/DeadlineClient.java
+dev/resilience4cata/examples/DeadlineEndToEndTest.java
+dev/resilience4cata/examples/docs/deadlines/**
