@@ -18,6 +18,7 @@
   - [HTTP 调用的重试与熔断](/zh/guides/http-calls.md)
   - [配置](/zh/guides/configuration.md)
   - [异步方法](/zh/guides/async.md)
+  - [截止时间](/zh/guides/deadlines.md)
   - [Project Reactor](/zh/guides/reactor.md)
   - [带注解的类](/zh/guides/annotated-classes.md)
   - [Bundle](/zh/guides/bundles.md)

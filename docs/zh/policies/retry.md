@@ -347,6 +347,7 @@ assertThat(clock.elapsed()).isEqualTo(Duration.ofMillis(300));   // 100 ms, then
 - `maxDuration` 在每次延迟之前做决定；它不会中断正在运行的尝试。请与 `@Timeout` 结合使用。
 - 使用 `Resilient.of` 时只有接口上的注解生效，实现对自身的调用（`this.stock(…)`）不会被重试。使用[带注解的类](../guides/annotated-classes.md)时会被重试。
 - 同步形式在延迟期间阻塞调用方线程（在虚拟线程上开销很小）。使用异步形式可以释放它。
+- 在[截止时间](../guides/deadlines.md)内，如果等待结束后已没有剩余时间，就不再开始新的尝试：重试以最后一次失败放弃（`Reason.DEADLINE`）。
 - 相关错误：[`R4C-ATR-001`](../errors.md#r4c-atr-001)（时长语法）、[`R4C-ATR-003`](../errors.md#r4c-atr-003)（`maxAttempts` 小于 1）、[`R4C-ATR-004`](../errors.md#r4c-atr-004)（`multiplier`）、[`R4C-ATR-007`](../errors.md#r4c-atr-007)（重试预算值）、[`R4C-CLS-011`](../errors.md#r4c-cls-011)（`classifier` 与 `retryOn` 同时使用）、[`R4C-CLS-012`](../errors.md#r4c-cls-012)（没有分类器却设置了 `onExhaustedResult`）、[`R4C-REG-001`](../errors.md#r4c-reg-001)/[`R4C-REG-003`](../errors.md#r4c-reg-003)（无效组合）、[`R4C-REG-004`](../errors.md#r4c-reg-004)（未知 `config`）、[`R4C-REG-008`](../errors.md#r4c-reg-008)（共享 `name` 但配置不同）。
 
 ## 开销 :id=what-it-costs

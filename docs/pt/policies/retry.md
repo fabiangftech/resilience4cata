@@ -345,6 +345,7 @@ assertThat(clock.elapsed()).isEqualTo(Duration.ofMillis(300));   // 100 ms, then
 - `maxDuration` decide antes de cada delay; não interrompe uma tentativa em andamento. Combine-o com `@Timeout`.
 - Com `Resilient.of` só contam as anotações da interface, e as chamadas que a implementação faz a si mesma (`this.stock(…)`) não são repetidas. Com [classes anotadas](../guides/annotated-classes.md) elas são.
 - A forma sync bloqueia a thread de quem chama durante os delays (barato em uma virtual thread). Use a forma async para liberá-la.
+- Dentro de um [prazo](../guides/deadlines.md), nenhuma tentativa começa se, passada a espera, não sobraria tempo: o retry desiste com a última falha (`Reason.DEADLINE`).
 - Erros relacionados: [`R4C-ATR-001`](../errors.md#r4c-atr-001) (sintaxe de duração), [`R4C-ATR-003`](../errors.md#r4c-atr-003) (`maxAttempts` abaixo de 1), [`R4C-ATR-004`](../errors.md#r4c-atr-004) (`multiplier`), [`R4C-ATR-007`](../errors.md#r4c-atr-007) (valores do retry budget), [`R4C-CLS-011`](../errors.md#r4c-cls-011) (`classifier` com `retryOn`), [`R4C-CLS-012`](../errors.md#r4c-cls-012) (`onExhaustedResult` sem classifier), [`R4C-REG-001`](../errors.md#r4c-reg-001)/[`R4C-REG-003`](../errors.md#r4c-reg-003) (combinação inválida), [`R4C-REG-004`](../errors.md#r4c-reg-004) (`config` desconhecida), [`R4C-REG-008`](../errors.md#r4c-reg-008) (`name` compartilhado, config diferente).
 
 ## Quanto custa :id=what-it-costs

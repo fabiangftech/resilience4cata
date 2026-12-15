@@ -236,6 +236,7 @@ assertThat(attempts.get(0)).isCancelled();        // the loser is cancelled
 - **落败者可能继续运行。** 取消 stage 无法停止忽略取消的代码：返回的 stage 没有与其工作关联的委托（或者是无法取消的最小 stage）会继续工作，其结果被丢弃。
 - **预算是近似的**，且总是偏低（对冲更少，绝不会更多），与重试预算一样。使用 `name` 时，方法共享一个预算；请给它们相同的属性。
 - 尚不支持同步方法：在同步方法上使用 `@Hedge` 是编译错误（[`R4C-HDG-001`](../errors.md#r4c-hdg-001)），来自类型或[组合注解](../guides/bundles.md)时也是如此。
+- **截止时间。** 在[截止时间](../guides/deadlines.md)内，截止时间一过就不再开始对冲（`SkipReason.DEADLINE`）。
 - 相关错误：[`R4C-HDG-001`](../errors.md#r4c-hdg-001)（同步方法）、[`R4C-HDG-002`](../errors.md#r4c-hdg-002)（与 `@Retry` 同时使用）、[`R4C-ATR-001`](../errors.md#r4c-atr-001)（时长语法）、[`R4C-ATR-006`](../errors.md#r4c-atr-006)（`enabled`）、[`R4C-ATR-007`](../errors.md#r4c-atr-007)（预算值）、[`R4C-ATR-008`](../errors.md#r4c-atr-008)（`maxAttempts` 超出 2–10）、[`R4C-RT-018`](../errors.md#r4c-rt-018)/[`R4C-RT-019`](../errors.md#r4c-rt-019)（`Pipeline`）、[`R4C-REG-004`](../errors.md#r4c-reg-004)（未知 `config`）、[`R4C-REG-008`](../errors.md#r4c-reg-008)（共享 `name` 但配置不同）。
 
 ## 开销 :id=what-it-costs

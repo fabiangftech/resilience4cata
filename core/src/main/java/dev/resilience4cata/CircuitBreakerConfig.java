@@ -523,7 +523,8 @@ public final class CircuitBreakerConfig implements PolicyConfig {
     /**
      * Exceptions recorded as failures; other exceptions count as successes. Rejections by a local limit
      * ({@link BulkheadFullException}, {@link RateLimitExceededException}, {@link AdaptiveLimitFullException})
-     * are never recorded, whatever this says: they come from this application's own load, not from the
+     * and calls that start after their deadline ({@link DeadlineExceededException}) are never recorded,
+     * whatever this says: they come from this application's own load or the caller's time, not from the
      * dependency.
      *
      * @return the value

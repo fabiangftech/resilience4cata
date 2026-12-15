@@ -5,6 +5,7 @@ import dev.resilience4cata.BulkheadFullException;
 import dev.resilience4cata.BulkheadHandle;
 import dev.resilience4cata.BulkheadSnapshot;
 import dev.resilience4cata.event.BulkheadEvent;
+import dev.resilience4cata.internal.Deadlines;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.util.Objects;
@@ -144,17 +145,31 @@ public final class BulkheadPolicy implements BulkheadHandle {
         if (waiting.tryAcquire()) {
             return true;
         }
+        long limit = waitLimit();
+        if (limit <= 0) {
+            return gaveUp(waiting, true); // the call's deadline has passed: no time to wait
+        }
         if (waitsOnTicker) {
-            return awaitOnTicker(waiting) || gaveUp(waiting, false);
+            return awaitOnTicker(waiting, limit) || gaveUp(waiting, false);
         }
         try {
-            if (waiting.tryAcquire(maxWaitNanos, TimeUnit.NANOSECONDS)) {
+            if (waiting.tryAcquire(limit, TimeUnit.NANOSECONDS)) {
                 return true;
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
         return gaveUp(waiting, true);
+    }
+
+    /**
+     * How long a caller that finds the bulkhead full may wait: {@code maxWait}, or the time left before the current
+     * thread's {@link dev.resilience4cata.Deadline} if that is less (zero or less once it has passed). Only on the
+     * path where the bulkhead is full.
+     */
+    private long waitLimit() {
+        Deadlines.Expiry deadline = Deadlines.current();
+        return deadline == null ? maxWaitNanos : Math.min(maxWaitNanos, deadline.remainingNanos());
     }
 
     /**
@@ -180,9 +195,9 @@ public final class BulkheadPolicy implements BulkheadHandle {
      * release, hand-off rule and {@link #waitingCalls()} sees it), and a {@link TickerWait} scheduled on
      * the ticker ends the wait when the ticker passes {@code maxWait}. Not used without a manual ticker.
      */
-    private boolean awaitOnTicker(BulkheadSemaphore waiting) {
+    private boolean awaitOnTicker(BulkheadSemaphore waiting, long limit) {
         TickerWait wait = new TickerWait(Thread.currentThread(), waiting);
-        Future<?> deadline = environment.later(maxWaitNanos, null, wait); // a synchronous wait: nothing to carry
+        Future<?> deadline = environment.later(limit, null, wait); // a synchronous wait: nothing to carry
         boolean acquired;
         try {
             waiting.acquire();
@@ -499,9 +514,14 @@ public final class BulkheadPolicy implements BulkheadHandle {
         if (queued.count() == 0 && waiting.tryAcquire()) {
             return run(call);
         }
+        long limit = waitLimit();
+        if (limit <= 0) {
+            rejected(); // the call's deadline has passed: no time to wait in the queue
+            return CompletableFuture.failedFuture(rejection());
+        }
         BulkheadWaiters.Waiter<T> waiter = new BulkheadWaiters.Waiter<>(call, queued, this);
         queued.add(waiter);
-        waiter.setTimer(environment.later(maxWaitNanos, waiter.context, waiter));
+        waiter.setTimer(environment.later(limit, waiter.context, waiter));
         drain(waiting, queued);
         return waiter.result;
     }

@@ -251,6 +251,7 @@ assertThatThrownBy(() -> search.search("again")).isInstanceOf(RateLimitExceededE
 - 上限是按 JVM 和按注册表划分的：两个注册表，或你的服务的两个实例，各有自己的上限。
 - 每次调用读取一次 `System.nanoTime()`。在用于最初基准测试的 Apple M1 笔记本上，这次读取占了限流器开销的大部分（[限流器基准测试](../benchmarks.md#rate-limiter-1-and-4-threads-2026-10-24)）。
 - 当被放行的调用到达速度超过限流器那唯一的共享值在 CPU 核心之间移动的速度时，竞争失败的调用方会以尽可能短的时间 park 后再重试；在 Linux 上，平台线程最短的 park 约为 50 µs。这只会在远高于限流器通常配置的任何速率时才会发生。
+- 在[截止时间](../guides/deadlines.md)内，只有许可在截止时间之前到来时调用才会等待它；否则立即被拒绝，如同超过 `maxWait`。
 - 相关错误：[`R4C-ATR-001`](../errors.md#r4c-atr-001)（时长语法）、[`R4C-ATR-002`](../errors.md#r4c-atr-002)（`period = "0"`）、[`R4C-ATR-003`](../errors.md#r4c-atr-003)（`permits` 小于 1）、[`R4C-ATR-006`](../errors.md#r4c-atr-006)（`enabled`）、[`R4C-REG-004`](../errors.md#r4c-reg-004)（未知 `config`）、[`R4C-REG-008`](../errors.md#r4c-reg-008)（共享 `name` 但配置不同）、[`R4C-REG-009`](../errors.md#r4c-reg-009)（未知 id）。
 
 ## 开销 :id=what-it-costs

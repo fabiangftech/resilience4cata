@@ -470,6 +470,51 @@ así que un historial siempre encendido haría que cada rechazo, retry y fallbac
   historial, y su JSON tiene su propio contrato (`contract/event-json.txt`). Quarkus tampoco tiene endpoint HTTP para
   el snapshot, así que sus eventos son una página de la Dev UI.
 
+## Deadlines (1.5.0) :id=deadlines
+
+Estado: **aprobado** por el responsable el 2026-12-14 ([roadmap](roadmap.md#deadlines)). Este es el primero de dos
+pull requests: el segundo declara un deadline en el método, `@Timeout(total = ...)` (R2-POLICY-1).
+
+- **`Deadline` en core**, un momento sobre su propio reloj: `after(Duration)` sobre `System.nanoTime()`,
+  `after(Duration, Ticker)` para un `ManualClock`. Se abre con un callback, `run(Runnable)` o `call(Task)` (cuyo tipo
+  de excepción es un parámetro, para que el `IOException` de un filtro pase), nunca con un `AutoCloseable` que un hilo
+  virtual podría dejar abierto. Es la forma de `ScopedValue.where(...).run(...)`, preview en Java 21, así que una
+  versión mayor posterior puede pasar a él sin cambiar la API. Anidados, se aplica el que vence primero; los deadlines
+  sobre relojes distintos se comparan por el tiempo que le queda a cada uno.
+- **Viaja en un thread-local** (`dev.resilience4cata.internal.Deadlines`, no exportado), y en las llamadas asíncronas
+  dentro del contexto que las políticas ya capturan en el hilo de quien llama ([`CallContext`](#context-design)),
+  restaurado alrededor del trabajo en el hilo nuevo y devuelto después (un reloj manual ejecuta ese trabajo en el hilo
+  que lo avanza). No necesita un `ContextPropagator`. Un contexto sin propagador ni deadline sigue siendo solo el class
+  loader, así que una llamada no asigna nada más.
+- **No cuesta nada hasta que se usa.** Las políticas llaman a `Deadlines.current()`, que lee un campo estático y
+  devuelve `null` sin tocar el thread-local mientras ningún hilo haya instalado nunca un deadline. El campo es plano:
+  un hilo que instala un deadline lo escribe antes, en su propio orden de programa, y las políticas leen solo el
+  thread-local del hilo en el que corren, así que ninguna escritura de otro hilo tiene que hacerse visible y no hay
+  carrera que probar con jcstress. Nunca se borra. Un interruptor en el registro era la alternativa: nada que pagar
+  sin él, pero un deadline abierto con el interruptor apagado se ignoraría sin aviso.
+- **Quién lo respeta:** el timeout (el menor entre su valor y el tiempo que queda; sin tiempo,
+  `DeadlineExceededException` antes de apilar o llamar nada), el retry (ningún intento si la espera agotaría el tiempo
+  que queda: `Reason.DEADLINE`, se relanza el último fallo), el hedge (ningún hedge una vez pasado:
+  `SkipReason.DEADLINE`), el rate limiter y el bulkhead (`maxWait` limitado por el tiempo que queda, solo cuando una
+  llamada esperaría). Un retry o un hedge asíncrono decide con el deadline del contexto capturado de la llamada, nunca
+  con el thread-local del hilo que completó un intento.
+- **Sin cambios en el código generado ni nivel nuevo.** Todo está en métodos de core que el código generado de los
+  niveles 1 a 3 ya llama. El retry no rechaza una llamada al empezar: el código generado llama a `start()` fuera del
+  `try` cuyo `catch` ejecuta un fallback fusionado, así que un rechazo ahí se saltaría el fallback. Rechaza en cambio
+  el timeout de dentro, y el retry abandona entonces por el deadline.
+- **`DeadlineExceededException`** se suma a la jerarquía sellada `CallRejectedException`, preasignada por timeout y
+  sin stack trace, y el breaker nunca la registra, como los rechazos de los límites locales. Un timeout que el
+  deadline recortó sigue siendo una `CallTimeoutException`, con `cutByDeadline()` y el tiempo que tuvo como
+  `timeout()`: las políticas que lo rodean lo tratan como cualquier timeout, lo que dice la guía.
+- **El fallback se ejecuta con el deadline de quien llama**, así que una llamada protegida que hace después del
+  deadline falla al instante: quien llama también está esperando ese tiempo. Lo dice la guía.
+- **Fuera de este pull request:** `Mono` y `Flux` (el contexto de Reactor es su lugar), el timeout de streaming de un
+  `Flux`, y un evento para una llamada rechazada por su deadline (todavía sin tipo de `r4c.calls.rejected` para ella).
+- **Tests:** las líneas de tiempo de la guía sobre un `ManualClock` a través de código generado, síncronas y
+  asíncronas; un retry en un hilo virtual nuevo que ve el deadline de quien llama; cada política sobre los
+  temporizadores de producción; el contexto llevado con y sin propagador; el contrato de métricas lista los dos
+  motivos nuevos.
+
 ## Preguntas abiertas
 
 Ninguna abierta. Las preguntas nuevas se agregan aquí.

@@ -1,17 +1,18 @@
 package dev.resilience4cata.generated;
 
 import dev.resilience4cata.ContextPropagator;
+import dev.resilience4cata.internal.Deadlines;
 import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
  * What the library carries from a caller's thread to the work it starts later for the call, on another thread
- * ({@link Threads#startVirtual}): the caller's context class loader, and the snapshot of the registry's
- * {@link ContextPropagator}s when it has any.
+ * ({@link Threads#startVirtual}): the caller's context class loader, the snapshot of the registry's
+ * {@link ContextPropagator}s when it has any, and the caller's {@link dev.resilience4cata.Deadline} when it has one.
  *
  * <p>A captured context is an {@code Object}: the class loader alone (possibly {@code null}) when the registry has no
- * propagator, so that a call allocates nothing for it, or a {@code CallContext} otherwise. It is captured once, on the
+ * propagator and the call no deadline, so that a call allocates nothing for it, or a {@code CallContext} otherwise. It is captured once, on the
  * caller's thread when the call starts, and kept in the call's own state: never on the thread that completes an
  * attempt, which may belong to another request (an HTTP client's I/O thread).
  */
@@ -29,20 +30,31 @@ final class CallContext {
     }
 
     final @Nullable ClassLoader loader;
-    private final ContextPropagator.Snapshot snapshot;
+    /** {@code null} when the registry has no propagator and only a deadline is carried. */
+    private final ContextPropagator.@Nullable Snapshot snapshot;
+    /** The caller's {@link dev.resilience4cata.Deadline}, or {@code null}. */
+    private final Deadlines.@Nullable Expiry deadline;
 
-    private CallContext(@Nullable ClassLoader loader, ContextPropagator.Snapshot snapshot) {
+    private CallContext(@Nullable ClassLoader loader, ContextPropagator.@Nullable Snapshot snapshot,
+            Deadlines.@Nullable Expiry deadline) {
         this.loader = loader;
         this.snapshot = snapshot;
+        this.deadline = deadline;
     }
 
-    /** Captures the current thread's context: its class loader alone without a propagator. */
+    /**
+     * Captures the current thread's context: its class loader alone without a propagator and without a deadline, so
+     * that a call allocates nothing for it.
+     */
     static @Nullable Object capture(@Nullable ContextPropagator propagator) {
         ClassLoader loader = Thread.currentThread().getContextClassLoader();
-        if (propagator == null) {
+        Deadlines.Expiry deadline = Deadlines.current();
+        if (propagator == null && deadline == null) {
             return loader;
         }
-        return new CallContext(loader, Objects.requireNonNull(propagator.capture(), "ContextPropagator.capture()"));
+        return new CallContext(loader,
+                propagator == null ? null : Objects.requireNonNull(propagator.capture(), "ContextPropagator.capture()"),
+                deadline);
     }
 
     /** The class loader of a captured context. */
@@ -50,15 +62,38 @@ final class CallContext {
         return context instanceof CallContext captured ? captured.loader : (ClassLoader) context;
     }
 
-    /** {@code task}, run inside the captured snapshot if there is one. */
+    /** The deadline of a captured context, or {@code null}: for decisions made on another thread than the caller's. */
+    static Deadlines.@Nullable Expiry deadline(@Nullable Object context) {
+        return context instanceof CallContext captured ? captured.deadline : null;
+    }
+
+    /** {@code task}, run inside the captured deadline and snapshot if there are any. */
     static Runnable around(@Nullable Object context, Runnable task) {
         return context instanceof CallContext captured ? () -> captured.run(task) : task;
+    }
+
+    /**
+     * Runs {@code task} with the caller's deadline, between the snapshot's restore and the scope's close; puts back
+     * the deadline this thread had afterwards (a manual ticker runs tasks on the thread that advances it).
+     */
+    void run(Runnable task) {
+        Deadlines.Expiry previous = Deadlines.install(deadline);
+        try {
+            ContextPropagator.Snapshot captured = snapshot;
+            if (captured == null) {
+                task.run();
+            } else {
+                restoreAndRun(captured, task);
+            }
+        } finally {
+            Deadlines.restore(previous);
+        }
     }
 
     /** Runs {@code task} between the snapshot's restore and the scope's close. */
     // java:S1181: a propagator is user code; whatever it throws must end the call or reach the handler, not vanish.
     @SuppressWarnings("java:S1181")
-    void run(Runnable task) {
+    private static void restoreAndRun(ContextPropagator.Snapshot snapshot, Runnable task) {
         ContextPropagator.Scope scope;
         try {
             scope = snapshot.restore();

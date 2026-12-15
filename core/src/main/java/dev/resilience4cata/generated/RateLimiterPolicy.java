@@ -5,6 +5,7 @@ import dev.resilience4cata.RateLimiterConfig;
 import dev.resilience4cata.RateLimiterHandle;
 import dev.resilience4cata.RateLimiterSnapshot;
 import dev.resilience4cata.event.RateLimiterEvent;
+import dev.resilience4cata.internal.Deadlines;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.util.concurrent.CompletableFuture;
@@ -151,7 +152,7 @@ public final class RateLimiterPolicy implements RateLimiterHandle {
                 fresh = true;
                 continue;
             }
-            if (wait > maxWaitNanos) {
+            if (wait > maxWaitNanos || (wait > 0 && pastDeadline(wait))) {
                 return rejected(now); // nothing was written
             }
             if (cell.weakCompareAndSet(current, next)) {
@@ -168,6 +169,16 @@ public final class RateLimiterPolicy implements RateLimiterHandle {
             current = cell.getOpaque();
             fresh = false;
         }
+    }
+
+    /**
+     * Whether a wait for a permit would end when the current thread's {@link dev.resilience4cata.Deadline} has passed:
+     * the wait limit is then the time left, not {@code maxWait}. Only asked for a positive wait within
+     * {@code maxWait}, so a permit that is free costs nothing more.
+     */
+    private static boolean pastDeadline(long wait) {
+        Deadlines.Expiry deadline = Deadlines.current();
+        return deadline != null && wait >= deadline.remainingNanos();
     }
 
     /**
@@ -360,7 +371,7 @@ public final class RateLimiterPolicy implements RateLimiterHandle {
                 fresh = true;
                 continue;
             }
-            if (wait > maxWaitNanos) {
+            if (wait > maxWaitNanos || (wait > 0 && pastDeadline(wait))) {
                 rejected(now);
                 return -1;
             }

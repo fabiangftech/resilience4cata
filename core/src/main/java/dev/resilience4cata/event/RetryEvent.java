@@ -62,6 +62,13 @@ public sealed interface RetryEvent extends ResilienceEvent {
          * The instance's retry budget is exhausted: retries in the last {@code budgetWindow} already reached
          * {@code budgetMinRetriesPerSecond} per second plus {@code budgetPercent} of the calls.
          */
-        BUDGET_EXHAUSTED
+        BUDGET_EXHAUSTED,
+        /**
+         * The call's {@link dev.resilience4cata.Deadline} would have passed by the end of the delay before the next
+         * attempt, so that attempt could not have had any time.
+         *
+         * @since 1.5.0
+         */
+        DEADLINE
     }
 }

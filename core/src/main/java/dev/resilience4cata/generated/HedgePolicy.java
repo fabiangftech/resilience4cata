@@ -6,6 +6,7 @@ import dev.resilience4cata.HedgeConfig;
 import dev.resilience4cata.HedgeSnapshot;
 import dev.resilience4cata.Ticker;
 import dev.resilience4cata.event.HedgeEvent;
+import dev.resilience4cata.internal.Deadlines;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.util.List;
@@ -544,6 +545,11 @@ public final class HedgePolicy implements dev.resilience4cata.HedgeHandle {
          */
         boolean launch(HedgeEvent.Reason reason, int armedFor) {
             HedgePolicy hedge = policy;
+            Deadlines.Expiry deadline = CallContext.deadline(context);
+            if (deadline != null && deadline.remainingNanos() <= 0) {
+                stop(HedgeEvent.SkipReason.DEADLINE); // the call's deadline has passed: a hedge would have no time
+                return false;
+            }
             boolean budgetTaken = false;
             int seen = (int) PROGRESS.getAcquire(this);
             while (true) {

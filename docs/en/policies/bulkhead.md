@@ -244,6 +244,7 @@ On a [`ManualClock`](../guides/testing.md), `maxWait` is measured on the clock, 
 - The limit is per JVM and per registry.
 - `waitingCalls()` is for monitoring only; don't make decisions with it on the call path.
 - When sync and async callers wait on the same bulkhead, released slots alternate between the oldest async waiter and the blocked threads, approximately.
+- Inside a [deadline](../guides/deadlines.md), a caller waits for a slot at most the time left, and is rejected at once when none is left.
 - Related errors: [`R4C-ATR-001`](../errors.md#r4c-atr-001) (duration syntax), [`R4C-ATR-003`](../errors.md#r4c-atr-003) (`maxConcurrent` below 1), [`R4C-ATR-006`](../errors.md#r4c-atr-006) (`enabled`), [`R4C-REG-004`](../errors.md#r4c-reg-004) (unknown `config`), [`R4C-REG-008`](../errors.md#r4c-reg-008) (shared `name`, different config), [`R4C-REG-009`](../errors.md#r4c-reg-009) (unknown id).
 
 ## What it costs

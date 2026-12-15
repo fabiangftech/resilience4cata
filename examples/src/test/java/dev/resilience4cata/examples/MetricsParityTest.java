@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.resilience4cata.CircuitBreakerHandle;
+import dev.resilience4cata.Deadline;
 import dev.resilience4cata.Pipeline;
 import dev.resilience4cata.ResilienceRegistry;
+import dev.resilience4cata.RetryConfig;
 import dev.resilience4cata.config.ResilienceConfig;
 import dev.resilience4cata.micrometer.MicrometerMetrics;
 import dev.resilience4cata.opentelemetry.OpenTelemetryMetrics;
@@ -98,6 +100,11 @@ public class MetricsParityTest {
         assertThatThrownBy(() -> budgeted.execute(() -> {
             throw new IOException("down");
         })).isInstanceOf(IOException.class);
+        Pipeline<String> late = Pipeline.builder(registry, "retry-deadline", String.class)
+                .retry(r -> r.delay(Duration.ofSeconds(1)).jitter(RetryConfig.Jitter.NONE)).build();
+        assertThatThrownBy(() -> Deadline.after(Duration.ofMillis(500), clock).call(() -> late.execute(() -> {
+            throw new IOException("down");
+        }))).isInstanceOf(IOException.class); // the second attempt would start after the deadline
 
         // A breaker through every state: each from and each to of a transition (R2-METRICS-3).
         Pipeline<String> cycled = Pipeline.builder(registry, "ledger", String.class)
@@ -173,6 +180,13 @@ public class MetricsParityTest {
                 () -> CompletableFuture.failedFuture(new IllegalStateException("bad request")));
         clock.advance(Duration.ZERO);
         assertThat(abortedHedge).isCompletedExceptionally();
+        Pipeline<String> deadlined = Pipeline.builder(registry, "hedge-deadline", String.class)
+                .hedge(h -> h.delay(Duration.ofMillis(10)).budgetPercent(100)).build();
+        CompletableFuture<String> pending = new CompletableFuture<>();
+        CompletableFuture<String> tooLate = Deadline.after(Duration.ofMillis(5), clock)
+                .call(() -> deadlined.executeAsync(() -> pending));
+        clock.advance(Duration.ofMillis(10)); // the hedge would start after the deadline
+        tooLate.cancel(true);
 
         // An adaptive limit that rejects and moves its limit: rejections, limit changes, gauges.
         Pipeline<String> adaptive = Pipeline.builder(registry, "orders", String.class)

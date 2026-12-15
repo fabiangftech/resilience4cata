@@ -467,6 +467,50 @@ comum, e as integrações só o registram quando um tamanho de buffer é definid
   histórico, e o seu JSON tem o seu próprio contrato (`contract/event-json.txt`). O Quarkus também não tem endpoint
   HTTP para o snapshot, então os seus eventos são uma página do Dev UI.
 
+## Prazos (1.5.0) :id=deadlines
+
+Status: **aprovado** pelo responsável em 2026-12-14 ([roadmap](roadmap.md#deadlines)). Este é o primeiro de dois
+pull requests: o segundo declara um prazo no método, `@Timeout(total = ...)` (R2-POLICY-1).
+
+- **`Deadline` no core**, um momento no seu próprio relógio: `after(Duration)` sobre `System.nanoTime()`,
+  `after(Duration, Ticker)` para um `ManualClock`. Ele é aberto com um callback, `run(Runnable)` ou `call(Task)` (cujo
+  tipo de exceção é um parâmetro, para que o `IOException` de um filtro passe), nunca com um `AutoCloseable` que uma
+  virtual thread poderia deixar aberto. É a forma de `ScopedValue.where(...).run(...)`, preview no Java 21, então uma
+  versão major posterior pode passar para ele sem mudar a API. Aninhados, vale o que vence primeiro; prazos em relógios
+  diferentes são comparados pelo tempo que resta a cada um.
+- **Viaja num thread-local** (`dev.resilience4cata.internal.Deadlines`, não exportado), e nas chamadas assíncronas
+  dentro do contexto que as políticas já capturam na thread de quem chama ([`CallContext`](#context-design)),
+  restaurado em volta do trabalho na thread nova e devolvido depois (um relógio manual roda esse trabalho na thread
+  que o avança). Não precisa de um `ContextPropagator`. Um contexto sem propagador nem prazo continua sendo só o class
+  loader, então uma chamada não aloca nada a mais.
+- **Não custa nada até ser usado.** As políticas chamam `Deadlines.current()`, que lê um campo estático e retorna
+  `null` sem tocar o thread-local enquanto nenhuma thread jamais instalou um prazo. O campo é simples: uma thread que
+  instala um prazo o escreve antes, na sua própria ordem de programa, e as políticas leem só o thread-local da thread
+  em que rodam, então nenhuma escrita de outra thread precisa ficar visível e não há corrida para testar com jcstress.
+  Ele nunca é limpo. Um interruptor no registro era a alternativa: nada a pagar sem ele, mas um prazo aberto com ele
+  desligado seria ignorado sem aviso.
+- **Quem o respeita:** o timeout (o menor entre o seu valor e o tempo que resta; sem tempo,
+  `DeadlineExceededException` antes de empilhar ou chamar qualquer coisa), o retry (nenhuma tentativa se a espera
+  esgotaria o tempo que resta: `Reason.DEADLINE`, a última falha relançada), o hedge (nenhum hedge depois que passou:
+  `SkipReason.DEADLINE`), o rate limiter e o bulkhead (`maxWait` limitado pelo tempo que resta, só quando uma chamada
+  esperaria). Um retry ou hedge assíncrono decide com o prazo do contexto capturado da chamada, nunca com o
+  thread-local da thread que completou uma tentativa.
+- **Nenhuma mudança no código gerado, nenhum nível novo.** Tudo está em métodos do core que o código gerado dos níveis
+  1 a 3 já chama. O retry não rejeita uma chamada no começo: o código gerado chama `start()` fora do `try` cujo
+  `catch` roda um fallback fundido, então uma rejeição ali pularia o fallback. Quem rejeita é o timeout de dentro, e o
+  retry então desiste pelo prazo.
+- **`DeadlineExceededException`** entra na hierarquia selada `CallRejectedException`, pré-alocada por timeout e sem
+  stack trace, e o breaker nunca a registra, como as rejeições dos limites locais. Um timeout que o prazo cortou
+  continua sendo uma `CallTimeoutException`, com `cutByDeadline()` e o tempo que teve como `timeout()`: as políticas
+  em volta o tratam como qualquer timeout, o que o guia diz.
+- **O fallback roda com o prazo de quem chama**, então uma chamada protegida que ele faz depois do prazo falha na
+  hora: quem chama também está esperando esse tempo. O guia diz isso.
+- **Fora deste pull request:** `Mono` e `Flux` (o contexto do Reactor é o lugar deles), o timeout de streaming de um
+  `Flux`, e um evento para uma chamada rejeitada pelo prazo (ainda sem tipo de `r4c.calls.rejected` para ela).
+- **Testes:** as linhas do tempo do guia sobre um `ManualClock` através de código gerado, síncronas e assíncronas; um
+  retry numa virtual thread nova que vê o prazo de quem chama; cada política sobre os timers de produção; o contexto
+  levado com e sem propagador; o contrato de métricas lista os dois motivos novos.
+
 ## Questões em aberto :id=open-questions
 
 Nenhuma em aberto. Novas questões são adicionadas aqui.
