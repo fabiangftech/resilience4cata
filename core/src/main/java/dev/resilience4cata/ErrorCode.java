@@ -40,7 +40,8 @@ enum ErrorCode {
     EMPTY_INSTANCE_ID("R4C-REG-007"),
     CONFLICTING_INSTANCE("R4C-REG-008"),
     UNKNOWN_INSTANCE("R4C-REG-009"),
-    OVER_TIME_BUDGET("R4C-REG-010");
+    OVER_TIME_BUDGET("R4C-REG-010"),
+    UNDECLARED_TOTAL("R4C-REG-011");
 
     /** What {@link #invalidValue} puts before the detail, after the code. */
     private static final String INVALID_PREFIX = " config: ";

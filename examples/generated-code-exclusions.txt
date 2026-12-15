@@ -21,3 +21,5 @@ dev/resilience4cata/examples/TimeoutTotalClient.java
 dev/resilience4cata/examples/TimeoutTotalEndToEndTest.java
 dev/resilience4cata/examples/PipelineTotalEquivalenceTest.java
 dev/resilience4cata/examples/docs/policies/TotalQuoteClient.java
+dev/resilience4cata/examples/ConfiguredTotalClient.java
+dev/resilience4cata/examples/ConfiguredTotalTest.java

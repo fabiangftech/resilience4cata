@@ -2990,6 +2990,24 @@ Lower the policies' values (attempts, delays, timeouts, waits) in the annotation
 **Corrección:** baja los valores configurados (aquí `instances."com.acme.QuoteClient#quote(java.lang.String)".retry.maxAttempts`),
 o sube el presupuesto. Consulta [presupuesto de tiempo](policies/README.md#time-budget).
 
+
+### R4C-REG-011
+
+**Causa:** `Resilient.of` o `Resilient.create` (o la integración con el framework al crear el bean) construye una
+clase con un método cuyo `@Timeout` no declara `total`, y la configuración le da uno a ese timeout: `defaults.timeout.total`,
+el de una configuración con nombre o el de la propia instancia (`IllegalStateException`). El código generado abre el
+deadline de `total` solo en un método cuya anotación lo declara, así que el valor configurado se ignoraría. El mensaje
+nombra el método, la capa y su clave:
+
+```text
+[R4C-REG-011] com.acme.QuoteClient#quote(java.lang.String) gets a timeout total of PT2S from its named config: configs.external.timeout.total, or timeout("external", ...) on the registry builder, but its @Timeout declares no total, so its generated code never opens that deadline. Add total to its @Timeout (for example @Timeout(total = "2000ms")), or remove the key for this method.
+```
+
+**Corrección:** añade `total` al `@Timeout` del método; la configuración cambia entonces su valor. O quita la clave, o
+muévela a las instancias que declaran un `total`: una configuración con nombre compartida por métodos con y sin él
+falla para los que no lo tienen. Un `Pipeline` aplica un `total` configurado tal cual. Ver [la llamada
+entera](policies/timeout.md#total).
+
 ## Ejecución: configuración externa (R4C-CFG)
 
 `ResilienceConfig.build()` reporta todos los problemas a la vez en una única `ConfigException`; cada línea

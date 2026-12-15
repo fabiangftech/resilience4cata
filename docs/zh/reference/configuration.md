@@ -170,7 +170,7 @@
 | `defaults.timeout.value` | `R4C_DEFAULTS_TIMEOUT_VALUE` | 时长 | `1s` | > 0 | 一次尝试最多可以花费多久（`@Timeout("2s")`；代码中为 `TimeoutConfig.timeout()`）。 |
 | `defaults.timeout.recordCalls` | `R4C_DEFAULTS_TIMEOUT_RECORDCALLS` | boolean | `false` | `true`、`false` | 按结果（`success`、`failure`、`timeout`）统计实例的调用次数：`TimeoutHandle.callStats()`，由指标模块导出。不读取时钟。 |
 | `defaults.timeout.recordLatency` | `R4C_DEFAULTS_TIMEOUT_RECORDLATENCY` | boolean | `false` | `true`、`false` | 像 `recordCalls` 一样统计调用次数，并按结果累计其耗时。每次调用读取两次时钟：开销见[基准测试](../benchmarks.md#call-metrics)。 |
-| `defaults.timeout.total` | `R4C_DEFAULTS_TIMEOUT_TOTAL` | 时长 | `0` | ≥ 0；`0` = 无 | 整个调用最多可用的时间，包括所有尝试及其间的等待（`@Timeout(total = "3s")`；代码中为 `TimeoutConfig.total()`）：调用在这么长的[截止时间](../guides/deadlines.md)内运行。生成的代码只在 `@Timeout` 声明了 `total` 的方法上打开它；配置可以改变它的值。 |
+| `defaults.timeout.total` | `R4C_DEFAULTS_TIMEOUT_TOTAL` | 时长 | `0` | ≥ 0；`0` = 无 | 整个调用最多可用的时间，包括所有尝试及其间的等待（`@Timeout(total = "3s")`；代码中为 `TimeoutConfig.total()`）：调用在这么长的[截止时间](../guides/deadlines.md)内运行。生成的代码只在 `@Timeout` 声明了 `total` 的方法上打开它，配置可以改变它的值；对其他任何方法，创建实例时会以 [`R4C-REG-011`](../errors.md#r4c-reg-011) 失败。 |
 
 ## 舱壁隔离 :id=bulkhead
 

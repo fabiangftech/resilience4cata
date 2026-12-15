@@ -266,7 +266,7 @@ assertThat(Thread.currentThread().isInterrupted()).isFalse(); // the interrupt i
 - 恰好在截止时间结束、而看门狗正在中断它的调用，仍会得到 `CallTimeoutException`：结果只决定一次，然后中断被清除。
 - 在平台线程上，阻塞在经典 socket I/O 中的调用会一直占着线程，直到 socket 自己的超时。虚拟线程让大多数阻塞 I/O 变得可中断。
 - 在[截止时间](../guides/deadlines.md)内，超时等待自身值与剩余时间中较小的那个；开始时已无剩余时间的调用立即以 `DeadlineExceededException` 失败，不调用方法。
-- 使用 `total` 时，降级不再是重试的一部分，因此处理器的 `FallbackContext.attempts()` 总是 `1`，无论重试做了什么；重试的 `GaveUp` 事件仍带有次数。在配置中设置的 `total` 会改变 `@Timeout` 声明了 total 的方法的值；它不会给注解中没有 total 的方法加上 total（`Pipeline` 按配置使用它）。
+- 使用 `total` 时，降级不再是重试的一部分，因此处理器的 `FallbackContext.attempts()` 总是 `1`，无论重试做了什么；重试的 `GaveUp` 事件仍带有次数。在配置中设置的 `total` 会改变 `@Timeout` 声明了 total 的方法的值。对注解中没有声明 total 的方法，创建实例时会以 [`R4C-REG-011`](../errors.md#r4c-reg-011) 失败，通过与声明了 total 的方法共享的命名配置也是如此；`Pipeline` 按配置使用它。
 - 相关错误：[`R4C-ATR-001`](../errors.md#r4c-atr-001)（时长语法）、[`R4C-ATR-002`](../errors.md#r4c-atr-002)（`@Timeout("0")`）、[`R4C-ATR-006`](../errors.md#r4c-atr-006)（`enabled`）、[`R4C-REG-004`](../errors.md#r4c-reg-004)（未知 `config`）。
 
 ## 开销 :id=what-it-costs

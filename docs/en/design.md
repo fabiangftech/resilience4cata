@@ -502,8 +502,9 @@ Status: **approved** by the owner on 2026-12-14 ([roadmap](roadmap.md#deadlines)
   request could not do with a fused fallback. The fallback runs with the caller's deadline: the deadline it opened
   records the one outside it, which the synchronous `Pipeline` and the asynchronous fallback put back. With `total`
   written and `value` not, `value` is `total`. A method without `total` is generated exactly as before. `total` is a
-  configuration key too, read by the policy: it changes the value of a declared total, and does not add one where
-  generated code does not open it. The worst case of a time budget is capped by `total`. Not on `Mono` and `Flux`
+  configuration key too, read by the policy: it changes the value of a declared total; where generated code does not
+  open one, the registry fails the instance at creation with [R4C-REG-011](errors.md#r4c-reg-011), named configs
+  shared with such methods included, so nothing is checked per call (a `Pipeline` applies it as configured). The worst case of a time budget is capped by `total`. Not on `Mono` and `Flux`
   methods ([R4C-ASY-005](errors.md#r4c-asy-005)). The generated-code level stays 3: 1.4.0 is the first release
   with level 3, so every core that runs it has `openTotal`.
 - **Not yet:** `Mono` and `Flux` (Reactor's context is the place), the streaming timeout of a `Flux`, and an event

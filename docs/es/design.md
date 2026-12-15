@@ -515,8 +515,10 @@ API `Deadline` (#293), y luego un deadline declarado en el método, `@Timeout(to
   primer pull request no podía hacer con un fallback fusionado. El fallback se ejecuta con el deadline de quien llama:
   el deadline que abrió guarda el de fuera, que el `Pipeline` síncrono y el fallback asíncrono restauran. Con `total`
   escrito y `value` no, `value` es `total`. Un método sin `total` se genera exactamente como antes. `total` también es
-  una clave de configuración, que lee la política: cambia el valor de un total declarado, y no añade uno donde el
-  código generado no lo abre. El peor caso de un presupuesto de tiempo queda acotado por `total`. No en métodos `Mono`
+  una clave de configuración, que lee la política: cambia el valor de un total declarado; donde el código generado no
+  abre uno, el registro hace fallar la instancia al crearla con [R4C-REG-011](errors.md#r4c-reg-011), también a
+  través de configuraciones con nombre compartidas, así que no se comprueba nada por llamada (un `Pipeline` lo
+  aplica tal cual). El peor caso de un presupuesto de tiempo queda acotado por `total`. No en métodos `Mono`
   y `Flux` ([R4C-ASY-005](errors.md#r4c-asy-005)). El nivel del código generado sigue en 3: 1.4.0 es la primera
   versión con el nivel 3, así que todo core que lo ejecuta tiene `openTotal`.
 - **Todavía no:** `Mono` y `Flux` (el contexto de Reactor es su lugar), el timeout de streaming de un

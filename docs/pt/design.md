@@ -512,7 +512,9 @@ API `Deadline` (#293), e depois um prazo declarado no método, `@Timeout(total =
   não conseguia com um fallback fundido. O fallback roda com o prazo de quem chama: o prazo que ele abriu guarda o de
   fora, que o `Pipeline` síncrono e o fallback assíncrono restauram. Com `total` escrito e `value` não, `value` é
   `total`. Um método sem `total` é gerado exatamente como antes. `total` também é uma chave de configuração, lida pela
-  política: muda o valor de um total declarado, e não adiciona um onde o código gerado não o abre. O pior caso de um
+  política: muda o valor de um total declarado; onde o código gerado não abre um,
+  o registro faz a instância falhar ao ser criada com [R4C-REG-011](errors.md#r4c-reg-011), também por
+  configurações nomeadas compartilhadas, então nada é verificado por chamada (um `Pipeline` o aplica como está). O pior caso de um
   orçamento de tempo fica limitado por `total`. Não em métodos `Mono` e `Flux` ([R4C-ASY-005](errors.md#r4c-asy-005)).
   O nível do código gerado continua em 3: a 1.4.0 é a primeira versão com o nível 3, então todo core que o executa tem
   `openTotal`.

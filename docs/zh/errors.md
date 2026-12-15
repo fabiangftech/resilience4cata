@@ -2766,6 +2766,17 @@ Lower the policies' values (attempts, delays, timeouts, waits) in the annotation
 
 **修复：** 降低配置的值（这里是 `instances."com.acme.QuoteClient#quote(java.lang.String)".retry.maxAttempts`），或者提高预算。参见[时间预算](policies/README.md#time-budget)。
 
+
+### R4C-REG-011
+
+**触发条件：** `Resilient.of` 或 `Resilient.create`（或创建 bean 的框架集成）构建一个类，其中某个方法的 `@Timeout` 没有声明 `total`，而配置给了该超时一个 total：`defaults.timeout.total`、命名配置中的，或实例自己的（`IllegalStateException`）。生成的代码只在注解声明了 `total` 的方法上打开它的截止时间，所以配置的值会被忽略。消息会给出方法、配置层级及其键：
+
+```text
+[R4C-REG-011] com.acme.QuoteClient#quote(java.lang.String) gets a timeout total of PT2S from its named config: configs.external.timeout.total, or timeout("external", ...) on the registry builder, but its @Timeout declares no total, so its generated code never opens that deadline. Add total to its @Timeout (for example @Timeout(total = "2000ms")), or remove the key for this method.
+```
+
+**修复：** 在方法的 `@Timeout` 上加上 `total`，之后配置可以改变它的值。或者删除这个键，或把它移到声明了 `total` 的实例上：由有和没有 total 的方法共享的命名配置，对没有 total 的方法会失败。`Pipeline` 会按原样应用配置的 `total`。参见[整个调用](policies/timeout.md#total)。
+
 ## 运行时：外部配置（R4C-CFG） :id=runtime-external-configuration-r4c-cfg
 
 `ResilienceConfig.build()` 在一个 `ConfigException` 中一次性报告所有问题；每一行都以其错误码开头，并给出键及其来源（文件和行号、环境变量或系统属性）。
