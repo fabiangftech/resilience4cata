@@ -110,7 +110,7 @@ Resilience4j 的 Actuator 端点会列出最近的事件（`/actuator/circuitbre
 - **内容：** 带预算的调用会开始一个截止时间，其中的受保护调用只能得到剩余的时间：重试不会开始一次无法按时完成的尝试，超时取其自身值与剩余时间中较小的那个。
 - **做法：** 像[异步启动的上下文](#context)一样传递，因此异步尝试也会保留它。它会在有截止时间的调用上读取时钟，所以必须在热路径上前后测量；没有截止时间时没有开销。
 - **完成标准：** 用 `ManualClock` 对同步和异步的嵌套调用进行确定性测试，给出有无截止时间时的 JMH 数据，并有一篇指南展示如何传递来自请求头的截止时间。
-- **状态：** 已在 1.4.0 完成：`Deadline` API（#293）和方法上的截止时间 `@Timeout(total = ...)`（[设计](design.md#deadlines)、[指南](guides/deadlines.md)）。
+- **状态：** 已在 1.4.0 完成：`Deadline` API（#293）和方法上的截止时间 `@Timeout(total = ...)`（#294）（[设计](design.md#deadlines)、[指南](guides/deadlines.md)）。
 
 ## 按需 :id=on-request
 

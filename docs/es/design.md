@@ -473,7 +473,7 @@ así que un historial siempre encendido haría que cada rechazo, retry y fallbac
 ## Deadlines (1.4.0) :id=deadlines
 
 Estado: **aprobado** por el responsable el 2026-12-14 ([roadmap](roadmap.md#deadlines)), en dos pull requests: la
-API `Deadline` (#293), y luego un deadline declarado en el método, `@Timeout(total = ...)` (R2-POLICY-1).
+API `Deadline` (#293), y luego un deadline declarado en el método, `@Timeout(total = ...)` (R2-POLICY-1, #294).
 
 - **`Deadline` en core**, un momento sobre su propio reloj: `after(Duration)` sobre `System.nanoTime()`,
   `after(Duration, Ticker)` para un `ManualClock`. Se abre con un callback, `run(Runnable)` o `call(Task)` (cuyo tipo

@@ -470,7 +470,7 @@ comum, e as integrações só o registram quando um tamanho de buffer é definid
 ## Prazos (1.4.0) :id=deadlines
 
 Status: **aprovado** pelo responsável em 2026-12-14 ([roadmap](roadmap.md#deadlines)), em dois pull requests: a
-API `Deadline` (#293), e depois um prazo declarado no método, `@Timeout(total = ...)` (R2-POLICY-1).
+API `Deadline` (#293), e depois um prazo declarado no método, `@Timeout(total = ...)` (R2-POLICY-1, #294).
 
 - **`Deadline` no core**, um momento no seu próprio relógio: `after(Duration)` sobre `System.nanoTime()`,
   `after(Duration, Ticker)` para um `ManualClock`. Ele é aberto com um callback, `run(Runnable)` ou `call(Task)` (cujo

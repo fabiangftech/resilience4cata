@@ -145,7 +145,7 @@ Hoy un método protegido que llama a otro le da todo su propio presupuesto.
   después, y no cuesta nada sin uno.
 - **Hecho cuando:** tests deterministas de llamadas anidadas, síncronas y asíncronas, con un `ManualClock`, números de
   JMH con y sin deadline, y una guía que muestra cómo pasar un deadline que llega en una cabecera de la petición.
-- **Estado:** hecho para 1.4.0: la API `Deadline` (#293) y un deadline en el método, `@Timeout(total = ...)`
+- **Estado:** hecho para 1.4.0: la API `Deadline` (#293) y un deadline en el método, `@Timeout(total = ...)` (#294)
   ([diseño](design.md#deadlines), [guía](guides/deadlines.md)).
 
 ## A pedido :id=on-request

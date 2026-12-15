@@ -219,7 +219,7 @@
   - [x] 第 2 阶段（1.4.0）：[事件历史端点](roadmap.md#event-endpoints)，可选开启（#219）。
   - [x] 第 2 阶段（1.4.0）：[受保护方法的清单](roadmap.md#manifest)，在编译时写出（#216）。
   - [x] 第 2 阶段（1.4.0）：[时间预算](roadmap.md#time-budgets)，在编译时和启动时检查（#218）。
-  - [ ] 第 3 阶段（1.4.0）：[跨调用的截止时间](roadmap.md#deadlines)（PR 1/2：#293）。
+  - [x] 第 3 阶段（1.4.0）：[跨调用的截止时间](roadmap.md#deadlines)（#293、#294）。
 - 大约六个月后，像采用方评审者那样重新评估采用信号：活跃度、维护者、已关闭的 issue。他们首先会推荐在一个高流量的纯 Java 服务上试点。在有这样的试点之前，`pilot/` 会在一台 AWS 机器上，用 Central 上的最新版本运行 Spring Boot、Micronaut 和 Quarkus 服务，在后端宕机和变慢的情况下承受 10 分钟的 k6 负载：2026-11-13 所有检查都通过了（见 `pilot/README.md`）。这不是一次有真实流量的试点。
 - 来自第三次评审：Spring 或 Micronaut 原生镜像中的注解处理器缺失检查（Spring 可以在其 AOT 步骤中、在 JVM 上运行它）；`Ticker.onAdvance` 返回一种取消注册的方式；`onInstanceCreated` 传递新实例；一种停止共享守护线程的方式，或者说明在可重新加载的 Web 应用中 `core` 应放在服务器的 class path 上的文档；在没有短超时剩余时让 watchdog 的 tick 重新变大；把三个集成的开关名称作为有意为之的决定写入[设计](design.md#api-decisions)。
   - **结果：** （#170）在 1.2.0 中，Spring Boot 的注解处理器缺失检查也会在 AOT 处理阶段运行（Micronaut 没有这样的构建步骤：其原生镜像仍然跳过该检查）；`Ticker.addAdvanceListener` 和 `addInstanceListener`（#169）；`Resilient.shutdownThreads(Duration)` 可停止共享的守护线程，并记录了把 jar 放在服务器类路径上的替代做法；当需要短 tick 的策略被回收后，watchdog 和异步定时器的 tick 会重新变长；各开关的名称已在 [design](design.md#api-decisions) 中写明为有意为之。
@@ -229,6 +229,6 @@
   - [x] R2-METRICS-1：Micrometer 和 OpenTelemetry 模块中的验收测试：一个操作失败两次，第三次尝试成功，指标显示一次逻辑调用、三次尝试和一次成功（#282）。
   - [ ] R2-METRICS-2：尝试次数成为单独的指标，作为新指标与现有指标并存，并附上前后的 JMH 数据。
   - [x] R2-METRICS-3：`contract/metrics.txt` 列出每一种状态转换，以及重试或对冲放弃的每一种原因（#283）。
-  - [ ] R2-POLICY-1：在同一个方法上同时设置每次尝试的超时和整个操作的上限，基于上面的[截止时间](roadmap.md#deadlines)实现。
+  - [x] R2-POLICY-1：在同一个方法上同时设置每次尝试的超时和整个操作的上限，基于上面的[截止时间](roadmap.md#deadlines)实现（#294）：`@Timeout(value, total)`。
   - [ ] R2-POLICY-2：`Pipeline` 可以接受一个顺序，就像 `@PolicyOrder`，由 `PipelineEquivalenceTest` 检查。
   - [x] R2-COMPILER-1：每个编译错误都说明如何修正，或链接到错误参考中对应的小节，由 `ErrorCodeTest` 检查（#285）。

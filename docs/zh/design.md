@@ -288,7 +288,7 @@ Resilience4j 为每个实例保留一个最近事件的缓冲区，并通过 Act
 ## 截止时间（1.4.0） :id=deadlines
 
 状态：维护者于 2026-12-14 **批准**（[路线图](roadmap.md#deadlines)），分两个 pull request：`Deadline` API（#293），
-然后是在方法上声明的截止时间，`@Timeout(total = ...)`（R2-POLICY-1）。
+然后是在方法上声明的截止时间，`@Timeout(total = ...)`（R2-POLICY-1，#294）。
 
 - **core 中的 `Deadline`**，一个基于自身时钟的时间点：`after(Duration)` 基于 `System.nanoTime()`，
   `after(Duration, Ticker)` 用于 `ManualClock`。它通过回调打开，`run(Runnable)` 或 `call(Task)`（异常类型是一个参数，

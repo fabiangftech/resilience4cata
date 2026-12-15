@@ -219,7 +219,7 @@ Additive, so not blocking the freeze. Roughly in order of value. Items marked *(
   - [x] Phase 2 (1.4.0): [event history endpoints](roadmap.md#event-endpoints), opt-in (#219).
   - [x] Phase 2 (1.4.0): [a manifest of the protected methods](roadmap.md#manifest), written at compile time (#216).
   - [x] Phase 2 (1.4.0): [time budgets](roadmap.md#time-budgets), checked at compile time and at startup (#218).
-  - [ ] Phase 3 (1.4.0): [deadlines across calls](roadmap.md#deadlines) (PR 1 of 2: #293).
+  - [x] Phase 3 (1.4.0): [deadlines across calls](roadmap.md#deadlines) (#293, #294).
 - Reassess adoption signals in about six months, as the adopting reviewer would: activity, maintainers, issues closed. A pilot on one high-traffic plain Java service is what they would recommend first. Until one exists, `pilot/` runs Spring Boot, Micronaut and Quarkus services on the latest release from Central under 10 minutes of k6 load with the backend down and slow, on one AWS machine: every check passed on 2026-11-13 (see `pilot/README.md`). It is not a pilot with real traffic.
 - From the third review: the missing-processor check in a Spring or Micronaut native image (Spring could run it in its AOT step, on the JVM); `Ticker.onAdvance` returning a way to unregister; `onInstanceCreated` passing the new instance; a way to stop the shared daemon threads, or documentation that `core` belongs on the server's class path in a reloadable web application; the watchdog's tick growing again when no short timeout is left; the three integrations' switch names written down as deliberate in [design](design.md#api-decisions).
   - **Outcome:** (#170) for 1.2.0, the Spring Boot missing-processor check also runs during AOT processing (Micronaut has no such build step: its native images still skip it); `Ticker.addAdvanceListener` and `addInstanceListener` (#169); `Resilient.shutdownThreads(Duration)` stops the shared daemon threads, with the server's class path documented as the alternative; the watchdog's and the async timer's ticks grow back once the policies that needed a short one are collected; the switch names are written down as deliberate in [design](design.md#api-decisions).
@@ -229,6 +229,6 @@ Additive, so not blocking the freeze. Roughly in order of value. Items marked *(
   - [x] R2-METRICS-1: the acceptance test in the Micrometer and OpenTelemetry modules: an operation fails twice and succeeds on the third attempt, and the metrics show one logical call, three attempts and a success (#282).
   - [ ] R2-METRICS-2: attempts as a metric of their own, added beside the existing metrics, with JMH numbers before and after.
   - [x] R2-METRICS-3: `contract/metrics.txt` lists every transition and every reason a retry or a hedge gives up (#283).
-  - [ ] R2-POLICY-1: a timeout per attempt and a bound on the whole operation on one method, built with the [deadlines](roadmap.md#deadlines) above.
+  - [x] R2-POLICY-1: a timeout per attempt and a bound on the whole operation on one method, built with the [deadlines](roadmap.md#deadlines) above (#294): `@Timeout(value, total)`.
   - [ ] R2-POLICY-2: `Pipeline` takes an order, like `@PolicyOrder`, checked by `PipelineEquivalenceTest`.
   - [x] R2-COMPILER-1: every compile error says how to fix it, or links to its section of the error reference, checked by `ErrorCodeTest` (#285).

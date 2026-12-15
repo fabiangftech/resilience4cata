@@ -460,7 +460,7 @@ plain listener, and the integrations register it only when a buffer size is set.
 ## Deadlines (1.4.0) :id=deadlines
 
 Status: **approved** by the owner on 2026-12-14 ([roadmap](roadmap.md#deadlines)), in two pull requests: the
-`Deadline` API (#293), then a deadline declared on the method, `@Timeout(total = ...)` (R2-POLICY-1).
+`Deadline` API (#293), then a deadline declared on the method, `@Timeout(total = ...)` (R2-POLICY-1, #294).
 
 - **`Deadline` in core**, a point in time on its own clock: `after(Duration)` on `System.nanoTime()`,
   `after(Duration, Ticker)` for a `ManualClock`. It is opened with a callback, `run(Runnable)` or `call(Task)` (whose
