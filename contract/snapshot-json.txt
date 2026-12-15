@@ -85,4 +85,5 @@ timeouts[].config.enabled boolean
 timeouts[].config.recordCalls boolean
 timeouts[].config.recordLatency boolean
 timeouts[].config.timeout string
+timeouts[].config.total string
 timeouts[].id string

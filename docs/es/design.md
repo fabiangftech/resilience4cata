@@ -472,8 +472,8 @@ así que un historial siempre encendido haría que cada rechazo, retry y fallbac
 
 ## Deadlines (1.4.0) :id=deadlines
 
-Estado: **aprobado** por el responsable el 2026-12-14 ([roadmap](roadmap.md#deadlines)). Este es el primero de dos
-pull requests: el segundo declara un deadline en el método, `@Timeout(total = ...)` (R2-POLICY-1).
+Estado: **aprobado** por el responsable el 2026-12-14 ([roadmap](roadmap.md#deadlines)), en dos pull requests: la
+API `Deadline` (#293), y luego un deadline declarado en el método, `@Timeout(total = ...)` (R2-POLICY-1).
 
 - **`Deadline` en core**, un momento sobre su propio reloj: `after(Duration)` sobre `System.nanoTime()`,
   `after(Duration, Ticker)` para un `ManualClock`. Se abre con un callback, `run(Runnable)` o `call(Task)` (cuyo tipo
@@ -508,7 +508,18 @@ pull requests: el segundo declara un deadline en el método, `@Timeout(total = .
   `timeout()`: las políticas que lo rodean lo tratan como cualquier timeout, lo que dice la guía.
 - **El fallback se ejecuta con el deadline de quien llama**, así que una llamada protegida que hace después del
   deadline falla al instante: quien llama también está esperando ese tiempo. Lo dice la guía.
-- **Fuera de este pull request:** `Mono` y `Flux` (el contexto de Reactor es su lugar), el timeout de streaming de un
+- **`@Timeout(total = ...)`** abre un deadline de `total` alrededor de cada llamada, en código generado y en `Pipeline`:
+  dentro del fallback y fuera de cualquier otra capa, `TimeoutPolicy.openTotal()` y `closeTotal(...)` en un
+  `finally` (`executeTotalAsync` para un stage). En un método así el fallback deja de estar fusionado con el retry, de
+  modo que una llamada cuyo deadline de quien llama ya pasó se rechaza ahí y aun así llega al fallback, cosa que el
+  primer pull request no podía hacer con un fallback fusionado. El fallback se ejecuta con el deadline de quien llama:
+  el deadline que abrió guarda el de fuera, que el `Pipeline` síncrono y el fallback asíncrono restauran. Con `total`
+  escrito y `value` no, `value` es `total`. Un método sin `total` se genera exactamente como antes. `total` también es
+  una clave de configuración, que lee la política: cambia el valor de un total declarado, y no añade uno donde el
+  código generado no lo abre. El peor caso de un presupuesto de tiempo queda acotado por `total`. No en métodos `Mono`
+  y `Flux` ([R4C-ASY-005](errors.md#r4c-asy-005)). El nivel del código generado sigue en 3: 1.4.0 es la primera
+  versión con el nivel 3, así que todo core que lo ejecuta tiene `openTotal`.
+- **Todavía no:** `Mono` y `Flux` (el contexto de Reactor es su lugar), el timeout de streaming de un
   `Flux`, y un evento para una llamada rechazada por su deadline (todavía sin tipo de `r4c.calls.rejected` para ella).
 - **Tests:** las líneas de tiempo de la guía sobre un `ManualClock` a través de código generado, síncronas y
   asíncronas; un retry en un hilo virtual nuevo que ve el deadline de quien llama; cada política sobre los

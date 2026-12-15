@@ -14,6 +14,7 @@ import dev.resilience4cata.generated.RetryPolicy;
 import dev.resilience4cata.generated.StreamAttempt;
 import dev.resilience4cata.generated.StreamCall;
 import dev.resilience4cata.generated.TimeoutPolicy;
+import dev.resilience4cata.internal.Deadlines;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
@@ -94,6 +95,8 @@ public final class Pipeline<T extends @Nullable Object> {
     private final @Nullable AdaptiveLimitPolicy adaptiveLimit;
     private final @Nullable TimeoutPolicy timeout;
     private final @Nullable BulkheadPolicy bulkhead;
+    /** The timeout, when its {@code total} opens a deadline around the call; null otherwise. */
+    private final @Nullable TimeoutPolicy total;
 
     private Pipeline(Builder<T> builder) {
         ResilienceRegistry registry = builder.registry;
@@ -116,6 +119,9 @@ public final class Pipeline<T extends @Nullable Object> {
         Step<TimeoutConfig.Builder> timeoutStep = builder.timeout;
         this.timeout = timeoutStep == null ? null
                 : registry.timeoutPolicy(id, "", timeoutStep.config(), timeoutStep.overrides(), builder.locked);
+        TimeoutPolicy timeoutPolicy = this.timeout;
+        this.total = timeoutPolicy != null && timeoutPolicy.config().enabled()
+                && !timeoutPolicy.config().total().isZero() ? timeoutPolicy : null;
         Step<BulkheadConfig.Builder> bulkheadStep = builder.bulkhead;
         this.bulkhead = bulkheadStep == null ? null
                 : registry.bulkheadPolicy(id, "", bulkheadStep.config(), bulkheadStep.overrides(), builder.locked);
@@ -235,6 +241,40 @@ public final class Pipeline<T extends @Nullable Object> {
         if (hedge != null) {
             throw hedgeIsAsyncOnly();
         }
+        TimeoutPolicy totalPolicy = this.total;
+        if (totalPolicy != null) {
+            return withinTotal(totalPolicy, call);
+        }
+        return executeLayers(call);
+    }
+
+    /**
+     * {@link #execute} inside the deadline of the timeout's {@code total}, as generated code runs it: opened inside
+     * the fallback, which runs outside it ({@link #fallback}), and outside every other policy. A call whose caller's
+     * deadline has passed goes to the fallback without calling anything.
+     */
+    private <X extends Throwable> T withinTotal(TimeoutPolicy totalPolicy, PipelineCall<? extends T, X> call) throws X {
+        Object opened;
+        try {
+            opened = totalPolicy.openTotal();
+        } catch (DeadlineExceededException passed) {
+            FallbackPolicy fallbackPolicy = this.fallback;
+            if (fallbackPolicy == null || !fallbackPolicy.handles(passed)) {
+                throw passed;
+            }
+            return fallback(passed, 1);
+        }
+        try {
+            return executeLayers(call);
+        } finally {
+            totalPolicy.closeTotal(opened);
+        }
+    }
+
+    /** {@link #execute} once the hedge and the total are dealt with: the fallback, the retry and the layers. */
+    // java:S1181: a resilience layer must see every failure the call throws, Errors included, and relay it unchanged
+    @SuppressWarnings("java:S1181")
+    private <X extends Throwable> T executeLayers(PipelineCall<? extends T, X> call) throws X {
         RetryPolicy retryPolicy = this.retry;
         if (retryPolicy != null) {
             Classifier<? super T> classifier = retryClassifier;
@@ -362,8 +402,26 @@ public final class Pipeline<T extends @Nullable Object> {
     }
 
     // java:S1181: a resilience layer must see every failure the call throws, Errors included, and relay it unchanged
-    @SuppressWarnings("java:S1181")
     private T fallback(Throwable failure, int attempts) {
+        TimeoutPolicy totalPolicy = this.total;
+        if (totalPolicy != null) {
+            Deadlines.Expiry current = Deadlines.current();
+            if (current != null && current.owner() == totalPolicy) {
+                // Fused into the retry, the fallback runs inside the total: it gets the caller's deadline back.
+                Deadlines.Expiry inside = Deadlines.install(current.outer());
+                try {
+                    return handleFailure(failure, attempts);
+                } finally {
+                    Deadlines.restore(inside);
+                }
+            }
+        }
+        return handleFailure(failure, attempts);
+    }
+
+    // java:S1181: a resilience layer must see every failure the call throws, Errors included, and relay it unchanged
+    @SuppressWarnings("java:S1181")
+    private T handleFailure(Throwable failure, int attempts) {
         FallbackHandler<? extends T> handler = fallbackHandler;
         FallbackPolicy policy = Objects.requireNonNull(fallback);
         try {
@@ -531,6 +589,31 @@ public final class Pipeline<T extends @Nullable Object> {
      */
     public CompletableFuture<T> executeAsync(PipelineCall<? extends CompletionStage<T>, ?> call) {
         Objects.requireNonNull(call, "call");
+        TimeoutPolicy totalPolicy = this.total;
+        if (totalPolicy != null) {
+            return withinTotalAsync(totalPolicy, call);
+        }
+        return executeAsync(call, fallback, recovery);
+    }
+
+    /**
+     * {@link #executeAsync} inside the deadline of the timeout's {@code total}, as generated code runs it: the
+     * fallback outside it, then the total, then every other policy.
+     */
+    private CompletableFuture<T> withinTotalAsync(TimeoutPolicy totalPolicy,
+            PipelineCall<? extends CompletionStage<T>, ?> call) {
+        AsyncCall<T> totalled = () -> totalPolicy.executeTotalAsync(() -> executeAsync(call, null, null));
+        FallbackPolicy fallbackPolicy = this.fallback;
+        Recovery<T> recoveryCall = this.recovery;
+        if (fallbackPolicy != null && recoveryCall != null) {
+            return fallbackPolicy.executeAsync(totalled, recoveryCall);
+        }
+        return start(totalled);
+    }
+
+    /** {@link #executeAsync} with the fallback given, or none (inside a total). */
+    private CompletableFuture<T> executeAsync(PipelineCall<? extends CompletionStage<T>, ?> call,
+            @Nullable FallbackPolicy fallback, @Nullable Recovery<T> recovery) {
         AsyncCall<T> next = call::call;
         Layer<T> outer = null; // the outermost policy so far, returned as is so that cancelling it reaches the call
         BulkheadPolicy bulkheadPolicy = this.bulkhead;
@@ -576,10 +659,8 @@ public final class Pipeline<T extends @Nullable Object> {
         if (hedgePolicy != null) {
             return hedgePolicy.executeAsync(next, fallback, recovery);
         }
-        FallbackPolicy fallbackPolicy = this.fallback;
-        Recovery<T> recoveryCall = this.recovery;
-        if (fallbackPolicy != null && recoveryCall != null) {
-            return fallbackPolicy.executeAsync(next, recoveryCall);
+        if (fallback != null && recovery != null) {
+            return fallback.executeAsync(next, recovery);
         }
         return outer != null ? outer.call() : start(next);
     }

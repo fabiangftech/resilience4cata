@@ -170,6 +170,7 @@ Atributos de `@Timeout`. O `value` da anotação é a chave `timeout.value`. `@T
 | `defaults.timeout.value` | `R4C_DEFAULTS_TIMEOUT_VALUE` | duração | `1s` | > 0 | Quanto tempo uma tentativa pode levar (`@Timeout("2s")`; `TimeoutConfig.timeout()` no código). |
 | `defaults.timeout.recordCalls` | `R4C_DEFAULTS_TIMEOUT_RECORDCALLS` | boolean | `false` | `true`, `false` | Conta as chamadas da instância por resultado (`success`, `failure`, `timeout`): `TimeoutHandle.callStats()`, exportado pelos módulos de métricas. Não lê o relógio. |
 | `defaults.timeout.recordLatency` | `R4C_DEFAULTS_TIMEOUT_RECORDLATENCY` | boolean | `false` | `true`, `false` | Conta as chamadas como `recordCalls`, e também soma sua duração por resultado. Lê o relógio duas vezes por chamada: o custo está em [benchmarks](../benchmarks.md#call-metrics). |
+| `defaults.timeout.total` | `R4C_DEFAULTS_TIMEOUT_TOTAL` | duração | `0` | ≥ 0; `0` = nenhum | Quanto a chamada inteira pode levar, com todas as tentativas e as esperas entre elas (`@Timeout(total = "3s")`; `TimeoutConfig.total()` no código): a chamada roda dentro de um [prazo](../guides/deadlines.md) dessa duração. O código gerado o abre só num método cujo `@Timeout` declara um `total`; a configuração muda o seu valor. |
 
 ## Bulkhead :id=bulkhead
 

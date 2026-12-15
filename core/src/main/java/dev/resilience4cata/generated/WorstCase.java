@@ -21,7 +21,8 @@ import java.util.List;
  * inside it; a bulkhead and a rate limiter add their {@code maxWait}; a circuit breaker and an adaptive limit reject
  * at once and add nothing; a retry runs its attempts and waits between them, each wait its backoff delay before
  * jitter (which only shortens it), capped by {@code maxDuration} plus one attempt; a hedge starts its last attempt
- * after {@code (maxAttempts - 1)} delays. A disabled layer adds nothing. Not counted: the fallback's own time, a
+ * after {@code (maxAttempts - 1)} delays; a timeout's {@code total} caps the whole call, since its deadline cuts the
+ * timeout of the last attempt and every wait. A disabled layer adds nothing. Not counted: the fallback's own time, a
  * timer firing late (at most about two watchdog ticks), and synchronous code that ignores the timeout's interrupt.
  */
 public final class WorstCase {
@@ -68,6 +69,15 @@ public final class WorstCase {
                 case AdaptiveLimitConfig limit -> steps.add(name + ": rejects at once, adds nothing");
                 case RetryConfig retry -> current = retry(name, retry, current, steps);
                 case HedgeConfig hedge -> current = hedge(name, hedge, current, steps);
+            }
+        }
+        for (PolicyConfig layer : layers) {
+            if (layer instanceof TimeoutConfig timeout && timeout.enabled() && !timeout.total().isZero()) {
+                long total = timeout.total().toNanos();
+                if (total < current) {
+                    current = total;
+                    steps.add("Timeout total: the whole call at most " + format(total) + " = " + format(current));
+                }
             }
         }
         return new WorstCase(current, steps);

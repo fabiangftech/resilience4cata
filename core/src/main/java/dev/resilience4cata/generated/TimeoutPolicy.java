@@ -13,6 +13,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Future;
 import java.util.function.BiConsumer;
+import java.util.function.LongSupplier;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -49,6 +50,8 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
     private static final long STATE_BITS = 3;
 
     private static final VarHandle STATE;
+    /** What {@link #openTotal} returns when it installed nothing. */
+    private static final Object NOT_OPENED = new Object();
 
     static {
         try {
@@ -77,6 +80,7 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
     /** {@code recordLatency} on an enabled timeout: calls read the clock when they start and end. */
     private final boolean latency;
     private final DeadlineExceededException deadlineRejection;
+    private final long totalNanos; // 0: no total
 
     /**
      * Creates a timeout policy that uses the shared watchdog.
@@ -147,6 +151,7 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
         this.calls = config.enabled() ? counters : null;
         this.latency = calls != null && calls.timed();
         this.deadlineRejection = new DeadlineExceededException(id);
+        this.totalNanos = config.total().toNanos();
         this.watchdog = watchdog;
         if (watchdog != null) {
             watchdog.requireTimeout(this, timeoutNanos);
@@ -223,6 +228,67 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
             throw deadlineExceeded();
         }
         return Math.min(left, timeoutNanos);
+    }
+
+    /**
+     * Opens the deadline of {@code @Timeout(total = ...)} around the rest of a call, on the current thread: called by
+     * generated code inside the fallback and outside the retry, then {@link #closeTotal} in a {@code finally}. The
+     * nearer of {@code total} from now and the caller's deadline applies. A call whose caller's deadline has already
+     * passed fails here, so the fallback sees it. Does nothing more when the timeout is disabled or has no
+     * {@code total} as configured.
+     *
+     * @return what {@link #closeTotal} restores
+     * @throws DeadlineExceededException if the caller's deadline has passed
+     * @since 1.4.0
+     */
+    public @Nullable Object openTotal() {
+        Deadlines.Expiry caller = Deadlines.current();
+        if (caller != null && caller.remainingNanos() <= 0) {
+            throw deadlineExceeded();
+        }
+        if (!enabled || totalNanos == 0) {
+            return NOT_OPENED;
+        }
+        LongSupplier clock = ticker;
+        Deadlines.Expiry own = new Deadlines.Expiry(clock, clock.getAsLong() + totalNanos, this, caller);
+        return Deadlines.install(caller != null && caller.remainingNanos() < totalNanos ? caller : own);
+    }
+
+    /**
+     * Closes what {@link #openTotal} opened: the caller's deadline applies again.
+     *
+     * @param opened what {@link #openTotal} returned
+     * @since 1.4.0
+     */
+    public void closeTotal(@Nullable Object opened) {
+        if (opened != NOT_OPENED) {
+            Deadlines.restore((Deadlines.Expiry) opened);
+        }
+    }
+
+    /**
+     * The asynchronous form of {@link #openTotal} and {@link #closeTotal}: starts {@code call} inside the deadline of
+     * {@code total}. The policies in it capture the deadline when they start, so the attempts that start later on other
+     * threads see it too.
+     *
+     * @param call the rest of the call: the retry, hedge or other policies inside the fallback
+     * @param <T> the result type
+     * @return the call's future, or a failed one if the caller's deadline has passed
+     * @since 1.4.0
+     */
+    public <T extends @Nullable Object> CompletableFuture<T> executeTotalAsync(AsyncCall<T> call) {
+        Object opened;
+        try {
+            opened = openTotal();
+        } catch (DeadlineExceededException passed) {
+            return CompletableFuture.failedFuture(passed);
+        }
+        try {
+            CompletionStage<T> stage = AsyncSupport.call(call);
+            return stage instanceof CompletableFuture<T> future ? future : stage.toCompletableFuture();
+        } finally {
+            closeTotal(opened);
+        }
     }
 
     /** The rejection of a call that starts after its deadline: one preallocated instance per timeout. */

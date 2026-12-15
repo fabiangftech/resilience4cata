@@ -75,4 +75,5 @@ defaults.retry.retryOn R4C_DEFAULTS_RETRY_RETRYON classes
 defaults.timeout.enabled R4C_DEFAULTS_TIMEOUT_ENABLED boolean
 defaults.timeout.recordCalls R4C_DEFAULTS_TIMEOUT_RECORDCALLS boolean
 defaults.timeout.recordLatency R4C_DEFAULTS_TIMEOUT_RECORDLATENCY boolean
+defaults.timeout.total R4C_DEFAULTS_TIMEOUT_TOTAL duration
 defaults.timeout.value R4C_DEFAULTS_TIMEOUT_VALUE duration

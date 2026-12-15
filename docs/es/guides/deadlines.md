@@ -78,6 +78,10 @@ Un deadline no detiene nada por sí mismo: un método sin timeout sigue más all
 
 `DeadlineExceededException` es una `CallRejectedException`, como los rechazos de un breaker abierto o un bulkhead lleno, así que el código que trata igual todos los rechazos también la trata.
 
+## Un deadline en el método :id=on-the-method
+
+`@Timeout(total = "500ms")` abre un deadline de 500 ms alrededor de cada llamada al método, dentro de su fallback y fuera de su retry, así que un método acota su llamada entera sin que quien llama haga nada: ver [la llamada entera](../policies/timeout.md#total). Dentro del deadline de quien llama, se aplica el que vence primero. Una llamada que llega cuando el deadline de quien llama ya pasó se rechaza antes de ningún intento, y el fallback del método se ejecuta con esa `DeadlineExceededException`.
+
 ## Un deadline desde una cabecera de la petición :id=header
 
 El deadline suele venir de quien llama: una cabecera como `X-Request-Timeout` o el `grpc-timeout` de gRPC. Ábrelo donde llega la petición, y toda llamada protegida que la atiende lo respeta. Con el servidor HTTP del JDK:
@@ -138,7 +142,7 @@ La [guía de testing](testing.md) muestra cómo construir el registro sobre un `
 - **Un timeout recortado por un deadline sigue siendo un timeout** para las políticas que lo rodean: un breaker lo registra como cualquier `CallTimeoutException` de su `recordOn`, y un límite adaptativo lo cuenta como caída. Quien llama con deadlines muy cortos puede, por tanto, abrir un breaker; deja `CallTimeoutException` fuera de `recordOn` si los deadlines de tus clientes varían mucho.
 - **Retraso.** Un timeout recortado por un deadline salta tan tarde como lo haría el del propio timeout: como mucho unos dos ticks del watchdog en una llamada síncrona, cada uno un dieciseisavo del timeout más corto.
 - **`Pipeline`** respeta los deadlines como el código generado: usa las mismas políticas.
-- **Todavía no:** un deadline declarado en el propio método (`@Timeout(total = ...)`, planificado para 1.4.0), y los métodos `Mono` y `Flux`.
+- **Todavía no:** los métodos `Mono` y `Flux`.
 
 ## Cuánto cuesta :id=cost
 

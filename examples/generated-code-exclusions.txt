@@ -17,3 +17,7 @@ dev/resilience4cata/examples/docs/combining/CombiningBundleTest.java
 dev/resilience4cata/examples/DeadlineClient.java
 dev/resilience4cata/examples/DeadlineEndToEndTest.java
 dev/resilience4cata/examples/docs/deadlines/**
+dev/resilience4cata/examples/TimeoutTotalClient.java
+dev/resilience4cata/examples/TimeoutTotalEndToEndTest.java
+dev/resilience4cata/examples/PipelineTotalEquivalenceTest.java
+dev/resilience4cata/examples/docs/policies/TotalQuoteClient.java

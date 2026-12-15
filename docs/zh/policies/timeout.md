@@ -158,11 +158,46 @@ CompletableFuture<String> build(String reportId);
 
 `dev.resilience4cata.CallTimeoutException` 是一个带 `id()` 和 `timeout()`（被超过的 `Duration`）的 `RuntimeException`。它没有堆栈跟踪；消息会指明实例和超时时间。
 
+## 整个调用：`total` :id=total
+
+`value` 限制一次尝试。`total` 限制整个调用，包括所有尝试及其间的等待：
+
+<!-- snippet: timeout-total -->
+```java
+import dev.resilience4cata.annotation.Backoff;
+import dev.resilience4cata.annotation.Fallback;
+import dev.resilience4cata.annotation.Jitter;
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.Timeout;
+
+public interface TotalQuoteClient {
+
+    @Fallback(method = "lastKnownPrice")
+    @Retry(maxAttempts = 3, delay = "150ms", backoff = Backoff.FIXED, jitter = Jitter.NONE)
+    @Timeout(value = "200ms", total = "500ms")   // 200 ms per attempt, 500 ms for the whole call
+    String quotePrice(String sku);
+
+    default String lastKnownPrice(String sku, Throwable failure) {
+        return "9.99";
+    }
+}
+```
+
+调用在一个 500 ms 的[截止时间](../guides/deadlines.md)内运行，它在降级之内、重试之外打开。面对一个从不响应的服务，尝试 1 在 200 ms 超时，尝试 2 在 350 ms 开始并得到剩下的 150 ms，尝试 3 不会开始：重试在 500 ms 以 `Reason.DEADLINE` 放弃，由降级给出结果（`TimeoutTotalEndToEndTest`）。没有 `total` 时，同样的调用需要 900 ms。
+
+- 在其中发起的受保护调用只得到剩余的时间；如果调用方的截止时间先到，则以它为准。
+- 调用方的截止时间已经过去的调用会在任何尝试之前以 `DeadlineExceededException` 失败，降级能看到它。
+- 降级在 total 之外运行，带着调用方的截止时间。
+- 有 `total` 而没有 `value` 时，每次尝试也最多可以用 `total`。
+- `Pipeline`：`.timeout(t -> t.timeout(Duration.ofMillis(200)).total(Duration.ofMillis(500)))`（`PipelineTotalEquivalenceTest`）。
+- 不能用于 `Mono` 或 `Flux` 方法（[`R4C-ASY-005`](../errors.md#r4c-asy-005)）。
+
 ## 属性 :id=attributes
 
 | 属性 | 类型 | 默认值 | 配置键 | 含义 |
 |---|---|---|---|---|
-| `value` | 时长 | `1s` | `defaults.timeout.value` | 一次尝试最多可以花费的时间。大于 0。 |
+| `value` | 时长 | `1s` | `defaults.timeout.value` | 一次尝试最多可以花费的时间。大于 0。有 `total` 而没有 `value` 时为 `total`。 |
+| `total` | 时长 | 无 | `defaults.timeout.total` | 整个调用最多可以花费的时间，包括尝试和等待：它会打开一个[截止时间](../guides/deadlines.md)（见[上文](#total)）。大于 0。 |
 | `config` | `String` | `default` | 仅限注解 | 作为起点的命名配置。 |
 | `locked` | `boolean` | `false` | 仅限注解 | 保留注解中设置的值：`instances.<id>.*` 键无法修改它们。见[锁定实例](../guides/configuration.md#locking-an-instance)。 |
 | `enabled` | `boolean` | `true` | `defaults.timeout.enabled` | `false` 放行所有调用；不设置则继承。 |
@@ -175,7 +210,7 @@ CompletableFuture<String> build(String reportId);
 
 超时是 7 层中的第 6 层：在 AdaptiveLimit 内部，包住 Bulkhead。
 
-- **按每次尝试生效。** 在 `@Retry` 内部，每次尝试都获得完整的超时时间。要限制整个操作（包括所有尝试和延迟），请设置 `@Retry(maxDuration = …)`。
+- **按每次尝试生效。** 在 `@Retry` 内部，每次尝试都获得完整的超时时间。要限制整个操作（包括所有尝试和延迟），请设置 [`total`](#total)（或 `@Retry(maxDuration = …)`，它不会切断正在进行的尝试）。
 - **包住重试。** `@PolicyOrder({TIMEOUT, RETRY})` 把超时移到重试外层：所有尝试及其间的等待共用一个截止时间。对一个总是失败的操作使用 `@Timeout("1s")` 和 `@Retry(maxAttempts = 10, delay = "300ms")` 时，尝试分别在 0、300 和 900 ms 开始，调用在 1 秒时以 `CallTimeoutException` 失败，还剩七次尝试未用（`PolicyOrderTest`）。参见[改变顺序](README.md#changing-the-order)。
 - `CallTimeoutException` 是一个 `Exception`：默认情况下，外层的 `@Retry` 会重试它，外层的 `@CircuitBreaker` 会把它记录为失败。
 - 等待限流器许可的时间不计入（限流器在外层）；等待舱壁槽位的时间计入（舱壁在内层）。被中断的舱壁等待会变成 `CallTimeoutException`。
@@ -231,6 +266,7 @@ assertThat(Thread.currentThread().isInterrupted()).isFalse(); // the interrupt i
 - 恰好在截止时间结束、而看门狗正在中断它的调用，仍会得到 `CallTimeoutException`：结果只决定一次，然后中断被清除。
 - 在平台线程上，阻塞在经典 socket I/O 中的调用会一直占着线程，直到 socket 自己的超时。虚拟线程让大多数阻塞 I/O 变得可中断。
 - 在[截止时间](../guides/deadlines.md)内，超时等待自身值与剩余时间中较小的那个；开始时已无剩余时间的调用立即以 `DeadlineExceededException` 失败，不调用方法。
+- 使用 `total` 时，降级不再是重试的一部分，因此处理器的 `FallbackContext.attempts()` 总是 `1`，无论重试做了什么；重试的 `GaveUp` 事件仍带有次数。在配置中设置的 `total` 会改变 `@Timeout` 声明了 total 的方法的值；它不会给注解中没有 total 的方法加上 total（`Pipeline` 按配置使用它）。
 - 相关错误：[`R4C-ATR-001`](../errors.md#r4c-atr-001)（时长语法）、[`R4C-ATR-002`](../errors.md#r4c-atr-002)（`@Timeout("0")`）、[`R4C-ATR-006`](../errors.md#r4c-atr-006)（`enabled`）、[`R4C-REG-004`](../errors.md#r4c-reg-004)（未知 `config`）。
 
 ## 开销 :id=what-it-costs

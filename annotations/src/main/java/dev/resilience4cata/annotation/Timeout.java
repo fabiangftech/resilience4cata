@@ -15,6 +15,17 @@ public @interface Timeout {
     /** Maximum duration of one attempt, for example {@code "2s"}. Empty means from configuration. */
     String value() default "";
 
+    /**
+     * Maximum duration of the whole call, every attempt and the waits between them included, for example
+     * {@code "3s"}: the call runs inside a {@code Deadline} of this length, opened inside the fallback and outside the
+     * retry, so nested protected calls get only what is left of it. Empty means none. With {@code total} written and
+     * {@link #value()} not, each attempt may also take up to {@code total}. A call whose caller's deadline has already
+     * passed fails with {@code DeadlineExceededException}, which the fallback sees.
+     *
+     * @since 1.4.0
+     */
+    String total() default "";
+
     /** Named configuration to start from. Empty means {@code default}. */
     String config() default "";
 

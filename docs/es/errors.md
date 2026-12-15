@@ -837,6 +837,46 @@ public interface QuoteClient {
 }
 ```
 
+
+### R4C-ASY-005
+
+**Causa:** `@Timeout` declara un `total` en un método que devuelve un `Mono` o un `Flux` de Reactor. El total abre
+un [deadline](guides/deadlines.md), que viaja en el hilo de quien llama y en el trabajo que la librería empieza, pero
+todavía no en el contexto de Reactor, así que las políticas de un `Mono` o un `Flux` no lo verían.
+
+**Incorrecto:**
+
+```java
+package com.acme;
+
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.Timeout;
+import reactor.core.publisher.Mono;
+
+public interface QuoteClient {
+    @Retry
+    @Timeout(value = "200ms", total = "1s")
+    Mono<Integer> quote(String sku);
+}
+```
+
+**Corrección:** quita `total` y limita los intentos con `@Timeout(value)` y el `maxDuration` del retry, o devuelve un
+`CompletionStage` donde necesites el total.
+
+```java
+package com.acme;
+
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.Timeout;
+import java.util.concurrent.CompletionStage;
+
+public interface QuoteClient {
+    @Retry
+    @Timeout(value = "200ms", total = "1s")
+    CompletionStage<Integer> quote(String sku);
+}
+```
+
 ## Procesador de anotaciones: hedges (R4C-HDG)
 
 ### R4C-HDG-001

@@ -57,6 +57,7 @@ public final class Deadlines {
         private final LongSupplier clock;
         private final long at;
         private final Object owner;
+        private final @Nullable Expiry outer;
 
         /**
          * Creates the expiry of a deadline.
@@ -66,9 +67,18 @@ public final class Deadlines {
          * @param owner the {@code Deadline} that {@link #owner()} returns
          */
         public Expiry(LongSupplier clock, long at, Object owner) {
+            this(clock, at, owner, null);
+        }
+
+        /**
+         * An expiry opened inside {@code outer}, which applies again outside it: the deadline of a timeout's
+         * {@code total}, whose fallback runs with {@code outer}.
+         */
+        public Expiry(LongSupplier clock, long at, Object owner, @Nullable Expiry outer) {
             this.clock = clock;
             this.at = at;
             this.owner = owner;
+            this.outer = outer;
         }
 
         /**
@@ -87,6 +97,11 @@ public final class Deadlines {
          */
         public Object owner() {
             return owner;
+        }
+
+        /** The deadline that applied where this one was opened, if any was given. */
+        public @Nullable Expiry outer() {
+            return outer;
         }
     }
 

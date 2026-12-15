@@ -762,6 +762,43 @@ public interface QuoteClient {
 }
 ```
 
+
+### R4C-ASY-005
+
+**触发条件：** `@Timeout` 在返回 Reactor 的 `Mono` 或 `Flux` 的方法上声明了 `total`。total 会打开一个[截止时间](guides/deadlines.md)，它会在调用方线程上以及库启动的工作中传递，但还不会进入 Reactor 的上下文，所以 `Mono` 或 `Flux` 的策略看不到它。
+
+**错误示例：**
+
+```java
+package com.acme;
+
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.Timeout;
+import reactor.core.publisher.Mono;
+
+public interface QuoteClient {
+    @Retry
+    @Timeout(value = "200ms", total = "1s")
+    Mono<Integer> quote(String sku);
+}
+```
+
+**修复：** 去掉 `total`，用 `@Timeout(value)` 和重试的 `maxDuration` 限制尝试，或者在需要 total 的地方返回 `CompletionStage`。
+
+```java
+package com.acme;
+
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.Timeout;
+import java.util.concurrent.CompletionStage;
+
+public interface QuoteClient {
+    @Retry
+    @Timeout(value = "200ms", total = "1s")
+    CompletionStage<Integer> quote(String sku);
+}
+```
+
 ## 注解处理器：对冲请求（R4C-HDG） :id=annotation-processor-hedges-r4c-hdg
 
 ### R4C-HDG-001

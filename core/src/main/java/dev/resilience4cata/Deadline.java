@@ -53,6 +53,11 @@ public final class Deadline {
         this.expiry = new Deadlines.Expiry(clock, clock.getAsLong() + nanos, this);
     }
 
+    /** A deadline that a policy opened ({@code @Timeout(total = ...)}), as {@link #current()} returns it. */
+    private Deadline(Deadlines.Expiry expiry) {
+        this.expiry = expiry;
+    }
+
     private static long saturatedNanos(Duration timeout) {
         if (timeout.isNegative()) {
             return 0L;
@@ -87,14 +92,17 @@ public final class Deadline {
     }
 
     /**
-     * The deadline that applies on the current thread: inside {@link #run} or {@link #call}, or in work the library
-     * started for a call made there.
+     * The deadline that applies on the current thread: inside {@link #run} or {@link #call}, in a call to a method with
+     * {@code @Timeout(total = ...)}, or in work the library started for a call made there.
      *
      * @return the deadline, or {@code null} for none
      */
     public static @Nullable Deadline current() {
         Deadlines.Expiry current = Deadlines.current();
-        return current != null ? (Deadline) current.owner() : null;
+        if (current == null) {
+            return null;
+        }
+        return current.owner() instanceof Deadline deadline ? deadline : new Deadline(current);
     }
 
     /**

@@ -2,6 +2,7 @@ package dev.resilience4cata.generated;
 
 import dev.resilience4cata.FallbackContext;
 import dev.resilience4cata.event.FallbackEvent;
+import dev.resilience4cata.internal.Deadlines;
 import java.lang.reflect.UndeclaredThrowableException;
 import java.util.List;
 import java.util.Objects;
@@ -216,16 +217,34 @@ public final class FallbackPolicy {
      * @return a future that completes with the call's or the fallback's outcome
      */
     public <T extends @Nullable Object> CompletableFuture<T> executeAsync(AsyncCall<T> call, Recovery<T> recovery) {
+        Deadlines.Expiry caller = Deadlines.current();
         CompletionStage<T> stage = AsyncSupport.call(call);
         LinkedFuture<T> result = new LinkedFuture<>(stage);
         stage.whenComplete((value, failure) -> {
             if (failure == null) {
                 result.complete(value);
-            } else {
+            } else if (Deadlines.current() == caller) {
                 recoverOrFail(AsyncSupport.unwrap(failure), 1, recovery, result);
+            } else {
+                recoverWithin(caller, AsyncSupport.unwrap(failure), recovery, result);
             }
         });
         return result;
+    }
+
+    /**
+     * Recovers with the caller's deadline, or none, where the failure completed with another one: the deadline of a
+     * timeout's {@code total} inside the fallback, carried to the thread that ended the call. The fallback runs
+     * outside the total, as a synchronous one does.
+     */
+    private <T> void recoverWithin(Deadlines.@Nullable Expiry caller, Throwable failure, Recovery<T> recovery,
+            LinkedFuture<T> result) {
+        Deadlines.Expiry inside = Deadlines.install(caller);
+        try {
+            recoverOrFail(failure, 1, recovery, result);
+        } finally {
+            Deadlines.restore(inside);
+        }
     }
 
     /**
