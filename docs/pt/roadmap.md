@@ -131,7 +131,7 @@ aproveitam isso.
 
 **Feito** em #218, para a 1.4.0: `@TimeBudget("3s")`, verificado em tempo de compilação contra os valores das anotações e, quando a instância é criada, contra os configurados ([orçamento de tempo](policies/README.md#time-budget), [design](design.md#time-budgets)).
 
-### Deadlines entre chamadas (fase 3, 1.5.0) :id=deadlines
+### Deadlines entre chamadas (fase 3, 1.4.0) :id=deadlines
 
 Hoje um método protegido que chama outro lhe dá todo o seu próprio orçamento.
 

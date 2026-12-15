@@ -285,7 +285,7 @@ Resilience4j 为每个实例保留一个最近事件的缓冲区，并通过 Act
 - **不存储当天时间。** 事件携带注册表时钟的 `nanoTime`；时间在读取时计算，因此在测试中手动时钟会让它移动。
 - **一个独立的端点 `resilience4cataevents`，** 而不是 `resilience4cata` 的新路径：它只在有历史时存在，并且其 JSON 有自己的契约（`contract/event-json.txt`）。Quarkus 也没有快照的 HTTP 端点，因此它的事件是一个 Dev UI 页面。
 
-## 截止时间（1.5.0） :id=deadlines
+## 截止时间（1.4.0） :id=deadlines
 
 状态：维护者于 2026-12-14 **批准**（[路线图](roadmap.md#deadlines)）。这是两个 pull request 中的第一个：第二个
 在方法上声明截止时间，`@Timeout(total = ...)`（R2-POLICY-1）。

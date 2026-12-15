@@ -39,7 +39,7 @@ import org.jspecify.annotations.Nullable;
  * one thread-local read per call in the policies that honor deadlines, and one clock read in those whose call has
  * one ({@code docs/en/benchmarks.md}).
  *
- * @since 1.5.0
+ * @since 1.4.0
  */
 public final class Deadline {
 
@@ -163,7 +163,7 @@ public final class Deadline {
      *
      * @param <T> the result type
      * @param <X> what it may throw
-     * @since 1.5.0
+     * @since 1.4.0
      */
     @FunctionalInterface
     public interface Task<T extends @Nullable Object, X extends Throwable> {

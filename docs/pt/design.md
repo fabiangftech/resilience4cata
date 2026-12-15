@@ -467,7 +467,7 @@ comum, e as integrações só o registram quando um tamanho de buffer é definid
   histórico, e o seu JSON tem o seu próprio contrato (`contract/event-json.txt`). O Quarkus também não tem endpoint
   HTTP para o snapshot, então os seus eventos são uma página do Dev UI.
 
-## Prazos (1.5.0) :id=deadlines
+## Prazos (1.4.0) :id=deadlines
 
 Status: **aprovado** pelo responsável em 2026-12-14 ([roadmap](roadmap.md#deadlines)). Este é o primeiro de dois
 pull requests: o segundo declara um prazo no método, `@Timeout(total = ...)` (R2-POLICY-1).

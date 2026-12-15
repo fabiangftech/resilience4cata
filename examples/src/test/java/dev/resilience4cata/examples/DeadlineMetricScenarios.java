@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * <p>{@code Deadline} is reached by reflection: in {@code -Pr4c.generatedBy=baseline} the test sources compile against
  * the last release, which has no {@code Deadline}, but they run on this build's core, which has it. So the baseline
  * run still produces, and checks, the whole metrics contract, and the parity and contract tests need no exclusion.
- * Call {@code Deadline} directly once {@code r4c.apiBaseline} is 1.5.0 or later.
+ * Call {@code Deadline} directly once {@code r4c.apiBaseline} is 1.4.0 or later.
  */
 final class DeadlineMetricScenarios {
 

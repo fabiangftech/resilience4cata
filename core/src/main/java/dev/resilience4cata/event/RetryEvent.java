@@ -67,7 +67,7 @@ public sealed interface RetryEvent extends ResilienceEvent {
          * The call's {@link dev.resilience4cata.Deadline} would have passed by the end of the delay before the next
          * attempt, so that attempt could not have had any time.
          *
-         * @since 1.5.0
+         * @since 1.4.0
          */
         DEADLINE
     }

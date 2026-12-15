@@ -138,7 +138,7 @@ La [guía de testing](testing.md) muestra cómo construir el registro sobre un `
 - **Un timeout recortado por un deadline sigue siendo un timeout** para las políticas que lo rodean: un breaker lo registra como cualquier `CallTimeoutException` de su `recordOn`, y un límite adaptativo lo cuenta como caída. Quien llama con deadlines muy cortos puede, por tanto, abrir un breaker; deja `CallTimeoutException` fuera de `recordOn` si los deadlines de tus clientes varían mucho.
 - **Retraso.** Un timeout recortado por un deadline salta tan tarde como lo haría el del propio timeout: como mucho unos dos ticks del watchdog en una llamada síncrona, cada uno un dieciseisavo del timeout más corto.
 - **`Pipeline`** respeta los deadlines como el código generado: usa las mismas políticas.
-- **Todavía no:** un deadline declarado en el propio método (`@Timeout(total = ...)`, planificado para 1.5.0), y los métodos `Mono` y `Flux`.
+- **Todavía no:** un deadline declarado en el propio método (`@Timeout(total = ...)`, planificado para 1.4.0), y los métodos `Mono` y `Flux`.
 
 ## Cuánto cuesta :id=cost
 

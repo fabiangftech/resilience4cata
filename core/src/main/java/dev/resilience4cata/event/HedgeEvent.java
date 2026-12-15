@@ -81,7 +81,7 @@ public sealed interface HedgeEvent extends ResilienceEvent {
         /**
          * The call's {@link dev.resilience4cata.Deadline} has passed: a hedge would have no time.
          *
-         * @since 1.5.0
+         * @since 1.4.0
          */
         DEADLINE
     }

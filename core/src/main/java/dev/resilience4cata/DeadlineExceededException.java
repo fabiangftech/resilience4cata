@@ -6,7 +6,7 @@ package dev.resilience4cata;
  * caller ran out of time; the dependency did not fail), and each timeout reuses one preallocated instance without a
  * stack trace.
  *
- * @since 1.5.0
+ * @since 1.4.0
  */
 public final class DeadlineExceededException extends CallRejectedException {
 

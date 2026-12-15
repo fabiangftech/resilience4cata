@@ -457,7 +457,7 @@ plain listener, and the integrations register it only when a buffer size is set.
   history, and its JSON has its own contract (`contract/event-json.txt`). Quarkus has no HTTP endpoint for the
   snapshot either, so its events are a Dev UI page.
 
-## Deadlines (1.5.0) :id=deadlines
+## Deadlines (1.4.0) :id=deadlines
 
 Status: **approved** by the owner on 2026-12-14 ([roadmap](roadmap.md#deadlines)). This is the first of two pull
 requests: the second declares a deadline on the method, `@Timeout(total = ...)` (R2-POLICY-1).

@@ -470,7 +470,7 @@ así que un historial siempre encendido haría que cada rechazo, retry y fallbac
   historial, y su JSON tiene su propio contrato (`contract/event-json.txt`). Quarkus tampoco tiene endpoint HTTP para
   el snapshot, así que sus eventos son una página de la Dev UI.
 
-## Deadlines (1.5.0) :id=deadlines
+## Deadlines (1.4.0) :id=deadlines
 
 Estado: **aprobado** por el responsable el 2026-12-14 ([roadmap](roadmap.md#deadlines)). Este es el primero de dos
 pull requests: el segundo declara un deadline en el método, `@Timeout(total = ...)` (R2-POLICY-1).

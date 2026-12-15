@@ -34,7 +34,7 @@ public final class CallTimeoutException extends RuntimeException {
      * @param timeout the time the call had: the timeout, or what was left of the deadline when it started
      * @param cutByDeadline whether the deadline left less time than the timeout
      * @param cause what the call threw after it was interrupted, or {@code null} if it returned
-     * @since 1.5.0
+     * @since 1.4.0
      */
     public CallTimeoutException(String id, Duration timeout, boolean cutByDeadline, @Nullable Throwable cause) {
         super("Call to '" + id + "' timed out after " + timeout + (cutByDeadline ? ", all that was left of its deadline" : ""),
@@ -59,7 +59,7 @@ public final class CallTimeoutException extends RuntimeException {
      * ended it.
      *
      * @return {@code true} if the deadline cut the call's time
-     * @since 1.5.0
+     * @since 1.4.0
      */
     public boolean cutByDeadline() {
         return cutByDeadline;

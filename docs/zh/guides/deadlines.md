@@ -138,7 +138,7 @@ Deadline.after(Duration.ofMillis(500), clock).call(() -> pricing.quotePrice("sku
 - **被截止时间缩短的超时对外层策略来说仍是超时**：熔断器会像记录其 `recordOn` 中任何 `CallTimeoutException` 一样记录它，自适应限制会把它算作丢弃。因此，发送很短截止时间的调用方可能会打开熔断器；如果你的调用方的截止时间差别很大，就把 `CallTimeoutException` 排除在 `recordOn` 之外。
 - **延迟。** 被截止时间缩短的超时触发得和超时本身一样晚：同步调用最多晚大约两个 watchdog tick，每个 tick 是最短超时的十六分之一。
 - **`Pipeline`** 和生成的代码一样遵守截止时间：它使用相同的策略。
-- **暂不支持：** 在方法本身上声明的截止时间（`@Timeout(total = ...)`，计划在 1.5.0），以及 `Mono` 和 `Flux` 方法。
+- **暂不支持：** 在方法本身上声明的截止时间（`@Timeout(total = ...)`，计划在 1.4.0），以及 `Mono` 和 `Flux` 方法。
 
 ## 开销 :id=cost
 

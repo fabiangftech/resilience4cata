@@ -138,7 +138,7 @@ The [testing guide](testing.md) shows how to build the registry on a `ManualCloc
 - **A timeout cut by a deadline is still a timeout** for the policies around it: a breaker records it like any `CallTimeoutException` in its `recordOn`, and an adaptive limit counts it as a drop. A caller that sends very short deadlines can therefore open a breaker; leave `CallTimeoutException` out of `recordOn` if your callers' deadlines vary a lot.
 - **Lateness.** A timeout cut by a deadline fires as late as the timeout's own would: at most about two watchdog ticks for a synchronous call, a sixteenth of the shortest timeout each.
 - **`Pipeline`** honors deadlines like generated code: it uses the same policies.
-- **Not yet:** a deadline declared on the method itself (`@Timeout(total = ...)`, planned for 1.5.0), and `Mono` and `Flux` methods.
+- **Not yet:** a deadline declared on the method itself (`@Timeout(total = ...)`, planned for 1.4.0), and `Mono` and `Flux` methods.
 
 ## What it costs :id=cost
 

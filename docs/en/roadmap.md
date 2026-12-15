@@ -126,7 +126,7 @@ configures each policy apart, at run time, so it cannot add them up. These items
 
 **Done** in #218, for 1.4.0: `@TimeBudget("3s")`, checked at compile time against the annotations' values and when the instance is created against the configured ones ([time budget](policies/README.md#time-budget), [design](design.md#time-budgets)).
 
-### Deadlines across calls (phase 3, 1.5.0) :id=deadlines
+### Deadlines across calls (phase 3, 1.4.0) :id=deadlines
 
 A protected method that calls another one gives it the whole of its own budget today.
 

@@ -103,7 +103,7 @@ Resilience4j 的 Actuator 端点会列出最近的事件（`/actuator/circuitbre
 
 **已完成**，见 #218，用于 1.4.0：`@TimeBudget("3s")`，在编译时按注解的值检查，在创建实例时按配置后的值检查（[时间预算](policies/README.md#time-budget)、[设计](design.md#time-budgets)）。
 
-### 跨调用的截止时间（第 3 阶段，1.5.0） :id=deadlines
+### 跨调用的截止时间（第 3 阶段，1.4.0） :id=deadlines
 
 如今，一个受保护的方法调用另一个方法时，会把自己的全部预算都交给它。
 

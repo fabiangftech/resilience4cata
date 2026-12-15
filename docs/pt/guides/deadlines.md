@@ -138,7 +138,7 @@ O [guia de testes](testing.md) mostra como montar o registro sobre um `ManualClo
 - **Um timeout cortado por um prazo continua sendo um timeout** para as políticas em volta dele: um breaker o registra como qualquer `CallTimeoutException` do seu `recordOn`, e um limite adaptativo o conta como queda. Quem chama com prazos muito curtos pode, portanto, abrir um breaker; deixe `CallTimeoutException` fora de `recordOn` se os prazos dos seus clientes variam muito.
 - **Atraso.** Um timeout cortado por um prazo dispara tão tarde quanto o do próprio timeout: no máximo cerca de dois ticks do watchdog numa chamada síncrona, cada um um dezesseis avos do timeout mais curto.
 - **`Pipeline`** respeita os prazos como o código gerado: usa as mesmas políticas.
-- **Ainda não:** um prazo declarado no próprio método (`@Timeout(total = ...)`, planejado para a 1.5.0), e os métodos `Mono` e `Flux`.
+- **Ainda não:** um prazo declarado no próprio método (`@Timeout(total = ...)`, planejado para a 1.4.0), e os métodos `Mono` e `Flux`.
 
 ## Quanto custa :id=cost
 
