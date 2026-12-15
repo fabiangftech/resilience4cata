@@ -16,15 +16,37 @@ import org.jspecify.annotations.Nullable;
  * order, and always reads it as {@code true}: no other thread's write needs to become visible. A thread without a
  * deadline may read a stale {@code false}, and then skips a thread-local that holds nothing. The flag is never
  * cleared.
+ *
+ * <p><b>One slot per thread.</b> The thread-local holds a mutable {@code Slot}, created once per thread and only ever
+ * read and written by that thread: installing and restoring a deadline set one of its fields, with no thread-local
+ * store or removal (a removal makes the next lookup miss and insert again, and a thread that alternates calls with
+ * and without a deadline would pay that on every call).
  */
 public final class Deadlines {
 
     /** Whether any thread has installed a deadline; never cleared. Plain on purpose: see the class comment. */
     private static boolean used;
 
-    private static final ThreadLocal<Expiry> CURRENT = new ThreadLocal<>();
+    private static final ThreadLocal<Slot> CURRENT = new ThreadLocal<>(); // a plain one: the smallest lookup
 
     private Deadlines() {
+    }
+
+    /** What a thread keeps here: its deadline. Only the thread it belongs to reads and writes it. */
+    private static final class Slot {
+        @Nullable Expiry expiry;
+    }
+
+    /** The current thread's slot, created on first use. */
+    private static Slot slot() {
+        Slot slot = CURRENT.get();
+        return slot != null ? slot : newSlot();
+    }
+
+    private static Slot newSlot() {
+        Slot slot = new Slot();
+        CURRENT.set(slot);
+        return slot;
     }
 
     /**
@@ -75,7 +97,11 @@ public final class Deadlines {
      * @return the deadline, or {@code null}
      */
     public static @Nullable Expiry current() {
-        return used ? CURRENT.get() : null;
+        if (!used) {
+            return null;
+        }
+        Slot slot = CURRENT.get();
+        return slot == null ? null : slot.expiry;
     }
 
     /**
@@ -92,10 +118,9 @@ public final class Deadlines {
         if (!used) {
             used = true; // before the store below, on this thread: see the class comment
         }
-        Expiry previous = CURRENT.get();
-        if (previous != expiry) {
-            CURRENT.set(expiry);
-        }
+        Slot slot = slot();
+        Expiry previous = slot.expiry;
+        slot.expiry = expiry;
         return previous;
     }
 
@@ -105,13 +130,10 @@ public final class Deadlines {
      * @param previous what {@code install} returned
      */
     public static void restore(@Nullable Expiry previous) {
-        if (previous == null) {
-            if (used) {
-                CURRENT.remove();
-            }
+        if (previous == null && !used) {
             return;
         }
-        CURRENT.set(previous);
+        slot().expiry = previous;
     }
 
     /**

@@ -585,15 +585,16 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
             @Nullable Classifier<? super T> classifier, boolean throwOnExhaustedResult, @Nullable FallbackPolicy fallback,
             @Nullable Recovery<T> recovery) {
         long start = start();
-        @Nullable Object context = environment.capture(); // before the first attempt, which may change it
+        // Before the first attempt, which may change it; the deadline only if the call goes on (CallContext).
+        @Nullable Object context = environment.captureWithoutDeadline();
         CompletionStage<T> stage = AsyncSupport.call(call);
         if (classifier == null && AsyncSupport.succeeded(stage)) {
             onSuccess(0, start);
             return AsyncSupport.copy(stage);
         }
         LinkedFuture<T> result = new LinkedFuture<>();
-        new AsyncAttempts<>(this, call, classifier, throwOnExhaustedResult, fallback, recovery, result, start, context)
-                .first(stage);
+        new AsyncAttempts<>(this, call, classifier, throwOnExhaustedResult, fallback, recovery, result, start,
+                CallContext.withDeadline(context)).first(stage);
         return result;
     }
 

@@ -57,6 +57,34 @@ final class CallContext {
                 deadline);
     }
 
+    /**
+     * {@link #capture} without the deadline, for a call that adds it with {@link #withDeadline} only once it needs
+     * the context: a retry whose first attempt has already succeeded does not, and skips the thread-local.
+     */
+    static @Nullable Object captureWithoutDeadline(@Nullable ContextPropagator propagator) {
+        ClassLoader loader = Thread.currentThread().getContextClassLoader();
+        if (propagator == null) {
+            return loader;
+        }
+        return new CallContext(loader, Objects.requireNonNull(propagator.capture(), "ContextPropagator.capture()"),
+                null);
+    }
+
+    /**
+     * {@code context}, from {@link #captureWithoutDeadline}, with the current thread's deadline if it has one. A
+     * deadline is installed and restored around the work that uses it, so after an attempt has returned the thread
+     * has the same deadline as before it.
+     */
+    static @Nullable Object withDeadline(@Nullable Object context) {
+        Deadlines.Expiry deadline = Deadlines.current();
+        if (deadline == null) {
+            return context;
+        }
+        return context instanceof CallContext captured
+                ? new CallContext(captured.loader, captured.snapshot, deadline)
+                : new CallContext((ClassLoader) context, null, deadline);
+    }
+
     /** The class loader of a captured context. */
     static @Nullable ClassLoader loader(@Nullable Object context) {
         return context instanceof CallContext captured ? captured.loader : (ClassLoader) context;
