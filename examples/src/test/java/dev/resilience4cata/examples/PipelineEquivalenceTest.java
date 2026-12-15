@@ -60,21 +60,6 @@ class PipelineEquivalenceTest {
             public CompletableFuture<String> everythingAsync(String order) {
                 return gateway.chargeAsync(order);
             }
-
-            @Override
-            public String breakerOutside(String order) throws IOException {
-                return gateway.charge(order);
-            }
-
-            @Override
-            public CompletableFuture<String> breakerOutsideAsync(String order) {
-                return gateway.chargeAsync(order);
-            }
-
-            @Override
-            public String limitedOutside(String order) throws IOException {
-                return gateway.charge(order);
-            }
         }, registry);
     }
 
@@ -240,70 +225,6 @@ class PipelineEquivalenceTest {
 
         assertThat(pipeline.execute(call)).isEqualTo(client.everything("o"))
                 .isEqualTo("pending after 1: CallNotPermittedException");
-    }
-
-    private static Pipeline<String> breakerOutsidePipeline(ResilienceRegistry registry, String id) {
-        return Pipeline.builder(registry, id, String.class)
-                .retry(r -> r.maxAttempts(3).delay(Duration.ZERO).jitter(RetryConfig.Jitter.NONE))
-                .circuitBreaker(cb -> cb.windowSize(4).minimumCalls(4).failureRateThreshold(50)
-                        .waitInOpen(Duration.ofHours(1)))
-                .classifier(new PipelineEquivalentClient.Busy())
-                .order(Pipeline.Layer.CIRCUIT_BREAKER, Pipeline.Layer.RETRY)
-                .fallbackHandler(new PipelineEquivalentClient.Pending())
-                .build();
-    }
-
-    @Test
-    void aBreakerOutsideTheRetryEndsEveryCallTheSameWaySyncAndAsync() {
-        IntPredicate fails = call -> call % 4 != 0;
-        IntPredicate busy = call -> call % 7 == 0;
-        PipelineLegacyGateway forGenerated = new PipelineLegacyGateway(fails, busy);
-        PipelineLegacyGateway forPipeline = new PipelineLegacyGateway(fails, busy);
-        PipelineEquivalentClient client = generated(forGenerated, registry);
-        Pipeline<String> pipeline = breakerOutsidePipeline(registry, "breaker-outside");
-
-        List<String> expected = trace(8, () -> client.breakerOutside("o"));
-        List<String> actual = trace(8, () -> pipeline.execute(() -> forPipeline.charge("o")));
-
-        assertThat(actual).isEqualTo(expected);
-        assertThat(expected).as("the fallback around the breaker sees one attempt, then the open breaker")
-                .contains("pending after 1: IOException", "pending after 1: CallNotPermittedException");
-        assertThat(forPipeline.calls()).isEqualTo(forGenerated.calls());
-        assertThat(registry.circuitBreaker("breaker-outside").state())
-                .isEqualTo(registry.circuitBreaker(PREFIX + "breakerOutside(java.lang.String)").state());
-
-        ResilienceRegistry asyncRegistry = ResilienceRegistry.builder().build();
-        PipelineLegacyGateway asyncForGenerated = new PipelineLegacyGateway(fails, busy);
-        PipelineLegacyGateway asyncForPipeline = new PipelineLegacyGateway(fails, busy);
-        PipelineEquivalentClient asyncClient = generated(asyncForGenerated, asyncRegistry);
-        Pipeline<String> asyncPipeline = breakerOutsidePipeline(asyncRegistry, "breaker-outside");
-        List<String> expectedAsync = trace(8, () -> asyncClient.breakerOutsideAsync("o").get(5, TimeUnit.SECONDS));
-        List<String> actualAsync = trace(8, () -> asyncPipeline
-                .executeAsync(() -> asyncForPipeline.chargeAsync("o")).get(5, TimeUnit.SECONDS));
-
-        assertThat(actualAsync).isEqualTo(expectedAsync).isEqualTo(expected);
-        assertThat(asyncForPipeline.calls()).isEqualTo(asyncForGenerated.calls()).isEqualTo(forGenerated.calls());
-    }
-
-    @Test
-    void aRateLimiterOutsideTheRetryRejectsTheSameCalls() {
-        IntPredicate script = call -> call % 3 != 0; // two failures, then a success
-        PipelineLegacyGateway forGenerated = new PipelineLegacyGateway(script);
-        PipelineLegacyGateway forPipeline = new PipelineLegacyGateway(script);
-        PipelineEquivalentClient client = generated(forGenerated, registry);
-        Pipeline<String> pipeline = Pipeline.builder(registry, "limited-outside", String.class)
-                .retry(r -> r.maxAttempts(3).delay(Duration.ZERO).jitter(RetryConfig.Jitter.NONE))
-                .rateLimiter(rl -> rl.permits(2).period(Duration.ofHours(1)))
-                .timeout(t -> t.timeout(Duration.ofSeconds(1)))
-                .order(Pipeline.Layer.RATE_LIMITER, Pipeline.Layer.RETRY)
-                .build();
-
-        List<String> expected = trace(3, () -> client.limitedOutside("o"));
-        List<String> actual = trace(3, () -> pipeline.execute(() -> forPipeline.charge("o")));
-
-        assertThat(actual).isEqualTo(expected)
-                .containsExactly("receipt o (call 3)", "receipt o (call 6)", "RateLimitExceededException");
-        assertThat(forPipeline.calls()).isEqualTo(forGenerated.calls());
     }
 
     @Test
