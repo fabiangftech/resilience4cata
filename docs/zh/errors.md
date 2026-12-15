@@ -2612,7 +2612,7 @@ exports com.acme to dev.resilience4cata.core;
 
 **修复：** 去掉 `.hedge(...)` 或分类器，或者为该 `Flux` 构建一个单独的 pipeline。
 
-`order(...)` 改变了策略嵌套顺序的 pipeline 也会触发此错误：只有在默认顺序下，重试和回退才会在流的第一个元素处停止，与 [`Flux` 方法上的 `@PolicyOrder`](#r4c-asy-004) 相同。去掉 `.order(...)`，或者为该 `Flux` 构建一个单独的 pipeline。
+从 1.4.0 起，`order(...)` 改变了策略嵌套顺序的 pipeline 也会触发此错误：只有在默认顺序下，重试和回退才会在流的第一个元素处停止，与 [`Flux` 方法上的 `@PolicyOrder`](#r4c-asy-004) 相同。去掉 `.order(...)`，或者为该 `Flux` 构建一个单独的 pipeline。
 
 ### R4C-RT-021
 

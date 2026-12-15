@@ -2763,7 +2763,7 @@ streams, e um classifier julga um resultado enquanto um stream tem muitos.
 
 **Correção:** remova `.hedge(...)` ou o classifier, ou construa uma pipeline separada para o `Flux`.
 
-Também uma pipeline cujo `order(...)` muda o aninhamento das suas políticas: o retry e o fallback
+A partir da 1.4.0 também uma pipeline cujo `order(...)` muda o aninhamento das suas políticas: o retry e o fallback
 param no primeiro elemento do stream só na ordem padrão, como com [`@PolicyOrder` em um método
 `Flux`](#r4c-asy-004). Remova `.order(...)` ou construa uma pipeline separada para o `Flux`.
 

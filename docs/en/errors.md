@@ -2763,7 +2763,7 @@ streams, and a classifier judges one result while a stream has many.
 
 **Fix:** remove `.hedge(...)` or the classifier, or build a separate pipeline for the `Flux`.
 
-Also a pipeline whose `order(...)` changes the nesting of its policies: the retry and the fallback stop at the
+From 1.4.0 also a pipeline whose `order(...)` changes the nesting of its policies: the retry and the fallback stop at the
 stream's first element in the default order only, as for [`@PolicyOrder` on a `Flux` method](#r4c-asy-004). Remove
 `.order(...)` or build a separate pipeline for the `Flux`.
 

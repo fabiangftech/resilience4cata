@@ -2780,7 +2780,7 @@ un classifier juzga un resultado mientras que un stream tiene muchos.
 
 **Corrección:** quita `.hedge(...)` o el classifier, o construye un pipeline aparte para el `Flux`.
 
-También un pipeline cuyo `order(...)` cambia el anidamiento de sus políticas: el retry y el fallback se
+Desde 1.4.0 también un pipeline cuyo `order(...)` cambia el anidamiento de sus políticas: el retry y el fallback se
 detienen en el primer elemento del stream solo en el orden por defecto, como con [`@PolicyOrder` en un método
 `Flux`](#r4c-asy-004). Quita `.order(...)` o construye un pipeline aparte para el `Flux`.
 

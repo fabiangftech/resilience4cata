@@ -1140,6 +1140,8 @@ public final class Pipeline<T extends @Nullable Object> {
      * A policy layer that {@link Builder#order} can move, in the default nesting order, outermost first: the same
      * layers as {@code @PolicyOrder}'s {@code Layer}. The fallback is not one of them: it is always the outermost
      * layer, so that it sees the final outcome.
+     *
+     * @since 1.4.0
      */
     public enum Layer {
         /** The retry ({@link Builder#retry()}). */
@@ -1685,6 +1687,7 @@ public final class Pipeline<T extends @Nullable Object> {
          *
          * @param layers the layers to move, outermost first; each at most once ({@link #build()} checks it)
          * @return this builder
+         * @since 1.4.0
          */
         public Builder<T> order(Layer... layers) {
             if (order != null) {
