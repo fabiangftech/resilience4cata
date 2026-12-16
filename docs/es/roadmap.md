@@ -36,7 +36,7 @@ número.
 | Decoradores de Retrofit y Vert.x | `Resilient.of` envuelve el cliente | Cubierto ([Retrofit](guides/http-calls.md#retrofit), [Vert.x](guides/http-calls.md#vertx)) |
 | Paso automático de open a half-open | `autoHalfOpen` por instancia (1.4.0) | Cubierto ([circuit breaker](policies/circuit-breaker.md#auto-half-open)) |
 | `waitIntervalFunctionInOpenState` | `waitInOpenMultiplier` y `maxWaitInOpen` (1.4.0) | Cubierto, solo exponencial ([circuit breaker](policies/circuit-breaker.md#atributos)) |
-| Endpoints de eventos (`/actuator/circuitbreakerevents`, …) | Eventos solo a través de listeners | [Fase 2](#phase-2): opcional |
+| Endpoints de eventos (`/actuator/circuitbreakerevents`, …) | `EventHistory` y el endpoint `resilience4cataevents` (1.4.0) | Cubierto, opcional ([observabilidad](guides/observability.md#history)) |
 | Hedging de llamadas bloqueantes | Un error de compilación (`R4C-HDG-001`) | [A pedido](#on-request) |
 | Un delay de hedge a partir de la latencia medida | Un `delay` fijo | [A pedido](#on-request) |
 | Operadores de RxJava 2 y 3 | Error de compilación para sus tipos | [A pedido](#on-request) |
@@ -55,7 +55,7 @@ Fuera de Resilience4j:
 |---|---|
 | Un manifiesto de cada método protegido, escrito al compilar | Hecho en la 1.4.0, opcional ([configuración](guides/configuration.md#manifest)) |
 | Presupuestos de tiempo comprobados al compilar y al arrancar | Hecho en la 1.4.0 ([presupuesto de tiempo](policies/README.md#time-budget)) |
-| Un deadline que pasa a las llamadas protegidas anidadas | [Fase 3](#deadlines) |
+| Un deadline que pasa a las llamadas protegidas anidadas | Hecho en la 1.4.0 ([deadlines](guides/deadlines.md)) |
 
 ## Fase 1: lo que primero echa de menos quien migra (1.4.0) :id=phase-1
 

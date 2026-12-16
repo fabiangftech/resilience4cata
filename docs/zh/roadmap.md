@@ -24,7 +24,7 @@ Resilience4j 提供而 resilience4cata 没有的功能、我们对每一项的�
 | Retrofit 和 Vert.x 装饰器 | `Resilient.of` 包装客户端 | 已覆盖（[Retrofit](guides/http-calls.md#retrofit)、[Vert.x](guides/http-calls.md#vertx)） |
 | 自动的 open → half-open | 按实例的 `autoHalfOpen`（1.4.0） | 已覆盖（[熔断器](policies/circuit-breaker.md#auto-half-open)） |
 | `waitIntervalFunctionInOpenState` | `waitInOpenMultiplier` 和 `maxWaitInOpen`（1.4.0） | 已覆盖，仅指数增长（[熔断器](policies/circuit-breaker.md#attributes)） |
-| 事件端点（`/actuator/circuitbreakerevents`……） | 事件只能通过监听器获取 | [第 2 阶段](#phase-2)：可选开启 |
+| 事件端点（`/actuator/circuitbreakerevents`……） | `EventHistory` 和 `resilience4cataevents` 端点（1.4.0） | 已覆盖，需显式开启（[可观测性](guides/observability.md#history)） |
 | 对阻塞调用的对冲请求 | 编译错误（`R4C-HDG-001`） | [按需](#on-request) |
 | 根据测得延迟确定的对冲延迟 | 固定的 `delay` | [按需](#on-request) |
 | RxJava 2 和 3 操作符 | 对其类型报编译错误 | [按需](#on-request) |
@@ -43,7 +43,7 @@ Resilience4j 没有的：
 |---|---|
 | 在编译时写出每个受保护方法的清单 | 已在 1.4.0 完成，需显式开启（[配置](guides/configuration.md#manifest)） |
 | 在编译时和启动时检查时间预算 | 已在 1.4.0 完成（[时间预算](policies/README.md#time-budget)） |
-| 传递到嵌套受保护调用中的截止时间 | [第 3 阶段](#deadlines) |
+| 传递到嵌套受保护调用中的截止时间 | 已在 1.4.0 完成（[截止时间](guides/deadlines.md)） |
 
 ## 第 1 阶段：迁移者最先缺少的东西（1.4.0） :id=phase-1
 
