@@ -94,7 +94,7 @@ O que mais saber:
   vence a do tipo, e uma anotação direta vence a de um bundle. Listar uma camada duas vezes é
   [`R4C-ORD-001`](../errors.md#r4c-ord-001).
 - **É decidida em tempo de compilação**, como o resto do código gerado, então não pode vir da configuração. Um
-  [`Pipeline`](../guides/pipeline.md) sempre usa a ordem padrão.
+  [`Pipeline`](../guides/pipeline.md#changing-the-order) aceita a mesma ordem com `order(...)`.
 
 ## Orçamento de tempo :id=time-budget
 
@@ -269,7 +269,7 @@ Uma rejeição de uma política interna é, por padrão, uma `Exception` como qu
 
 ## Uso programático :id=programmatic-use
 
-Código que não pode ser anotado recebe as mesmas políticas, na ordem padrão, de um [`Pipeline`](../guides/pipeline.md). Cada página de política mostra o equivalente em pipeline.
+Código que não pode ser anotado recebe as mesmas políticas, na mesma ordem, de um [`Pipeline`](../guides/pipeline.md). Cada página de política mostra o equivalente em pipeline.
 
 ## Quanto custa :id=what-it-costs
 

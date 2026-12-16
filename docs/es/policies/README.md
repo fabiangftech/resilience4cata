@@ -96,7 +96,7 @@ Lo que conviene saber:
   gana al del tipo, y una anotación directa al de un bundle. Nombrar una capa dos veces es
   [`R4C-ORD-001`](../errors.md#r4c-ord-001).
 - **Se decide al compilar**, como el resto del código generado, así que no puede venir de la configuración. Un
-  [`Pipeline`](../guides/pipeline.md) siempre usa el orden por defecto.
+  [`Pipeline`](../guides/pipeline.md#changing-the-order) acepta el mismo orden con `order(...)`.
 
 ## Presupuesto de tiempo :id=time-budget
 
@@ -273,7 +273,7 @@ Un rechazo de una política interna es, por defecto, una `Exception` como cualqu
 
 ## Uso programático
 
-El código que no se puede anotar obtiene las mismas políticas, en el orden por defecto, con un [`Pipeline`](../guides/pipeline.md). Cada página de política muestra su equivalente con pipeline.
+El código que no se puede anotar obtiene las mismas políticas, en el mismo orden, con un [`Pipeline`](../guides/pipeline.md). Cada página de política muestra su equivalente con pipeline.
 
 ## Cuánto cuesta
 

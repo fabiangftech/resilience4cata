@@ -17,3 +17,6 @@ dev/resilience4cata/examples/docs/combining/CombiningBundleTest.java
 dev/resilience4cata/examples/DeadlineClient.java
 dev/resilience4cata/examples/DeadlineEndToEndTest.java
 dev/resilience4cata/examples/docs/deadlines/**
+dev/resilience4cata/examples/PipelineOrderEquivalentClient.java
+dev/resilience4cata/examples/PipelineOrderEquivalenceTest.java
+dev/resilience4cata/examples/docs/pipeline/PipelineOrderGuideTest.java

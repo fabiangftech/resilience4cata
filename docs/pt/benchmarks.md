@@ -935,6 +935,24 @@ O que os [prazos](guides/deadlines.md) custam às políticas que os respeitam (`
 - **Um prazo usado em outro lugar** já não custa nada mensurável a uma chamada síncrona (23.3 ns contra 22.8 ns). Um retry assíncrono em volta de um timeout ainda paga uns 7 ns e 16 B: o timeout precisa ler o prazo da thread antes de começar a chamada, para rejeitar uma cujo prazo já passou, e com essa leitura o caminho assíncrono compilado do retry passa do limite de tamanho do JIT para fazer inline de um método compilado (`InlineSmallCode`), então a lambda do método gerado que chama o timeout é alocada (16 B) em vez de ser substituída por escalares. Num notebook Apple M1, `-XX:InlineSmallCode=2700` a trouxe de volta a 48 B. Um timeout ou um retry assíncrono sozinho não é afetado (`AsyncBenchmark`, acima).
 - **Dentro de um prazo**, as políticas leem o relógio para calcular o tempo que resta: 45 ns a mais que sem ele numa chamada síncrona, 42 ns numa assíncrona, 14 ns num hedge, com uma thread.
 
+## Uma ordem de políticas para `Pipeline`, 1.4.0 (2026-12-15, AWS Graviton3) :id=pipeline-order
+
+`Pipeline.Builder.order(...)` ([guia](guides/pipeline.md#changing-the-order)), medido com `infra/bench.sh` em 2 máquinas `c7g.xlarge` (JDK 21, `-prof gc`; o benchmark de calibração variou 0,0 % entre elas), `main` (`d22aaac`) contra a mudança (`e83779b`). `PipelineBenchmark`, caminho de sucesso; `*AllOrdered` tem as mesmas seis políticas que `*All` com o breaker fora do retry. ns/op com 1 / 4 threads; nenhuma linha aloca memória (0 B/op):
+
+| Benchmark | Threads | `main` | `order(...)` change |
+|---|---:|---:|---:|
+| `pipelineRetryCircuitBreaker` | 1 / 4 | 3.2 / 3.4 | 3.4 / 3.4 |
+| `pipelineFour` | 1 / 4 | 59.8 / 341.0 ± 42.0 | 60.5 / 304.2 ± 20.8 |
+| `pipelineAll` | 1 / 4 | 74.4 / 347.2 ± 27.1 | 74.1 / 485.1 ± 69.3 |
+| `pipelinePolluted` | 1 / 4 | 8.5 / 8.6 | 8.6 / 8.8 |
+| `generatedAll` | 1 / 4 | 74.5 / 423.6 ± 24.2 | 73.4 / 459.3 ± 38.1 |
+| `pipelineAllOrdered` | 1 / 4 | — | 89.6 / 406.1 ± 72.6 |
+| `generatedAllOrdered` | 1 / 4 | — | 72.9 / 450.8 ± 27.4 |
+
+- **A ordem padrão executa o mesmo código de antes**: com 1 thread todas as linhas de pipeline ficam a menos de 0,2 ns ou 2 %. Com 4 threads `pipelineAll` mediu 347 → 485 ns, com erros de ± 27 e ± 69 ns, enquanto `pipelineFour` andou no sentido contrário (341 → 304 ns) e `generatedAll`, cujo código a mudança não toca, também subiu 8 %: ruído de contenção, não um custo da mudança.
+- **Uma ordem mudada custa cerca de 15 ns por chamada em um `Pipeline`** com 1 thread (89,6 ns contra 74,1 ns para as mesmas seis políticas na ordem padrão). O caminho ordenado passa por um método de camada geral por política, em vez da cadeia fixa que a ordem padrão compila. O código gerado não paga nada pela ordem: `generatedAllOrdered` 72,9 ns, `generatedAll` 73,4 ns.
+- Nada é alocado em nenhuma ordem.
+
 ## Gate de alocação :id=allocation-gate
 
 O tempo em runners de CI compartilhados é ruído, mas os bytes alocados por operação não são, então o CI usa um gate sobre eles. `./gradlew :benchmark:allocationCheck` executa todo benchmark listado em `benchmark/allocation-budgets.properties` com ajustes curtos em três forks (`-f 3 -wi 3 -w 200ms -i 3 -r 200ms -t 1 -prof gc`) e falha se o fork que menos aloca alcança o seu orçamento + 1 B/op, ou se falta um benchmark nos resultados. Três forks porque o C2 decide uma vez por JVM se faz scalar replacement de um objeto: um fork mantém os mesmos bytes em toda iteração, e o seguinte pode alocar um ou dois objetos a mais. No runner de CI (x86), 21 execuções do gate de um fork mediram `FluxBenchmark.resilience4cataPipelineStack` em 696, 728, 752 e 776 B e `resilience4cataTimeout` de 384 a 440 B, então o gate falhava de vez em quando em mudanças que não alocam nada; um aquecimento mais longo, em vez disso, colocou todo fork no valor mais alto (Apple M1). Uma alocação que o código passa a fazer aparece em todo fork, então o fork mais baixo ainda a pega. A tabela mostra os bytes de todo fork. Ele imprime uma tabela e escreve `benchmark/build/jmh/allocation-report.md`; o workflow `alloc-gate` o executa em todo PR. Acrescentar um benchmark é uma linha: `<BenchmarkClass>.<method> = <bytes per op>`.

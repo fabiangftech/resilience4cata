@@ -83,7 +83,7 @@ public interface ReportApi {
 - **降级始终在最外层**，所以它仍然看到最终结果。只有当重试是紧挨在降级内部的那一层时（默认就是如此），`FallbackContext.attempts()` 才会统计重试的尝试次数；如果中间隔着其他层，它返回 `1`。
 - **任何顺序都能编译。** 有些顺序会以值得检查的方式改变语义：限流器在熔断器外面时，会为熔断器拒绝的调用消耗许可；舱壁在超时外面时，会一直占用槽位直到超时触发。
 - **放在哪里：** 方法上、类型上（对所有方法生效）或[组合注解](../guides/bundles.md)里；方法上的优先于类型上的，直接注解优先于组合注解中的。同一层列出两次会报 [`R4C-ORD-001`](../errors.md#r4c-ord-001)。
-- **它在编译时决定**，和其余生成的代码一样，所以不能来自配置。[`Pipeline`](../guides/pipeline.md) 总是使用默认顺序。
+- **它在编译时决定**，和其余生成的代码一样，所以不能来自配置。[`Pipeline`](../guides/pipeline.md#changing-the-order) 可以用 `order(...)` 设置同样的顺序。
 
 ## 时间预算 :id=time-budget
 
@@ -248,7 +248,7 @@ assertThat(clock.elapsed()).isZero();           // ...and the retry did not wait
 
 ## 编程式使用 :id=programmatic-use
 
-无法加注解的代码可以通过 [`Pipeline`](../guides/pipeline.md) 以默认顺序获得同样的策略。每个策略页面都展示了对应的 pipeline 写法。
+无法加注解的代码可以通过 [`Pipeline`](../guides/pipeline.md) 以同样的顺序获得同样的策略。每个策略页面都展示了对应的 pipeline 写法。
 
 ## 开销 :id=what-it-costs
 
