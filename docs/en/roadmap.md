@@ -34,7 +34,7 @@ marked done here, and in the [plan](plan-1.0.md#after-10), in the pull request t
 | Retrofit and Vert.x decorators | `Resilient.of` wraps the client | Covered ([Retrofit](guides/http-calls.md#retrofit), [Vert.x](guides/http-calls.md#vertx)) |
 | Automatic open → half-open | `autoHalfOpen` per instance (1.4.0) | Covered ([circuit breaker](policies/circuit-breaker.md#auto-half-open)) |
 | `waitIntervalFunctionInOpenState` | `waitInOpenMultiplier` and `maxWaitInOpen` (1.4.0) | Covered, exponential only ([circuit breaker](policies/circuit-breaker.md#attributes)) |
-| Event endpoints (`/actuator/circuitbreakerevents`, …) | Events only through listeners | [Phase 2](#phase-2): opt-in |
+| Event endpoints (`/actuator/circuitbreakerevents`, …) | `EventHistory` and the `resilience4cataevents` endpoint (1.4.0) | Covered, opt-in ([observability](guides/observability.md#history)) |
 | Hedging of blocking calls | A compile error (`R4C-HDG-001`) | [On request](#on-request) |
 | A hedge delay from measured latency | A fixed `delay` | [On request](#on-request) |
 | RxJava 2 and 3 operators | Compile error for its types | [On request](#on-request) |
@@ -53,7 +53,7 @@ Not in Resilience4j:
 |---|---|
 | A manifest of every protected method, written at compile time | Done in 1.4.0, opt-in ([configuration](guides/configuration.md#manifest)) |
 | Time budgets checked at compile time and at startup | Done in 1.4.0 ([time budget](policies/README.md#time-budget)) |
-| A deadline that flows into nested protected calls | [Phase 3](#deadlines) |
+| A deadline that flows into nested protected calls | Done in 1.4.0 ([deadlines](guides/deadlines.md)) |
 
 ## Phase 1: what someone migrating misses first (1.4.0) :id=phase-1
 
