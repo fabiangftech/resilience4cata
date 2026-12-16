@@ -381,11 +381,7 @@ public final class Pipeline<T extends @Nullable Object> {
             } catch (Throwable e) {
                 long delay = retry.onFailure(++attempts, e, start, attemptStart);
                 if (delay < 0 || (attemptStart = retry.pause(delay, attempts, start)) == 0L) {
-                    FallbackPolicy fallbackPolicy = this.fallback;
-                    if (fallbackPolicy == null || !fallbackPolicy.handles(e)) {
-                        throw e;
-                    }
-                    return fallback(e, attempts);
+                    return giveUp(e, attempts); // e is unchecked or an X; kept out of this loop for inlining
                 }
             }
         }
@@ -415,11 +411,7 @@ public final class Pipeline<T extends @Nullable Object> {
                 }
                 long delay = retry.onFailure(++attempts, e, start, attemptStart, verdict);
                 if (delay < 0 || (attemptStart = retry.pause(delay, attempts, start)) == 0L) {
-                    FallbackPolicy fallbackPolicy = this.fallback;
-                    if (fallbackPolicy == null || !fallbackPolicy.handles(e)) {
-                        throw e;
-                    }
-                    return fallback(e, attempts);
+                    return giveUp(e, attempts); // e is unchecked or an X; kept out of this loop for inlining
                 }
                 continue;
             }
@@ -454,13 +446,13 @@ public final class Pipeline<T extends @Nullable Object> {
     }
 
     /**
-     * Ends the retries with an unchecked failure (the classifier's, or a {@link ResultRejectedException}):
-     * the fallback's result if it handles it.
+     * Ends the retries with a failure: the call's own (unchecked, or the X that execute declares), the classifier's
+     * or a {@link ResultRejectedException}; the fallback's result if it handles it.
      */
     private T giveUp(Throwable failure, int attempts) {
         FallbackPolicy fallbackPolicy = this.fallback;
         if (fallbackPolicy == null || !fallbackPolicy.handles(failure)) {
-            throw Pipeline.<RuntimeException>sneaky(failure); // unchecked: thrown by a Classifier
+            throw Pipeline.<RuntimeException>sneaky(failure); // unchecked, or the X that execute declares
         }
         return fallback(failure, attempts);
     }
@@ -700,11 +692,7 @@ public final class Pipeline<T extends @Nullable Object> {
                     delay = retry.onFailure(++attempts, e, start, attemptStart, verdict);
                 }
                 if (delay < 0 || (attemptStart = retry.pause(delay, attempts, start)) == 0L) {
-                    FallbackPolicy fallbackPolicy = this.fallback;
-                    if (!fused || fallbackPolicy == null || !fallbackPolicy.handles(e)) {
-                        throw e;
-                    }
-                    return fallback(e, attempts);
+                    return orderedGiveUp(e, attempts, fused);
                 }
                 continue;
             }
@@ -741,7 +729,7 @@ public final class Pipeline<T extends @Nullable Object> {
     /** {@link #giveUp} for {@link #orderedRetry}: the fallback runs here only if the retry is outermost. */
     private T orderedGiveUp(Throwable failure, int attempts, boolean fused) {
         if (!fused) {
-            throw Pipeline.<RuntimeException>sneaky(failure); // unchecked: thrown by a Classifier, or a rejection
+            throw Pipeline.<RuntimeException>sneaky(failure); // unchecked, or the X that execute declares, or a rejection
         }
         return giveUp(failure, attempts);
     }

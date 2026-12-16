@@ -406,8 +406,7 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
     private long decide(int attempts, @Nullable Throwable failure, long start, long attemptStart, boolean retryable,
             Deadlines.@Nullable Expiry deadline) {
         if (!enabled) {
-            failed(attempts, failure, start, attemptStart);
-            return NO_RETRY;
+            return noRetry(attempts, failure, start, attemptStart);
         }
         // Same order of checks as without events; the reason is only worked out when someone listens.
         if (attempts >= maxAttempts || failure instanceof InterruptedException
@@ -416,8 +415,7 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
             if (gaveUp != null) {
                 publishGaveUp(attempts, failure);
             }
-            failed(attempts, failure, start, attemptStart);
-            return NO_RETRY;
+            return noRetry(attempts, failure, start, attemptStart);
         }
         long delay = withJitter(baseDelay(attempts));
         // Compared this way round because elapsed + delay can overflow when the delay is close to Long.MAX_VALUE.
@@ -426,22 +424,18 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
             if (sink != null) {
                 sink.publish(new RetryEvent.GaveUp(id, ticker.getAsLong(), attempts, RetryEvent.Reason.MAX_DURATION, failure));
             }
-            failed(attempts, failure, start, attemptStart);
-            return NO_RETRY;
+            return noRetry(attempts, failure, start, attemptStart);
         }
         // No time would be left for the next attempt once the delay has passed.
         if (deadline != null && delay >= deadline.remainingNanos()) {
-            failed(attempts, failure, start, attemptStart);
-            return deadlinePassed(attempts, failure);
+            return deadlinePassed(attempts, failure, start, attemptStart);
         }
         RetryBudget retryBudget = this.budget;
         if (retryBudget != null && !retryBudget.tryAcquire(ticker.getAsLong())) {
-            failed(attempts, failure, start, attemptStart);
-            return budgetExhausted(attempts, failure);
+            return budgetExhausted(attempts, failure, start, attemptStart);
         }
-        RetryCounters recorded = counters;
-        if (recorded != null) {
-            recorded.retried(attempts, failure, attemptStart, ticker);
+        if (counters != null) {
+            retried(attempts, failure, attemptStart);
         }
         EventSink<RetryEvent.Retrying> sink = retrying;
         if (sink != null) {
@@ -450,7 +444,19 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
         return delay;
     }
 
-    private long budgetExhausted(int attempts, @Nullable Throwable failure) {
+    /** Counts the failed call and its last attempt (see {@link #failed(int, Throwable, long, long)}): no retry. */
+    private long noRetry(int attempts, @Nullable Throwable failure, long start, long attemptStart) {
+        failed(attempts, failure, start, attemptStart);
+        return NO_RETRY;
+    }
+
+    /** Counts an attempt that is retried, for {@code recordAttempts}. */
+    private void retried(int attempts, @Nullable Throwable failure, long attemptStart) {
+        Objects.requireNonNull(counters).retried(attempts, failure, attemptStart, ticker);
+    }
+
+    private long budgetExhausted(int attempts, @Nullable Throwable failure, long start, long attemptStart) {
+        failed(attempts, failure, start, attemptStart);
         EventSink<RetryEvent.GaveUp> sink = gaveUp;
         if (sink != null) {
             sink.publish(new RetryEvent.GaveUp(id, ticker.getAsLong(), attempts, RetryEvent.Reason.BUDGET_EXHAUSTED, failure));
@@ -458,7 +464,8 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
         return NO_RETRY;
     }
 
-    private long deadlinePassed(int attempts, @Nullable Throwable failure) {
+    private long deadlinePassed(int attempts, @Nullable Throwable failure, long start, long attemptStart) {
+        failed(attempts, failure, start, attemptStart);
         EventSink<RetryEvent.GaveUp> sink = gaveUp;
         if (sink != null) {
             sink.publish(new RetryEvent.GaveUp(id, ticker.getAsLong(), attempts, RetryEvent.Reason.DEADLINE, failure));
@@ -513,6 +520,11 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
      * @since 1.4.0
      */
     public long pause(long delayNanos, int attempts, long start) {
+        // Small, as the 1.3 pause was, so that it inlines where the retry loop rarely waits
+        return delayNanos > 0 || counters != null ? waitForNextAttempt(delayNanos, attempts, start) : 1L;
+    }
+
+    private long waitForNextAttempt(long delayNanos, int attempts, long start) {
         if (delayNanos > 0) {
             try {
                 sleeper.sleep(delayNanos);
