@@ -271,8 +271,15 @@ class ResilienceProcessorTest {
                 .doesNotContain("circuitBreakerClassifier0")
                 .contains("this.retryClassifier1 = new demo.Client.Status();")
                 .contains("this.circuitBreakerClassifier1 = new demo.Client.Any();")
-                .contains("r4c$retry.onFailure(++r4c$attempts, r4c$e, r4c$start, r4c$verdict)")
-                .contains("r4c$retry.onFailedResult(++r4c$attempts, r4c$start)")
+                .contains("r4c$retry.onFailure(++r4c$attempts, r4c$e, r4c$start, r4c$attemptStart, r4c$verdict)")
+                .contains("r4c$retry.onFailedResult(++r4c$attempts, r4c$start, r4c$attemptStart)")
+                // each attempt's start, for recordAttempts: the call's start, then what pause returns (0: interrupted)
+                .contains("long r4c$attemptStart = r4c$start;")
+                .contains("if (r4c$delay < 0 || (r4c$attemptStart = r4c$retry.pause(r4c$delay, r4c$attempts, r4c$start))"
+                        + " == 0L) {")
+                .contains("if (r4c$wait < 0 || (r4c$attemptStart = r4c$retry.pause(r4c$wait, r4c$attempts, r4c$start))"
+                        + " == 0L) {")
+                .contains("r4c$retry.onSuccess(r4c$attempts, r4c$start, r4c$attemptStart);")
                 .contains("r4c$cb.onFailure(r4c$token, r4c$started, r4c$e, r4c$verdict);")
                 .contains("r4c$cb.onResult(r4c$token, r4c$started, r4c$verdict);")
                 // a classifier exception goes to the fallback, counted as one more attempt
@@ -293,7 +300,7 @@ class ResilienceProcessorTest {
                                         try {
                                             throw r4c$w.failure();
                                         } catch (java.lang.Throwable r4c$c) {
-                                            r4c$retry.onClassifierFailure(r4c$attempts + 1, r4c$c, r4c$start);
+                                            r4c$retry.onClassifierFailure(r4c$attempts + 1, r4c$c, r4c$start, r4c$attemptStart);
                                             if (!this.fallback8.handles(r4c$c)) {
                         """)
                 .contains("""

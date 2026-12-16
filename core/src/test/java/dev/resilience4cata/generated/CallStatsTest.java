@@ -170,6 +170,7 @@ class CallStatsTest {
     /** The loop that generated code of level 3 runs: {@code failures} attempts fail, then one succeeds. */
     private String run(RetryPolicy retry, int failures, long millisPerAttempt) throws IOException {
         long start = retry.start();
+        long attemptStart = start;
         int attempts = 0;
         while (true) {
             try {
@@ -177,11 +178,11 @@ class CallStatsTest {
                 if (attempts < failures) {
                     throw new IOException("attempt " + (attempts + 1));
                 }
-                retry.onSuccess(attempts, start);
+                retry.onSuccess(attempts, start, attemptStart);
                 return "ok";
             } catch (IOException e) {
-                long delay = retry.onFailure(++attempts, e, start);
-                if (delay < 0 || !retry.pause(delay, attempts, start)) {
+                long delay = retry.onFailure(++attempts, e, start, attemptStart);
+                if (delay < 0 || (attemptStart = retry.pause(delay, attempts, start)) == 0L) {
                     throw e;
                 }
             }
@@ -226,7 +227,7 @@ class CallStatsTest {
         assertThat(retry.onFailedResult(2, start)).as("no retries left").isEqualTo(RetryPolicy.NO_RETRY);
 
         long second = retry.start();
-        retry.onClassifierFailure(1, new IllegalStateException("classifier"), second);
+        retry.onClassifierFailure(1, new IllegalStateException("classifier"), second, second);
 
         assertCounted(retry.callStats(), "failure_with_retry", 1, 110 * MS);
         assertCounted(retry.callStats(), "failure_without_retry", 1, 0);
@@ -242,7 +243,7 @@ class CallStatsTest {
             long start = retry.start();
             long delay = retry.onFailure(1, new IOException("down"), start);
 
-            assertThat(retry.pause(delay, 1, start)).isFalse();
+            assertThat(retry.pause(delay, 1, start)).as("interrupted").isZero();
             assertThat(retry.callStats().count("failure_without_retry")).isOne();
         } finally {
             Thread.interrupted();

@@ -73,6 +73,7 @@ retries[].config.maxAttempts number
 retries[].config.maxDelay string
 retries[].config.maxDuration string
 retries[].config.multiplier number
+retries[].config.recordAttempts boolean
 retries[].config.recordCalls boolean
 retries[].config.recordLatency boolean
 retries[].config.retryOn array

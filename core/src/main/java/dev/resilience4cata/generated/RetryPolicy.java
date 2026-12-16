@@ -24,13 +24,18 @@ import org.jspecify.annotations.Nullable;
  *
  * <pre>{@code
  * long start = retry.start();
+ * long attemptStart = start;
  * int attempts = 0;
  * while (true) {
  *     try {
- *         return delegate.call();
+ *         T value = delegate.call();
+ *         if (start != 0L) {
+ *             retry.onSuccess(attempts, start, attemptStart);
+ *         }
+ *         return value;
  *     } catch (Throwable e) {
- *         long delay = retry.onFailure(++attempts, e, start);
- *         if (delay < 0 || !retry.pause(delay)) throw e;
+ *         long delay = retry.onFailure(++attempts, e, start, attemptStart);
+ *         if (delay < 0 || (attemptStart = retry.pause(delay, attempts, start)) == 0L) throw e;
  *     }
  * }
  * }</pre>
@@ -74,8 +79,11 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
     private final PolicyEnvironment environment;
     private final @Nullable EventSink<RetryEvent.Retrying> retrying;
     private final @Nullable EventSink<RetryEvent.GaveUp> gaveUp;
-    /** {@code null} unless {@code recordCalls} or {@code recordLatency} is on. */
-    private final @Nullable CallCounters calls;
+    /**
+     * {@code null} unless {@code recordCalls}, {@code recordLatency} or {@code recordAttempts} is on: one field, so
+     * that a retry that records nothing checks one {@code null} per call, as before attempts were counted.
+     */
+    private final @Nullable RetryCounters counters;
 
     /**
      * Creates a policy from a resolved configuration, with the production environment.
@@ -110,9 +118,10 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
         this.jitter = config.jitter();
         this.maxDurationNanos = config.maxDuration().toNanos();
         this.budget = config.enabled() && config.hasBudget() ? new RetryBudget(config, environment.ticker.getAsLong()) : null;
-        this.calls = CallCounters.of(config.recordCalls(), config.recordLatency(), CallCounters.RETRY);
-        this.startsSlow = maxDurationNanos > 0 || budget != null || calls != null;
-        this.idleStart = idleStart(maxDurationNanos > 0 || config.recordLatency(), calls != null);
+        this.counters = RetryCounters.of(config.recordCalls(), config.recordLatency(), config.recordAttempts(),
+                config.maxAttempts());
+        this.startsSlow = maxDurationNanos > 0 || budget != null || counters != null;
+        this.idleStart = idleStart(maxDurationNanos > 0 || config.recordLatency(), counters != null);
         this.verdicts = new Classification(config.retryOn(), config.abortOn());
         this.ticker = environment.ticker;
         this.sleeper = environment.sleeper;
@@ -139,16 +148,24 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
 
     @Override
     public dev.resilience4cata.@Nullable CallStats callStats() {
-        return calls;
+        RetryCounters recorded = counters;
+        return recorded != null ? recorded.calls : null;
+    }
+
+    @Override
+    public dev.resilience4cata.@Nullable AttemptStats attemptStats() {
+        RetryCounters recorded = counters;
+        return recorded != null ? recorded.attempts : null;
     }
 
     /**
      * Called once before the first attempt. Counts the call in the retry budget, if there is one.
      *
      * @return a start timestamp to pass to {@link #onFailure} and {@link #onSuccess}; reads the clock only if
-     *     {@code maxDuration} or {@code recordLatency} is set. Never {@code 0} while calls are counted (a clock that
-     *     reads exactly {@code 0} gives {@code 1}), so that generated code calls {@link #onSuccess} only when the
-     *     value is not {@code 0}: a register test, with no field read, when nothing is counted
+     *     {@code maxDuration} or {@code recordLatency} is set. Never {@code 0} while calls or attempts are counted (a
+     *     clock that reads exactly {@code 0} gives {@code 1}), so that generated code calls {@link #onSuccess} only
+     *     when the value is not {@code 0}: a register test, with no field read, when nothing is counted. It is also
+     *     the start of the first attempt
      */
     public long start() {
         return startsSlow ? startSlow() : 0L;
@@ -172,35 +189,41 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
 
     private long clockStart() {
         long now = ticker.getAsLong();
-        return now == 0L && calls != null ? 1L : now; // never 0 while calls are counted
+        return now == 0L && counters != null ? 1L : now; // never 0 while calls or attempts are counted
     }
 
     /**
      * Called when an attempt succeeded (or its result was accepted) and the call returns it. Counts the call for
-     * {@code recordCalls}; does nothing when that is off. Generated code of level 3 and later calls it when
+     * {@code recordCalls} and the attempt for {@code recordAttempts}, with one clock read for both under
+     * {@code recordLatency}; does nothing when they are off. Generated code of level 3 and later calls it when
      * {@code start} is not {@code 0}; older generated code does not, so its successes are not counted.
      *
      * @param attempts attempts that failed before this one: {@code 0} when the first attempt succeeded
      * @param start the value returned by {@link #start()}
+     * @param attemptStart when this attempt started: {@code start} for the first one, then the value returned by
+     *     {@link #pause(long, int, long)}
      * @since 1.4.0
      */
-    public void onSuccess(int attempts, long start) {
-        if (calls != null) {
-            count(attempts == 0 ? CallCounters.RETRY_SUCCESS : CallCounters.RETRY_SUCCESS + 1, start);
+    public void onSuccess(int attempts, long start, long attemptStart) {
+        RetryCounters recorded = counters;
+        if (recorded != null) {
+            recorded.succeeded(attempts, start, attemptStart, ticker);
         }
     }
 
-    /** Counts a call that ended with a failure after {@code attempts} attempts, for {@code recordCalls}. */
+    /** Counts a call that ended with a failure after {@code attempts} attempts, for {@code recordCalls}; no attempt. */
     private void failed(int attempts, long start) {
-        if (calls != null) {
-            count(attempts <= 1 ? CallCounters.RETRY_FAILURE : CallCounters.RETRY_FAILURE + 1, start);
-        }
+        failed(attempts, null, start, 0L);
     }
 
-    private void count(int outcome, long start) {
-        CallCounters counters = calls;
-        if (counters != null) {
-            counters.record(outcome, start, ticker);
+    /**
+     * Counts a call that ended with a failure after {@code attempts} attempts, for {@code recordCalls}, and its last
+     * attempt for {@code recordAttempts} unless {@code attemptStart} is {@code 0}.
+     */
+    private void failed(int attempts, @Nullable Throwable failure, long start, long attemptStart) {
+        RetryCounters recorded = counters;
+        if (recorded != null) {
+            recorded.failed(attempts, failure, start, attemptStart, ticker);
         }
     }
 
@@ -212,7 +235,8 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
     }
 
     /**
-     * Decides whether to retry after a failure.
+     * Decides whether to retry after a failure. Called by code generated before 1.4.0, which does not pass the
+     * attempt's start: the attempt is not counted for {@code recordAttempts}.
      *
      * @param attempts attempts made so far, including the one that just failed
      * @param failure the exception thrown by the attempt
@@ -220,12 +244,32 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
      * @return the delay in nanoseconds before the next attempt, or {@link #NO_RETRY}
      */
     public long onFailure(int attempts, Throwable failure, long start) {
-        return onFailure(attempts, failure, start, Deadlines.current());
+        return onFailure(attempts, failure, start, 0L, Deadlines.current());
     }
 
-    /** {@link #onFailure(int, Throwable, long)} with the call's deadline: for asynchronous calls, off the caller's thread. */
-    long onFailure(int attempts, Throwable failure, long start, Deadlines.@Nullable Expiry deadline) {
-        return decide(attempts, failure, start, verdicts.get(failure.getClass()) == Verdict.RETRY, deadline);
+    /**
+     * Decides whether to retry after a failure, and counts the attempt for {@code recordAttempts}: {@code rejected}
+     * when it threw a {@link dev.resilience4cata.CallRejectedException}, {@code failure} otherwise.
+     *
+     * @param attempts attempts made so far, including the one that just failed
+     * @param failure the exception thrown by the attempt
+     * @param start the value returned by {@link #start()}
+     * @param attemptStart when the attempt started: {@code start} for the first one, then the value returned by
+     *     {@link #pause(long, int, long)}
+     * @return the delay in nanoseconds before the next attempt, or {@link #NO_RETRY}
+     * @since 1.4.0
+     */
+    public long onFailure(int attempts, Throwable failure, long start, long attemptStart) {
+        return onFailure(attempts, failure, start, attemptStart, Deadlines.current());
+    }
+
+    /**
+     * {@link #onFailure(int, Throwable, long, long)} with the call's deadline: for asynchronous calls, off the caller's
+     * thread. {@code attemptStart} is {@code 0} for the public method of code generated before 1.4.0, which counts no
+     * attempt: attempts are recorded only where the caller passes their start, never where the old path ends up.
+     */
+    long onFailure(int attempts, Throwable failure, long start, long attemptStart, Deadlines.@Nullable Expiry deadline) {
+        return decide(attempts, failure, start, attemptStart, verdicts.get(failure.getClass()) == Verdict.RETRY, deadline);
     }
 
     /**
@@ -241,14 +285,31 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
      * @return the delay in nanoseconds before the next attempt, or {@link #NO_RETRY}
      */
     public long onFailure(int attempts, Throwable failure, long start, Classifier.Outcome outcome) {
-        return onFailure(attempts, failure, start, outcome, Deadlines.current());
+        return onFailure(attempts, failure, start, 0L, outcome, Deadlines.current());
     }
 
-    /** As {@link #onFailure(int, Throwable, long, Classifier.Outcome)}, with the call's deadline. */
-    long onFailure(int attempts, Throwable failure, long start, Classifier.Outcome outcome,
+    /**
+     * As {@link #onFailure(int, Throwable, long, Classifier.Outcome)}, and counts the attempt for
+     * {@code recordAttempts}, as {@link #onFailure(int, Throwable, long, long)} does.
+     *
+     * @param attempts attempts made so far, including the one that just failed
+     * @param failure the exception thrown by the attempt
+     * @param start the value returned by {@link #start()}
+     * @param attemptStart when the attempt started: {@code start} for the first one, then the value returned by
+     *     {@link #pause(long, int, long)}
+     * @param outcome what the method's classifier returned for {@code failure}
+     * @return the delay in nanoseconds before the next attempt, or {@link #NO_RETRY}
+     * @since 1.4.0
+     */
+    public long onFailure(int attempts, Throwable failure, long start, long attemptStart, Classifier.Outcome outcome) {
+        return onFailure(attempts, failure, start, attemptStart, outcome, Deadlines.current());
+    }
+
+    /** As {@link #onFailure(int, Throwable, long, long, Classifier.Outcome)}, with the call's deadline. */
+    long onFailure(int attempts, Throwable failure, long start, long attemptStart, Classifier.Outcome outcome,
             Deadlines.@Nullable Expiry deadline) {
         // With a classifier only abortOn counts: its verdict replaces retryOn. decide adds the open-breaker abort.
-        return decide(attempts, failure, start,
+        return decide(attempts, failure, start, attemptStart,
                 outcome == Classifier.Outcome.FAILURE && verdicts.get(failure.getClass()) != Verdict.ABORT, deadline);
     }
 
@@ -262,12 +323,26 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
      * @return the delay in nanoseconds before the next attempt, or {@link #NO_RETRY}
      */
     public long onFailedResult(int attempts, long start) {
-        return onFailedResult(attempts, start, Deadlines.current());
+        return onFailedResult(attempts, start, 0L, Deadlines.current());
     }
 
-    /** As {@link #onFailedResult(int, long)}, with the call's deadline. */
-    long onFailedResult(int attempts, long start, Deadlines.@Nullable Expiry deadline) {
-        return decide(attempts, null, start, true, deadline);
+    /**
+     * As {@link #onFailedResult(int, long)}, and counts the attempt as a {@code failure} for {@code recordAttempts}.
+     *
+     * @param attempts attempts made so far, including the one whose result was rejected
+     * @param start the value returned by {@link #start()}
+     * @param attemptStart when the attempt started: {@code start} for the first one, then the value returned by
+     *     {@link #pause(long, int, long)}
+     * @return the delay in nanoseconds before the next attempt, or {@link #NO_RETRY}
+     * @since 1.4.0
+     */
+    public long onFailedResult(int attempts, long start, long attemptStart) {
+        return onFailedResult(attempts, start, attemptStart, Deadlines.current());
+    }
+
+    /** As {@link #onFailedResult(int, long, long)}, with the call's deadline. */
+    long onFailedResult(int attempts, long start, long attemptStart, Deadlines.@Nullable Expiry deadline) {
+        return decide(attempts, null, start, attemptStart, true, deadline);
     }
 
     /**
@@ -279,24 +354,27 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
      * @param failure what the classifier threw
      */
     public void onClassifierFailure(int attempts, Throwable failure) {
-        onClassifierFailure(attempts, failure, 0L, false);
+        onClassifierFailure(attempts, failure, 0L, 0L, false);
     }
 
     /**
-     * Same as {@link #onClassifierFailure(int, Throwable)}, and counts the call as failed for {@code recordCalls}.
+     * Same as {@link #onClassifierFailure(int, Throwable)}, and counts the call as failed for {@code recordCalls}, and
+     * the attempt being classified as a {@code failure} for {@code recordAttempts}.
      *
      * @param attempts attempts made so far, including the one being classified
      * @param failure what the classifier threw
      * @param start the value returned by {@link #start()}
+     * @param attemptStart when the attempt being classified started: {@code start} for the first one, then the value
+     *     returned by {@link #pause(long, int, long)}
      * @since 1.4.0
      */
-    public void onClassifierFailure(int attempts, Throwable failure, long start) {
-        onClassifierFailure(attempts, failure, start, true);
+    public void onClassifierFailure(int attempts, Throwable failure, long start, long attemptStart) {
+        onClassifierFailure(attempts, failure, start, attemptStart, true);
     }
 
-    private void onClassifierFailure(int attempts, Throwable failure, long start, boolean counted) {
+    private void onClassifierFailure(int attempts, Throwable failure, long start, long attemptStart, boolean counted) {
         if (counted) {
-            failed(attempts, start);
+            failed(attempts, null, start, attemptStart); // the classifier's failure is the attempt's: never rejected
         }
         EventSink<RetryEvent.GaveUp> sink = gaveUp;
         if (sink != null && enabled) {
@@ -325,10 +403,10 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
      * so a user's {@code abortOn} cannot drop it. The retry budget is asked last, so that only a retry
      * that is about to happen takes from it.
      */
-    private long decide(int attempts, @Nullable Throwable failure, long start, boolean retryable,
+    private long decide(int attempts, @Nullable Throwable failure, long start, long attemptStart, boolean retryable,
             Deadlines.@Nullable Expiry deadline) {
         if (!enabled) {
-            failed(attempts, start);
+            failed(attempts, failure, start, attemptStart);
             return NO_RETRY;
         }
         // Same order of checks as without events; the reason is only worked out when someone listens.
@@ -338,7 +416,7 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
             if (gaveUp != null) {
                 publishGaveUp(attempts, failure);
             }
-            failed(attempts, start);
+            failed(attempts, failure, start, attemptStart);
             return NO_RETRY;
         }
         long delay = withJitter(baseDelay(attempts));
@@ -348,18 +426,22 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
             if (sink != null) {
                 sink.publish(new RetryEvent.GaveUp(id, ticker.getAsLong(), attempts, RetryEvent.Reason.MAX_DURATION, failure));
             }
-            failed(attempts, start);
+            failed(attempts, failure, start, attemptStart);
             return NO_RETRY;
         }
         // No time would be left for the next attempt once the delay has passed.
         if (deadline != null && delay >= deadline.remainingNanos()) {
-            failed(attempts, start);
+            failed(attempts, failure, start, attemptStart);
             return deadlinePassed(attempts, failure);
         }
         RetryBudget retryBudget = this.budget;
         if (retryBudget != null && !retryBudget.tryAcquire(ticker.getAsLong())) {
-            failed(attempts, start);
+            failed(attempts, failure, start, attemptStart);
             return budgetExhausted(attempts, failure);
+        }
+        RetryCounters recorded = counters;
+        if (recorded != null) {
+            recorded.retried(attempts, failure, attemptStart, ticker);
         }
         EventSink<RetryEvent.Retrying> sink = retrying;
         if (sink != null) {
@@ -404,25 +486,6 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
      *     caller must stop retrying
      */
     public boolean pause(long delayNanos) {
-        return pause(delayNanos, 0, 0L, false);
-    }
-
-    /**
-     * Same as {@link #pause(long)}; when the wait is interrupted, which ends the call, counts the call as failed
-     * for {@code recordCalls}.
-     *
-     * @param delayNanos the value returned by {@link #onFailure}
-     * @param attempts attempts made so far
-     * @param start the value returned by {@link #start()}
-     * @return {@code false} if the thread was interrupted; the interrupt flag is then set again and the
-     *     caller must stop retrying
-     * @since 1.4.0
-     */
-    public boolean pause(long delayNanos, int attempts, long start) {
-        return pause(delayNanos, attempts, start, true);
-    }
-
-    private boolean pause(long delayNanos, int attempts, long start, boolean counted) {
         if (delayNanos <= 0) {
             return true;
         }
@@ -431,11 +494,41 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
             return true;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            if (counted) {
-                failed(attempts, start);
-            }
             return false;
         }
+    }
+
+    /**
+     * Same as {@link #pause(long)}, and returns when the next attempt starts. When the wait is interrupted, which ends
+     * the call, counts the call as failed for {@code recordCalls} (its last attempt was counted by
+     * {@link #onFailure}).
+     *
+     * @param delayNanos the value returned by {@link #onFailure}
+     * @param attempts attempts made so far
+     * @param start the value returned by {@link #start()}
+     * @return {@code 0} if the thread was interrupted: the interrupt flag is then set again and the caller must stop
+     *     retrying. Otherwise the start of the next attempt, to pass to {@link #onSuccess} and {@link #onFailure}: the
+     *     clock, read after the wait, for {@code recordAttempts} with {@code recordLatency} (never {@code 0}, as
+     *     {@link #start()}); {@code 1} otherwise, with no clock read
+     * @since 1.4.0
+     */
+    public long pause(long delayNanos, int attempts, long start) {
+        if (delayNanos > 0) {
+            try {
+                sleeper.sleep(delayNanos);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                failed(attempts, start);
+                return 0L;
+            }
+        }
+        return nextAttemptStart();
+    }
+
+    /** The start of an attempt after the first: the clock only when attempts are timed, {@code 1} otherwise. */
+    private long nextAttemptStart() {
+        RetryCounters recorded = counters;
+        return recorded != null && recorded.timesAttempts ? clockStart() : 1L;
     }
 
     long baseDelay(int attempts) {
@@ -589,17 +682,25 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
         @Nullable Object context = environment.captureWithoutDeadline();
         CompletionStage<T> stage = AsyncSupport.call(call);
         if (classifier == null && AsyncSupport.succeeded(stage)) {
-            onSuccess(0, start);
+            onSuccess(0, start, start);
             return AsyncSupport.copy(stage);
         }
         LinkedFuture<T> result = new LinkedFuture<>();
-        new AsyncAttempts<>(this, call, classifier, throwOnExhaustedResult, fallback, recovery, result, start, context)
-                .first(stage);
+        RetryCounters recorded = counters;
+        AsyncAttempts<T> attempts = recorded != null && recorded.timesAttempts
+                ? new TimedAsyncAttempts<>(this, call, classifier, throwOnExhaustedResult, fallback, recovery, result,
+                        start, context)
+                : new AsyncAttempts<>(this, call, classifier, throwOnExhaustedResult, fallback, recovery, result, start,
+                        context);
+        attempts.first(stage);
         return result;
     }
 
-    /** The state of one asynchronous call across its attempts. Each attempt completes before the next starts. */
-    private static final class AsyncAttempts<T> implements Runnable, BiConsumer<T, Throwable>, CallContext.Bound {
+    /**
+     * The state of one asynchronous call across its attempts. Each attempt completes before the next starts. Its size
+     * does not depend on {@code recordAttempts}: only {@link TimedAsyncAttempts} keeps each attempt's start.
+     */
+    private static class AsyncAttempts<T> implements Runnable, BiConsumer<T, Throwable>, CallContext.Bound {
         private final RetryPolicy policy;
         private final AsyncCall<T> call;
         private final @Nullable Classifier<? super T> classifier;
@@ -661,7 +762,18 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
             result.replace(failedAttempt, policy.environment.later(delay, context, this));
         }
 
-        /** The next attempt cannot have its context: the call ends with the failure, and no attempt starts. */
+        /**
+         * When the attempt in flight started, for {@code recordAttempts}: never {@code 0} while attempts are counted.
+         * Untimed, any value but {@code 0} will do, and {@code start} is one then.
+         */
+        long attemptStart() {
+            return start;
+        }
+
+        /**
+         * The next attempt cannot have its context: the call ends with the failure, and no attempt starts, so none is
+         * counted.
+         */
         @Override
         public void contextFailed(Throwable failure) {
             policy.failed(attempts, start);
@@ -675,7 +787,7 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
         public void accept(@Nullable T value, @Nullable Throwable failure) {
             Classifier<? super T> resultClassifier = this.classifier;
             if (failure == null && resultClassifier == null) {
-                if (policy.calls != null) {
+                if (policy.counters != null) {
                     completeCounted(value);
                     return;
                 }
@@ -696,7 +808,7 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
             }
             long delay;
             if (resultClassifier == null) {
-                delay = policy.onFailure(++attempts, cause, start, CallContext.deadline(context));
+                delay = policy.onFailure(++attempts, cause, start, attemptStart(), CallContext.deadline(context));
             } else {
                 Classifier.Outcome outcome;
                 try {
@@ -705,7 +817,7 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
                     classifierFailed(classifierFailure);
                     return;
                 }
-                delay = policy.onFailure(++attempts, cause, start, outcome, CallContext.deadline(context));
+                delay = policy.onFailure(++attempts, cause, start, attemptStart(), outcome, CallContext.deadline(context));
             }
             if (delay >= 0) {
                 retryAfter(delay);
@@ -728,7 +840,7 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
                 return;
             }
             long delay = outcome == Classifier.Outcome.FAILURE
-                    ? policy.onFailedResult(++attempts, start, CallContext.deadline(context)) : NO_RETRY;
+                    ? policy.onFailedResult(++attempts, start, attemptStart(), CallContext.deadline(context)) : NO_RETRY;
             if (delay >= 0) {
                 retryAfter(delay);
             } else if (outcome == Classifier.Outcome.FAILURE && throwOnExhaustedResult) {
@@ -741,20 +853,20 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
         }
 
         /**
-         * Counts the call, for {@code recordCalls}, and completes with an accepted value; out of the per-attempt path.
-         * Counted first, as the failures are, so that whoever sees the result sees it counted. A result already
-         * cancelled is not counted.
+         * Counts the call and its last attempt, for {@code recordCalls} and {@code recordAttempts}, and completes with
+         * an accepted value; out of the per-attempt path. Counted first, as the failures are, so that whoever sees the
+         * result sees it counted. A result already cancelled is not counted.
          */
         private void completeCounted(@Nullable T value) {
             if (!result.isDone()) {
-                policy.onSuccess(attempts, start);
+                policy.onSuccess(attempts, start, attemptStart());
             }
             result.complete(value);
         }
 
         /** The classifier (this retry's, or the breaker's inside it) threw: the retries end with its exception. */
         private void classifierFailed(Throwable classifierFailure) {
-            policy.onClassifierFailure(++attempts, classifierFailure, start);
+            policy.onClassifierFailure(++attempts, classifierFailure, start, attemptStart());
             giveUp(classifierFailure, attempts);
         }
 
@@ -764,6 +876,36 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
             } else {
                 result.fail(cause);
             }
+        }
+    }
+
+    /**
+     * {@link AsyncAttempts} for {@code recordAttempts} with {@code recordLatency}: keeps when the attempt in flight
+     * started, so that the field costs nothing when attempts are not timed.
+     */
+    private static final class TimedAsyncAttempts<T> extends AsyncAttempts<T> {
+        /** Written before each attempt starts, read by its callback, which the attempt's completion orders after it. */
+        private long attemptStart;
+
+        // java:S107: as AsyncAttempts.
+        @SuppressWarnings("java:S107")
+        TimedAsyncAttempts(RetryPolicy policy, AsyncCall<T> call, @Nullable Classifier<? super T> classifier,
+                boolean throwOnExhaustedResult, @Nullable FallbackPolicy fallback, @Nullable Recovery<T> recovery,
+                LinkedFuture<T> result, long start, @Nullable Object context) {
+            super(policy, call, classifier, throwOnExhaustedResult, fallback, recovery, result, start, context);
+            this.attemptStart = start;
+        }
+
+        @Override
+        long attemptStart() {
+            return attemptStart;
+        }
+
+        /** Reads the clock when a later attempt starts, after the backoff. */
+        @Override
+        public void run() {
+            attemptStart = super.policy.clockStart();
+            super.run();
         }
     }
 }

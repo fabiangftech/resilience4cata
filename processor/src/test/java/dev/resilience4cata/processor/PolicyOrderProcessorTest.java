@@ -53,6 +53,7 @@ class PolicyOrderProcessorTest {
                 .doesNotContain("r4c$retry.start()");
         assertThat(source).contains("private java.lang.String r4c$retry0(java.lang.String p0)")
                 .contains("r4c$value = this.r4c$circuitBreaker0(p0);")
+                .contains("r4c$retry.onFailure(++r4c$attempts, r4c$e, r4c$start, r4c$attemptStart);")
                 .doesNotContain("r4c$timeout0(");
     }
 

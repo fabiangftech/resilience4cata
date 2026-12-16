@@ -20,13 +20,16 @@ import org.junit.jupiter.api.Test;
 
 /**
  * R2-METRICS-1: an operation fails twice and succeeds on its third attempt, and the metrics show one logical call,
- * three attempts and a success. The attempts are read as {@code 1 + r4c.retry.retries}, and again from the breaker
- * inside the retry, which records every attempt: there is no attempt metric of its own yet (R2-METRICS-2).
+ * three attempts and a success. Since R2-METRICS-2 the three attempts are read directly, with {@code recordAttempts},
+ * from {@code r4c.retry.attempts}: attempt 1 and 2 failed, attempt 3 succeeded, with no formula. The other reads
+ * ({@code 1 + r4c.retry.retries}, and the breaker inside the retry, which records every attempt) are kept unchanged,
+ * which shows that the attempt metric changes no other metric.
  */
 class RetryAcceptanceTest {
 
     private static final AttributeKey<String> NAME = AttributeKey.stringKey("name");
     private static final AttributeKey<String> OUTCOME = AttributeKey.stringKey("outcome");
+    private static final AttributeKey<String> ATTEMPT = AttributeKey.stringKey("attempt");
 
     private final InMemoryMetricReader reader = InMemoryMetricReader.create();
     private final SdkMeterProvider provider = SdkMeterProvider.builder().registerMetricReader(reader).build();
@@ -44,7 +47,7 @@ class RetryAcceptanceTest {
     void twoFailuresThenASuccessAreOneCallThreeAttemptsAndASuccess() throws Exception {
         metrics.bindTo(registry);
         Pipeline<String> pipeline = Pipeline.builder(registry, "quotes", String.class)
-                .retry(r -> r.maxAttempts(3).delay(Duration.ofMillis(100)).recordCalls(true))
+                .retry(r -> r.maxAttempts(3).delay(Duration.ofMillis(100)).recordCalls(true).recordAttempts(true))
                 .circuitBreaker(cb -> cb.recordCalls(true))
                 .build();
         int[] attempts = {0};
@@ -71,6 +74,17 @@ class RetryAcceptanceTest {
         // the breaker inside the retry sees each attempt: two failures, then the success
         assertThat(sum(collected, "r4c.circuitbreaker.calls", outcome("failure"))).isEqualTo(2);
         assertThat(sum(collected, "r4c.circuitbreaker.calls", outcome("success"))).isEqualTo(1);
+        // the attempts themselves, by number: read directly
+        assertThat(sum(collected, "r4c.retry.attempts", attempt("1", "failure"))).isEqualTo(1);
+        assertThat(sum(collected, "r4c.retry.attempts", attempt("2", "failure"))).isEqualTo(1);
+        assertThat(sum(collected, "r4c.retry.attempts", attempt("3", "success"))).isEqualTo(1);
+        assertThat(collected.stream().filter(m -> m.getName().equals("r4c.retry.attempts"))
+                .flatMap(m -> m.getLongSumData().getPoints().stream()).mapToLong(LongPointData::getValue).sum())
+                .as("nothing else").isEqualTo(3);
+    }
+
+    private static Attributes attempt(String attempt, String outcome) {
+        return Attributes.of(NAME, "quotes", ATTEMPT, attempt, OUTCOME, outcome);
     }
 
     private static Attributes outcome(String outcome) {

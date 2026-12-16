@@ -73,6 +73,22 @@ final class CallCounters implements CallStats {
         }
     }
 
+    /**
+     * As {@link #record(int, long, LongSupplier)}, with the end already read: the retry shares one clock read between
+     * the call and its last attempt.
+     *
+     * @param outcome the index in {@link #outcomes()}
+     * @param start when the call started; ignored without {@code recordLatency}
+     * @param now when it ended, on the same clock; ignored without {@code recordLatency}
+     */
+    void recordAt(int outcome, long start, long now) {
+        counts[outcome].increment();
+        LongAdder[] durations = nanos;
+        if (durations != null) {
+            durations[outcome].add(Math.max(now - start, 0L));
+        }
+    }
+
     @Override
     public List<String> outcomes() {
         return outcomes;

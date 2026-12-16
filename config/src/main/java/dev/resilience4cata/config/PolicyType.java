@@ -56,7 +56,8 @@ final class PolicyType<B, C> {
                     Attribute.integer("budgetMinRetriesPerSecond", RetryConfig.Builder::budgetMinRetriesPerSecond),
                     Attribute.duration("budgetWindow", RetryConfig.Builder::budgetWindow),
                     Attribute.bool("recordCalls", RetryConfig.Builder::recordCalls),
-                    Attribute.bool("recordLatency", RetryConfig.Builder::recordLatency)));
+                    Attribute.bool("recordLatency", RetryConfig.Builder::recordLatency),
+                    Attribute.bool("recordAttempts", RetryConfig.Builder::recordAttempts)));
 
     static final PolicyType<HedgeConfig.Builder, HedgeConfig> HEDGE = new PolicyType<>("hedge",
             HedgeConfig.DEFAULTS, HedgeConfig::toBuilder, HedgeConfig.Builder::build,

@@ -3,6 +3,7 @@ package dev.resilience4cata.examples;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.resilience4cata.BulkheadFullException;
 import dev.resilience4cata.CircuitBreakerHandle;
 import dev.resilience4cata.Pipeline;
 import dev.resilience4cata.ResilienceRegistry;
@@ -58,7 +59,7 @@ public class MetricsParityTest {
             fromOpenTelemetry.put(metric.getName(), metric.getDescription());
         }
 
-        assertThat(fromMicrometer).as("every metric of the specification").hasSize(26);
+        assertThat(fromMicrometer).as("every metric of the specification").hasSize(28);
         assertThat(fromOpenTelemetry).isEqualTo(fromMicrometer);
         provider.close();
     }
@@ -197,6 +198,19 @@ public class MetricsParityTest {
                 .retry(r -> r.maxAttempts(2).delay(Duration.ZERO)).circuitBreaker()
                 .timeout(t -> t.timeout(Duration.ofSeconds(1))).build();
         counted.execute(() -> "a");
+
+        // Attempts by number and outcome, and their durations: recordAttempts and recordLatency on a retry
+        // (withCallMetrics). A Pipeline, whose retry runs in the core, so that the attempts are recorded whatever
+        // processor generated the examples (the generated-code check runs this with code from the last release).
+        Pipeline<String> attempted = Pipeline.builder(registry, ATTEMPT_METRICS, String.class)
+                .retry(r -> r.maxAttempts(4).delay(Duration.ZERO)).build();
+        int[] attempt = {0};
+        attempted.execute(() -> switch (++attempt[0]) {
+            case 1 -> throw new IOException("down"); // attempt 1: failure
+            case 2 -> throw new BulkheadFullException(ATTEMPT_METRICS); // attempt 2: rejected
+            case 3 -> throw new IOException("down again"); // attempt 3: failure
+            default -> "fourth"; // attempt 4+: success
+        });
     }
 
     private static void failOnce(Pipeline<String> pipeline) {
@@ -208,16 +222,22 @@ public class MetricsParityTest {
     /** The pipeline id whose retry, breaker and timeout record their calls, set by {@link #withCallMetrics}. */
     public static final String CALL_METRICS = "accounts";
 
+    /** The pipeline id whose retry records its attempts, with their durations, set by {@link #withCallMetrics}. */
+    public static final String ATTEMPT_METRICS = "attempted";
+
     /**
-     * Turns on {@code recordLatency} for the {@value #CALL_METRICS} instances, through configuration keys rather
-     * than the builders' {@code recordLatency(true)}: these test sources also compile against the last release (the
-     * generated-code check), whose builders do not have it.
+     * Turns on {@code recordLatency} for the {@value #CALL_METRICS} instances, and {@code recordAttempts} with
+     * {@code recordLatency} for the {@value #ATTEMPT_METRICS} retry, through configuration keys rather than the
+     * builders' {@code recordLatency(true)}: these test sources also compile against the last release (the
+     * generated-code check), whose builders do not have them.
      */
     public static ResilienceRegistry.Builder withCallMetrics(ResilienceRegistry.Builder registry) {
         Properties keys = new Properties();
         for (String policy : List.of("retry", "circuitBreaker", "timeout")) {
             keys.setProperty("instances." + CALL_METRICS + "." + policy + ".recordLatency", "true");
         }
+        keys.setProperty("instances." + ATTEMPT_METRICS + ".retry.recordAttempts", "true");
+        keys.setProperty("instances." + ATTEMPT_METRICS + ".retry.recordLatency", "true");
         return ResilienceConfig.builder().properties("call metrics", keys).build().applyTo(registry);
     }
 }
