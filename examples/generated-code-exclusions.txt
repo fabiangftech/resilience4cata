@@ -26,3 +26,5 @@ dev/resilience4cata/examples/ConfiguredTotalTest.java
 dev/resilience4cata/examples/PipelineOrderEquivalentClient.java
 dev/resilience4cata/examples/PipelineOrderEquivalenceTest.java
 dev/resilience4cata/examples/docs/pipeline/PipelineOrderGuideTest.java
+dev/resilience4cata/examples/AttemptMetricsClient.java
+dev/resilience4cata/examples/AttemptMetricsEndToEndTest.java
