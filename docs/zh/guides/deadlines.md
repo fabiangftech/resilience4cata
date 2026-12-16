@@ -143,4 +143,4 @@ Deadline.after(Duration.ofMillis(500), clock).call(() -> pricing.quotePrice("sku
 ## 开销 :id=cost
 
 > [!MEASURED]
-> 在 AWS Graviton3（`c7g.xlarge`，JDK 21）上，以包着超时的重试为例：从不创建截止时间的应用没有任何开销。一旦使用了截止时间，没有截止时间的同步调用开销不变（23.3 ns 对 22.8 ns）；异步调用多出约 7 ns 和 16 B（31.9 ns，64 B），原因见基准说明。在截止时间内，策略会读取时钟：同步 68 ns，异步 67 ns，`Deadline.call` 本身 7.7 ns。[基准：截止时间](../benchmarks.md#deadlines)
+> 在 AWS Graviton3（`c7g.xlarge`，JDK 21）上，以包着超时的重试为例：从不创建截止时间的应用几乎没有开销（包着超时的异步降级 0.8 ns，异步超时 0.2 ns）。一旦使用了截止时间，没有截止时间的同步调用开销不变（23.3 ns 对 22.8 ns）；异步调用多出约 7 ns 和 16 B（31.9 ns，64 B），原因见基准说明。在截止时间内，策略会读取时钟：同步 68 ns，异步 67 ns，`Deadline.call` 本身 7.7 ns。[基准：截止时间](../benchmarks.md#deadlines)
