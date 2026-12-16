@@ -15,6 +15,8 @@ Usage: python3 .github/scripts/canary-versions.py  (from the repository root)
 import json
 import re
 import sys
+import time
+import urllib.error
 import urllib.request
 
 CENTRAL = "https://repo1.maven.org/maven2"
@@ -55,11 +57,35 @@ def pinned_versions():
     return found
 
 
+# Maven Central answers 429 Too Many Requests at times (2026-12-16: to this script, so the whole canary failed):
+# a 429 or a 5xx is retried, three times at most, after Retry-After seconds or 30, 60 and 120 seconds.
+RETRY_WAITS = (30, 60, 120)
+
+
+def fetch(url):
+    for wait in RETRY_WAITS + (None,):
+        try:
+            with urllib.request.urlopen(url, timeout=30) as response:
+                return response.read().decode("utf-8")
+        except urllib.error.HTTPError as error:
+            if wait is None or not (error.code == 429 or error.code >= 500):
+                raise
+            retry_after = error.headers.get("Retry-After", "")
+            wait = int(retry_after) if retry_after.isdigit() else wait
+            print(f"{url}: HTTP {error.code}, retrying in {wait} s", file=sys.stderr)
+            time.sleep(wait)
+
+
+_published = {}
+
+
 def published(coordinates):
-    group, artifact = coordinates.split(":")
-    url = f"{CENTRAL}/{group.replace('.', '/')}/{artifact}/maven-metadata.xml"
-    with urllib.request.urlopen(url, timeout=30) as response:
-        return re.findall(r"<version>([^<]+)</version>", response.read().decode("utf-8"))
+    """The artifact's versions, fetched once: two lines share Spring Boot's and Micronaut's artifacts."""
+    if coordinates not in _published:
+        group, artifact = coordinates.split(":")
+        url = f"{CENTRAL}/{group.replace('.', '/')}/{artifact}/maven-metadata.xml"
+        _published[coordinates] = re.findall(r"<version>([^<]+)</version>", fetch(url))
+    return _published[coordinates]
 
 
 def main():

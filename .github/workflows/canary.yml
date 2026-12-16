@@ -84,7 +84,9 @@ jobs:
       # --configure-on-demand: only the module and the projects it needs are configured, so the job downloads no other
       # project's plugins (as in alloc-gate.yml). Maven Central answers 429 Too Many Requests to some of the jobs, which
       # start together and download the new releases (2026-12-11: two of five, an issue opened for nothing): a run
-      # that fails with a 429 is retried, twice at most, a minute and then two later. Any other failure fails the job.
+      # that fails with a 429 is retried, twice at most, a minute and then two later. So is one that could not find or
+      # fetch an artifact (2026-12-14: a job saw only "Could not find" for artifacts that are on Central, with no 429);
+      # Gradle remembers a missing module, so a retry refreshes dependencies. Any other failure fails the job.
       # pipefail: without it (GitHub runs a step's script with bash -e only), the pipeline's status is tee's, and a
       # failed check would pass.
       - name: Check
@@ -95,15 +97,17 @@ jobs:
         run: |
           set -o pipefail
           log="$RUNNER_TEMP/gradle.log"
+          refresh=()
           for attempt in 1 2 3; do
-            if ./gradlew --configure-on-demand "$TASKS" "-Pr4c.canary.$NAME=$VERSION" \
+            if ./gradlew --configure-on-demand "${refresh[@]}" "$TASKS" "-Pr4c.canary.$NAME=$VERSION" \
                 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64,JAVA_HOME_25_X64 2>&1 | tee "$log"; then
               exit 0
             fi
-            if [ "$attempt" = 3 ] || ! grep -q 'status code 429' "$log"; then
+            if [ "$attempt" = 3 ] || ! grep -qE 'status code 429|Could not (find|GET|HEAD) ' "$log"; then
               exit 1
             fi
-            echo "::warning::Maven Central answered 429 Too Many Requests; retrying in $((attempt * 60)) s"
+            refresh=(--refresh-dependencies)
+            echo "::warning::Maven Central refused or missed a download; retrying in $((attempt * 60)) s"
             sleep $((attempt * 60))
           done
 
