@@ -47,14 +47,8 @@ final class CallContext {
      * that a call allocates nothing for it.
      */
     static @Nullable Object capture(@Nullable ContextPropagator propagator) {
-        ClassLoader loader = Thread.currentThread().getContextClassLoader();
-        Deadlines.Expiry deadline = Deadlines.current();
-        if (propagator == null && deadline == null) {
-            return loader;
-        }
-        return new CallContext(loader,
-                propagator == null ? null : Objects.requireNonNull(propagator.capture(), "ContextPropagator.capture()"),
-                deadline);
+        Object context = captureWithoutDeadline(propagator);
+        return Deadlines.inUse() ? withDeadline(context) : context;
     }
 
     /**

@@ -435,13 +435,22 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
      * @param <T> the result type
      * @return a future that completes with the call's outcome, or fails with {@link CallTimeoutException}
      */
+    public <T extends @Nullable Object> CompletableFuture<T> executeAsync(AsyncCall<T> call) {
+        // A dispatcher small enough for the JIT to always inline: while no deadline was ever used, the call takes
+        // the body this method had before deadlines, unchanged.
+        return Deadlines.inUse() && enabled ? executeChecked(call) : executeUnbounded(call);
+    }
+
+    /** {@link #executeAsync} once deadlines are in use: within the current one, if the thread has one. */
+    private <T extends @Nullable Object> CompletableFuture<T> executeChecked(AsyncCall<T> call) {
+        Deadlines.Expiry deadline = Deadlines.current();
+        return deadline == null ? executeUnbounded(call) : executeWithin(call, deadline);
+    }
+
+    /** {@link #executeAsync} without a deadline. */
     // java:S2589: time != null always holds there (checked above); kept so the nullable local is visibly non-null.
     @SuppressWarnings("java:S2589")
-    public <T extends @Nullable Object> CompletableFuture<T> executeAsync(AsyncCall<T> call) {
-        Deadlines.Expiry deadline = enabled ? Deadlines.current() : null;
-        if (deadline != null) {
-            return executeWithin(call, deadline);
-        }
+    private <T extends @Nullable Object> CompletableFuture<T> executeUnbounded(AsyncCall<T> call) {
         long started = begin();
         CompletionStage<T> stage = AsyncSupport.call(call);
         TimeoutTimer.Lane deadlines = lane;

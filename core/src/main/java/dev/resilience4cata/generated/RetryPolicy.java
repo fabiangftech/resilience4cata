@@ -593,8 +593,8 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
             return AsyncSupport.copy(stage);
         }
         LinkedFuture<T> result = new LinkedFuture<>();
-        new AsyncAttempts<>(this, call, classifier, throwOnExhaustedResult, fallback, recovery, result, start,
-                CallContext.withDeadline(context)).first(stage);
+        new AsyncAttempts<>(this, call, classifier, throwOnExhaustedResult, fallback, recovery, result, start, context)
+                .first(stage);
         return result;
     }
 
@@ -628,7 +628,7 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
             this.recovery = recovery;
             this.result = result;
             this.start = start;
-            this.context = context;
+            this.context = CallContext.withDeadline(context); // the deadline only now that the call goes on
         }
 
         /** Takes the first attempt's stage, before the result is returned: nobody can have cancelled it yet. */

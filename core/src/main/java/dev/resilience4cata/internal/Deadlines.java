@@ -91,6 +91,16 @@ public final class Deadlines {
     }
 
     /**
+     * Whether any thread has installed a deadline: while not, {@link #current()} is {@code null} on every thread. One
+     * static field read, for the policies' dispatchers, which keep their code from before deadlines on this path.
+     *
+     * @return {@code false} while no deadline was ever installed
+     */
+    public static boolean inUse() {
+        return used;
+    }
+
+    /**
      * The current thread's deadline, or {@code null}. While no deadline was ever installed on this thread, one
      * static field read and no thread-local lookup.
      *
