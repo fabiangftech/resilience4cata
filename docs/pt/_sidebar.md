@@ -18,6 +18,7 @@
   - [Retry e breaker para HTTP](/pt/guides/http-calls.md)
   - [Configuração](/pt/guides/configuration.md)
   - [Métodos async](/pt/guides/async.md)
+  - [Prazos](/pt/guides/deadlines.md)
   - [Project Reactor](/pt/guides/reactor.md)
   - [Classes anotadas](/pt/guides/annotated-classes.md)
   - [Bundles](/pt/guides/bundles.md)

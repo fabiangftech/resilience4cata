@@ -77,6 +77,12 @@ public sealed interface HedgeEvent extends ResilienceEvent {
          */
         REJECTED,
         /** An attempt failed with a failure in {@code abortOn}, or not in {@code hedgeOn}: the call ends. */
-        ABORTED
+        ABORTED,
+        /**
+         * The call's {@link dev.resilience4cata.Deadline} has passed: a hedge would have no time.
+         *
+         * @since 1.4.0
+         */
+        DEADLINE
     }
 }

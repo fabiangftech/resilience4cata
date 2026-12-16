@@ -131,7 +131,7 @@ aproveitam isso.
 
 **Feito** em #218, para a 1.4.0: `@TimeBudget("3s")`, verificado em tempo de compilação contra os valores das anotações e, quando a instância é criada, contra os configurados ([orçamento de tempo](policies/README.md#time-budget), [design](design.md#time-budgets)).
 
-### Deadlines entre chamadas (fase 3, 1.5.0) :id=deadlines
+### Deadlines entre chamadas (fase 3, 1.4.0) :id=deadlines
 
 Hoje um método protegido que chama outro lhe dá todo o seu próprio orçamento.
 
@@ -144,6 +144,9 @@ Hoje um método protegido que chama outro lhe dá todo o seu próprio orçamento
 - **Pronto quando:** testes determinísticos de chamadas aninhadas, síncronas e assíncronas, com um `ManualClock`,
   números de JMH com e sem deadline, e um guia que mostra como passar um deadline que chega num cabeçalho da
   requisição.
+- **Status:** design aprovado em 2026-12-14 ([design](design.md#deadlines), [guia](guides/deadlines.md)). O pull
+  request 1 de 2, a API `Deadline` no core, está aberto; o pull request 2 declara um prazo no método
+  (`@Timeout(total = ...)`).
 
 ## Sob demanda :id=on-request
 

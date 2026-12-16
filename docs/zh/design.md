@@ -285,6 +285,41 @@ Resilience4j 为每个实例保留一个最近事件的缓冲区，并通过 Act
 - **不存储当天时间。** 事件携带注册表时钟的 `nanoTime`；时间在读取时计算，因此在测试中手动时钟会让它移动。
 - **一个独立的端点 `resilience4cataevents`，** 而不是 `resilience4cata` 的新路径：它只在有历史时存在，并且其 JSON 有自己的契约（`contract/event-json.txt`）。Quarkus 也没有快照的 HTTP 端点，因此它的事件是一个 Dev UI 页面。
 
+## 截止时间（1.4.0） :id=deadlines
+
+状态：维护者于 2026-12-14 **批准**（[路线图](roadmap.md#deadlines)）。这是两个 pull request 中的第一个：第二个
+在方法上声明截止时间，`@Timeout(total = ...)`（R2-POLICY-1）。
+
+- **core 中的 `Deadline`**，一个基于自身时钟的时间点：`after(Duration)` 基于 `System.nanoTime()`，
+  `after(Duration, Ticker)` 用于 `ManualClock`。它通过回调打开，`run(Runnable)` 或 `call(Task)`（异常类型是一个参数，
+  这样过滤器的 `IOException` 能原样通过），而不是一个可能被虚拟线程留着不关的 `AutoCloseable`。这就是
+  `ScopedValue.where(...).run(...)` 的形状，它在 Java 21 中是 preview，因此之后的主版本可以改用它而不改变 API。
+  嵌套时先到期的那个生效；不同时钟上的截止时间按各自剩余的时间比较。
+- **放在 thread-local 中传递**（`dev.resilience4cata.internal.Deadlines`，不导出），异步调用则放在策略已经在调用方
+  线程上捕获的上下文中（[`CallContext`](#context-design)），在新线程上围绕工作恢复，之后再放回去（手动时钟在推进
+  它的线程上运行这些工作）。它不需要 `ContextPropagator`。既没有传播器也没有截止时间的上下文仍然只是类加载器，
+  所以调用不会多分配任何东西。
+- **在使用之前没有任何开销。** 策略调用 `Deadlines.current()`，在没有任何线程安装过截止时间时，它只读取一个静态
+  字段并返回 `null`，不访问 thread-local。这个字段是普通字段：安装截止时间的线程会先按自己的程序顺序写它，而策略
+  只读取自己所在线程的 thread-local，所以不需要其他线程的写入变得可见，也没有需要用 jcstress 测试的竞争。它从不
+  被清除。另一种方案是注册表上的开关：不开就没有开销，但开关关闭时打开的截止时间会被悄无声息地忽略。
+- **谁遵守它：** 超时（自身值与剩余时间中较小的那个；没有剩余时间时，在压栈或调用任何东西之前抛出
+  `DeadlineExceededException`），重试（如果等待会用完剩余时间就不再尝试：`Reason.DEADLINE`，重新抛出最后一次失败），
+  对冲（截止时间过后不再对冲：`SkipReason.DEADLINE`），限流器和舱壁（`maxWait` 以剩余时间为上限，只在调用需要等待
+  时才询问）。异步重试或对冲用调用所捕获上下文中的截止时间做决定，绝不使用完成某次尝试的那个线程的 thread-local。
+- **生成的代码不变，没有新级别。** 一切都在级别 1 到 3 的生成代码已经调用的 core 方法中。重试不会在开始时拒绝
+  调用：生成的代码在 `try` 之外调用 `start()`，而该 `try` 的 `catch` 运行融合的降级，因此在那里拒绝会跳过降级。
+  改由内部的超时拒绝，随后重试因截止时间而放弃。
+- **`DeadlineExceededException`** 加入密封的 `CallRejectedException` 层级，每个超时预先分配一个且没有堆栈，熔断器
+  从不记录它，就像本地限制的拒绝一样。被截止时间缩短的超时仍是 `CallTimeoutException`，带有 `cutByDeadline()`，
+  `timeout()` 为它实际拥有的时间：外层策略把它当作任何超时处理，指南中说明了这一点。
+- **降级带着调用方的截止时间运行**，所以它在截止时间之后发起的受保护调用会立即失败：调用方也在等这段时间。指南中
+  说明了这一点。
+- **不在这个 pull request 中：** `Mono` 和 `Flux`（Reactor 的上下文才是它们的位置）、`Flux` 的流式超时，以及因截止
+  时间被拒绝的调用的事件（`r4c.calls.rejected` 还没有对应的种类）。
+- **测试：** 指南中的时间线通过生成的代码在 `ManualClock` 上运行，同步和异步；在新虚拟线程上的重试能看到调用方的
+  截止时间；每个策略在生产定时器上的行为；有和没有传播器时携带的上下文；指标契约列出了两个新的原因。
+
 ## 未决问题 :id=open-questions
 
 目前没有未决问题。新的问题会添加在这里。

@@ -72,6 +72,7 @@ micrometer r4c.hedge.skipped tag name
 micrometer r4c.hedge.skipped tag reason
 micrometer r4c.hedge.skipped tag reason=aborted
 micrometer r4c.hedge.skipped tag reason=budget_exhausted
+micrometer r4c.hedge.skipped tag reason=deadline
 micrometer r4c.hedge.skipped tag reason=rejected
 micrometer r4c.hedge.won counter
 micrometer r4c.hedge.won tag name
@@ -96,6 +97,7 @@ micrometer r4c.retry.gave.up tag name
 micrometer r4c.retry.gave.up tag reason
 micrometer r4c.retry.gave.up tag reason=budget_exhausted
 micrometer r4c.retry.gave.up tag reason=classifier_failed
+micrometer r4c.retry.gave.up tag reason=deadline
 micrometer r4c.retry.gave.up tag reason=interrupted
 micrometer r4c.retry.gave.up tag reason=max_attempts
 micrometer r4c.retry.gave.up tag reason=max_duration
@@ -187,6 +189,7 @@ opentelemetry r4c.hedge.skipped tag name
 opentelemetry r4c.hedge.skipped tag reason
 opentelemetry r4c.hedge.skipped tag reason=aborted
 opentelemetry r4c.hedge.skipped tag reason=budget_exhausted
+opentelemetry r4c.hedge.skipped tag reason=deadline
 opentelemetry r4c.hedge.skipped tag reason=rejected
 opentelemetry r4c.hedge.won long_sum unit={call}
 opentelemetry r4c.hedge.won tag name
@@ -211,6 +214,7 @@ opentelemetry r4c.retry.gave.up tag name
 opentelemetry r4c.retry.gave.up tag reason
 opentelemetry r4c.retry.gave.up tag reason=budget_exhausted
 opentelemetry r4c.retry.gave.up tag reason=classifier_failed
+opentelemetry r4c.retry.gave.up tag reason=deadline
 opentelemetry r4c.retry.gave.up tag reason=interrupted
 opentelemetry r4c.retry.gave.up tag reason=max_attempts
 opentelemetry r4c.retry.gave.up tag reason=max_duration

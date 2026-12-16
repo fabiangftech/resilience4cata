@@ -2,6 +2,7 @@ package dev.resilience4cata.generated;
 
 import dev.resilience4cata.AdaptiveLimitFullException;
 import dev.resilience4cata.BulkheadFullException;
+import dev.resilience4cata.DeadlineExceededException;
 import dev.resilience4cata.CallNotPermittedException;
 import dev.resilience4cata.CircuitBreakerConfig;
 import dev.resilience4cata.CircuitBreakerHandle;
@@ -882,7 +883,8 @@ public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
 
     /**
      * Whether a failure is a rejection by a local limit (a full bulkhead, a rate limiter or an adaptive
-     * limit): this application's own load, not a failure of the dependency, so the breaker never records
+     * limit) or by a deadline that passed before the call started: this application's own load or the
+     * caller's time, not a failure of the dependency, so the breaker never records
      * it, whatever {@code recordOn}, {@code ignoreOn} or a classifier say. A breaker's own
      * {@code CallNotPermittedException} is not one: an open breaker further in means the dependency
      * is failing.
@@ -890,7 +892,8 @@ public final class CircuitBreakerPolicy implements CircuitBreakerHandle {
     static boolean isLocalRejection(Class<?> type) {
         return BulkheadFullException.class.isAssignableFrom(type)
                 || RateLimitExceededException.class.isAssignableFrom(type)
-                || AdaptiveLimitFullException.class.isAssignableFrom(type);
+                || AdaptiveLimitFullException.class.isAssignableFrom(type)
+                || DeadlineExceededException.class.isAssignableFrom(type);
     }
 
     /**

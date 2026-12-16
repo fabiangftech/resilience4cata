@@ -230,6 +230,7 @@ Em um [`ManualClock`](../guides/testing.md), timeouts sync disparam exatamente q
 - Se o seu código captura `InterruptedException` e segue em frente, a chamada não é cortada; restaure a flag (`Thread.currentThread().interrupt()`) ou relance.
 - Uma chamada que termina bem no prazo, enquanto o watchdog a está interrompendo, ainda recebe `CallTimeoutException`: o resultado é decidido uma vez, e a interrupção é então limpa.
 - Em uma platform thread, uma chamada bloqueada em I/O clássico de socket segura a thread até o timeout do próprio socket. Virtual threads tornam a maior parte do I/O bloqueante interrompível.
+- Dentro de um [prazo](../guides/deadlines.md), um timeout espera o menor entre o seu valor e o tempo que resta, e uma chamada que começa sem tempo falha na hora com `DeadlineExceededException`, sem chamar o método.
 - Erros relacionados: [`R4C-ATR-001`](../errors.md#r4c-atr-001) (sintaxe de duração), [`R4C-ATR-002`](../errors.md#r4c-atr-002) (`@Timeout("0")`), [`R4C-ATR-006`](../errors.md#r4c-atr-006) (`enabled`), [`R4C-REG-004`](../errors.md#r4c-reg-004) (`config` desconhecida).
 
 ## Quanto custa :id=what-it-costs

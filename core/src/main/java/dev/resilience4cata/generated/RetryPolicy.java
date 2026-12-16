@@ -6,6 +6,7 @@ import dev.resilience4cata.ResultRejectedException;
 import dev.resilience4cata.RetryConfig;
 import dev.resilience4cata.RetrySnapshot;
 import dev.resilience4cata.event.RetryEvent;
+import dev.resilience4cata.internal.Deadlines;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
@@ -219,7 +220,12 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
      * @return the delay in nanoseconds before the next attempt, or {@link #NO_RETRY}
      */
     public long onFailure(int attempts, Throwable failure, long start) {
-        return decide(attempts, failure, start, verdicts.get(failure.getClass()) == Verdict.RETRY);
+        return onFailure(attempts, failure, start, Deadlines.current());
+    }
+
+    /** {@link #onFailure(int, Throwable, long)} with the call's deadline: for asynchronous calls, off the caller's thread. */
+    long onFailure(int attempts, Throwable failure, long start, Deadlines.@Nullable Expiry deadline) {
+        return decide(attempts, failure, start, verdicts.get(failure.getClass()) == Verdict.RETRY, deadline);
     }
 
     /**
@@ -235,9 +241,15 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
      * @return the delay in nanoseconds before the next attempt, or {@link #NO_RETRY}
      */
     public long onFailure(int attempts, Throwable failure, long start, Classifier.Outcome outcome) {
+        return onFailure(attempts, failure, start, outcome, Deadlines.current());
+    }
+
+    /** As {@link #onFailure(int, Throwable, long, Classifier.Outcome)}, with the call's deadline. */
+    long onFailure(int attempts, Throwable failure, long start, Classifier.Outcome outcome,
+            Deadlines.@Nullable Expiry deadline) {
         // With a classifier only abortOn counts: its verdict replaces retryOn. decide adds the open-breaker abort.
         return decide(attempts, failure, start,
-                outcome == Classifier.Outcome.FAILURE && verdicts.get(failure.getClass()) != Verdict.ABORT);
+                outcome == Classifier.Outcome.FAILURE && verdicts.get(failure.getClass()) != Verdict.ABORT, deadline);
     }
 
     /**
@@ -250,7 +262,12 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
      * @return the delay in nanoseconds before the next attempt, or {@link #NO_RETRY}
      */
     public long onFailedResult(int attempts, long start) {
-        return decide(attempts, null, start, true);
+        return onFailedResult(attempts, start, Deadlines.current());
+    }
+
+    /** As {@link #onFailedResult(int, long)}, with the call's deadline. */
+    long onFailedResult(int attempts, long start, Deadlines.@Nullable Expiry deadline) {
+        return decide(attempts, null, start, true, deadline);
     }
 
     /**
@@ -308,7 +325,8 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
      * so a user's {@code abortOn} cannot drop it. The retry budget is asked last, so that only a retry
      * that is about to happen takes from it.
      */
-    private long decide(int attempts, @Nullable Throwable failure, long start, boolean retryable) {
+    private long decide(int attempts, @Nullable Throwable failure, long start, boolean retryable,
+            Deadlines.@Nullable Expiry deadline) {
         if (!enabled) {
             failed(attempts, start);
             return NO_RETRY;
@@ -333,6 +351,11 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
             failed(attempts, start);
             return NO_RETRY;
         }
+        // No time would be left for the next attempt once the delay has passed.
+        if (deadline != null && delay >= deadline.remainingNanos()) {
+            failed(attempts, start);
+            return deadlinePassed(attempts, failure);
+        }
         RetryBudget retryBudget = this.budget;
         if (retryBudget != null && !retryBudget.tryAcquire(ticker.getAsLong())) {
             failed(attempts, start);
@@ -349,6 +372,14 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
         EventSink<RetryEvent.GaveUp> sink = gaveUp;
         if (sink != null) {
             sink.publish(new RetryEvent.GaveUp(id, ticker.getAsLong(), attempts, RetryEvent.Reason.BUDGET_EXHAUSTED, failure));
+        }
+        return NO_RETRY;
+    }
+
+    private long deadlinePassed(int attempts, @Nullable Throwable failure) {
+        EventSink<RetryEvent.GaveUp> sink = gaveUp;
+        if (sink != null) {
+            sink.publish(new RetryEvent.GaveUp(id, ticker.getAsLong(), attempts, RetryEvent.Reason.DEADLINE, failure));
         }
         return NO_RETRY;
     }
@@ -554,7 +585,8 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
             @Nullable Classifier<? super T> classifier, boolean throwOnExhaustedResult, @Nullable FallbackPolicy fallback,
             @Nullable Recovery<T> recovery) {
         long start = start();
-        @Nullable Object context = environment.capture(); // before the first attempt, which may change it
+        // Before the first attempt, which may change it; the deadline only if the call goes on (CallContext).
+        @Nullable Object context = environment.captureWithoutDeadline();
         CompletionStage<T> stage = AsyncSupport.call(call);
         if (classifier == null && AsyncSupport.succeeded(stage)) {
             onSuccess(0, start);
@@ -596,7 +628,7 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
             this.recovery = recovery;
             this.result = result;
             this.start = start;
-            this.context = context;
+            this.context = CallContext.withDeadline(context); // the deadline only now that the call goes on
         }
 
         /** Takes the first attempt's stage, before the result is returned: nobody can have cancelled it yet. */
@@ -664,7 +696,7 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
             }
             long delay;
             if (resultClassifier == null) {
-                delay = policy.onFailure(++attempts, cause, start);
+                delay = policy.onFailure(++attempts, cause, start, CallContext.deadline(context));
             } else {
                 Classifier.Outcome outcome;
                 try {
@@ -673,7 +705,7 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
                     classifierFailed(classifierFailure);
                     return;
                 }
-                delay = policy.onFailure(++attempts, cause, start, outcome);
+                delay = policy.onFailure(++attempts, cause, start, outcome, CallContext.deadline(context));
             }
             if (delay >= 0) {
                 retryAfter(delay);
@@ -695,7 +727,8 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
                 classifierFailed(classifierFailure);
                 return;
             }
-            long delay = outcome == Classifier.Outcome.FAILURE ? policy.onFailedResult(++attempts, start) : NO_RETRY;
+            long delay = outcome == Classifier.Outcome.FAILURE
+                    ? policy.onFailedResult(++attempts, start, CallContext.deadline(context)) : NO_RETRY;
             if (delay >= 0) {
                 retryAfter(delay);
             } else if (outcome == Classifier.Outcome.FAILURE && throwOnExhaustedResult) {

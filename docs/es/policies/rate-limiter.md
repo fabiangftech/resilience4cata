@@ -251,6 +251,7 @@ Con un [`ManualClock`](../guides/testing.md), los permisos vuelven solo cuando e
 - El límite es por JVM y por registry: dos registries, o dos instancias de tu servicio, tienen cada uno el suyo.
 - Cada llamada lee `System.nanoTime()` una vez. En la laptop Apple M1 de los primeros benchmarks, esa lectura era la mayor parte del costo del limiter ([benchmarks del rate limiter](../benchmarks.md#rate-limiter-1-y-4-threads-2026-10-24)).
 - Cuando las llamadas admitidas llegan más rápido de lo que el único valor compartido del limiter puede moverse entre núcleos de CPU, una llamada que pierde la carrera hace un park lo más corto posible antes de reintentar; en Linux, el park más corto de un platform thread es de unos 50 µs. Esto solo pasa muy por encima de cualquier ritmo para el que normalmente se configura un limiter.
+- Dentro de un [deadline](../guides/deadlines.md), una llamada espera su permiso solo si llega antes del deadline; si no, se rechaza al instante, como más allá de `maxWait`.
 - Errores relacionados: [`R4C-ATR-001`](../errors.md#r4c-atr-001) (sintaxis de duración), [`R4C-ATR-002`](../errors.md#r4c-atr-002) (`period = "0"`), [`R4C-ATR-003`](../errors.md#r4c-atr-003) (`permits` menor que 1), [`R4C-ATR-006`](../errors.md#r4c-atr-006) (`enabled`), [`R4C-REG-004`](../errors.md#r4c-reg-004) (`config` desconocida), [`R4C-REG-008`](../errors.md#r4c-reg-008) (`name` compartido con otra configuración), [`R4C-REG-009`](../errors.md#r4c-reg-009) (id desconocido).
 
 ## Cuánto cuesta

@@ -107,6 +107,11 @@ public final class PolicyEnvironment {
         return CallContext.capture(propagator);
     }
 
+    /** {@link #capture()} without the deadline, which {@link CallContext#withDeadline} adds later. */
+    @Nullable Object captureWithoutDeadline() {
+        return CallContext.captureWithoutDeadline(propagator);
+    }
+
     /** Package-private, for core tests: a fixed clock and sleeper, the shared timers, and these listeners. */
     static PolicyEnvironment forTest(LongSupplier ticker, RetryPolicy.Sleeper sleeper, EventDispatcher events) {
         return forTest(ticker, sleeper).withEvents(events);

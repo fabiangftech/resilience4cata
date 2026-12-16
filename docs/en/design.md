@@ -457,6 +457,50 @@ plain listener, and the integrations register it only when a buffer size is set.
   history, and its JSON has its own contract (`contract/event-json.txt`). Quarkus has no HTTP endpoint for the
   snapshot either, so its events are a Dev UI page.
 
+## Deadlines (1.4.0) :id=deadlines
+
+Status: **approved** by the owner on 2026-12-14 ([roadmap](roadmap.md#deadlines)). This is the first of two pull
+requests: the second declares a deadline on the method, `@Timeout(total = ...)` (R2-POLICY-1).
+
+- **`Deadline` in core**, a point in time on its own clock: `after(Duration)` on `System.nanoTime()`,
+  `after(Duration, Ticker)` for a `ManualClock`. It is opened with a callback, `run(Runnable)` or `call(Task)` (whose
+  exception type is a parameter, so a filter's `IOException` passes through), never with an `AutoCloseable` that a
+  virtual thread could leave open. That is the shape of `ScopedValue.where(...).run(...)`, preview in Java 21, so a
+  later major can move to it without changing the API. Nested, the deadline that passes first applies; deadlines on
+  different clocks are compared by the time each has left.
+- **Carried in a thread-local** (`dev.resilience4cata.internal.Deadlines`, not exported), and for asynchronous calls
+  in the context the policies already capture on the caller's thread ([`CallContext`](#context-design)), restored
+  around the work on the new thread and put back afterwards (a manual clock runs that work on the thread that
+  advances it). It needs no `ContextPropagator`. A context with neither propagator nor deadline stays the class loader
+  alone, so a call allocates nothing more.
+- **Costs nothing until it is used.** The policies call `Deadlines.current()`, which reads a static field and returns
+  `null` without touching the thread-local while no thread has ever installed a deadline. The field is plain: a
+  thread that installs a deadline sets it first, in its own program order, and the policies read the thread-local of
+  the thread they run on only, so no write of another thread needs to become visible and there is no race to test
+  with jcstress. It is never cleared. A registry switch was the alternative: nothing to pay without it, but a deadline
+  opened while it is off would be ignored without a word.
+- **Who honors it:** the timeout (the smaller of its value and the time left; with no time left,
+  `DeadlineExceededException` before anything is pushed or called), the retry (no attempt when the delay would use up
+  the time left: `Reason.DEADLINE`, the last failure rethrown), the hedge (no hedge once it has passed:
+  `SkipReason.DEADLINE`), the rate limiter and the bulkhead (`maxWait` capped by the time left, asked only when a call
+  would wait). An asynchronous retry or hedge decides with the deadline of the call's captured context, never with
+  the thread-local of the thread that completed an attempt.
+- **No change to generated code, no new level.** Everything is in core methods that generated code of level 1 to 3
+  already calls. The retry does not refuse a call at its start: generated code calls `start()` outside the `try` whose
+  `catch` runs a fused fallback, so a rejection there would skip the fallback. The timeout inside it rejects instead,
+  and the retry then gives up for the deadline.
+- **`DeadlineExceededException`** joins the sealed `CallRejectedException`, preallocated per timeout and stackless,
+  and the breaker never records it, like the rejections of local limits. A timeout that the deadline cut stays a
+  `CallTimeoutException`, with `cutByDeadline()` and the time it had as `timeout()`: the policies around it treat it
+  as any timeout, which the guide says.
+- **The fallback runs with the caller's deadline**, so a protected call it makes after the deadline fails at once:
+  the caller is waiting for that time too. Said in the guide.
+- **Not in this pull request:** `Mono` and `Flux` (Reactor's context is the place), the streaming timeout of a
+  `Flux`, and an event for a call rejected by its deadline (no `r4c.calls.rejected` kind for it yet).
+- **Tests:** the guide's timelines on a `ManualClock` through generated code, synchronous and asynchronous; a
+  retry on a new virtual thread that sees the caller's deadline; each policy on the production timers; the carried
+  context with and without a propagator; the metrics contract lists the two new reasons.
+
 ## Open questions
 
 None open. New questions are added here.

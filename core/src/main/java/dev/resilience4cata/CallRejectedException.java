@@ -3,7 +3,8 @@ package dev.resilience4cata;
 /**
  * A call that a policy rejected before running it: an open circuit breaker
  * ({@link CallNotPermittedException}), a full bulkhead ({@link BulkheadFullException}), an exhausted rate limiter
- * ({@link RateLimitExceededException}) or a full adaptive limit ({@link AdaptiveLimitFullException}). Catch this type
+ * ({@link RateLimitExceededException}), a full adaptive limit ({@link AdaptiveLimitFullException}) or a
+ * {@link Deadline} that passed before the call started ({@link DeadlineExceededException}). Catch this type
  * to handle every rejection the same way, for example as {@code 503 Service Unavailable}.
  *
  * <p>Each policy instance throws one preallocated instance, so that a rejection costs almost nothing: it has no
@@ -14,7 +15,8 @@ package dev.resilience4cata;
  * {@code default} branch in a {@code switch} over the subclasses, or catch this type.
  */
 public abstract sealed class CallRejectedException extends RuntimeException
-        permits CallNotPermittedException, BulkheadFullException, RateLimitExceededException, AdaptiveLimitFullException {
+        permits CallNotPermittedException, BulkheadFullException, RateLimitExceededException, AdaptiveLimitFullException,
+        DeadlineExceededException {
 
     private static final long serialVersionUID = 1L;
 

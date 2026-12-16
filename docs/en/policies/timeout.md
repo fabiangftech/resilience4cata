@@ -230,6 +230,7 @@ On a [`ManualClock`](../guides/testing.md), sync timeouts fire exactly when the 
 - If your code catches `InterruptedException` and carries on, the call is not cut short; restore the flag (`Thread.currentThread().interrupt()`) or rethrow.
 - A call that ends right at the deadline, while the watchdog is interrupting it, still gets `CallTimeoutException`: the outcome is decided once, and the interrupt is then cleared.
 - On a platform thread, a call blocked in classic socket I/O keeps the thread until the socket's own timeout. Virtual threads make most blocking I/O interruptible.
+- Inside a [deadline](../guides/deadlines.md), a timeout waits the smaller of its value and the time left, and a call that starts with no time left fails at once with `DeadlineExceededException`, without calling the method.
 - Related errors: [`R4C-ATR-001`](../errors.md#r4c-atr-001) (duration syntax), [`R4C-ATR-002`](../errors.md#r4c-atr-002) (`@Timeout("0")`), [`R4C-ATR-006`](../errors.md#r4c-atr-006) (`enabled`), [`R4C-REG-004`](../errors.md#r4c-reg-004) (unknown `config`).
 
 ## What it costs

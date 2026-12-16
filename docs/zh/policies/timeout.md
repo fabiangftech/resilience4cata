@@ -230,6 +230,7 @@ assertThat(Thread.currentThread().isInterrupted()).isFalse(); // the interrupt i
 - 如果你的代码捕获 `InterruptedException` 后继续执行，调用就不会被截断；请恢复中断标志（`Thread.currentThread().interrupt()`）或重新抛出。
 - 恰好在截止时间结束、而看门狗正在中断它的调用，仍会得到 `CallTimeoutException`：结果只决定一次，然后中断被清除。
 - 在平台线程上，阻塞在经典 socket I/O 中的调用会一直占着线程，直到 socket 自己的超时。虚拟线程让大多数阻塞 I/O 变得可中断。
+- 在[截止时间](../guides/deadlines.md)内，超时等待自身值与剩余时间中较小的那个；开始时已无剩余时间的调用立即以 `DeadlineExceededException` 失败，不调用方法。
 - 相关错误：[`R4C-ATR-001`](../errors.md#r4c-atr-001)（时长语法）、[`R4C-ATR-002`](../errors.md#r4c-atr-002)（`@Timeout("0")`）、[`R4C-ATR-006`](../errors.md#r4c-atr-006)（`enabled`）、[`R4C-REG-004`](../errors.md#r4c-reg-004)（未知 `config`）。
 
 ## 开销 :id=what-it-costs

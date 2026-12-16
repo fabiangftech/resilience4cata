@@ -900,6 +900,22 @@ Spring Boot、Micronaut 和 Quarkus 是否应该自行注册一个上下文传�
 - 在另一个线程上重试时，线程切换占主导：手写的传播器和 Micronaut 的传播器差异在误差范围内。Micrometer 和 OpenTelemetry 的传播器在两次运行中都多花：单线程 0.8 到 1.6 µs，四线程 5% 到 8%；它们的字节数也不同。
 - 每个基准测试的第一次运行与第二次相差不到 6%，只有 Micronaut 的传播器在四线程、第一次尝试即成功时例外（19.5 和 21.9 ns）。
 
+## 截止时间，1.4.0（2026-12-15，AWS Graviton3） :id=deadlines
+
+[截止时间](guides/deadlines.md)给遵守它的策略带来的开销（`DeadlineBenchmark`）：一个包着超时的重试，分别同步和异步调用，以及一个对冲，调用都立即成功。*JVM 中从未有截止时间*：从未创建过，这就是不使用截止时间的应用所付出的。*截止时间在别处用过*：准备阶段用过一次，所以策略在每次调用时都会查找，但找不到。*在截止时间内*：每次调用都在一小时长的 `Deadline.call` 中运行。AWS `c7g.xlarge`（Graviton3），JDK 21，通过 `infra/bench.sh`：基准 `cc618c2`（第一版），新版 `a310d06`（每个线程把截止时间存在自己的槽里，安装和恢复不再写入或移除 thread-local；异步重试只在第一次尝试没有成功时才读取截止时间）。ns/op 1 / 4 线程，B/op 为单线程；"原为" 为基准：
+
+| 情形 | 同步重试 + 超时 | 异步重试 + 超时 | 对冲 |
+|---|---:|---:|---:|
+| JVM 中从未有截止时间 | 22.8 / 27.3 (0 B) | 25.1 / 26.1 (48 B) | 8.5 / 8.8 (24 B) |
+| 截止时间在别处用过 | 23.3 / 26.0 (0 B), 原为 34.1 / 31.0 | 31.9 / 33.2 (64 B), 原为 32.1 / 32.5 | 8.6 / 8.9 (24 B) |
+| 在截止时间内 | 68.1 / 84.1 (16 B), 原为 131.2 / 191.3 (48 B) | 67.4 / 137.5 (64 B), 原为 145.9 / 167.4 (120 B) | 22.5 / 26.1 (24 B), 原为 77.2 / 83.1 (72 B) |
+| 仅 `Deadline.call` | 7.7 / 8.6 (0 B), 原为 57.9 / 71.3 (32 B) | | |
+
+- **不使用截止时间时几乎没有变化。** `main`（`d22aaac`）对比 `cc618c2` 的已有基准：都在误差内，除了 `RetryBenchmark.resilience4cataRetryOnce` 6.7 → 6.9 ns（1 线程）和 6.7 → 7.1 ns（4 线程），以及单线程下异步的 `AsyncBenchmark.resilience4cataTimeout` 8.8 → 9.2 ns 和 `resilience4cataRetry` 8.8 → 9.0 ns。`cc618c2` 对比 `a310d06`：`RetryBenchmark`、`TimeoutBenchmark` 以及异步的重试、超时和组合都在误差内。
+- **异步降级，`6f29929`。** 在 `a310d06` 上，包着超时的异步 `@Fallback` 在没有任何截止时间时比 `main` 多 2.6 ns，具有相同策略的 `Pipeline` 即使单线程也会在一些 fork 中分配 72 B、另一些中分配 96 B：超时读取截止时间使它的异步方法变得太大，JIT 不再在原来的位置内联它。从 `6f29929` 起，只要从未安装过截止时间，超时就会通过一个小到总能被内联的分派方法，执行它在截止时间之前的方法体。运行 `20261216-090030`，6 个 fork，带两个降级基准的 `main`（`96da4c1`）对比带它们的 `6f29929`（`338c7d1`），ns/op 1 / 4 线程：`AsyncBenchmark.resilience4cataFallback` 34.2 → 35.0（+0.8 ns）/ 35.1 → 35.8，每个 fork 都是 72 B；`resilience4cataTimeout` 8.6 → 8.8（+0.2 ns）/ 8.9 → 9.2；`pipelineFallback` 34.8 → 35.0 / 38.8 → 39.0，持平；`PipelineBenchmark.pipelineRetryCircuitBreaker` 两者都是 3.2 / 3.3。四线程时 `pipelineFallback` 在六个 fork 中有两个分配 96 B，其余 72 B，`main` 上也是如此。上方的 `DeadlineBenchmark` 表是在 `a310d06` 上测得的，没有在 `6f29929` 上重新运行。
+- **截止时间在别处用过**，对同步调用已经没有可测量的开销（23.3 ns 对 22.8 ns）。包着超时的异步重试仍多出约 7 ns 和 16 B：超时必须在开始调用前读取线程的截止时间，以拒绝已经过期的调用；加上这次读取，重试编译后的异步路径超过了 JIT 内联已编译方法的大小上限（`InlineSmallCode`），于是生成方法中调用超时的 lambda 被分配（16 B），而不是被标量替换。在 Apple M1 笔记本上，`-XX:InlineSmallCode=2700` 让它回到 48 B。单独的异步超时或重试不受影响（见上方 `AsyncBenchmark`）。
+- **在截止时间内**，策略会读取时钟来计算剩余时间：单线程下同步调用比没有截止时间多 45 ns，异步多 42 ns，对冲多 14 ns。
+
 ## `Pipeline` 的策略顺序，1.4.0（2026-12-15，AWS Graviton3） :id=pipeline-order
 
 `Pipeline.Builder.order(...)`（[指南](guides/pipeline.md#changing-the-order)），用 `infra/bench.sh` 在 2 台 `c7g.xlarge` 机器上测量（JDK 21，`-prof gc`；校准基准在两台机器间的差异为 0.0 %），对比 `main`（`d22aaac`）与本次变更（`e83779b`）。`PipelineBenchmark`，成功路径；`*AllOrdered` 与 `*All` 的六个策略相同，只是熔断器移到了重试外面。单位 ns/op，1 / 4 个线程；每一行都是 0 B/op：

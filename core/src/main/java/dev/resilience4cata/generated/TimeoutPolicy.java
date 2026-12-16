@@ -1,9 +1,11 @@
 package dev.resilience4cata.generated;
 
 import dev.resilience4cata.CallTimeoutException;
+import dev.resilience4cata.DeadlineExceededException;
 import dev.resilience4cata.Ticker;
 import dev.resilience4cata.TimeoutConfig;
 import dev.resilience4cata.event.TimeoutEvent;
+import dev.resilience4cata.internal.Deadlines;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.time.Duration;
@@ -74,6 +76,7 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
     private final @Nullable CallCounters calls;
     /** {@code recordLatency} on an enabled timeout: calls read the clock when they start and end. */
     private final boolean latency;
+    private final DeadlineExceededException deadlineRejection;
 
     /**
      * Creates a timeout policy that uses the shared watchdog.
@@ -143,6 +146,7 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
                 : CallCounters.of(config.recordCalls(), config.recordLatency(), CallCounters.TIMEOUT);
         this.calls = config.enabled() ? counters : null;
         this.latency = calls != null && calls.timed();
+        this.deadlineRejection = new DeadlineExceededException(id);
         this.watchdog = watchdog;
         if (watchdog != null) {
             watchdog.requireTimeout(this, timeoutNanos);
@@ -192,11 +196,13 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
         if (!enabled) {
             return null;
         }
+        Deadlines.Expiry deadline = Deadlines.current();
+        long limit = deadline == null ? timeoutNanos : limitWithin(deadline);
         Watchdog dog = watchdog;
         Scope scope = dog.scopes().push();
         scope.start = dog.now();
         // The start can be up to one step of the coarse clock old: the watchdog adds that slack itself.
-        scope.limit = timeoutNanos;
+        scope.limit = limit;
         if (latency) {
             scope.begin = ticker.getAsLong();
         }
@@ -204,6 +210,24 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
         scope.running = running;
         STATE.setRelease(scope, running); // publishes start and limit to the watchdog
         return scope;
+    }
+
+    /**
+     * The limit of a call made with a {@link dev.resilience4cata.Deadline}: the smaller of the timeout and the time
+     * left. Throws {@link #deadlineExceeded()} when none is left, before anything is pushed or called. Out of
+     * {@link #enter} and {@link #executeAsync}, so that calls without a deadline do not carry it.
+     */
+    private long limitWithin(Deadlines.Expiry deadline) {
+        long left = deadline.remainingNanos();
+        if (left <= 0) {
+            throw deadlineExceeded();
+        }
+        return Math.min(left, timeoutNanos);
+    }
+
+    /** The rejection of a call that starts after its deadline: one preallocated instance per timeout. */
+    DeadlineExceededException deadlineExceeded() {
+        return deadlineRejection;
     }
 
     /**
@@ -278,11 +302,19 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
         } else {
             Thread.interrupted();
         }
+        long limit = scope.limit;
         STATE.setRelease(scope, call | IDLE);
         scope.owner.pop();
         count(CallCounters.TIMEOUT_TIMED_OUT, scope.begin);
         publishTimedOut();
-        throw new CallTimeoutException(id, Duration.ofNanos(timeoutNanos), failure);
+        throw timedOut(limit, failure);
+    }
+
+    /** The exception for a call that had {@code limitNanos}: less than the timeout when a deadline cut it. */
+    private CallTimeoutException timedOut(long limitNanos, @Nullable Throwable failure) {
+        return limitNanos < timeoutNanos
+                ? new CallTimeoutException(id, Duration.ofNanos(limitNanos), true, failure)
+                : new CallTimeoutException(id, config.timeout(), failure);
     }
 
     /**
@@ -403,9 +435,22 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
      * @param <T> the result type
      * @return a future that completes with the call's outcome, or fails with {@link CallTimeoutException}
      */
+    public <T extends @Nullable Object> CompletableFuture<T> executeAsync(AsyncCall<T> call) {
+        // A dispatcher small enough for the JIT to always inline: while no deadline was ever used, the call takes
+        // the body this method had before deadlines, unchanged.
+        return Deadlines.inUse() && enabled ? executeChecked(call) : executeUnbounded(call);
+    }
+
+    /** {@link #executeAsync} once deadlines are in use: within the current one, if the thread has one. */
+    private <T extends @Nullable Object> CompletableFuture<T> executeChecked(AsyncCall<T> call) {
+        Deadlines.Expiry deadline = Deadlines.current();
+        return deadline == null ? executeUnbounded(call) : executeWithin(call, deadline);
+    }
+
+    /** {@link #executeAsync} without a deadline. */
     // java:S2589: time != null always holds there (checked above); kept so the nullable local is visibly non-null.
     @SuppressWarnings("java:S2589")
-    public <T extends @Nullable Object> CompletableFuture<T> executeAsync(AsyncCall<T> call) {
+    private <T extends @Nullable Object> CompletableFuture<T> executeUnbounded(AsyncCall<T> call) {
         long started = begin();
         CompletionStage<T> stage = AsyncSupport.call(call);
         TimeoutTimer.Lane deadlines = lane;
@@ -443,6 +488,50 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
             }));
             // Take a call that finished in time off the ticker, so that ManualClock.pendingTasks() stays exact.
             stage.whenComplete((value, failure) -> task.cancel(false));
+        }
+        stage.whenComplete(expiry);
+        return expiry.result;
+    }
+
+    /**
+     * {@link #executeAsync} for a call made with a {@link dev.resilience4cata.Deadline}: it fails at once with
+     * {@link #deadlineExceeded()} when no time is left, and otherwise times out after the smaller of the timeout and
+     * the time left. That limit is not the lane's, so the expiry waits on the library's precise delay timer (or the
+     * manual ticker) instead. Cold: only calls with a deadline come here.
+     */
+    // java:S2589: as in executeAsync.
+    @SuppressWarnings("java:S2589")
+    private <T extends @Nullable Object> CompletableFuture<T> executeWithin(AsyncCall<T> call, Deadlines.Expiry deadline) {
+        long limit;
+        try {
+            limit = limitWithin(deadline);
+        } catch (DeadlineExceededException passed) {
+            return CompletableFuture.failedFuture(passed);
+        }
+        long started = begin();
+        CompletionStage<T> stage = AsyncSupport.call(call);
+        Class<?> type = stage.getClass();
+        if (type == CompletableFuture.class || type == LinkedFuture.class || type == Ended.class) {
+            CompletableFuture<T> future = (CompletableFuture<T>) stage;
+            Future.State state = future.state();
+            if (state == Future.State.SUCCESS) {
+                count(CallCounters.TIMEOUT_SUCCESS, started);
+                return AsyncSupport.copy(future);
+            }
+            if (state == Future.State.FAILED) {
+                count(CallCounters.TIMEOUT_FAILURE, started);
+                return CompletableFuture.failedFuture(AsyncSupport.unwrap(future.exceptionNow()));
+            }
+        }
+        Expiry<T> expiry = latency ? new CountedExpiry<>(this, stage, started) : new Expiry<>(this, stage);
+        expiry.context = environment.capture();
+        Future<?> task = environment.later(limit, expiry.context, () -> {
+            if (expiry.tryMove(TimerEntry.NEW, TimerEntry.FIRED)) {
+                expiry.expire(timedOut(limit, null));
+            }
+        });
+        if (task != null) {
+            stage.whenComplete((value, failure) -> task.cancel(false)); // off the timer, and ManualClock.pendingTasks()
         }
         stage.whenComplete(expiry);
         return expiry.result;
@@ -655,7 +744,12 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
         /** The deadline passed; runs on a new virtual thread. */
         @Override
         public void run() {
-            if (result.fail(new CallTimeoutException(policy.id, policy.config.timeout(), null))) {
+            expire(new CallTimeoutException(policy.id, policy.config.timeout(), null));
+        }
+
+        /** The call ran out of time: fails it with {@code timeout} unless it completed or was cancelled first. */
+        void expire(CallTimeoutException timeout) {
+            if (result.fail(timeout)) {
                 policy.count(CallCounters.TIMEOUT_TIMED_OUT, started());
                 policy.publishTimedOut(); // only when the timeout won against the stage's completion
                 LinkedFuture.cancelInner(stage);

@@ -234,6 +234,7 @@ Em um [`ManualClock`](../guides/testing.md), o delay é exato (sem tick de folga
 - **As perdedoras podem continuar rodando.** Cancelar um stage não pode parar código que o ignora: um delegate que retorna um stage não ligado ao seu trabalho (ou um stage mínimo, que não pode ser cancelado) continua trabalhando, e o resultado dele é descartado.
 - **O budget é aproximado**, sempre para baixo (menos hedges, nunca mais), como o retry budget. Com `name`, os métodos compartilham um budget; dê a eles os mesmos atributos.
 - Métodos síncronos ainda não são suportados: `@Hedge` em um deles é um erro de compilação ([`R4C-HDG-001`](../errors.md#r4c-hdg-001)), também quando vem do tipo ou de um [bundle](../guides/bundles.md).
+- **Prazos.** Dentro de um [prazo](../guides/deadlines.md), nenhum hedge começa depois que ele passou (`SkipReason.DEADLINE`).
 - Erros relacionados: [`R4C-HDG-001`](../errors.md#r4c-hdg-001) (método sync), [`R4C-HDG-002`](../errors.md#r4c-hdg-002) (com `@Retry`), [`R4C-ATR-001`](../errors.md#r4c-atr-001) (sintaxe de duração), [`R4C-ATR-006`](../errors.md#r4c-atr-006) (`enabled`), [`R4C-ATR-007`](../errors.md#r4c-atr-007) (valores do budget), [`R4C-ATR-008`](../errors.md#r4c-atr-008) (`maxAttempts` fora de 2–10), [`R4C-RT-018`](../errors.md#r4c-rt-018)/[`R4C-RT-019`](../errors.md#r4c-rt-019) (`Pipeline`), [`R4C-REG-004`](../errors.md#r4c-reg-004) (`config` desconhecida), [`R4C-REG-008`](../errors.md#r4c-reg-008) (`name` compartilhado, config diferente).
 
 ## Quanto custa :id=what-it-costs

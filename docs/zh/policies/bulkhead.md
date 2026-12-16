@@ -244,6 +244,7 @@ assertThat(c).failsWithin(Duration.ofSeconds(5))
 - 上限是按 JVM 和按注册表划分的。
 - `waitingCalls()` 仅用于监控；不要在调用路径上根据它做决策。
 - 当同步和异步调用方在同一个舱壁上等待时，释放的槽位大致在最早的异步等待者和阻塞的线程之间交替分配。
+- 在[截止时间](../guides/deadlines.md)内，调用等待槽位最多等到剩余时间用完；没有剩余时间时立即被拒绝。
 - 相关错误：[`R4C-ATR-001`](../errors.md#r4c-atr-001)（时长语法）、[`R4C-ATR-003`](../errors.md#r4c-atr-003)（`maxConcurrent` 小于 1）、[`R4C-ATR-006`](../errors.md#r4c-atr-006)（`enabled`）、[`R4C-REG-004`](../errors.md#r4c-reg-004)（未知 `config`）、[`R4C-REG-008`](../errors.md#r4c-reg-008)（共享 `name` 但配置不同）、[`R4C-REG-009`](../errors.md#r4c-reg-009)（未知 id）。
 
 ## 开销 :id=what-it-costs

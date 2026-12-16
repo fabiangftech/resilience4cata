@@ -234,6 +234,7 @@ Sobre un [`ManualClock`](../guides/testing.md), la espera es exacta (sin un tick
 - **Los perdedores pueden seguir ejecutándose.** Cancelar un stage no puede detener código que lo ignora: un delegado que devuelve un stage no ligado a su trabajo (o un stage mínimo, que no se puede cancelar) sigue trabajando, y su resultado se descarta.
 - **El presupuesto es aproximado**, siempre a la baja (menos hedges, nunca más), como el presupuesto de reintentos. Con `name`, los métodos comparten un presupuesto; dales los mismos atributos.
 - Los métodos sincrónicos todavía no están soportados: `@Hedge` en uno es un error de compilación ([`R4C-HDG-001`](../errors.md#r4c-hdg-001)), también cuando viene del tipo o de un [bundle](../guides/bundles.md).
+- **Deadlines.** Dentro de un [deadline](../guides/deadlines.md), no empieza ningún hedge una vez pasado (`SkipReason.DEADLINE`).
 - Errores relacionados: [`R4C-HDG-001`](../errors.md#r4c-hdg-001) (método sincrónico), [`R4C-HDG-002`](../errors.md#r4c-hdg-002) (con `@Retry`), [`R4C-ATR-001`](../errors.md#r4c-atr-001) (sintaxis de duración), [`R4C-ATR-006`](../errors.md#r4c-atr-006) (`enabled`), [`R4C-ATR-007`](../errors.md#r4c-atr-007) (valores del presupuesto), [`R4C-ATR-008`](../errors.md#r4c-atr-008) (`maxAttempts` fuera de 2–10), [`R4C-RT-018`](../errors.md#r4c-rt-018)/[`R4C-RT-019`](../errors.md#r4c-rt-019) (`Pipeline`), [`R4C-REG-004`](../errors.md#r4c-reg-004) (`config` desconocida), [`R4C-REG-008`](../errors.md#r4c-reg-008) (`name` compartido, config distinta).
 
 ## Cuánto cuesta

@@ -126,7 +126,7 @@ configures each policy apart, at run time, so it cannot add them up. These items
 
 **Done** in #218, for 1.4.0: `@TimeBudget("3s")`, checked at compile time against the annotations' values and when the instance is created against the configured ones ([time budget](policies/README.md#time-budget), [design](design.md#time-budgets)).
 
-### Deadlines across calls (phase 3, 1.5.0) :id=deadlines
+### Deadlines across calls (phase 3, 1.4.0) :id=deadlines
 
 A protected method that calls another one gives it the whole of its own budget today.
 
@@ -137,6 +137,9 @@ A protected method that calls another one gives it the whole of its own budget t
   without one.
 - **Done when:** deterministic tests of nested calls, sync and async, with a `ManualClock`, JMH numbers with and
   without a deadline, and a guide that shows how to pass a deadline that arrives in a request header.
+- **Status:** design approved on 2026-12-14 ([design](design.md#deadlines), [guide](guides/deadlines.md)). Pull
+  request 1 of 2, the `Deadline` API in core, is open; pull request 2 declares a deadline on the method
+  (`@Timeout(total = ...)`).
 
 ## On request :id=on-request
 

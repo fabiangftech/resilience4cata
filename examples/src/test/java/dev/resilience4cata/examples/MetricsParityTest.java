@@ -98,6 +98,8 @@ public class MetricsParityTest {
         assertThatThrownBy(() -> budgeted.execute(() -> {
             throw new IOException("down");
         })).isInstanceOf(IOException.class);
+        // The reasons only a deadline produces, retry and hedge (see DeadlineMetricScenarios).
+        DeadlineMetricScenarios.produce(registry, clock);
 
         // A breaker through every state: each from and each to of a transition (R2-METRICS-3).
         Pipeline<String> cycled = Pipeline.builder(registry, "ledger", String.class)
