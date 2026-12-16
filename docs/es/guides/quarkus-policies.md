@@ -541,3 +541,86 @@ los demás `CallRejectedException` (breaker abierto, bulkhead o adaptive limit l
 `CallTimeoutException` no es un rechazo (la llamada se ejecutó): mapéalo a un 504. Los rechazos están
 preasignados y no tienen stack trace, así que lanzarlos cuesta poco y no hay nada que registrar en el log. Un `Uni`
 fallido pasa por los mismos mappers ([beans reactivos](quarkus-beans.md#reactive)).
+
+### Deadlines por petición :id=feature-deadlines
+
+*Desde 1.4.0.*
+
+Un [deadline](deadlines.md) abierto donde llega la petición alcanza a cada bean anotado que la petición llama, así que
+una llamada anidada recibe solo el tiempo que le queda a quien llamó. Un deadline pertenece al hilo que lo abre, y un
+`ContainerRequestFilter` o un `@ServerRequestFilter` corre antes del método del recurso y vuelve: no puede envolver la
+llamada. Un interceptor CDI sí, en el hilo que ejecuta el método. El binding:
+
+<!-- snippet: quarkus-request-deadline-binding -->
+```java
+@InterceptorBinding
+@Retention(RUNTIME)
+@Target({TYPE, METHOD})
+public @interface RequestDeadline {
+}
+```
+
+El interceptor lee la cabecera en la que el cliente dice cuánto esperará:
+
+<!-- snippet: quarkus-request-deadline-interceptor -->
+```java
+@RequestDeadline
+@Interceptor
+@Priority(Interceptor.Priority.APPLICATION)
+public class RequestDeadlineInterceptor {
+
+    @Inject
+    HttpHeaders headers;   // the current request's
+
+    @AroundInvoke
+    Object withinDeadline(InvocationContext context) throws Exception {
+        String header = headers.getHeaderString("X-Request-Timeout");   // milliseconds, sent by the caller
+        Duration allowed = header != null ? Duration.ofMillis(Long.parseLong(header)) : Duration.ofSeconds(2);
+        return Deadline.after(allowed).call(context::proceed);   // on the thread that runs the resource method
+    }
+}
+```
+
+Y el recurso lo lleva:
+
+<!-- snippet: quarkus-request-deadline-resource -->
+```java
+@Path("/deadline-quotes")
+@Produces(MediaType.TEXT_PLAIN)
+@RequestDeadline   // every method runs inside the request's deadline
+public class QuoteResource {
+
+    @Inject
+    QuoteService quotes;
+
+    @GET
+    @Path("/{sku}")
+    public String quote(@PathParam("sku") String sku) {                   // blocking: a worker thread
+        return quotes.quote(sku);
+    }
+
+    @GET
+    @Path("/{sku}/async")
+    public CompletionStage<String> quoteAsync(@PathParam("sku") String sku) { // later attempts keep the deadline
+        return quotes.quoteAsync(sku);
+    }
+}
+```
+
+Dentro del deadline, un `@Timeout` espera como mucho el tiempo que queda, un `@Retry` no empieza un intento que el
+deadline cortaría (se rinde con `reason=deadline` en `r4c.retry.gave.up`), y una llamada que empieza sin tiempo falla
+con `DeadlineExceededException` sin llegar al método. Los intentos que un retry asíncrono empieza más tarde, cuando el
+método del recurso ya ha vuelto, conservan el deadline. El tiempo cuenta desde que empieza el método, no desde que
+llegó la petición. `DeadlineExceededException` es una `CallRejectedException`, que los mappers de
+[arriba](#feature-rejections) responden con 503; un mapper más específico responde 504:
+
+<!-- snippet: quarkus-request-deadline-status -->
+```java
+@ServerExceptionMapper // a subclass of CallRejectedException: closer than its 503 mapper
+public Response outOfTime(DeadlineExceededException e) {
+    return Response.status(504).entity("out of time").build();
+}
+```
+
+**No para métodos `Mono` y `Flux`:** sus políticas corren cuando se suscribe el stream, cuando el interceptor ya ha
+vuelto, y todavía no leen deadlines ([deadlines](deadlines.md#small-print)).

@@ -488,3 +488,77 @@ public class ResilienceExceptionMappers { // outside a resource: for every resou
 ```
 
 没有映射器时，每个拒绝都是 500。资源类之外的 `@ServerExceptionMapper` 方法对所有资源生效，且最具体的类型胜出：`RateLimitExceededException` 得到带 `Retry-After` 的 429，其他 `CallRejectedException`（打开的熔断器、满的舱壁或自适应限制）得到 503。`CallTimeoutException` 不是拒绝（调用已经执行）：把它映射为 504。拒绝是预先分配的，没有堆栈跟踪，所以抛出它们代价很小，也没什么可记录的。失败的 `Uni` 经过同样的映射器（[响应式 bean](quarkus-beans.md#reactive)）。
+
+### 按请求设置截止时间 :id=feature-deadlines
+
+*从 1.4.0 起。*
+
+在请求到达处打开的[截止时间](deadlines.md)会传到该请求调用的每个带注解的 bean，所以嵌套调用只得到调用方剩下的时间。截止时间属于打开它的线程，而 `ContainerRequestFilter` 或 `@ServerRequestFilter` 在资源方法之前运行并返回：它们无法包住这次调用。CDI 拦截器可以，而且就在运行该方法的线程上。绑定注解：
+
+<!-- snippet: quarkus-request-deadline-binding -->
+```java
+@InterceptorBinding
+@Retention(RUNTIME)
+@Target({TYPE, METHOD})
+public @interface RequestDeadline {
+}
+```
+
+拦截器读取客户端用来说明自己愿意等多久的请求头：
+
+<!-- snippet: quarkus-request-deadline-interceptor -->
+```java
+@RequestDeadline
+@Interceptor
+@Priority(Interceptor.Priority.APPLICATION)
+public class RequestDeadlineInterceptor {
+
+    @Inject
+    HttpHeaders headers;   // the current request's
+
+    @AroundInvoke
+    Object withinDeadline(InvocationContext context) throws Exception {
+        String header = headers.getHeaderString("X-Request-Timeout");   // milliseconds, sent by the caller
+        Duration allowed = header != null ? Duration.ofMillis(Long.parseLong(header)) : Duration.ofSeconds(2);
+        return Deadline.after(allowed).call(context::proceed);   // on the thread that runs the resource method
+    }
+}
+```
+
+资源类带上它：
+
+<!-- snippet: quarkus-request-deadline-resource -->
+```java
+@Path("/deadline-quotes")
+@Produces(MediaType.TEXT_PLAIN)
+@RequestDeadline   // every method runs inside the request's deadline
+public class QuoteResource {
+
+    @Inject
+    QuoteService quotes;
+
+    @GET
+    @Path("/{sku}")
+    public String quote(@PathParam("sku") String sku) {                   // blocking: a worker thread
+        return quotes.quote(sku);
+    }
+
+    @GET
+    @Path("/{sku}/async")
+    public CompletionStage<String> quoteAsync(@PathParam("sku") String sku) { // later attempts keep the deadline
+        return quotes.quoteAsync(sku);
+    }
+}
+```
+
+在截止时间之内，`@Timeout` 最多等待剩余的时间，`@Retry` 不会开始会被截止时间切断的尝试（它以 `r4c.retry.gave.up` 上的 `reason=deadline` 放弃），而开始时已没有剩余时间的调用会以 `DeadlineExceededException` 失败，不会到达方法。异步重试在资源方法返回之后才开始的尝试仍保留截止时间。时间从方法开始时算起，而不是从请求到达时算起。`DeadlineExceededException` 是一种 `CallRejectedException`，[上面](#feature-rejections)的 mapper 会回答 503；一个更具体的 mapper 回答 504：
+
+<!-- snippet: quarkus-request-deadline-status -->
+```java
+@ServerExceptionMapper // a subclass of CallRejectedException: closer than its 503 mapper
+public Response outOfTime(DeadlineExceededException e) {
+    return Response.status(504).entity("out of time").build();
+}
+```
+
+**`Mono` 和 `Flux` 方法不适用：**它们的策略在流被订阅时才运行，那时拦截器已经返回，而且还不读取截止时间（[截止时间](deadlines.md#small-print)）。

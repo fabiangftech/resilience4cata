@@ -633,3 +633,76 @@ public class RejectionHandlers {
 ```
 
 控制器自己的 `@Error(exception = ...)` 方法也能做同样的事，但只作用于该控制器。在第一个事件之前就失败的服务器发送事件流，无论处理器如何都会得到 500（[响应式 bean](micronaut-beans.md#reactive)）。在测试中，`ManualClock` bean（[测试](micronaut-testing.md#testing)）无需休眠即可驱动重试暂停、限流周期、超时和对冲。
+
+### 按请求设置截止时间 :id=feature-deadlines
+
+*从 1.4.0 起。*
+
+在请求到达处打开的[截止时间](deadlines.md)会传到该请求调用的每个带注解的 bean，所以嵌套调用只得到调用方剩下的时间。截止时间属于打开它的线程，而 Micronaut 在与服务器过滤器不同的线程上运行带 `@ExecuteOn(TaskExecutors.BLOCKING)` 的 action：在过滤器里打开的截止时间到不了它。改为用 around advice 在 action 外面打开。注解：
+
+<!-- snippet: micronaut-request-deadline-annotation -->
+```java
+@Around
+@Retention(RUNTIME)
+@Target({TYPE, METHOD})
+public @interface RequestDeadline {
+}
+```
+
+它的拦截器从当前请求中读取客户端用来说明自己愿意等多久的请求头：
+
+<!-- snippet: micronaut-request-deadline-interceptor -->
+```java
+@Singleton
+@InterceptorBean(RequestDeadline.class)
+public class RequestDeadlineInterceptor implements MethodInterceptor<Object, Object> {
+
+    @Override
+    public Object intercept(MethodInvocationContext<Object, Object> context) {
+        Duration allowed = ServerRequestContext.currentRequest()
+                .flatMap(request -> request.getHeaders().get("X-Request-Timeout", Long.class))   // milliseconds
+                .map(Duration::ofMillis)
+                .orElse(Duration.ofSeconds(2));
+        return Deadline.after(allowed).call(context::proceed);   // on the controller's own thread
+    }
+}
+```
+
+控制器带上它：
+
+<!-- snippet: micronaut-request-deadline-controller -->
+```java
+@Controller(value = "/quotes", produces = MediaType.TEXT_PLAIN)
+@ExecuteOn(TaskExecutors.BLOCKING)
+@RequestDeadline   // every action runs inside the request's deadline
+public class QuoteController {
+
+    private final QuoteService quotes;
+
+    public QuoteController(QuoteService quotes) {
+        this.quotes = quotes;
+    }
+
+    @Get("/{sku}")
+    String quote(String sku) {
+        return quotes.quote(sku);
+    }
+
+    @Get("/async/{sku}")
+    CompletableFuture<String> quoteAsync(String sku) {
+        return quotes.quoteAsync(sku);   // later attempts, on other threads, keep the deadline
+    }
+}
+```
+
+在截止时间之内，`@Timeout` 最多等待剩余的时间，`@Retry` 不会开始会被截止时间切断的尝试（它以 `r4c.retry.gave.up` 上的 `reason=deadline` 放弃），而开始时已没有剩余时间的调用会以 `DeadlineExceededException` 失败，不会到达方法。异步重试在 action 返回之后才开始的尝试仍保留截止时间。时间从 action 开始时算起，而不是从请求到达时算起。`DeadlineExceededException` 是一种 `CallRejectedException`，[上面](#feature-rejections)的处理器会回答 503；一个更近的处理器回答 504：
+
+<!-- snippet: micronaut-request-deadline-status -->
+```java
+@Singleton // a subclass of CallRejectedException: closer than its 503 handler
+ExceptionHandler<DeadlineExceededException, HttpResponse<?>> outOfTime() {
+    return (request, e) -> HttpResponse.status(HttpStatus.GATEWAY_TIMEOUT).body(e.getMessage());
+}
+```
+
+同样的代码在 [Micronaut 4](micronaut.md#micronaut-4) 上运行。**响应式 action 不适用：**返回 `Mono` 或 `Flux` 的 action 在被订阅时才运行它的策略，那时拦截器已经返回，而且这些策略还不读取截止时间（[截止时间](deadlines.md#small-print)）。

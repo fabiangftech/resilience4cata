@@ -527,3 +527,47 @@ public class ResilienceErrors {
     }
 }
 ```
+
+### 按请求设置截止时间 :id=feature-deadlines
+
+*从 1.4.0 起。*
+
+在请求到达处打开的[截止时间](deadlines.md)会传到该请求调用的每个带注解的 bean，所以嵌套调用只得到调用方剩下的时间。Spring MVC 在过滤器链的线程上运行控制器，所以一个 servlet 过滤器就能打开它，这里取自客户端用来说明自己愿意等多久的请求头：
+
+<!-- snippet: spring-request-deadline-filter -->
+```java
+@Component
+public class RequestDeadlineFilter extends OncePerRequestFilter {
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        String header = request.getHeader("X-Request-Timeout");   // milliseconds, sent by the caller
+        Duration allowed = header != null ? Duration.ofMillis(Long.parseLong(header)) : Duration.ofSeconds(2);
+        try {
+            Deadline.after(allowed).call(() -> {
+                chain.doFilter(request, response);   // the controller, and every protected call it makes
+                return null;
+            });
+        } catch (IOException | ServletException | RuntimeException e) {
+            throw e;
+        } catch (Exception e) {   // never: with two checked exceptions, call() declares their common type
+            throw new ServletException(e);
+        }
+    }
+}
+```
+
+`call` 会原样放行受检异常，但 `doFilter` 抛出两种，所以 `call` 声明的是它们的共同父类型 `Exception`：第一个 `catch` 把它们原样重新抛出。在截止时间之内，`@Timeout` 最多等待剩余的时间，`@Retry` 不会开始会被截止时间切断的尝试（它以 `r4c.retry.gave.up` 上的 `reason=deadline` 放弃），而开始时已没有剩余时间的调用会以 `DeadlineExceededException` 失败，不会到达方法。这个异常是一种 `CallRejectedException`，[上面](#feature-rejections)的 advice 会回答 503；一个更具体的处理器会像超时那样回答 504：
+
+<!-- snippet: spring-request-deadline-status -->
+```java
+@ExceptionHandler(DeadlineExceededException.class)   // more specific than CallRejectedException's 503
+ProblemDetail outOfTime(DeadlineExceededException e) {
+    return ProblemDetail.forStatusAndDetail(HttpStatus.GATEWAY_TIMEOUT, e.getMessage());
+}
+```
+
+返回异步 bean 的 `CompletableFuture` 的控制器同样得到截止时间：它的重试在过滤器返回之后、在其他线程上开始的尝试仍然带着它。同一个过滤器在 [Spring Boot 3](spring.md#spring-boot-3) 上也能用。
+
+**Spring WebFlux 不适用。** `WebFilter` 在处理器运行之前就返回了，处理器之后在订阅它的线程上运行，所以它打开的截止时间传不到任何地方；而且 `Mono` 和 `Flux` 方法的策略还不读取截止时间（[截止时间](deadlines.md#small-print)）。在另一个 scheduler 上发起阻塞的带注解调用的 WebFlux 处理器，可以自己在这次调用外面打开截止时间。

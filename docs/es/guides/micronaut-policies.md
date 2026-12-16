@@ -692,3 +692,86 @@ Los métodos `@Error(exception = ...)` de un controlador hacen lo mismo, solo pa
 server-sent events que falla antes de su primer evento recibe un 500 sean cuales sean los handlers
 ([beans reactivos](micronaut-beans.md#reactive)). En los tests, el bean `ManualClock` ([tests](micronaut-testing.md#testing)) mueve las pausas del retry, los
 periodos del rate limiter, los timeouts y los hedges sin dormir.
+
+### Deadlines por petición :id=feature-deadlines
+
+*Desde 1.4.0.*
+
+Un [deadline](deadlines.md) abierto donde llega la petición alcanza a cada bean anotado que la petición llama, así que
+una llamada anidada recibe solo el tiempo que le queda a quien llamó. Un deadline pertenece al hilo que lo abre, y
+Micronaut ejecuta una acción con `@ExecuteOn(TaskExecutors.BLOCKING)` en otro hilo que sus filtros de servidor: un
+deadline abierto en un filtro no la alcanzaría. Ábralo alrededor de la acción, con un around advice. La anotación:
+
+<!-- snippet: micronaut-request-deadline-annotation -->
+```java
+@Around
+@Retention(RUNTIME)
+@Target({TYPE, METHOD})
+public @interface RequestDeadline {
+}
+```
+
+Su interceptor lee, de la petición en curso, la cabecera en la que el cliente dice cuánto esperará:
+
+<!-- snippet: micronaut-request-deadline-interceptor -->
+```java
+@Singleton
+@InterceptorBean(RequestDeadline.class)
+public class RequestDeadlineInterceptor implements MethodInterceptor<Object, Object> {
+
+    @Override
+    public Object intercept(MethodInvocationContext<Object, Object> context) {
+        Duration allowed = ServerRequestContext.currentRequest()
+                .flatMap(request -> request.getHeaders().get("X-Request-Timeout", Long.class))   // milliseconds
+                .map(Duration::ofMillis)
+                .orElse(Duration.ofSeconds(2));
+        return Deadline.after(allowed).call(context::proceed);   // on the controller's own thread
+    }
+}
+```
+
+Y el controlador la lleva:
+
+<!-- snippet: micronaut-request-deadline-controller -->
+```java
+@Controller(value = "/quotes", produces = MediaType.TEXT_PLAIN)
+@ExecuteOn(TaskExecutors.BLOCKING)
+@RequestDeadline   // every action runs inside the request's deadline
+public class QuoteController {
+
+    private final QuoteService quotes;
+
+    public QuoteController(QuoteService quotes) {
+        this.quotes = quotes;
+    }
+
+    @Get("/{sku}")
+    String quote(String sku) {
+        return quotes.quote(sku);
+    }
+
+    @Get("/async/{sku}")
+    CompletableFuture<String> quoteAsync(String sku) {
+        return quotes.quoteAsync(sku);   // later attempts, on other threads, keep the deadline
+    }
+}
+```
+
+Dentro del deadline, un `@Timeout` espera como mucho el tiempo que queda, un `@Retry` no empieza un intento que el
+deadline cortaría (se rinde con `reason=deadline` en `r4c.retry.gave.up`), y una llamada que empieza sin tiempo falla
+con `DeadlineExceededException` sin llegar al método. Los intentos que un retry asíncrono empieza más tarde, cuando la
+acción ya ha vuelto, conservan el deadline. El tiempo cuenta desde que empieza la acción, no desde que llegó la
+petición. `DeadlineExceededException` es una `CallRejectedException`, que los handlers de [arriba](#feature-rejections)
+responden con 503; un handler más cercano responde 504:
+
+<!-- snippet: micronaut-request-deadline-status -->
+```java
+@Singleton // a subclass of CallRejectedException: closer than its 503 handler
+ExceptionHandler<DeadlineExceededException, HttpResponse<?>> outOfTime() {
+    return (request, e) -> HttpResponse.status(HttpStatus.GATEWAY_TIMEOUT).body(e.getMessage());
+}
+```
+
+El mismo código corre en [Micronaut 4](micronaut.md#micronaut-4). **No para acciones reactivas:** una acción que
+devuelve un `Mono` o un `Flux` ejecuta sus políticas cuando se suscribe, cuando el interceptor ya ha vuelto, y esas
+políticas todavía no leen deadlines ([deadlines](deadlines.md#small-print)).

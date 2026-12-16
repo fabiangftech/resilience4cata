@@ -2,6 +2,8 @@
 
 Un método protegido que llama a otro le da todo su propio presupuesto: un retry empieza un intento que no puede terminar a tiempo, y un timeout espera su valor completo cuando quien llamó ya se rindió. Un `Deadline` es un momento que respeta toda llamada protegida hecha dentro de él, así que una llamada anidada recibe solo el tiempo que queda.
 
+*Desde 1.4.0.*
+
 ## Una llamada dentro de un deadline
 
 El cliente de este ejemplo tiene un timeout por intento y tres intentos:
@@ -35,7 +37,7 @@ Si el servicio de precios no responde nunca:
 
 Quien llama espera como mucho 500 ms; sin el deadline, 200 + 150 + 200 + 150 + 200 = 900 ms. Si en cambio el servicio falla rápido, digamos en 10 ms, los tres intentos empiezan a los 0, 160 y 320 ms: el deadline les deja tiempo y no corta nada.
 
-`run(Runnable)` hace lo mismo para trabajo que no devuelve nada. `call` deja pasar una excepción comprobada sin cambios, así que un filtro de servlets puede envolver `chain.doFilter(request, response)` en él.
+`run(Runnable)` hace lo mismo para trabajo que no devuelve nada. `call` deja pasar una excepción comprobada sin cambios. Con un trabajo que lanza dos, como el `chain.doFilter(request, response)` de un filtro de servlets con su `IOException` y su `ServletException`, `call` declara su supertipo común, `Exception` ([Spring Boot](spring-policies.md#feature-deadlines) muestra el filtro).
 
 ## Las llamadas anidadas reciben lo que queda
 
@@ -108,7 +110,7 @@ server.createContext("/price", exchange -> {
 });
 ```
 
-Una petición que llega sin tiempo (`X-Request-Timeout: 0`) recibe su 504 sin llegar al servicio de precios. En Spring, Micronaut o Quarkus, el mismo `Deadline.after(...).call(...)` va en un filtro de servlets, un filtro HTTP o un interceptor alrededor del resto de la cadena.
+Una petición que llega sin tiempo (`X-Request-Timeout: 0`) recibe su 504 sin llegar al servicio de precios. En un framework, el mismo `Deadline.after(...).call(...)` va donde envuelve el hilo que ejecuta el endpoint: un filtro de servlets en [Spring Boot](spring-policies.md#feature-deadlines), un around advice en el controlador en [Micronaut](micronaut-policies.md#feature-deadlines), un interceptor CDI en el recurso en [Quarkus](quarkus-policies.md#feature-deadlines).
 
 ## Métodos asíncronos
 

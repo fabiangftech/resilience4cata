@@ -2,6 +2,8 @@
 
 Um método protegido que chama outro lhe dá todo o seu próprio orçamento: um retry começa uma tentativa que não consegue terminar a tempo, e um timeout espera o seu valor inteiro quando quem chamou já desistiu. Um `Deadline` é um momento que toda chamada protegida feita dentro dele respeita, então uma chamada aninhada recebe só o tempo que resta.
 
+*A partir da 1.4.0.*
+
 ## Uma chamada dentro de um prazo :id=a-call-inside-a-deadline
 
 O cliente deste exemplo tem um timeout por tentativa e três tentativas:
@@ -35,7 +37,7 @@ Se o serviço de preços nunca responder:
 
 Quem chama espera no máximo 500 ms; sem o prazo, 200 + 150 + 200 + 150 + 200 = 900 ms. Se o serviço falhar rápido, digamos em 10 ms, as três tentativas começam aos 0, 160 e 320 ms: o prazo lhes deixa tempo e não corta nada.
 
-`run(Runnable)` faz o mesmo para trabalho que não retorna nada. `call` deixa passar uma exceção checada sem mudanças, então um filtro de servlet pode envolver `chain.doFilter(request, response)` nele.
+`run(Runnable)` faz o mesmo para trabalho que não retorna nada. `call` deixa passar uma exceção checada sem mudanças. Com um trabalho que lança duas, como o `chain.doFilter(request, response)` de um filtro de servlet com a sua `IOException` e a sua `ServletException`, `call` declara o supertipo comum delas, `Exception` ([Spring Boot](spring-policies.md#feature-deadlines) mostra o filtro).
 
 ## Chamadas aninhadas recebem o que resta :id=nested-calls-get-what-is-left
 
@@ -108,7 +110,7 @@ server.createContext("/price", exchange -> {
 });
 ```
 
-Uma requisição que chega sem tempo (`X-Request-Timeout: 0`) recebe o seu 504 sem chegar ao serviço de preços. No Spring, no Micronaut ou no Quarkus, o mesmo `Deadline.after(...).call(...)` vai num filtro de servlet, num filtro HTTP ou num interceptor em volta do resto da cadeia.
+Uma requisição que chega sem tempo (`X-Request-Timeout: 0`) recebe o seu 504 sem chegar ao serviço de preços. Num framework, o mesmo `Deadline.after(...).call(...)` vai onde envolve a thread que roda o endpoint: um filtro de servlet no [Spring Boot](spring-policies.md#feature-deadlines), um around advice no controller no [Micronaut](micronaut-policies.md#feature-deadlines), um interceptor CDI no recurso no [Quarkus](quarkus-policies.md#feature-deadlines).
 
 ## Métodos assíncronos :id=asynchronous-methods
 

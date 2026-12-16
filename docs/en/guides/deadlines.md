@@ -2,6 +2,8 @@
 
 A protected method that calls another one gives it the whole of its own budget: a retry starts an attempt that cannot finish in time, and a timeout waits its full value while the caller has already given up. A `Deadline` is a point in time that every protected call made inside it respects, so a nested call gets only the time that is left.
 
+*Since 1.4.0.*
+
 ## A call inside a deadline
 
 The client of this example has a timeout per attempt and three attempts:
@@ -35,7 +37,7 @@ If the price service never answers:
 
 The caller waits at most 500 ms; without the deadline, 200 + 150 + 200 + 150 + 200 = 900 ms. When the service fails fast instead, say in 10 ms, the three attempts start at 0, 160 and 320 ms: the deadline leaves them time, and cuts nothing.
 
-`run(Runnable)` does the same for work that returns nothing. `call` lets a checked exception through unchanged, so a servlet filter can wrap `chain.doFilter(request, response)` in it.
+`run(Runnable)` does the same for work that returns nothing. `call` lets a checked exception through unchanged. Work that throws two, such as a servlet filter's `chain.doFilter(request, response)` with its `IOException` and `ServletException`, makes `call` declare their common supertype, `Exception` ([Spring Boot](spring-policies.md#feature-deadlines) shows the filter).
 
 ## Nested calls get what is left
 
@@ -108,7 +110,7 @@ server.createContext("/price", exchange -> {
 });
 ```
 
-A request that arrives with no time left (`X-Request-Timeout: 0`) gets its 504 without reaching the price service. In Spring, Micronaut or Quarkus, the same `Deadline.after(...).call(...)` goes in a servlet filter, an HTTP filter or an interceptor around the rest of the chain.
+A request that arrives with no time left (`X-Request-Timeout: 0`) gets its 504 without reaching the price service. In a framework, the same `Deadline.after(...).call(...)` goes where it wraps the thread that runs the endpoint: a servlet filter in [Spring Boot](spring-policies.md#feature-deadlines), an around advice on the controller in [Micronaut](micronaut-policies.md#feature-deadlines), a CDI interceptor on the resource in [Quarkus](quarkus-policies.md#feature-deadlines).
 
 ## Asynchronous methods
 

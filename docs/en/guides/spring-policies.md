@@ -586,3 +586,59 @@ public class ResilienceErrors {
     }
 }
 ```
+
+### Request deadlines :id=feature-deadlines
+
+*Since 1.4.0.*
+
+A [deadline](deadlines.md) opened where the request arrives reaches every annotated bean the request calls, so a
+nested call gets only the time the caller has left. Spring MVC runs the controller on the thread of the filter chain,
+so one servlet filter opens it, here from a header in which the client says how long it will wait:
+
+<!-- snippet: spring-request-deadline-filter -->
+```java
+@Component
+public class RequestDeadlineFilter extends OncePerRequestFilter {
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        String header = request.getHeader("X-Request-Timeout");   // milliseconds, sent by the caller
+        Duration allowed = header != null ? Duration.ofMillis(Long.parseLong(header)) : Duration.ofSeconds(2);
+        try {
+            Deadline.after(allowed).call(() -> {
+                chain.doFilter(request, response);   // the controller, and every protected call it makes
+                return null;
+            });
+        } catch (IOException | ServletException | RuntimeException e) {
+            throw e;
+        } catch (Exception e) {   // never: with two checked exceptions, call() declares their common type
+            throw new ServletException(e);
+        }
+    }
+}
+```
+
+`call` lets a checked exception through unchanged, but `doFilter` throws two, so `call` declares their common
+supertype, `Exception`: the first `catch` rethrows them as they are. Inside the deadline, a `@Timeout` waits at most
+the time left, a `@Retry` starts no attempt the deadline would cut (it gives up with `reason=deadline` on
+`r4c.retry.gave.up`), and a call that starts with no time left fails with `DeadlineExceededException` without
+reaching the method. That exception is a `CallRejectedException`, which the advice [above](#feature-rejections)
+answers with 503; a more specific handler answers 504, as for a timeout:
+
+<!-- snippet: spring-request-deadline-status -->
+```java
+@ExceptionHandler(DeadlineExceededException.class)   // more specific than CallRejectedException's 503
+ProblemDetail outOfTime(DeadlineExceededException e) {
+    return ProblemDetail.forStatusAndDetail(HttpStatus.GATEWAY_TIMEOUT, e.getMessage());
+}
+```
+
+A controller that returns the `CompletableFuture` of an asynchronous bean gets the deadline too: the attempts its
+retry starts later on other threads, after the filter has returned, still have it. The same filter works on
+[Spring Boot 3](spring.md#spring-boot-3).
+
+**Not with Spring WebFlux.** A `WebFilter` returns before the handler runs, on whichever thread subscribes later, so a
+deadline it opens reaches nothing; and the policies of `Mono` and `Flux` methods do not read deadlines yet
+([deadlines](deadlines.md#small-print)). A WebFlux handler that makes a blocking annotated call on another scheduler
+can open a deadline around that call itself.
