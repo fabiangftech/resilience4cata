@@ -14,6 +14,7 @@ import dev.resilience4cata.generated.RetryPolicy;
 import dev.resilience4cata.generated.StreamAttempt;
 import dev.resilience4cata.generated.StreamCall;
 import dev.resilience4cata.generated.TimeoutPolicy;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
@@ -45,7 +46,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Every policy is optional. They nest in the same order as in generated code, outermost first:
  * fallback, retry or hedge, circuit breaker, rate limiter, adaptive limit, timeout, bulkhead, then the call. The order in
- * which the builder's methods are called does not matter. A hedge ({@link Builder#hedge()}) only works with
+ * which the builder's methods are called does not matter; {@link Builder#order} changes the nesting, like
+ * {@code @PolicyOrder} on an annotated method. A hedge ({@link Builder#hedge()}) only works with
  * {@link #executeAsync}, and cannot be combined with a retry. A {@link Classifier} can decide what the retry
  * retries and what the breaker records, results included ({@link Builder#classifier}).
  *
@@ -94,6 +96,13 @@ public final class Pipeline<T extends @Nullable Object> {
     private final @Nullable AdaptiveLimitPolicy adaptiveLimit;
     private final @Nullable TimeoutPolicy timeout;
     private final @Nullable BulkheadPolicy bulkhead;
+    /** The layers, outermost first, when {@link Builder#order} changed the default order; null for the default order. */
+    private final Layer @Nullable [] layers;
+    /**
+     * What {@link #execute} checks first, so that the default path reads one field: {@link #layers}, or for a pipeline
+     * with a hedge, which {@code execute} refuses, its layers in any order; null otherwise.
+     */
+    private final Layer @Nullable [] syncLayers;
 
     private Pipeline(Builder<T> builder) {
         ResilienceRegistry registry = builder.registry;
@@ -123,6 +132,8 @@ public final class Pipeline<T extends @Nullable Object> {
         this.circuitBreakerClassifier = circuitBreakerStep == null ? null
                 : ownOrShared(builder.circuitBreakerClassifier, builder.classifier);
         this.throwOnExhaustedResult = builder.onExhaustedResult == ExhaustedResult.THROW;
+        this.layers = builder.order == null ? null : reorder(present(builder), List.of(builder.order));
+        this.syncLayers = layers != null || hedgeStep == null ? layers : present(builder).toArray(new Layer[0]);
         FallbackHandler<? extends T> handler = builder.fallbackHandler;
         FallbackHandler<? extends CompletionStage<T>> asyncHandler = builder.asyncFallbackHandler;
         this.fallbackHandler = handler;
@@ -232,8 +243,9 @@ public final class Pipeline<T extends @Nullable Object> {
     // java:S1181: a resilience layer must see every failure the call throws, Errors included, and relay it unchanged
     @SuppressWarnings("java:S1181")
     public <X extends Throwable> T execute(PipelineCall<? extends T, X> call) throws X {
-        if (hedge != null) {
-            throw hedgeIsAsyncOnly();
+        Layer[] order = this.syncLayers;
+        if (order != null) { // a changed order, or a hedge
+            return executeOrdered(order, call);
         }
         RetryPolicy retryPolicy = this.retry;
         if (retryPolicy != null) {
@@ -517,6 +529,339 @@ public final class Pipeline<T extends @Nullable Object> {
         }
     }
 
+    /** {@link #execute} with the layers in {@code order}, outermost first: the generated code of a {@code @PolicyOrder}. */
+    // java:S1181: a resilience layer must see every failure the call throws, Errors included, and relay it unchanged
+    @SuppressWarnings("java:S1181")
+    private <X extends Throwable> T executeOrdered(Layer[] order, PipelineCall<? extends T, X> call) throws X {
+        if (hedge != null) {
+            throw hedgeIsAsyncOnly();
+        }
+        FallbackPolicy fallbackPolicy = this.fallback;
+        if (fallbackPolicy == null || order[0] == Layer.RETRY) { // a retry outermost runs the fallback when it gives up
+            return orderedLayer(order, 0, call);
+        }
+        try {
+            return orderedLayer(order, 0, call);
+        } catch (Throwable e) {
+            if (!fallbackPolicy.handles(e)) {
+                throw e;
+            }
+            return fallback(e, 1);
+        }
+    }
+
+    /** Layer {@code index} of {@code order}, which calls layer {@code index + 1}; past the last one, the call. */
+    private <X extends Throwable> T orderedLayer(Layer[] order, int index, PipelineCall<? extends T, X> call) throws X {
+        if (index == order.length) {
+            return call.call();
+        }
+        return switch (order[index]) {
+            case RETRY -> orderedRetry(order, index, Objects.requireNonNull(retry), call);
+            case HEDGE -> throw hedgeIsAsyncOnly(); // executeOrdered checks it first
+            case CIRCUIT_BREAKER -> orderedCircuitBreaker(order, index, Objects.requireNonNull(circuitBreaker), call);
+            case RATE_LIMITER -> {
+                RateLimiterPolicy limiter = Objects.requireNonNull(rateLimiter);
+                if (!limiter.tryAcquire()) {
+                    throw limiter.rejection();
+                }
+                yield orderedLayer(order, index + 1, call);
+            }
+            case ADAPTIVE_LIMIT -> orderedAdaptiveLimit(order, index, Objects.requireNonNull(adaptiveLimit), call);
+            case TIMEOUT -> orderedTimeout(order, index, Objects.requireNonNull(timeout), call);
+            case BULKHEAD -> orderedBulkhead(order, index, Objects.requireNonNull(bulkhead), call);
+        };
+    }
+
+    /**
+     * The retry loop of {@link #retrying} and {@link #classifiedRetrying} at any place in {@code order}: it runs the
+     * fallback when it gives up only when it is the outermost layer; elsewhere it throws, and the fallback around
+     * every layer handles the failure.
+     */
+    // java:S1181: a resilience layer must see every failure, and a classifier's Error must fail the call too.
+    // java:S3776: one retry loop, with and without a classifier, like the generated one it mirrors.
+    @SuppressWarnings({"java:S1181", "java:S3776"})
+    private <X extends Throwable> T orderedRetry(Layer[] order, int index, RetryPolicy retry,
+            PipelineCall<? extends T, X> call) throws X {
+        boolean fused = index == 0;
+        Classifier<? super T> classifier = retryClassifier;
+        long start = retry.start();
+        int attempts = 0;
+        while (true) {
+            T result;
+            try {
+                result = orderedLayer(order, index + 1, call);
+            } catch (ClassifierFailure inner) {
+                return orderedClassifierFailed(retry, Objects.requireNonNull(inner.getCause()), attempts + 1, start, fused);
+            } catch (Throwable e) {
+                long delay;
+                if (classifier == null) {
+                    delay = retry.onFailure(++attempts, e, start);
+                } else {
+                    Classifier.Outcome verdict;
+                    try {
+                        verdict = classifier.classify(null, e);
+                    } catch (RuntimeException | Error classifierFailure) {
+                        return orderedClassifierFailed(retry, classifierFailure, attempts + 1, start, fused);
+                    }
+                    delay = retry.onFailure(++attempts, e, start, verdict);
+                }
+                if (delay < 0 || !retry.pause(delay, attempts, start)) {
+                    FallbackPolicy fallbackPolicy = this.fallback;
+                    if (!fused || fallbackPolicy == null || !fallbackPolicy.handles(e)) {
+                        throw e;
+                    }
+                    return fallback(e, attempts);
+                }
+                continue;
+            }
+            Classifier.Outcome verdict;
+            if (classifier == null) {
+                verdict = Classifier.Outcome.SUCCESS;
+            } else {
+                try {
+                    verdict = classifier.classify(result, null);
+                } catch (RuntimeException | Error classifierFailure) {
+                    return orderedClassifierFailed(retry, classifierFailure, attempts + 1, start, fused);
+                }
+            }
+            if (verdict != Classifier.Outcome.FAILURE) {
+                if (start != 0L) {
+                    retry.onSuccess(attempts, start);
+                }
+                return result;
+            }
+            long wait = retry.onFailedResult(++attempts, start);
+            if (wait < 0 || !retry.pause(wait, attempts, start)) {
+                return throwOnExhaustedResult ? orderedGiveUp(retry.rejected(result, attempts), attempts, fused) : result;
+            }
+        }
+    }
+
+    /** {@link #classifierFailed} for {@link #orderedRetry}: the fallback runs here only if the retry is outermost. */
+    private T orderedClassifierFailed(RetryPolicy retry, Throwable classifierFailure, int attempts, long start,
+            boolean fused) {
+        retry.onClassifierFailure(attempts, classifierFailure, start);
+        return orderedGiveUp(classifierFailure, attempts, fused);
+    }
+
+    /** {@link #giveUp} for {@link #orderedRetry}: the fallback runs here only if the retry is outermost. */
+    private T orderedGiveUp(Throwable failure, int attempts, boolean fused) {
+        if (!fused) {
+            throw Pipeline.<RuntimeException>sneaky(failure); // unchecked: thrown by a Classifier, or a rejection
+        }
+        return giveUp(failure, attempts);
+    }
+
+    /**
+     * {@link #circuitBreakerLayer} and {@link #classifiedCircuitBreakerLayer} at any place in {@code order}: a
+     * throwing classifier's exception is wrapped for the retry only when the breaker is inside it.
+     */
+    // java:S1181: a resilience layer must see every failure, and a classifier's Error must fail the call too
+    @SuppressWarnings("java:S1181")
+    private <X extends Throwable> T orderedCircuitBreaker(Layer[] order, int index, CircuitBreakerPolicy cb,
+            PipelineCall<? extends T, X> call) throws X {
+        Classifier<? super T> classifier = circuitBreakerClassifier;
+        long token = cb.acquire();
+        if (token < 0) {
+            throw cb.rejection();
+        }
+        long started = cb.startTimer();
+        T result;
+        try {
+            result = orderedLayer(order, index + 1, call);
+        } catch (Throwable e) {
+            if (classifier == null) {
+                cb.onFailure(token, started, e);
+                throw e;
+            }
+            Classifier.Outcome verdict;
+            try {
+                verdict = classifier.classify(null, e);
+            } catch (RuntimeException | Error classifierFailure) {
+                cb.onResult(token, started, Classifier.Outcome.FAILURE);
+                throw orderedClassifierFailure(order, index, classifierFailure);
+            }
+            cb.onFailure(token, started, e, verdict);
+            throw e;
+        }
+        if (classifier == null) {
+            cb.onSuccess(token, started);
+            return result;
+        }
+        Classifier.Outcome verdict;
+        try {
+            verdict = classifier.classify(result, null);
+        } catch (RuntimeException | Error classifierFailure) {
+            cb.onResult(token, started, Classifier.Outcome.FAILURE);
+            throw orderedClassifierFailure(order, index, classifierFailure);
+        }
+        cb.onResult(token, started, verdict);
+        return result;
+    }
+
+    /** True if a retry is outside layer {@code index} of {@code order}. */
+    private static boolean insideRetry(Layer[] order, int index) {
+        for (int i = 0; i < index; i++) {
+            if (order[i] == Layer.RETRY) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The breaker classifier's exception: wrapped in a {@link ClassifierFailure} if a retry is outside the breaker. */
+    private static RuntimeException orderedClassifierFailure(Layer[] order, int index, Throwable classifierFailure) {
+        if (insideRetry(order, index)) {
+            return new ClassifierFailure(classifierFailure);
+        }
+        throw Pipeline.<RuntimeException>sneaky(classifierFailure); // unchecked: thrown by a Classifier
+    }
+
+    // java:S1181: a resilience layer must see every failure the call throws, Errors included, and relay it unchanged
+    @SuppressWarnings("java:S1181")
+    private <X extends Throwable> T orderedAdaptiveLimit(Layer[] order, int index, AdaptiveLimitPolicy limit,
+            PipelineCall<? extends T, X> call) throws X {
+        long start = limit.acquire();
+        T result;
+        try {
+            result = orderedLayer(order, index + 1, call);
+        } catch (Throwable e) {
+            limit.onFailure(start, e);
+            throw e;
+        }
+        limit.onSuccess(start);
+        return result;
+    }
+
+    // java:S1181: a resilience layer must see every failure the call throws, Errors included, and relay it unchanged
+    @SuppressWarnings("java:S1181")
+    private <X extends Throwable> T orderedTimeout(Layer[] order, int index, TimeoutPolicy timeoutPolicy,
+            PipelineCall<? extends T, X> call) throws X {
+        TimeoutPolicy.Scope scope = timeoutPolicy.enter();
+        T result;
+        try {
+            result = orderedLayer(order, index + 1, call);
+        } catch (Throwable e) {
+            timeoutPolicy.failed(scope, e);
+            throw e;
+        }
+        timeoutPolicy.succeeded(scope);
+        return result;
+    }
+
+    private <X extends Throwable> T orderedBulkhead(Layer[] order, int index, BulkheadPolicy bulkheadPolicy,
+            PipelineCall<? extends T, X> call) throws X {
+        if (!bulkheadPolicy.tryEnter()) {
+            throw bulkheadPolicy.rejection();
+        }
+        try {
+            return orderedLayer(order, index + 1, call);
+        } finally {
+            bulkheadPolicy.exit();
+        }
+    }
+
+    /**
+     * {@link #executeAsync} with the layers in {@code order}, outermost first: each policy's {@code executeAsync} gets
+     * the next layer, innermost first, as in the generated code of a {@code @PolicyOrder}. A retry or a hedge runs the
+     * fallback when it gives up only when it is the outermost layer; elsewhere the fallback is around every layer.
+     */
+    private CompletableFuture<T> executeAsyncOrdered(Layer[] order, PipelineCall<? extends CompletionStage<T>, ?> call) {
+        boolean fused = order[0] == Layer.RETRY || order[0] == Layer.HEDGE;
+        FallbackPolicy fallbackPolicy = this.fallback;
+        Recovery<T> recoveryCall = this.recovery;
+        AsyncCall<T> next = call::call;
+        AsyncLayer<T> outer = null;
+        for (int i = order.length - 1; i >= 0; i--) {
+            outer = asyncLayer(order, i, next, fused ? fallbackPolicy : null, fused ? recoveryCall : null);
+            next = outer;
+        }
+        if (!fused && fallbackPolicy != null && recoveryCall != null) {
+            return fallbackPolicy.executeAsync(next, recoveryCall);
+        }
+        return Objects.requireNonNull(outer).call(); // returned as is, so that cancelling it reaches the call
+    }
+
+    /** Layer {@code index} of {@code order} around {@code inner}; a retry or a hedge gets the fallback to run. */
+    private AsyncLayer<T> asyncLayer(Layer[] order, int index, AsyncCall<T> inner, @Nullable FallbackPolicy fallbackPolicy,
+            @Nullable Recovery<T> recoveryCall) {
+        return switch (order[index]) {
+            case RETRY -> {
+                RetryPolicy retryPolicy = Objects.requireNonNull(retry);
+                Classifier<? super T> classifier = retryClassifier;
+                boolean throwOnExhausted = throwOnExhaustedResult;
+                yield classifier == null ? () -> retryPolicy.executeAsync(inner, fallbackPolicy, recoveryCall)
+                        : () -> retryPolicy.executeAsync(inner, classifier, throwOnExhausted, fallbackPolicy, recoveryCall);
+            }
+            case HEDGE -> {
+                HedgePolicy hedgePolicy = Objects.requireNonNull(hedge);
+                yield () -> hedgePolicy.executeAsync(inner, fallbackPolicy, recoveryCall);
+            }
+            case CIRCUIT_BREAKER -> {
+                CircuitBreakerPolicy breaker = Objects.requireNonNull(circuitBreaker);
+                Classifier<? super T> classifier = circuitBreakerClassifier;
+                boolean insideRetry = insideRetry(order, index);
+                yield classifier == null ? () -> breaker.executeAsync(inner)
+                        : () -> breaker.executeAsync(inner, classifier, insideRetry);
+            }
+            case RATE_LIMITER -> {
+                RateLimiterPolicy limiter = Objects.requireNonNull(rateLimiter);
+                yield () -> limiter.executeAsync(inner);
+            }
+            case ADAPTIVE_LIMIT -> {
+                AdaptiveLimitPolicy limitPolicy = Objects.requireNonNull(adaptiveLimit);
+                yield () -> limitPolicy.executeAsync(inner);
+            }
+            case TIMEOUT -> {
+                TimeoutPolicy timeoutPolicy = Objects.requireNonNull(timeout);
+                yield () -> timeoutPolicy.executeAsync(inner);
+            }
+            case BULKHEAD -> {
+                BulkheadPolicy bulkheadPolicy = Objects.requireNonNull(bulkhead);
+                yield () -> bulkheadPolicy.executeAsync(inner);
+            }
+        };
+    }
+
+    /** The builder's policies as layers, in the default order. */
+    private static List<Layer> present(Builder<?> builder) {
+        List<Layer> present = new ArrayList<>();
+        addIf(present, builder.retry, Layer.RETRY);
+        addIf(present, builder.hedge, Layer.HEDGE);
+        addIf(present, builder.circuitBreaker, Layer.CIRCUIT_BREAKER);
+        addIf(present, builder.rateLimiter, Layer.RATE_LIMITER);
+        addIf(present, builder.adaptiveLimit, Layer.ADAPTIVE_LIMIT);
+        addIf(present, builder.timeout, Layer.TIMEOUT);
+        addIf(present, builder.bulkhead, Layer.BULKHEAD);
+        return present;
+    }
+
+    private static void addIf(List<Layer> present, @Nullable Step<?> step, Layer layer) {
+        if (step != null) {
+            present.add(layer);
+        }
+    }
+
+    /**
+     * The layers of {@code present} (the default order) with the {@code listed} ones that it has moved together, in
+     * the listed order, to the place of the outermost of them, as {@code @PolicyOrder} does; null when that leaves the
+     * default order, so that the pipeline keeps its default code path.
+     */
+    static Layer @Nullable [] reorder(List<Layer> present, List<Layer> listed) {
+        List<Layer> moved = listed.stream().filter(present::contains).toList();
+        List<Layer> layers = new ArrayList<>();
+        boolean placed = false;
+        for (Layer layer : present) {
+            if (!moved.contains(layer)) {
+                layers.add(layer);
+            } else if (!placed) {
+                layers.addAll(moved);
+                placed = true;
+            }
+        }
+        return layers.equals(present) ? null : layers.toArray(new Layer[0]);
+    }
+
     /**
      * Runs an asynchronous call through the pipeline, using each policy's asynchronous form: no thread
      * blocks while waiting for a retry delay, a permit or a slot, and a timeout completes the result with
@@ -531,8 +876,12 @@ public final class Pipeline<T extends @Nullable Object> {
      */
     public CompletableFuture<T> executeAsync(PipelineCall<? extends CompletionStage<T>, ?> call) {
         Objects.requireNonNull(call, "call");
+        Layer[] order = this.layers;
+        if (order != null) {
+            return executeAsyncOrdered(order, call);
+        }
         AsyncCall<T> next = call::call;
-        Layer<T> outer = null; // the outermost policy so far, returned as is so that cancelling it reaches the call
+        AsyncLayer<T> outer = null; // the outermost policy so far, returned as is so that cancelling it reaches the call
         BulkheadPolicy bulkheadPolicy = this.bulkhead;
         if (bulkheadPolicy != null) {
             AsyncCall<T> inner = next;
@@ -607,6 +956,12 @@ public final class Pipeline<T extends @Nullable Object> {
                     + " streams, and a classifier judges one result while a stream has many. Remove "
                     + (hedge != null ? ".hedge(...)" : "the classifier") + ", or use a separate pipeline for the Flux."));
         }
+        if (layers != null) {
+            throw new IllegalStateException(ErrorCode.NOT_FOR_STREAMS.message(PIPELINE_PREFIX + id + "' changes the"
+                    + " order of its policies, which a Flux cannot use: the retry and the fallback stop at the stream's"
+                    + " first element in the default order only. Remove .order(...), or use a separate pipeline for the"
+                    + " Flux."));
+        }
         AttemptLayers next = StreamAttempt::subscribe;
         BulkheadPolicy bulkheadPolicy = this.bulkhead;
         if (bulkheadPolicy != null) {
@@ -655,7 +1010,7 @@ public final class Pipeline<T extends @Nullable Object> {
      * cancelling it cancels the layers inside.
      */
     @FunctionalInterface
-    private interface Layer<T> extends AsyncCall<T> {
+    private interface AsyncLayer<T> extends AsyncCall<T> {
         @Override
         CompletableFuture<T> call();
     }
@@ -781,6 +1136,30 @@ public final class Pipeline<T extends @Nullable Object> {
         THROW
     }
 
+    /**
+     * A policy layer that {@link Builder#order} can move, in the default nesting order, outermost first: the same
+     * layers as {@code @PolicyOrder}'s {@code Layer}. The fallback is not one of them: it is always the outermost
+     * layer, so that it sees the final outcome.
+     *
+     * @since 1.4.0
+     */
+    public enum Layer {
+        /** The retry ({@link Builder#retry()}). */
+        RETRY,
+        /** The hedge ({@link Builder#hedge()}), which takes the retry's place by default (the two are exclusive). */
+        HEDGE,
+        /** The circuit breaker ({@link Builder#circuitBreaker()}). */
+        CIRCUIT_BREAKER,
+        /** The rate limiter ({@link Builder#rateLimiter()}). */
+        RATE_LIMITER,
+        /** The adaptive limit ({@link Builder#adaptiveLimit()}). */
+        ADAPTIVE_LIMIT,
+        /** The timeout ({@link Builder#timeout()}). */
+        TIMEOUT,
+        /** The bulkhead ({@link Builder#bulkhead()}). */
+        BULKHEAD
+    }
+
     /** A configured policy: a named configuration, and overrides applied on top of it. */
     private record Step<B>(String config, @Nullable Consumer<B> overrides) {
     }
@@ -811,6 +1190,7 @@ public final class Pipeline<T extends @Nullable Object> {
         private List<Class<? extends Throwable>> fallbackApplyOn = List.of(Throwable.class);
         private List<Class<? extends Throwable>> fallbackSkipOn = List.of();
         private boolean locked;
+        private Layer @Nullable [] order;
 
         private Builder(ResilienceRegistry registry, String id) {
             this.registry = Objects.requireNonNull(registry, "registry");
@@ -1292,6 +1672,35 @@ public final class Pipeline<T extends @Nullable Object> {
             return this;
         }
 
+        /**
+         * Changes the order in which the policies are nested, like {@code @PolicyOrder} on an annotated method. The
+         * listed layers move together, in the listed order, to the place of the outermost of them; the layers not
+         * listed keep their default order around them. So {@code order(TIMEOUT, RETRY)} gives fallback, timeout,
+         * retry, circuit breaker and so on: one timeout for the whole retry loop instead of one per attempt. Layers
+         * the pipeline does not have are ignored. The fallback is always outermost: it runs when the retry (or the
+         * hedge) gives up if that is the outermost layer, and around every layer otherwise, with one attempt, as in
+         * generated code.
+         *
+         * <p>A pipeline whose order changed cannot protect a {@code Flux} (the reactor module's operator), as
+         * {@code @PolicyOrder} cannot on a {@code Flux} method. A pipeline that this call leaves in the default order
+         * (fewer than two of the listed layers present, or listed in the default order) keeps the default code path.
+         *
+         * @param layers the layers to move, outermost first; each at most once ({@link #build()} checks it)
+         * @return this builder
+         * @since 1.4.0
+         */
+        public Builder<T> order(Layer... layers) {
+            if (order != null) {
+                throw setTwice("The order");
+            }
+            Layer[] copy = Objects.requireNonNull(layers, "layers").clone();
+            for (Layer layer : copy) {
+                Objects.requireNonNull(layer, "layers contains null");
+            }
+            order = copy;
+            return this;
+        }
+
         private IllegalStateException setTwice(String what) {
             return new IllegalStateException(ErrorCode.SET_TWICE.message(what + " of pipeline '" + id
                     + "' is set twice. Set it once per builder."));
@@ -1341,6 +1750,16 @@ public final class Pipeline<T extends @Nullable Object> {
                 throw new IllegalStateException(ErrorCode.CIRCUIT_BREAKER_CLASSIFIER_WITHOUT_CIRCUIT_BREAKER.message(
                         PIPELINE_PREFIX + id + "' has a circuit breaker classifier but no circuit breaker. Add a circuit breaker, or"
                         + " remove the circuit breaker classifier."));
+            }
+            Layer[] layers = order;
+            if (layers != null) {
+                for (int i = 0; i < layers.length; i++) {
+                    if (List.of(layers).subList(0, i).contains(layers[i])) {
+                        throw new IllegalStateException(ErrorCode.ORDER_DUPLICATE.message(PIPELINE_PREFIX + id + "' lists "
+                                + layers[i] + " twice in its order: " + List.of(layers) + ". List each layer once, outermost"
+                                + " first."));
+                    }
+                }
             }
             return new Pipeline<>(this);
         }

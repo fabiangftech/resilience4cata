@@ -920,6 +920,24 @@ Si Spring Boot, Micronaut y Quarkus deberían registrar un propagador de context
 - Con el reintento en otro hilo domina el cambio de hilo: el propagador escrito a mano y el de Micronaut quedan dentro del error. Los de Micrometer y OpenTelemetry suman de 0,8 a 1,6 µs con un hilo y de un 5 a un 8 % con cuatro, en las dos ejecuciones; sus bytes también difieren.
 - La primera ejecución de cada benchmark queda a menos de un 6 % de la segunda, salvo la de Micronaut cuando el primer intento sale bien con cuatro hilos (19,5 y 21,9 ns).
 
+## Un orden de políticas para `Pipeline`, 1.4.0 (2026-12-15, AWS Graviton3) :id=pipeline-order
+
+`Pipeline.Builder.order(...)` ([guía](guides/pipeline.md#changing-the-order)), medido con `infra/bench.sh` en 2 máquinas `c7g.xlarge` (JDK 21, `-prof gc`; el benchmark de calibración varió un 0,0 % entre ellas), `main` (`d22aaac`) contra el cambio (`e83779b`). `PipelineBenchmark`, camino de éxito; `*AllOrdered` tiene las mismas seis políticas que `*All` con el breaker fuera del retry. ns/op con 1 / 4 hilos; ninguna fila asigna memoria (0 B/op):
+
+| Benchmark | Threads | `main` | `order(...)` change |
+|---|---:|---:|---:|
+| `pipelineRetryCircuitBreaker` | 1 / 4 | 3.2 / 3.4 | 3.4 / 3.4 |
+| `pipelineFour` | 1 / 4 | 59.8 / 341.0 ± 42.0 | 60.5 / 304.2 ± 20.8 |
+| `pipelineAll` | 1 / 4 | 74.4 / 347.2 ± 27.1 | 74.1 / 485.1 ± 69.3 |
+| `pipelinePolluted` | 1 / 4 | 8.5 / 8.6 | 8.6 / 8.8 |
+| `generatedAll` | 1 / 4 | 74.5 / 423.6 ± 24.2 | 73.4 / 459.3 ± 38.1 |
+| `pipelineAllOrdered` | 1 / 4 | — | 89.6 / 406.1 ± 72.6 |
+| `generatedAllOrdered` | 1 / 4 | — | 72.9 / 450.8 ± 27.4 |
+
+- **El orden por defecto ejecuta el mismo código que antes**: con 1 hilo todas las filas de pipeline quedan a menos de 0,2 ns o un 2 %. Con 4 hilos `pipelineAll` midió 347 → 485 ns, con errores de ± 27 y ± 69 ns, mientras `pipelineFour` se movió en sentido contrario (341 → 304 ns) y `generatedAll`, cuyo código el cambio no toca, también subió un 8 %: ruido de contención, no un coste del cambio.
+- **Un orden cambiado cuesta unos 15 ns por llamada en un `Pipeline`** con 1 hilo (89,6 ns frente a 74,1 ns para las mismas seis políticas en el orden por defecto). El camino ordenado pasa por un método de capa general por política en lugar de la cadena fija que compila el orden por defecto. El código generado no paga nada por el orden: `generatedAllOrdered` 72,9 ns, `generatedAll` 73,4 ns.
+- No se asigna nada en ningún orden.
+
 ## Gate de allocations
 
 En los runners compartidos de CI los tiempos son ruido, pero los bytes asignados por operación no, así que CI decide con ellos. `./gradlew :benchmark:allocationCheck` corre cada benchmark listado en `benchmark/allocation-budgets.properties` con ajustes cortos en tres forks (`-f 3 -wi 3 -w 200ms -i 3 -r 200ms -t 1 -prof gc`) y falla si el fork que menos asigna llega a su presupuesto + 1 B/op, o si un benchmark falta en los resultados. Tres forks porque C2 decide una vez por JVM si elimina un objeto (scalar replacement): un fork mantiene los mismos bytes en todas sus iteraciones, y el siguiente puede asignar uno o dos objetos más. En el runner de CI (x86), 21 ejecuciones del gate con un fork midieron `FluxBenchmark.resilience4cataPipelineStack` en 696, 728, 752 y 776 B y `resilience4cataTimeout` entre 384 y 440 B, así que el gate fallaba de vez en cuando en cambios que no asignan nada; un calentamiento más largo llevó todos los forks al valor más alto (Apple M1). Una allocation nueva en el código aparece en todos los forks, así que el fork más bajo la sigue detectando. La tabla muestra los bytes de cada fork. Imprime una tabla y escribe `benchmark/build/jmh/allocation-report.md`; el workflow `alloc-gate` lo corre en cada PR. Agregar un benchmark es una línea: `<ClaseBenchmark>.<método> = <bytes por op>`.
