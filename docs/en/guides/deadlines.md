@@ -78,6 +78,10 @@ A deadline stops nothing by itself: a method with no timeout runs on past it, an
 
 `DeadlineExceededException` is a `CallRejectedException`, like the rejections of an open breaker or a full bulkhead, so code that handles every rejection the same way handles it too.
 
+## A deadline on the method :id=on-the-method
+
+`@Timeout(total = "500ms")` opens a deadline of 500 ms around each call of the method, inside its fallback and outside its retry, so a method bounds its whole call without its callers doing anything: see [the whole call](../policies/timeout.md#total). Inside a caller's deadline, the one that passes first applies. A call that arrives after its caller's deadline has passed is rejected before any attempt, and the method's fallback runs with that `DeadlineExceededException`.
+
 ## A deadline from a request header :id=header
 
 The deadline usually comes from the caller: a header such as `X-Request-Timeout` or gRPC's `grpc-timeout`. Open it where the request arrives, and every protected call that serves the request respects it. With the JDK's HTTP server:
@@ -138,7 +142,7 @@ The [testing guide](testing.md) shows how to build the registry on a `ManualCloc
 - **A timeout cut by a deadline is still a timeout** for the policies around it: a breaker records it like any `CallTimeoutException` in its `recordOn`, and an adaptive limit counts it as a drop. A caller that sends very short deadlines can therefore open a breaker; leave `CallTimeoutException` out of `recordOn` if your callers' deadlines vary a lot.
 - **Lateness.** A timeout cut by a deadline fires as late as the timeout's own would: at most about two watchdog ticks for a synchronous call, a sixteenth of the shortest timeout each.
 - **`Pipeline`** honors deadlines like generated code: it uses the same policies.
-- **Not yet:** a deadline declared on the method itself (`@Timeout(total = ...)`, planned for 1.4.0), and `Mono` and `Flux` methods.
+- **Not yet:** `Mono` and `Flux` methods.
 
 ## What it costs :id=cost
 

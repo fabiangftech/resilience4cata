@@ -103,7 +103,8 @@ final class PolicyType<B, C> {
                     Attribute.bool(ENABLED, TimeoutConfig.Builder::enabled),
                     Attribute.duration("value", "timeout", TimeoutConfig.Builder::timeout),
                     Attribute.bool("recordCalls", TimeoutConfig.Builder::recordCalls),
-                    Attribute.bool("recordLatency", TimeoutConfig.Builder::recordLatency)));
+                    Attribute.bool("recordLatency", TimeoutConfig.Builder::recordLatency),
+                    Attribute.duration("total", TimeoutConfig.Builder::total)));
 
     static final PolicyType<BulkheadConfig.Builder, BulkheadConfig> BULKHEAD = new PolicyType<>("bulkhead",
             BulkheadConfig.DEFAULTS, BulkheadConfig::toBuilder, BulkheadConfig.Builder::build,

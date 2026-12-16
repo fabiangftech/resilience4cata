@@ -837,6 +837,46 @@ public interface QuoteClient {
 }
 ```
 
+
+### R4C-ASY-005
+
+**Causa:** `@Timeout` declara un `total` en un método que devuelve un `Mono` o un `Flux` de Reactor. El total abre
+un [deadline](guides/deadlines.md), que viaja en el hilo de quien llama y en el trabajo que la librería empieza, pero
+todavía no en el contexto de Reactor, así que las políticas de un `Mono` o un `Flux` no lo verían.
+
+**Incorrecto:**
+
+```java
+package com.acme;
+
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.Timeout;
+import reactor.core.publisher.Mono;
+
+public interface QuoteClient {
+    @Retry
+    @Timeout(value = "200ms", total = "1s")
+    Mono<Integer> quote(String sku);
+}
+```
+
+**Corrección:** quita `total` y limita los intentos con `@Timeout(value)` y el `maxDuration` del retry, o devuelve un
+`CompletionStage` donde necesites el total.
+
+```java
+package com.acme;
+
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.Timeout;
+import java.util.concurrent.CompletionStage;
+
+public interface QuoteClient {
+    @Retry
+    @Timeout(value = "200ms", total = "1s")
+    CompletionStage<Integer> quote(String sku);
+}
+```
+
 ## Procesador de anotaciones: hedges (R4C-HDG)
 
 ### R4C-HDG-001
@@ -2962,6 +3002,24 @@ Lower the policies' values (attempts, delays, timeouts, waits) in the annotation
 
 **Corrección:** baja los valores configurados (aquí `instances."com.acme.QuoteClient#quote(java.lang.String)".retry.maxAttempts`),
 o sube el presupuesto. Consulta [presupuesto de tiempo](policies/README.md#time-budget).
+
+
+### R4C-REG-011
+
+**Causa:** `Resilient.of` o `Resilient.create` (o la integración con el framework al crear el bean) construye una
+clase con un método cuyo `@Timeout` no declara `total`, y la configuración le da uno a ese timeout: `defaults.timeout.total`,
+el de una configuración con nombre o el de la propia instancia (`IllegalStateException`). El código generado abre el
+deadline de `total` solo en un método cuya anotación lo declara, así que el valor configurado se ignoraría. El mensaje
+nombra el método, la capa y su clave:
+
+```text
+[R4C-REG-011] com.acme.QuoteClient#quote(java.lang.String) gets a timeout total of PT2S from its named config: configs.external.timeout.total, or timeout("external", ...) on the registry builder, but its @Timeout declares no total, so its generated code never opens that deadline. Add total to its @Timeout (for example @Timeout(total = "2000ms")), or remove the key for this method.
+```
+
+**Corrección:** añade `total` al `@Timeout` del método; la configuración cambia entonces su valor. O quita la clave, o
+muévela a las instancias que declaran un `total`: una configuración con nombre compartida por métodos con y sin él
+falla para los que no lo tienen. Un `Pipeline` aplica un `total` configurado tal cual. Ver [la llamada
+entera](policies/timeout.md#total).
 
 ## Ejecución: configuración externa (R4C-CFG)
 

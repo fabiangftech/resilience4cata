@@ -158,11 +158,46 @@ O timeout cobre o stage, não a chamada ao método que o retorna: um método que
 
 `dev.resilience4cata.CallTimeoutException` é uma `RuntimeException` com `id()` e `timeout()` (a `Duration` que foi excedida). Não tem stack trace; a mensagem dá o nome da instância e o timeout.
 
+## A chamada inteira: `total` :id=total
+
+`value` limita uma tentativa. `total` limita a chamada inteira, com todas as tentativas e as esperas entre elas:
+
+<!-- snippet: timeout-total -->
+```java
+import dev.resilience4cata.annotation.Backoff;
+import dev.resilience4cata.annotation.Fallback;
+import dev.resilience4cata.annotation.Jitter;
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.Timeout;
+
+public interface TotalQuoteClient {
+
+    @Fallback(method = "lastKnownPrice")
+    @Retry(maxAttempts = 3, delay = "150ms", backoff = Backoff.FIXED, jitter = Jitter.NONE)
+    @Timeout(value = "200ms", total = "500ms")   // 200 ms per attempt, 500 ms for the whole call
+    String quotePrice(String sku);
+
+    default String lastKnownPrice(String sku, Throwable failure) {
+        return "9.99";
+    }
+}
+```
+
+A chamada roda dentro de um [prazo](../guides/deadlines.md) de 500 ms, aberto dentro do fallback e fora do retry. Contra um serviço que nunca responde, a tentativa 1 estoura o timeout aos 200 ms, a tentativa 2 começa aos 350 ms e recebe os 150 ms que restam, e nenhuma tentativa 3 começa: o retry desiste com `Reason.DEADLINE` aos 500 ms e o fallback responde (`TimeoutTotalEndToEndTest`). Sem `total`, a mesma chamada leva 900 ms.
+
+- Chamadas protegidas feitas dentro dele recebem só o que resta, e se o prazo de quem chama vence antes, vale ele.
+- Uma chamada cujo prazo de quem chama já passou falha com `DeadlineExceededException` antes de qualquer tentativa, e o fallback a vê.
+- O fallback roda fora do total, com o prazo de quem chama.
+- Com `total` e sem `value`, cada tentativa também pode levar até `total`.
+- `Pipeline`: `.timeout(t -> t.timeout(Duration.ofMillis(200)).total(Duration.ofMillis(500)))` (`PipelineTotalEquivalenceTest`).
+- Não num método `Mono` ou `Flux` ([`R4C-ASY-005`](../errors.md#r4c-asy-005)).
+
 ## Atributos :id=attributes
 
 | Atributo | Tipo | Padrão | Chave de config | Significado |
 |---|---|---|---|---|
-| `value` | duração | `1s` | `defaults.timeout.value` | Tempo máximo que uma tentativa pode levar. Maior que 0. |
+| `value` | duração | `1s` | `defaults.timeout.value` | Tempo máximo que uma tentativa pode levar. Maior que 0. Com `total` e sem `value`, `total`. |
+| `total` | duração | nenhum | `defaults.timeout.total` | Tempo máximo que a chamada inteira pode levar, tentativas e esperas incluídas: abre um [prazo](../guides/deadlines.md) (veja [acima](#total)). Maior que 0. |
 | `config` | `String` | `default` | só na anotação | Configuração nomeada da qual partir. |
 | `locked` | `boolean` | `false` | só na anotação | Mantém os valores definidos na anotação: as chaves `instances.<id>.*` não podem mudá-los. Veja [Travando uma instância](../guides/configuration.md#locking-an-instance). |
 | `enabled` | `boolean` | `true` | `defaults.timeout.enabled` | `false` deixa toda chamada passar; não definido herda. |
@@ -175,7 +210,7 @@ Também **não há handle**: o `registry` não tem `timeout(id)`. `registry.snap
 
 O timeout é a camada 6 de 7: dentro do AdaptiveLimit, em volta do Bulkhead.
 
-- **Por tentativa.** Dentro de `@Retry`, cada tentativa recebe o timeout inteiro. Para limitar a operação inteira, tentativas e delays incluídos, defina `@Retry(maxDuration = …)`.
+- **Por tentativa.** Dentro de `@Retry`, cada tentativa recebe o timeout inteiro. Para limitar a operação inteira, tentativas e delays incluídos, defina [`total`](#total) (ou `@Retry(maxDuration = …)`, que não corta uma tentativa em andamento).
 - **Em volta do retry.** `@PolicyOrder({TIMEOUT, RETRY})` leva o timeout para fora do retry: um só prazo para todas as tentativas e as esperas entre elas. Com `@Timeout("1s")` e `@Retry(maxAttempts = 10, delay = "300ms")` numa operação que sempre falha, as tentativas começam em 0, 300 e 900 ms e a chamada falha com `CallTimeoutException` em um segundo, com sete tentativas sobrando (`PolicyOrderTest`). Veja [Mudando a ordem](README.md#changing-the-order).
 - `CallTimeoutException` é uma `Exception`: por padrão, um `@Retry` externo a repete e um `@CircuitBreaker` externo a registra como falha.
 - O tempo gasto esperando uma permissão do rate limiter não é contado (o limiter fica fora); o tempo gasto esperando um slot do bulkhead é (o bulkhead fica dentro). Uma espera de bulkhead interrompida vira `CallTimeoutException`.
@@ -231,6 +266,7 @@ Em um [`ManualClock`](../guides/testing.md), timeouts sync disparam exatamente q
 - Uma chamada que termina bem no prazo, enquanto o watchdog a está interrompendo, ainda recebe `CallTimeoutException`: o resultado é decidido uma vez, e a interrupção é então limpa.
 - Em uma platform thread, uma chamada bloqueada em I/O clássico de socket segura a thread até o timeout do próprio socket. Virtual threads tornam a maior parte do I/O bloqueante interrompível.
 - Dentro de um [prazo](../guides/deadlines.md), um timeout espera o menor entre o seu valor e o tempo que resta, e uma chamada que começa sem tempo falha na hora com `DeadlineExceededException`, sem chamar o método.
+- Com `total`, o fallback deixa de fazer parte do retry, então `FallbackContext.attempts()` de um handler é `1` seja o que for que o retry fez; o evento `GaveUp` do retry continua com a contagem. Um `total` definido na configuração muda o valor de um método cujo `@Timeout` declara um. Para um método cuja anotação não o declara, criar a instância falha com [`R4C-REG-011`](../errors.md#r4c-reg-011), também por uma configuração nomeada que ele compartilha com métodos que o declaram; um `Pipeline` o usa como configurado.
 - Erros relacionados: [`R4C-ATR-001`](../errors.md#r4c-atr-001) (sintaxe de duração), [`R4C-ATR-002`](../errors.md#r4c-atr-002) (`@Timeout("0")`), [`R4C-ATR-006`](../errors.md#r4c-atr-006) (`enabled`), [`R4C-REG-004`](../errors.md#r4c-reg-004) (`config` desconhecida).
 
 ## Quanto custa :id=what-it-costs

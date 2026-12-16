@@ -96,6 +96,8 @@ class ErrorCodeTest {
         triggers.put(ErrorCode.UNKNOWN_INSTANCE, () -> registry.bulkhead("nope"));
         triggers.put(ErrorCode.OVER_TIME_BUDGET, () -> dev.resilience4cata.generated.WorstCase.check("A#m()",
                 1_000_000_000L, Policies.timeout(registry, "A#m()", "", "", t -> t.timeout(Duration.ofSeconds(2)), false)));
+        triggers.put(ErrorCode.UNDECLARED_TOTAL, () -> Policies.timeout(ResilienceRegistry.builder()
+                .timeoutDefaults(t -> t.total(Duration.ofSeconds(1))).build(), "A#m()", "", "", null, false));
 
         assertThat(triggers.keySet()).containsExactlyInAnyOrder(ErrorCode.values());
         triggers.forEach((code, trigger) -> assertThatThrownBy(trigger).as(code.code())

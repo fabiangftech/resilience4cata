@@ -336,6 +336,11 @@
     "defaultValue" : false,
     "description" : "Default recordLatency of every timeout (true or false)."
   }, {
+    "name" : "resilience4cata.defaults.timeout.total",
+    "type" : "java.time.Duration",
+    "defaultValue" : "0",
+    "description" : "Default total of every timeout (a duration such as 250ms, 2s or PT2S)."
+  }, {
     "name" : "resilience4cata.defaults.bulkhead.enabled",
     "type" : "java.lang.Boolean",
     "defaultValue" : true,

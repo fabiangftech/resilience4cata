@@ -13,6 +13,7 @@ import dev.resilience4cata.generated.TimeoutPolicy;
 import dev.resilience4cata.internal.RegistryAccess;
 import dev.resilience4cata.event.EventListener;
 import dev.resilience4cata.event.ResilienceEvent;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -475,6 +476,61 @@ public final class ResilienceRegistry {
             @Nullable Consumer<TimeoutConfig.Builder> overrides, boolean locked) {
         String key = name.isEmpty() ? instanceId : name;
         TimeoutConfig resolved = resolve(timeoutConfig(config), overrides, instances.timeout().get(key), locked, TIMEOUT_KIND, key, config);
+        return timeoutPolicy(key, resolved);
+    }
+
+    /**
+     * {@link #timeoutPolicy(String, String, String, Consumer, boolean)} for generated code, which opens the deadline
+     * of {@code total} only where the annotation declares one: a {@code total} that only configuration sets would
+     * never be opened, so it fails here, when the instance is created, rather than being ignored.
+     *
+     * @throws IllegalStateException {@code R4C-REG-011} if configuration sets a {@code total} the annotation does not
+     *     declare
+     */
+    TimeoutPolicy generatedTimeoutPolicy(String instanceId, String name, String config,
+            @Nullable Consumer<TimeoutConfig.Builder> overrides, boolean locked) {
+        String key = name.isEmpty() ? instanceId : name;
+        TimeoutConfig resolved = resolve(timeoutConfig(config), overrides, instances.timeout().get(key), locked, TIMEOUT_KIND, key, config);
+        if (!resolved.total().isZero() && !declaresTotal(overrides)) {
+            throw undeclaredTotal(instanceId, key, config, resolved.total());
+        }
+        return timeoutPolicy(key, resolved);
+    }
+
+    /** Whether the annotation's values set a {@code total}: applied alone to the defaults, which have none. */
+    private static boolean declaresTotal(@Nullable Consumer<TimeoutConfig.Builder> overrides) {
+        if (overrides == null) {
+            return false;
+        }
+        TimeoutConfig.Builder builder = TimeoutConfig.DEFAULTS.toBuilder();
+        overrides.accept(builder);
+        TimeoutConfig declared = buildOrNull(TIMEOUT_KIND, builder);
+        return declared == null || !declared.total().isZero(); // invalid alone: the full check already passed
+    }
+
+    /** {@code R4C-REG-011}: which layer of the configuration set the {@code total}, by its key. */
+    private IllegalStateException undeclaredTotal(String instanceId, String key, String config, Duration total) {
+        Consumer<TimeoutConfig.Builder> instance = instances.timeout().get(key);
+        String externalId = key.matches("[A-Za-z0-9_-]+") ? key : '"' + key + '"';
+        String origin;
+        if (instance != null && !resolve(TimeoutConfig.DEFAULTS, null, instance, false, TIMEOUT_KIND, key, "")
+                .total().isZero()) {
+            origin = "its per-instance overrides: instances." + externalId + ".timeout.total, or timeoutInstance(\""
+                    + key + "\", ...) on the registry builder";
+        } else if (!config.isEmpty() && !config.equals(DEFAULT)
+                && !timeoutConfig(config).total().equals(timeoutDefaults.total())) {
+            origin = "its named config: configs." + config + ".timeout.total, or timeout(\"" + config
+                    + "\", ...) on the registry builder";
+        } else {
+            origin = "the timeout defaults: defaults.timeout.total, or timeoutDefaults(...) on the registry builder";
+        }
+        return new IllegalStateException(ErrorCode.UNDECLARED_TOTAL.message(instanceId + " gets a timeout total of "
+                + total + " from " + origin + ", but its @Timeout declares no total, so its generated code never opens"
+                + " that deadline. Add total to its @Timeout (for example @Timeout(total = \"" + total.toMillis()
+                + "ms\")), or remove the key for this method."));
+    }
+
+    private TimeoutPolicy timeoutPolicy(String key, TimeoutConfig resolved) {
         // Each call site has its own timeout, but they count their calls in the first one's counters (callStats()).
         TimeoutPolicy first = timeouts.get(key);
         TimeoutPolicy policy = new TimeoutPolicy(key, resolved, environment, first);
@@ -1587,7 +1643,7 @@ public final class ResilienceRegistry {
         @Override
         public TimeoutPolicy timeoutPolicy(ResilienceRegistry registry, String instanceId, String name, String config,
                 @Nullable Consumer<TimeoutConfig.Builder> overrides, boolean locked) {
-            return registry.timeoutPolicy(instanceId, name, config, overrides, locked);
+            return registry.generatedTimeoutPolicy(instanceId, name, config, overrides, locked);
         }
 
         @Override

@@ -723,6 +723,12 @@ public final class ResilienceProcessor extends AbstractProcessor {
                     switch (attribute) {
                         case "enabled" -> timeout.enabled((Boolean) value.getValue());
                         case "value" -> timeout.timeout(duration(value));
+                        case "total" -> {
+                            timeout.total(duration(value));
+                            if (!values.containsKey("value")) {
+                                timeout.timeout(duration(value));
+                            }
+                        }
                         default -> {
                             // not part of the worst case
                         }
@@ -828,8 +834,18 @@ public final class ResilienceProcessor extends AbstractProcessor {
 
     /** The fallback runs inside the retry's (or hedge's) give-up branch, with the attempts: when that layer is outermost. */
     private static boolean fallbackFused(MethodModel model) {
-        return model.fallback() != null && !model.layers().isEmpty()
+        return model.fallback() != null && !model.layers().isEmpty() && !hasTotal(model)
                 && (model.layers().get(0) == Kind.RETRY || model.layers().get(0) == Kind.HEDGE);
+    }
+
+    /**
+     * True if the method's {@code @Timeout} declares a {@code total}: its call then opens the deadline inside the
+     * fallback, which is not fused into the retry, and outside every other layer. A method without one is generated
+     * exactly as before.
+     */
+    private static boolean hasTotal(MethodModel model) {
+        Map<String, AnnotationValue> timeout = model.written().get(Kind.TIMEOUT);
+        return timeout != null && timeout.containsKey("total") && model.policies().containsKey(Kind.TIMEOUT);
     }
 
     /** True if the circuit breaker's layer is nested inside the retry's. */
@@ -957,6 +973,24 @@ public final class ResilienceProcessor extends AbstractProcessor {
                         valid = invalid(method, ProcessorError.DURATION_NOT_POSITIVE, annotation + " must be positive, was \"" + value + "\"");
                     } else {
                         overrides.add("timeout(java.time.Duration.ofNanos(" + nanos + "L))");
+                    }
+                }
+                case "total" -> { // @Timeout(total = "3s")
+                    long nanos = durationNanos(method, label + " = \"" + value + "\"", value);
+                    if (nanos < 0) {
+                        valid = false;
+                    } else if (nanos == 0) {
+                        valid = invalid(method, ProcessorError.DURATION_NOT_POSITIVE, label + " must be positive, was \"" + value + "\"");
+                    } else if (isMono(type) || isFlux(type)) {
+                        valid = invalid(method, ProcessorError.TOTAL_ON_REACTIVE, method.getSimpleName() + " returns "
+                                + TypePrinter.print(type.getReturnType()) + ", and " + label + " cannot reach its policies:"
+                                + " a deadline is not carried into Reactor's context yet. Remove total, or return a"
+                                + " CompletionStage.");
+                    } else {
+                        overrides.add("total(java.time.Duration.ofNanos(" + nanos + "L))");
+                        if (!values.containsKey("value")) {
+                            overrides.add("timeout(java.time.Duration.ofNanos(" + nanos + "L))"); // each attempt too
+                        }
                     }
                 }
                 case "config" -> config = (String) value;
@@ -2201,12 +2235,15 @@ public final class ResilienceProcessor extends AbstractProcessor {
         }
         // One layer per policy, outermost first. Layer i calls layer i + 1; the last one calls the delegate.
         List<Kind> layers = new ArrayList<>(model.layers());
+        if (hasTotal(model)) {
+            layers.add(0, null); // the deadline of @Timeout(total), inside the fallback: see totalLayer
+        }
         if (model.fallback() != null && !fallbackFused(model)) {
             layers.add(0, Kind.FALLBACK); // with a retry outermost, the fallback is part of the retry layer instead
         }
         List<String> layerNames = new ArrayList<>();
         for (Kind kind : layers) {
-            layerNames.add("r4c$" + kind.field + index);
+            layerNames.add("r4c$" + (kind == null ? "total" : kind.field) + index);
         }
         out.append("\n    @Override\n    ").append(annotations).append("public ").append(typeVariables).append(returnType)
                 .append(' ').append(method.getSimpleName()).append(publicTail).append(" {\n");
@@ -2403,6 +2440,9 @@ public final class ResilienceProcessor extends AbstractProcessor {
             expression.insert(0, "this." + kind.field + index + EXECUTE_ASYNC)
                     .append(asyncArguments(model, kind, index, recovery)).append(')');
         }
+        if (hasTotal(model)) {
+            expression.insert(0, "this." + Kind.TIMEOUT.field + index + ".executeTotalAsync(() -> ").append(')');
+        }
         if (model.fallback() != null && !fallbackFused(model)) {
             expression.insert(0, "this.fallback" + index + EXECUTE_ASYNC).append(", ").append(recovery).append(')');
         }
@@ -2494,6 +2534,9 @@ public final class ResilienceProcessor extends AbstractProcessor {
 
     private static List<String> layer(Kind kind, MethodModel model, int index, String call, boolean isVoid,
             String returnType, List<String> arguments) {
+        if (kind == null) {
+            return totalLayer(index, call, isVoid);
+        }
         return switch (kind) {
             case FALLBACK -> fallback(model.fallback(), index, call, isVoid, arguments);
             case RETRY -> retryLayer(model, index, call, isVoid, returnType, arguments);
@@ -2507,6 +2550,22 @@ public final class ResilienceProcessor extends AbstractProcessor {
             case TIMEOUT -> timeout(index, call, isVoid, returnType);
             case BULKHEAD -> bulkhead(index, call, isVoid);
         };
+    }
+
+    /**
+     * The deadline of {@code @Timeout(total = ...)} around the layers inside the fallback. {@code openTotal} throws
+     * {@code DeadlineExceededException} when the caller's deadline has passed, which the fallback outside sees.
+     */
+    private static List<String> totalLayer(int index, String call, boolean isVoid) {
+        List<String> lines = new ArrayList<>();
+        lines.add("final " + Kind.TIMEOUT.policyType + " r4c$timeout = this." + Kind.TIMEOUT.field + index + ";");
+        lines.add("final java.lang.Object r4c$deadline = r4c$timeout.openTotal();");
+        lines.add("try {");
+        lines.add(isVoid ? "    " + call + ";" : "    return " + call + ";");
+        lines.add("} finally {");
+        lines.add("    r4c$timeout.closeTotal(r4c$deadline);");
+        lines.add("}");
+        return lines;
     }
 
     /** The retry layer, with the fallback fused into its give-up branches. */

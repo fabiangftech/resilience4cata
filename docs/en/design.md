@@ -459,8 +459,8 @@ plain listener, and the integrations register it only when a buffer size is set.
 
 ## Deadlines (1.4.0) :id=deadlines
 
-Status: **approved** by the owner on 2026-12-14 ([roadmap](roadmap.md#deadlines)). This is the first of two pull
-requests: the second declares a deadline on the method, `@Timeout(total = ...)` (R2-POLICY-1).
+Status: **approved** by the owner on 2026-12-14 ([roadmap](roadmap.md#deadlines)), in two pull requests: the
+`Deadline` API (#293), then a deadline declared on the method, `@Timeout(total = ...)` (R2-POLICY-1, #294).
 
 - **`Deadline` in core**, a point in time on its own clock: `after(Duration)` on `System.nanoTime()`,
   `after(Duration, Ticker)` for a `ManualClock`. It is opened with a callback, `run(Runnable)` or `call(Task)` (whose
@@ -495,8 +495,20 @@ requests: the second declares a deadline on the method, `@Timeout(total = ...)` 
   as any timeout, which the guide says.
 - **The fallback runs with the caller's deadline**, so a protected call it makes after the deadline fails at once:
   the caller is waiting for that time too. Said in the guide.
-- **Not in this pull request:** `Mono` and `Flux` (Reactor's context is the place), the streaming timeout of a
-  `Flux`, and an event for a call rejected by its deadline (no `r4c.calls.rejected` kind for it yet).
+- **`@Timeout(total = ...)`** opens a deadline of `total` around each call, in generated code and in `Pipeline`:
+  inside the fallback and outside every other layer, `TimeoutPolicy.openTotal()` and `closeTotal(...)` in a
+  `finally` (`executeTotalAsync` for a stage). The fallback is no longer fused into the retry for such a method, so a
+  call whose caller's deadline has passed is rejected there and still reaches the fallback, which the first pull
+  request could not do with a fused fallback. The fallback runs with the caller's deadline: the deadline it opened
+  records the one outside it, which the synchronous `Pipeline` and the asynchronous fallback put back. With `total`
+  written and `value` not, `value` is `total`. A method without `total` is generated exactly as before. `total` is a
+  configuration key too, read by the policy: it changes the value of a declared total; where generated code does not
+  open one, the registry fails the instance at creation with [R4C-REG-011](errors.md#r4c-reg-011), named configs
+  shared with such methods included, so nothing is checked per call (a `Pipeline` applies it as configured). The worst case of a time budget is capped by `total`. Not on `Mono` and `Flux`
+  methods ([R4C-ASY-005](errors.md#r4c-asy-005)). The generated-code level stays 3: 1.4.0 is the first release
+  with level 3, so every core that runs it has `openTotal`.
+- **Not yet:** `Mono` and `Flux` (Reactor's context is the place), the streaming timeout of a `Flux`, and an event
+  for a call rejected by its deadline (no `r4c.calls.rejected` kind for it yet).
 - **Tests:** the guide's timelines on a `ManualClock` through generated code, synchronous and asynchronous; a
   retry on a new virtual thread that sees the caller's deadline; each policy on the production timers; the carried
   context with and without a propagator; the metrics contract lists the two new reasons.

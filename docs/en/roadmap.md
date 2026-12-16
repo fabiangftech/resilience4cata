@@ -137,9 +137,8 @@ A protected method that calls another one gives it the whole of its own budget t
   without one.
 - **Done when:** deterministic tests of nested calls, sync and async, with a `ManualClock`, JMH numbers with and
   without a deadline, and a guide that shows how to pass a deadline that arrives in a request header.
-- **Status:** design approved on 2026-12-14 ([design](design.md#deadlines), [guide](guides/deadlines.md)). Pull
-  request 1 of 2, the `Deadline` API in core, is open; pull request 2 declares a deadline on the method
-  (`@Timeout(total = ...)`).
+- **Status:** done for 1.4.0: the `Deadline` API (#293) and a deadline on the method, `@Timeout(total = ...)` (#294)
+  ([design](design.md#deadlines), [guide](guides/deadlines.md)).
 
 ## On request :id=on-request
 

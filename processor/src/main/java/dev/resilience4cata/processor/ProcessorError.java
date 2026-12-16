@@ -39,6 +39,7 @@ enum ProcessorError {
     REACTIVE_TYPE("R4C-ASY-002", "reactive return type"),
     REACTOR_MISSING("R4C-ASY-003", "a Mono or Flux method without resilience4cata-reactor"),
     FLUX_UNSUPPORTED("R4C-ASY-004", "a hedge, a classifier or @PolicyOrder on a Flux method"),
+    TOTAL_ON_REACTIVE("R4C-ASY-005", "@Timeout(total) on a Mono or Flux method"),
 
     HEDGE_NOT_ASYNC("R4C-HDG-001", "@Hedge on a synchronous method"),
     HEDGE_WITH_RETRY("R4C-HDG-002", "@Hedge and @Retry on the same method"),

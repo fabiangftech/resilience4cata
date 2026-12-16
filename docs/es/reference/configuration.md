@@ -170,6 +170,7 @@ Atributos de `@Timeout`. El `value` de la anotación es la clave `timeout.value`
 | `defaults.timeout.value` | `R4C_DEFAULTS_TIMEOUT_VALUE` | duración | `1s` | > 0 | Cuánto puede tardar un intento (`@Timeout("2s")`; `TimeoutConfig.timeout()` en código). |
 | `defaults.timeout.recordCalls` | `R4C_DEFAULTS_TIMEOUT_RECORDCALLS` | boolean | `false` | `true`, `false` | Cuenta las llamadas de la instancia por resultado (`success`, `failure`, `timeout`): `TimeoutHandle.callStats()`, que exportan los módulos de métricas. No lee el reloj. |
 | `defaults.timeout.recordLatency` | `R4C_DEFAULTS_TIMEOUT_RECORDLATENCY` | boolean | `false` | `true`, `false` | Cuenta las llamadas como `recordCalls`, y además suma su duración por resultado. Lee el reloj dos veces por llamada: el coste está en [benchmarks](../benchmarks.md#call-metrics). |
+| `defaults.timeout.total` | `R4C_DEFAULTS_TIMEOUT_TOTAL` | duración | `0` | ≥ 0; `0` = ninguno | Cuánto puede tardar la llamada entera, con todos los intentos y las esperas entre ellos (`@Timeout(total = "3s")`; `TimeoutConfig.total()` en código): la llamada corre dentro de un [deadline](../guides/deadlines.md) de esa duración. El código generado lo abre solo en un método cuyo `@Timeout` declara un `total`, cuyo valor cambia la configuración; para cualquier otro método, crear la instancia falla con [`R4C-REG-011`](../errors.md#r4c-reg-011). |
 
 ## Bulkhead :id=bulkhead
 

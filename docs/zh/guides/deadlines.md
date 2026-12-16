@@ -78,6 +78,10 @@ public interface PaymentsClient {
 
 `DeadlineExceededException` 是一个 `CallRejectedException`，和打开的熔断器或已满的舱壁的拒绝一样，所以统一处理所有拒绝的代码也会处理它。
 
+## 方法上的截止时间 :id=on-the-method
+
+`@Timeout(total = "500ms")` 会在方法的每次调用外打开一个 500 ms 的截止时间，位于其降级之内、重试之外，因此方法无需调用方做任何事就能限制整个调用：见[整个调用](../policies/timeout.md#total)。在调用方的截止时间之内，先到期的那个生效。调用方的截止时间已经过去后才到达的调用会在任何尝试之前被拒绝，方法的降级会带着这个 `DeadlineExceededException` 运行。
+
 ## 来自请求头的截止时间 :id=header
 
 截止时间通常来自调用方：例如 `X-Request-Timeout` 这样的请求头，或 gRPC 的 `grpc-timeout`。在请求到达的地方打开它，处理该请求的每个受保护调用都会遵守它。使用 JDK 的 HTTP 服务器：
@@ -138,7 +142,7 @@ Deadline.after(Duration.ofMillis(500), clock).call(() -> pricing.quotePrice("sku
 - **被截止时间缩短的超时对外层策略来说仍是超时**：熔断器会像记录其 `recordOn` 中任何 `CallTimeoutException` 一样记录它，自适应限制会把它算作丢弃。因此，发送很短截止时间的调用方可能会打开熔断器；如果你的调用方的截止时间差别很大，就把 `CallTimeoutException` 排除在 `recordOn` 之外。
 - **延迟。** 被截止时间缩短的超时触发得和超时本身一样晚：同步调用最多晚大约两个 watchdog tick，每个 tick 是最短超时的十六分之一。
 - **`Pipeline`** 和生成的代码一样遵守截止时间：它使用相同的策略。
-- **暂不支持：** 在方法本身上声明的截止时间（`@Timeout(total = ...)`，计划在 1.4.0），以及 `Mono` 和 `Flux` 方法。
+- **暂不支持：** `Mono` 和 `Flux` 方法。
 
 ## 开销 :id=cost
 

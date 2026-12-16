@@ -2,6 +2,7 @@ package dev.resilience4cata.generated;
 
 import dev.resilience4cata.FallbackContext;
 import dev.resilience4cata.event.FallbackEvent;
+import dev.resilience4cata.internal.Deadlines;
 import java.lang.reflect.UndeclaredThrowableException;
 import java.util.List;
 import java.util.Objects;
@@ -216,16 +217,65 @@ public final class FallbackPolicy {
      * @return a future that completes with the call's or the fallback's outcome
      */
     public <T extends @Nullable Object> CompletableFuture<T> executeAsync(AsyncCall<T> call, Recovery<T> recovery) {
+        // Kept within the JIT's always-inline size (35 bytes of bytecode), as it was before deadlines: the work is
+        // in the two methods below.
+        Deadlines.Expiry caller = Deadlines.current();
+        return caller == null ? executeAsyncWithout(call, recovery) : executeAsync(call, recovery, caller);
+    }
+
+    /** {@link #executeAsync(AsyncCall, Recovery)} for a caller without a deadline: the body it had before them. */
+    private <T extends @Nullable Object> CompletableFuture<T> executeAsyncWithout(AsyncCall<T> call,
+            Recovery<T> recovery) {
         CompletionStage<T> stage = AsyncSupport.call(call);
         LinkedFuture<T> result = new LinkedFuture<>(stage);
         stage.whenComplete((value, failure) -> {
             if (failure == null) {
                 result.complete(value);
             } else {
-                recoverOrFail(AsyncSupport.unwrap(failure), 1, recovery, result);
+                recover(null, AsyncSupport.unwrap(failure), recovery, result);
             }
         });
         return result;
+    }
+
+    /** {@link #executeAsync(AsyncCall, Recovery)} for a caller with a deadline, which the recovery gets back. */
+    private <T extends @Nullable Object> CompletableFuture<T> executeAsync(AsyncCall<T> call, Recovery<T> recovery,
+            Deadlines.Expiry caller) {
+        CompletionStage<T> stage = AsyncSupport.call(call);
+        LinkedFuture<T> result = new LinkedFuture<>(stage);
+        stage.whenComplete((value, failure) -> {
+            if (failure == null) {
+                result.complete(value);
+            } else {
+                recover(caller, AsyncSupport.unwrap(failure), recovery, result);
+            }
+        });
+        return result;
+    }
+
+    /** Recovers a failure with the caller's deadline, {@code caller}, as the current one. */
+    private <T> void recover(Deadlines.@Nullable Expiry caller, Throwable failure, Recovery<T> recovery,
+            LinkedFuture<T> result) {
+        if (Deadlines.current() == caller) {
+            recoverOrFail(failure, 1, recovery, result);
+        } else {
+            recoverWithin(caller, failure, recovery, result);
+        }
+    }
+
+    /**
+     * Recovers with the caller's deadline, or none, where the failure completed with another one: the deadline of a
+     * timeout's {@code total} inside the fallback, carried to the thread that ended the call. The fallback runs
+     * outside the total, as a synchronous one does.
+     */
+    private <T> void recoverWithin(Deadlines.@Nullable Expiry caller, Throwable failure, Recovery<T> recovery,
+            LinkedFuture<T> result) {
+        Deadlines.Expiry inside = Deadlines.install(caller);
+        try {
+            recoverOrFail(failure, 1, recovery, result);
+        } finally {
+            Deadlines.restore(inside);
+        }
     }
 
     /**

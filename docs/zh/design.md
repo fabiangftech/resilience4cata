@@ -287,8 +287,8 @@ Resilience4j 为每个实例保留一个最近事件的缓冲区，并通过 Act
 
 ## 截止时间（1.4.0） :id=deadlines
 
-状态：维护者于 2026-12-14 **批准**（[路线图](roadmap.md#deadlines)）。这是两个 pull request 中的第一个：第二个
-在方法上声明截止时间，`@Timeout(total = ...)`（R2-POLICY-1）。
+状态：维护者于 2026-12-14 **批准**（[路线图](roadmap.md#deadlines)），分两个 pull request：`Deadline` API（#293），
+然后是在方法上声明的截止时间，`@Timeout(total = ...)`（R2-POLICY-1，#294）。
 
 - **core 中的 `Deadline`**，一个基于自身时钟的时间点：`after(Duration)` 基于 `System.nanoTime()`，
   `after(Duration, Ticker)` 用于 `ManualClock`。它通过回调打开，`run(Runnable)` 或 `call(Task)`（异常类型是一个参数，
@@ -315,7 +315,15 @@ Resilience4j 为每个实例保留一个最近事件的缓冲区，并通过 Act
   `timeout()` 为它实际拥有的时间：外层策略把它当作任何超时处理，指南中说明了这一点。
 - **降级带着调用方的截止时间运行**，所以它在截止时间之后发起的受保护调用会立即失败：调用方也在等这段时间。指南中
   说明了这一点。
-- **不在这个 pull request 中：** `Mono` 和 `Flux`（Reactor 的上下文才是它们的位置）、`Flux` 的流式超时，以及因截止
+- **`@Timeout(total = ...)`** 在生成的代码和 `Pipeline` 中，于每次调用外打开一个 `total` 长的截止时间：位于降级之内、
+  其他所有层之外，`TimeoutPolicy.openTotal()` 和 `finally` 中的 `closeTotal(...)`（stage 则用 `executeTotalAsync`）。
+  对这样的方法，降级不再融合进重试，因此调用方截止时间已过的调用在那里被拒绝，仍然会到达降级，这是第一个 pull
+  request 在融合降级下做不到的。降级带着调用方的截止时间运行：它打开的截止时间记录了外层的那个，同步 `Pipeline`
+  和异步降级会把它放回去。写了 `total` 而没写 `value` 时，`value` 就是 `total`。没有 `total` 的方法生成的代码与之前
+  完全相同。`total` 也是一个配置键，由策略读取：它改变已声明 total 的值；在生成的代码不打开它的地方，注册表在创建
+  实例时以 [R4C-REG-011](errors.md#r4c-reg-011) 失败，通过共享的命名配置也是如此，因此每次调用不做任何检查（`Pipeline` 按原样应用它）。时间预算的最坏情况以 `total` 为上限。不能用于 `Mono` 和 `Flux` 方法（[R4C-ASY-005](errors.md#r4c-asy-005)）。
+  生成代码的级别仍为 3：1.4.0 是第一个具有级别 3 的版本，因此运行它的每个 core 都有 `openTotal`。
+- **暂不支持：** `Mono` 和 `Flux`（Reactor 的上下文才是它们的位置）、`Flux` 的流式超时，以及因截止
   时间被拒绝的调用的事件（`r4c.calls.rejected` 还没有对应的种类）。
 - **测试：** 指南中的时间线通过生成的代码在 `ManualClock` 上运行，同步和异步；在新虚拟线程上的重试能看到调用方的
   截止时间；每个策略在生产定时器上的行为；有和没有传播器时携带的上下文；指标契约列出了两个新的原因。

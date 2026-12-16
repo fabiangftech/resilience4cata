@@ -144,9 +144,8 @@ Hoje um método protegido que chama outro lhe dá todo o seu próprio orçamento
 - **Pronto quando:** testes determinísticos de chamadas aninhadas, síncronas e assíncronas, com um `ManualClock`,
   números de JMH com e sem deadline, e um guia que mostra como passar um deadline que chega num cabeçalho da
   requisição.
-- **Status:** design aprovado em 2026-12-14 ([design](design.md#deadlines), [guia](guides/deadlines.md)). O pull
-  request 1 de 2, a API `Deadline` no core, está aberto; o pull request 2 declara um prazo no método
-  (`@Timeout(total = ...)`).
+- **Status:** feito para a 1.4.0: a API `Deadline` (#293) e um prazo no método, `@Timeout(total = ...)` (#294)
+  ([design](design.md#deadlines), [guia](guides/deadlines.md)).
 
 ## Sob demanda :id=on-request
 

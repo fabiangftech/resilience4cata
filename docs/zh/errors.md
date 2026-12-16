@@ -762,6 +762,43 @@ public interface QuoteClient {
 }
 ```
 
+
+### R4C-ASY-005
+
+**触发条件：** `@Timeout` 在返回 Reactor 的 `Mono` 或 `Flux` 的方法上声明了 `total`。total 会打开一个[截止时间](guides/deadlines.md)，它会在调用方线程上以及库启动的工作中传递，但还不会进入 Reactor 的上下文，所以 `Mono` 或 `Flux` 的策略看不到它。
+
+**错误示例：**
+
+```java
+package com.acme;
+
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.Timeout;
+import reactor.core.publisher.Mono;
+
+public interface QuoteClient {
+    @Retry
+    @Timeout(value = "200ms", total = "1s")
+    Mono<Integer> quote(String sku);
+}
+```
+
+**修复：** 去掉 `total`，用 `@Timeout(value)` 和重试的 `maxDuration` 限制尝试，或者在需要 total 的地方返回 `CompletionStage`。
+
+```java
+package com.acme;
+
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.Timeout;
+import java.util.concurrent.CompletionStage;
+
+public interface QuoteClient {
+    @Retry
+    @Timeout(value = "200ms", total = "1s")
+    CompletionStage<Integer> quote(String sku);
+}
+```
+
 ## 注解处理器：对冲请求（R4C-HDG） :id=annotation-processor-hedges-r4c-hdg
 
 ### R4C-HDG-001
@@ -2738,6 +2775,17 @@ Lower the policies' values (attempts, delays, timeouts, waits) in the annotation
 ```
 
 **修复：** 降低配置的值（这里是 `instances."com.acme.QuoteClient#quote(java.lang.String)".retry.maxAttempts`），或者提高预算。参见[时间预算](policies/README.md#time-budget)。
+
+
+### R4C-REG-011
+
+**触发条件：** `Resilient.of` 或 `Resilient.create`（或创建 bean 的框架集成）构建一个类，其中某个方法的 `@Timeout` 没有声明 `total`，而配置给了该超时一个 total：`defaults.timeout.total`、命名配置中的，或实例自己的（`IllegalStateException`）。生成的代码只在注解声明了 `total` 的方法上打开它的截止时间，所以配置的值会被忽略。消息会给出方法、配置层级及其键：
+
+```text
+[R4C-REG-011] com.acme.QuoteClient#quote(java.lang.String) gets a timeout total of PT2S from its named config: configs.external.timeout.total, or timeout("external", ...) on the registry builder, but its @Timeout declares no total, so its generated code never opens that deadline. Add total to its @Timeout (for example @Timeout(total = "2000ms")), or remove the key for this method.
+```
+
+**修复：** 在方法的 `@Timeout` 上加上 `total`，之后配置可以改变它的值。或者删除这个键，或把它移到声明了 `total` 的实例上：由有和没有 total 的方法共享的命名配置，对没有 total 的方法会失败。`Pipeline` 会按原样应用配置的 `total`。参见[整个调用](policies/timeout.md#total)。
 
 ## 运行时：外部配置（R4C-CFG） :id=runtime-external-configuration-r4c-cfg
 

@@ -827,6 +827,46 @@ public interface QuoteClient {
 }
 ```
 
+
+### R4C-ASY-005
+
+**Trigger:** `@Timeout` declares a `total` on a method that returns Reactor's `Mono` or `Flux`. The total opens
+a [deadline](guides/deadlines.md), which is carried on the caller's thread and into the work the library starts, but
+not into Reactor's context yet, so the policies of a `Mono` or a `Flux` would not see it.
+
+**Wrong:**
+
+```java
+package com.acme;
+
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.Timeout;
+import reactor.core.publisher.Mono;
+
+public interface QuoteClient {
+    @Retry
+    @Timeout(value = "200ms", total = "1s")
+    Mono<Integer> quote(String sku);
+}
+```
+
+**Fix:** remove `total`, and bound the attempts with `@Timeout(value)` and the retry's `maxDuration`, or return a
+`CompletionStage` where you need the total.
+
+```java
+package com.acme;
+
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.Timeout;
+import java.util.concurrent.CompletionStage;
+
+public interface QuoteClient {
+    @Retry
+    @Timeout(value = "200ms", total = "1s")
+    CompletionStage<Integer> quote(String sku);
+}
+```
+
 ## Annotation processor: hedges (R4C-HDG)
 
 ### R4C-HDG-001
@@ -2941,6 +2981,23 @@ Lower the policies' values (attempts, delays, timeouts, waits) in the annotation
 
 **Fix:** lower the configured values (here `instances."com.acme.QuoteClient#quote(java.lang.String)".retry.maxAttempts`),
 or raise the budget. See [time budget](policies/README.md#time-budget).
+
+
+### R4C-REG-011
+
+**Trigger:** `Resilient.of` or `Resilient.create` (or the framework integration creating the bean) builds a class
+whose method's `@Timeout` declares no `total`, and configuration gives that timeout one: `defaults.timeout.total`, a
+named config's, or the instance's own (`IllegalStateException`). Generated code opens the deadline of `total` only
+for a method whose annotation declares one, so the configured value would be ignored. The message names the method,
+the layer and its key:
+
+```text
+[R4C-REG-011] com.acme.QuoteClient#quote(java.lang.String) gets a timeout total of PT2S from its named config: configs.external.timeout.total, or timeout("external", ...) on the registry builder, but its @Timeout declares no total, so its generated code never opens that deadline. Add total to its @Timeout (for example @Timeout(total = "2000ms")), or remove the key for this method.
+```
+
+**Fix:** add `total` to the method's `@Timeout`; configuration then changes its value. Or remove the key, or move it
+to the instances that declare a `total`: a named config shared by methods with and without one fails for those
+without. A `Pipeline` applies a configured `total` as is. See [the whole call](policies/timeout.md#total).
 
 ## Runtime: external configuration (R4C-CFG)
 

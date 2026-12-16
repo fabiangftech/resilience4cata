@@ -255,6 +255,33 @@ class PipelineOrderTest {
     }
 
     /** A stream that ends at once. */
+    @Test
+    void aChangedOrderRunsInsideTheTotal() throws Exception {
+        List<@Nullable Deadline> seen = new ArrayList<>();
+        Pipeline<String> pipeline = Pipeline.builder(registry, "ordered-total", String.class)
+                .retry().circuitBreaker().timeout(t -> t.timeout(Duration.ofSeconds(5)).total(Duration.ofSeconds(10)))
+                .order(CIRCUIT_BREAKER, RETRY).build();
+        AtomicInteger calls = new AtomicInteger();
+        PipelineCall<String, IOException> call = failing(calls, 100);
+
+        assertThatThrownBy(() -> pipeline.execute(() -> {
+            seen.add(Deadline.current());
+            return call.call();
+        })).isInstanceOf(IOException.class);
+        assertThat(calls).as("three attempts").hasValue(3);
+        assertThat(seen).as("each attempt inside the total").doesNotContainNull();
+        assertThat(registry.circuitBreaker("ordered-total").state()).as("the breaker outside the retry: one outcome")
+                .isEqualTo(CircuitBreakerState.CLOSED);
+        assertThat(Deadline.current()).as("closed after the call").isNull();
+
+        seen.clear();
+        assertThat(pipeline.executeAsync(() -> {
+            seen.add(Deadline.current());
+            return CompletableFuture.completedFuture("ok");
+        }).get(5, TimeUnit.SECONDS)).isEqualTo("ok");
+        assertThat(seen).hasSize(1).doesNotContainNull();
+    }
+
     private static final class Ended implements StreamCall<String> {
         @Override
         public CompletionStage<Void> attempt(AttemptLayers layers) {

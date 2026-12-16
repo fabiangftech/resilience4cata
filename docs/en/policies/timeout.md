@@ -158,11 +158,46 @@ The timeout covers the stage, not the method call that returns it: a method that
 
 `dev.resilience4cata.CallTimeoutException` is a `RuntimeException` with `id()` and `timeout()` (the `Duration` that was exceeded). It has no stack trace; the message names the instance and the timeout.
 
+## The whole call: `total` :id=total
+
+`value` bounds one attempt. `total` bounds the whole call, every attempt and the waits between them included:
+
+<!-- snippet: timeout-total -->
+```java
+import dev.resilience4cata.annotation.Backoff;
+import dev.resilience4cata.annotation.Fallback;
+import dev.resilience4cata.annotation.Jitter;
+import dev.resilience4cata.annotation.Retry;
+import dev.resilience4cata.annotation.Timeout;
+
+public interface TotalQuoteClient {
+
+    @Fallback(method = "lastKnownPrice")
+    @Retry(maxAttempts = 3, delay = "150ms", backoff = Backoff.FIXED, jitter = Jitter.NONE)
+    @Timeout(value = "200ms", total = "500ms")   // 200 ms per attempt, 500 ms for the whole call
+    String quotePrice(String sku);
+
+    default String lastKnownPrice(String sku, Throwable failure) {
+        return "9.99";
+    }
+}
+```
+
+The call runs inside a [deadline](../guides/deadlines.md) of 500 ms, opened inside the fallback and outside the retry. Against a service that never answers, attempt 1 times out at 200 ms, attempt 2 starts at 350 ms and gets the 150 ms left, and no attempt 3 starts: the retry gives up with `Reason.DEADLINE` at 500 ms, and the fallback answers (`TimeoutTotalEndToEndTest`). Without `total` the same call takes 900 ms.
+
+- Protected calls made inside it get only what is left, and a caller's deadline that passes first applies instead.
+- A call whose caller's deadline has already passed fails with `DeadlineExceededException` before any attempt, and the fallback sees it.
+- The fallback runs outside the total, with the caller's deadline.
+- With `total` and no `value`, each attempt may take up to `total` too.
+- `Pipeline`: `.timeout(t -> t.timeout(Duration.ofMillis(200)).total(Duration.ofMillis(500)))` (`PipelineTotalEquivalenceTest`).
+- Not on a `Mono` or `Flux` method ([`R4C-ASY-005`](../errors.md#r4c-asy-005)).
+
 ## Attributes
 
 | Attribute | Type | Default | Config key | Meaning |
 |---|---|---|---|---|
-| `value` | duration | `1s` | `defaults.timeout.value` | Longest time one attempt may take. Greater than 0. |
+| `value` | duration | `1s` | `defaults.timeout.value` | Longest time one attempt may take. Greater than 0. With `total` and no `value`, `total`. |
+| `total` | duration | none | `defaults.timeout.total` | Longest time the whole call may take, attempts and waits included: it opens a [deadline](../guides/deadlines.md) (see [above](#total)). Greater than 0. |
 | `config` | `String` | `default` | annotation only | Named configuration to start from. |
 | `locked` | `boolean` | `false` | annotation only | Keeps the values set in the annotation: `instances.<id>.*` keys cannot change them. See [Locking an instance](../guides/configuration.md#locking-an-instance). |
 | `enabled` | `boolean` | `true` | `defaults.timeout.enabled` | `false` lets every call through; not set inherits. |
@@ -175,7 +210,7 @@ There is **no handle** either: `registry` has no `timeout(id)`. `registry.snapsh
 
 The timeout is layer 6 of 7: inside AdaptiveLimit, around Bulkhead.
 
-- **Per attempt.** Inside `@Retry`, each attempt gets the full timeout. To bound the whole operation, attempts and delays included, set `@Retry(maxDuration = …)`.
+- **Per attempt.** Inside `@Retry`, each attempt gets the full timeout. To bound the whole operation, attempts and delays included, set [`total`](#total) (or `@Retry(maxDuration = …)`, which does not cut a running attempt).
 - **Around the retry.** `@PolicyOrder({TIMEOUT, RETRY})` moves the timeout outside the retry: one deadline for every attempt and the waits between them. With `@Timeout("1s")` and `@Retry(maxAttempts = 10, delay = "300ms")` on an operation that always fails, the attempts start at 0, 300 and 900 ms and the call fails with `CallTimeoutException` at one second, with seven attempts left (`PolicyOrderTest`). See [Changing the order](README.md#changing-the-order).
 - `CallTimeoutException` is an `Exception`: an outer `@Retry` retries it and an outer `@CircuitBreaker` records it as a failure, by default.
 - Time spent waiting for a rate-limiter permit is not counted (the limiter is outside); time spent waiting for a bulkhead slot is (the bulkhead is inside). An interrupted bulkhead wait becomes `CallTimeoutException`.
@@ -231,6 +266,7 @@ On a [`ManualClock`](../guides/testing.md), sync timeouts fire exactly when the 
 - A call that ends right at the deadline, while the watchdog is interrupting it, still gets `CallTimeoutException`: the outcome is decided once, and the interrupt is then cleared.
 - On a platform thread, a call blocked in classic socket I/O keeps the thread until the socket's own timeout. Virtual threads make most blocking I/O interruptible.
 - Inside a [deadline](../guides/deadlines.md), a timeout waits the smaller of its value and the time left, and a call that starts with no time left fails at once with `DeadlineExceededException`, without calling the method.
+- With `total`, the fallback is no longer part of the retry, so a fallback handler's `FallbackContext.attempts()` is `1` whatever the retry did; the retry's `GaveUp` event still has the count. A `total` set in configuration changes the value of a method whose `@Timeout` declares one. For a method whose annotation declares none, creating the instance fails with [`R4C-REG-011`](../errors.md#r4c-reg-011), through a named config it shares with methods that declare one too; a `Pipeline` uses it as configured.
 - Related errors: [`R4C-ATR-001`](../errors.md#r4c-atr-001) (duration syntax), [`R4C-ATR-002`](../errors.md#r4c-atr-002) (`@Timeout("0")`), [`R4C-ATR-006`](../errors.md#r4c-atr-006) (`enabled`), [`R4C-REG-004`](../errors.md#r4c-reg-004) (unknown `config`).
 
 ## What it costs

@@ -1,5 +1,7 @@
 package dev.resilience4cata.benchmark;
 
+import dev.resilience4cata.Pipeline;
+import dev.resilience4cata.PipelineCall;
 import dev.resilience4cata.ResilienceRegistry;
 import dev.resilience4cata.Resilient;
 import io.github.resilience4j.bulkhead.Bulkhead;
@@ -51,6 +53,10 @@ import org.openjdk.jmh.annotations.Warmup;
  * timeout. For these, Resilience4j gets its own one-thread scheduler with
  * {@code setRemoveOnCancelPolicy(true)} (as resilience4cata's old timer had): with the JDK default,
  * every cancelled one-second timeout would stay queued for a second, millions of them per second.
+ *
+ * <p>{@code resilience4cataFallback} and {@code pipelineFallback} put a fallback around a one-second timeout, in
+ * generated code and in a {@link Pipeline}; they have no Resilience4j counterpart here, since its fallbacks
+ * ({@code Decorators.withFallback}) live in {@code resilience4j-all}, which this module does not depend on.
  */
 @State(Scope.Benchmark)
 @BenchmarkMode(Mode.AverageTime)
@@ -71,12 +77,19 @@ public class AsyncBenchmark {
     private Supplier<CompletionStage<String>> stack;
     private ScheduledThreadPoolExecutor pendingScheduler;
     private TimeLimiter pendingTimeLimiter;
+    private Pipeline<String> pipelineFallback;
+    private PipelineCall<CompletableFuture<String>, RuntimeException> pipelineCall;
 
     /** Builds both libraries with equivalent configuration. */
     @Setup
     public void setup() {
         direct = new AsyncService.Impl();
-        resilience4cata = Resilient.of(AsyncService.class, new AsyncService.Impl(), ResilienceRegistry.builder().build());
+        ResilienceRegistry registry = ResilienceRegistry.builder().build();
+        resilience4cata = Resilient.of(AsyncService.class, new AsyncService.Impl(), registry);
+        pipelineFallback = Pipeline.builder(registry, "async-fallback", String.class)
+                .timeout(t -> t.timeout(Duration.ofSeconds(1))).fallback(failure -> "fallback").build();
+        AsyncService.Impl forPipeline = new AsyncService.Impl();
+        pipelineCall = forPipeline::fallback;
 
         ScheduledThreadPoolExecutor shared = new ScheduledThreadPoolExecutor(1, Thread.ofPlatform().daemon().factory());
         shared.setRemoveOnCancelPolicy(true);
@@ -124,6 +137,16 @@ public class AsyncBenchmark {
     public void tearDown() {
         scheduler.shutdownNow();
         pendingScheduler.shutdownNow();
+    }
+
+    @Benchmark
+    public CompletionStage<String> resilience4cataFallback() {
+        return resilience4cata.fallback();
+    }
+
+    @Benchmark
+    public CompletionStage<String> pipelineFallback() {
+        return pipelineFallback.executeAsync(pipelineCall);
     }
 
     @Benchmark

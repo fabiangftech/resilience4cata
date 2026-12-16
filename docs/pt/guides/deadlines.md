@@ -78,6 +78,10 @@ Um prazo não para nada sozinho: um método sem timeout segue além dele, e só 
 
 `DeadlineExceededException` é uma `CallRejectedException`, como as rejeições de um breaker aberto ou de um bulkhead cheio, então o código que trata todas as rejeições do mesmo jeito também a trata.
 
+## Um prazo no método :id=on-the-method
+
+`@Timeout(total = "500ms")` abre um prazo de 500 ms em volta de cada chamada ao método, dentro do seu fallback e fora do seu retry, então um método limita a sua chamada inteira sem que quem chama faça nada: veja [a chamada inteira](../policies/timeout.md#total). Dentro do prazo de quem chama, vale o que vence primeiro. Uma chamada que chega depois que o prazo de quem chama passou é rejeitada antes de qualquer tentativa, e o fallback do método roda com essa `DeadlineExceededException`.
+
 ## Um prazo vindo de um cabeçalho da requisição :id=header
 
 O prazo costuma vir de quem chama: um cabeçalho como `X-Request-Timeout` ou o `grpc-timeout` do gRPC. Abra-o onde a requisição chega, e toda chamada protegida que a atende o respeita. Com o servidor HTTP do JDK:
@@ -138,7 +142,7 @@ O [guia de testes](testing.md) mostra como montar o registro sobre um `ManualClo
 - **Um timeout cortado por um prazo continua sendo um timeout** para as políticas em volta dele: um breaker o registra como qualquer `CallTimeoutException` do seu `recordOn`, e um limite adaptativo o conta como queda. Quem chama com prazos muito curtos pode, portanto, abrir um breaker; deixe `CallTimeoutException` fora de `recordOn` se os prazos dos seus clientes variam muito.
 - **Atraso.** Um timeout cortado por um prazo dispara tão tarde quanto o do próprio timeout: no máximo cerca de dois ticks do watchdog numa chamada síncrona, cada um um dezesseis avos do timeout mais curto.
 - **`Pipeline`** respeita os prazos como o código gerado: usa as mesmas políticas.
-- **Ainda não:** um prazo declarado no próprio método (`@Timeout(total = ...)`, planejado para a 1.4.0), e os métodos `Mono` e `Flux`.
+- **Ainda não:** os métodos `Mono` e `Flux`.
 
 ## Quanto custa :id=cost
 

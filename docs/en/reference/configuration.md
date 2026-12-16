@@ -170,6 +170,7 @@ Everything is resolved once, when an instance is created. Nothing is reloaded af
 | `defaults.timeout.value` | `R4C_DEFAULTS_TIMEOUT_VALUE` | duration | `1s` | > 0 | How long one attempt may take (`@Timeout("2s")`; `TimeoutConfig.timeout()` in code). |
 | `defaults.timeout.recordCalls` | `R4C_DEFAULTS_TIMEOUT_RECORDCALLS` | boolean | `false` | `true`, `false` | Counts the instance's calls by outcome (`success`, `failure`, `timeout`): `TimeoutHandle.callStats()`, exported by the metrics modules. Reads no clock. |
 | `defaults.timeout.recordLatency` | `R4C_DEFAULTS_TIMEOUT_RECORDLATENCY` | boolean | `false` | `true`, `false` | Counts the calls as `recordCalls` does, and also sums their duration by outcome. Reads the clock twice per call: see the cost in [benchmarks](../benchmarks.md#call-metrics). |
+| `defaults.timeout.total` | `R4C_DEFAULTS_TIMEOUT_TOTAL` | duration | `0` | ≥ 0; `0` = none | How long the whole call may take, every attempt and the waits between them included (`@Timeout(total = "3s")`; `TimeoutConfig.total()` in code): the call runs inside a [deadline](../guides/deadlines.md) of this length. Generated code opens it only for a method whose `@Timeout` declares a `total`, whose value configuration changes; for any other method, creating the instance fails with [`R4C-REG-011`](../errors.md#r4c-reg-011). |
 
 ## Bulkhead :id=bulkhead
 
