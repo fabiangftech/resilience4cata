@@ -230,5 +230,5 @@ Additive, so not blocking the freeze. Roughly in order of value. Items marked *(
   - [ ] R2-METRICS-2: attempts as a metric of their own, added beside the existing metrics, with JMH numbers before and after.
   - [x] R2-METRICS-3: `contract/metrics.txt` lists every transition and every reason a retry or a hedge gives up (#283).
   - [x] R2-POLICY-1: a timeout per attempt and a bound on the whole operation on one method, built with the [deadlines](roadmap.md#deadlines) above (#294): `@Timeout(value, total)`.
-  - [ ] R2-POLICY-2: `Pipeline` takes an order, like `@PolicyOrder`, checked by `PipelineEquivalenceTest`.
+  - [x] R2-POLICY-2: `Pipeline` takes an order, like `@PolicyOrder`, checked by `PipelineEquivalenceTest` (#292).
   - [x] R2-COMPILER-1: every compile error says how to fix it, or links to its section of the error reference, checked by `ErrorCodeTest` (#285).

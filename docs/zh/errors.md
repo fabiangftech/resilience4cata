@@ -2649,11 +2649,21 @@ exports com.acme to dev.resilience4cata.core;
 
 **修复：** 去掉 `.hedge(...)` 或分类器，或者为该 `Flux` 构建一个单独的 pipeline。
 
+从 1.4.0 起，`order(...)` 改变了策略嵌套顺序的 pipeline 也会触发此错误：只有在默认顺序下，重试和回退才会在流的第一个元素处停止，与 [`Flux` 方法上的 `@PolicyOrder`](#r4c-asy-004) 相同。去掉 `.order(...)`，或者为该 `Flux` 构建一个单独的 pipeline。
+
 ### R4C-RT-021
 
 **触发条件：** 由注解处理器生成的类（`X$Resilient`）在一个比生成它的 `resilience4cata-processor` 更旧的 `resilience4cata-core`（或者对于 `Mono` 和 `Flux` 方法，`resilience4cata-reactor`）上被构造（`IllegalStateException`，由生成的构造函数抛出）。生成的代码可能会调用当前运行时没有的方法。由注解处理器 `1.a` 生成的代码可以在同一主版本内任何 `b >= a` 的运行时 `1.b` 上运行。这通常发生在一个用较新 resilience4cata 编译的库被某个应用使用，而该应用的依赖树解析出的是较旧的 core 时。
 
 **修复：** 使用至少与注解处理器一样新的运行时：为每个 resilience4cata 构件导入相同版本的 `resilience4cata-bom`，或者检查你的构建解析出的是哪个版本（`./gradlew dependencyInsight --dependency resilience4cata-core`、`mvn dependency:tree`）。
+
+### R4C-RT-022
+
+**触发条件：** `Pipeline.Builder.order(...)` 多次列出同一层（`build()` 抛出 `IllegalStateException`）。每一层在顺序中只有一个位置，与 [`@PolicyOrder`](#r4c-ord-001) 相同。
+
+**错误示例：** `Pipeline.builder(registry, "p").retry().timeout().order(TIMEOUT, RETRY, TIMEOUT).build()`
+
+**修复：** 每一层只列一次，从最外层到最内层：`.order(TIMEOUT, RETRY)`。
 
 ## 运行时：注册表与策略配置（R4C-REG） :id=runtime-registry-and-policy-configuration-r4c-reg
 

@@ -916,6 +916,24 @@ Spring Boot、Micronaut 和 Quarkus 是否应该自行注册一个上下文传�
 - **截止时间在别处用过**，对同步调用已经没有可测量的开销（23.3 ns 对 22.8 ns）。包着超时的异步重试仍多出约 7 ns 和 16 B：超时必须在开始调用前读取线程的截止时间，以拒绝已经过期的调用；加上这次读取，重试编译后的异步路径超过了 JIT 内联已编译方法的大小上限（`InlineSmallCode`），于是生成方法中调用超时的 lambda 被分配（16 B），而不是被标量替换。在 Apple M1 笔记本上，`-XX:InlineSmallCode=2700` 让它回到 48 B。单独的异步超时或重试不受影响（见上方 `AsyncBenchmark`）。
 - **在截止时间内**，策略会读取时钟来计算剩余时间：单线程下同步调用比没有截止时间多 45 ns，异步多 42 ns，对冲多 14 ns。
 
+## `Pipeline` 的策略顺序，1.4.0（2026-12-15，AWS Graviton3） :id=pipeline-order
+
+`Pipeline.Builder.order(...)`（[指南](guides/pipeline.md#changing-the-order)），用 `infra/bench.sh` 在 2 台 `c7g.xlarge` 机器上测量（JDK 21，`-prof gc`；校准基准在两台机器间的差异为 0.0 %），对比 `main`（`d22aaac`）与本次变更（`e83779b`）。`PipelineBenchmark`，成功路径；`*AllOrdered` 与 `*All` 的六个策略相同，只是熔断器移到了重试外面。单位 ns/op，1 / 4 个线程；每一行都是 0 B/op：
+
+| Benchmark | Threads | `main` | `order(...)` change |
+|---|---:|---:|---:|
+| `pipelineRetryCircuitBreaker` | 1 / 4 | 3.2 / 3.4 | 3.4 / 3.4 |
+| `pipelineFour` | 1 / 4 | 59.8 / 341.0 ± 42.0 | 60.5 / 304.2 ± 20.8 |
+| `pipelineAll` | 1 / 4 | 74.4 / 347.2 ± 27.1 | 74.1 / 485.1 ± 69.3 |
+| `pipelinePolluted` | 1 / 4 | 8.5 / 8.6 | 8.6 / 8.8 |
+| `generatedAll` | 1 / 4 | 74.5 / 423.6 ± 24.2 | 73.4 / 459.3 ± 38.1 |
+| `pipelineAllOrdered` | 1 / 4 | — | 89.6 / 406.1 ± 72.6 |
+| `generatedAllOrdered` | 1 / 4 | — | 72.9 / 450.8 ± 27.4 |
+
+- **默认顺序运行的代码与之前相同**：1 个线程时，所有 pipeline 行的差异都在 0.2 ns 或 2 % 以内。4 个线程时 `pipelineAll` 测得 347 → 485 ns，误差分别为 ± 27 和 ± 69 ns，而 `pipelineFour` 朝相反方向变化（341 → 304 ns），代码未被本次变更触及的 `generatedAll` 也上升了 8 %：这是竞争带来的噪声，而不是变更的开销。
+- **在 `Pipeline` 中改变顺序，1 个线程时每次调用约多 15 ns**（同样六个策略，89.6 ns 对比默认顺序的 74.1 ns）。有序路径为每个策略经过一个通用的层方法，而不是默认顺序编译出的固定调用链。生成的代码不会为顺序付出任何代价：`generatedAllOrdered` 72.9 ns，`generatedAll` 73.4 ns。
+- 任何顺序下都不分配内存。
+
 ## 内存分配门禁 :id=allocation-gate
 
 共享 CI runner 上的计时是噪声，但每次操作分配的字节数不是，因此 CI 以它为门禁。`./gradlew :benchmark:allocationCheck` 以简短的设置、三个 fork 运行 `benchmark/allocation-budgets.properties` 中列出的每个基准测试（`-f 3 -wi 3 -w 200ms -i 3 -r 200ms -t 1 -prof gc`），如果分配最少的那个 fork 达到其预算 + 1 B/op，或者某个基准测试从结果中缺失，就会失败。用三个 fork 是因为 C2 在每个 JVM 中只决定一次是否对某个对象做标量替换：一个 fork 在每次迭代中保持相同的字节数，而下一个 fork 可能多分配一两个对象。在 CI runner（x86）上，单 fork 门禁的 21 次运行测得 `FluxBenchmark.resilience4cataPipelineStack` 为 696、728、752 和 776 B，`resilience4cataTimeout` 为 384 到 440 B，因此门禁时不时会因为根本没有分配的改动而失败；更长的预热反而让每个 fork 都落在较高的值上（Apple M1）。代码开始进行的内存分配会在每个 fork 中显现，因此最低的 fork 仍然能捕获它。表格显示每个 fork 的字节数。它会打印一张表格并写入 `benchmark/build/jmh/allocation-report.md`；`alloc-gate` workflow 在每个 PR 上运行它。添加一个基准测试只需一行：`<BenchmarkClass>.<method> = <bytes per op>`。

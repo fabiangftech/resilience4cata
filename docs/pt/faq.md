@@ -116,7 +116,7 @@ Planejado, não prometido; nomes e escopo podem mudar:
 | Limite de concorrência adaptativo (`@AdaptiveLimit`) | feito na 0.6.0 | Gradient2 e AIMD, sync e async ([Adaptive limit](policies/adaptive-limit.md)); Vegas e espera depois. O Resilience4j não tem nenhum |
 | Tracing com OpenTelemetry | depois | as métricas estão em `resilience4cata-opentelemetry` desde a 0.3.0 ([guia](guides/opentelemetry.md)) |
 | Arquivos YAML para Java puro | depois | o módulo `config` lê arquivos de propriedades; Spring Boot, Micronaut e Quarkus já leem seu próprio YAML. Um módulo separado, para que o `core` continue sem dependências |
-| Ordem de execução configurável (`@PolicyOrder`) | feito na 0.10.0 | só anotações; um `Pipeline` mantém a ordem padrão ([Mudar a ordem](policies/README.md#changing-the-order)) |
+| Ordem de execução configurável (`@PolicyOrder`) | feito na 0.10.0 | anotações, e um `Pipeline` com `order(...)` ([Mudar a ordem](policies/README.md#changing-the-order)) |
 | Atributo `locked` (valores da anotação que a configuração externa não pode sobrescrever) | feito na 0.7.0 | `locked = true` na anotação, `Pipeline.Builder.locked()` ([Travar uma instância](guides/configuration.md#locking-an-instance)) |
 | `@Cached`, Mutiny e RxJava, coroutines do Kotlin, injeção de falhas, propagação de deadline | depois | |
 

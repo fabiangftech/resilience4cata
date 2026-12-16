@@ -77,6 +77,8 @@ class ErrorCodeTest {
                 .executeStreamAsync(new NoStream()));
         triggers.put(ErrorCode.RUNTIME_TOO_OLD, () -> dev.resilience4cata.generated.Abi.require(Integer.MAX_VALUE,
                 ErrorCodeTest.class));
+        triggers.put(ErrorCode.ORDER_DUPLICATE, () -> Pipeline.builder(registry, "p").retry().timeout()
+                .order(Pipeline.Layer.TIMEOUT, Pipeline.Layer.RETRY, Pipeline.Layer.TIMEOUT).build());
         triggers.put(ErrorCode.INVALID_VALUE, () -> RetryConfig.builder().maxAttempts(0).build());
         triggers.put(ErrorCode.INVALID_NAMED_CONFIG, () -> ResilienceRegistry.builder()
                 .retry("bad", r -> r.maxAttempts(0)).build());

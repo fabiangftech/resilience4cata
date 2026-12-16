@@ -23,3 +23,6 @@ dev/resilience4cata/examples/PipelineTotalEquivalenceTest.java
 dev/resilience4cata/examples/docs/policies/TotalQuoteClient.java
 dev/resilience4cata/examples/ConfiguredTotalClient.java
 dev/resilience4cata/examples/ConfiguredTotalTest.java
+dev/resilience4cata/examples/PipelineOrderEquivalentClient.java
+dev/resilience4cata/examples/PipelineOrderEquivalenceTest.java
+dev/resilience4cata/examples/docs/pipeline/PipelineOrderGuideTest.java
