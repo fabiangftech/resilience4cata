@@ -14,6 +14,7 @@ import dev.resilience4cata.RetryConfig;
 import dev.resilience4cata.TimeoutConfig;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -110,7 +111,8 @@ class DeadlinePoliciesTest {
         assertThatThrownBy(() -> result.get(30, TimeUnit.SECONDS)).isInstanceOf(ExecutionException.class)
                 .cause().isInstanceOfSatisfying(CallTimeoutException.class,
                         failure -> assertThat(failure.cutByDeadline()).isTrue());
-        assertThat(never).isCancelled();
+        // The timer fails the result and then cancels the stage (as since 1.3): wait for the cancel, not race it
+        assertThatThrownBy(() -> never.get(30, TimeUnit.SECONDS)).isInstanceOf(CancellationException.class);
     }
 
     @Test
