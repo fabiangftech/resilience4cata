@@ -270,6 +270,8 @@ instances.shipping.circuitBreaker.failureRateThreshold = 30  <- 'instances.shipp
 
 ## 策略清单 :id=manifest
 
+*从 1.4.0 起。*
+
 使用编译器选项 `-Ar4c.manifest=true` 时，注解处理器会为每个受保护的类型在类输出目录中写出一份 JSON 清单：
 `META-INF/resilience4cata/manifest/<类型>.json`。清单列出每个受保护的方法、它的策略（由外到内，按[默认顺序](../policies/README.md#default-order)或 `@PolicyOrder` 指定的顺序），以及注解中写出的属性（已与类型级注解和 bundle 合并）。默认值不会出现，因此清单展示的是代码所做的决定：
 

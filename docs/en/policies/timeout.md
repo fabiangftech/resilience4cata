@@ -160,6 +160,8 @@ The timeout covers the stage, not the method call that returns it: a method that
 
 ## The whole call: `total` :id=total
 
+*Since 1.4.0.*
+
 `value` bounds one attempt. `total` bounds the whole call, every attempt and the waits between them included:
 
 <!-- snippet: timeout-total -->
@@ -197,7 +199,7 @@ The call runs inside a [deadline](../guides/deadlines.md) of 500 ms, opened insi
 | Attribute | Type | Default | Config key | Meaning |
 |---|---|---|---|---|
 | `value` | duration | `1s` | `defaults.timeout.value` | Longest time one attempt may take. Greater than 0. With `total` and no `value`, `total`. |
-| `total` | duration | none | `defaults.timeout.total` | Longest time the whole call may take, attempts and waits included: it opens a [deadline](../guides/deadlines.md) (see [above](#total)). Greater than 0. |
+| `total` | duration | none | `defaults.timeout.total` | Longest time the whole call may take, attempts and waits included: it opens a [deadline](../guides/deadlines.md) (see [above](#total)). Greater than 0. *Since 1.4.0.* |
 | `config` | `String` | `default` | annotation only | Named configuration to start from. |
 | `locked` | `boolean` | `false` | annotation only | Keeps the values set in the annotation: `instances.<id>.*` keys cannot change them. See [Locking an instance](../guides/configuration.md#locking-an-instance). |
 | `enabled` | `boolean` | `true` | `defaults.timeout.enabled` | `false` lets every call through; not set inherits. |

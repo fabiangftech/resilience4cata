@@ -130,6 +130,8 @@ La tasa de fallos es NaN porque el breaker está abierto. El rate limiter muestr
 
 ## Cuentas y latencia de llamadas :id=call-metrics
 
+*Desde 1.4.0.*
+
 Resilience4j cuenta y cronometra cada llamada. resilience4cata lo hace solo para las instancias que elijas, porque le cuesta algo a cada llamada ([coste](../benchmarks.md#call-metrics)). Actívalo en la configuración, para una instancia, una configuración con nombre o los valores por defecto, de un circuit breaker, un retry o un timeout (o en sus builders):
 
 - `recordCalls = true` cuenta las llamadas por resultado, y no lee ningún reloj;

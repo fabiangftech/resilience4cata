@@ -254,6 +254,8 @@ public interface PriceClient {
 
 ### R4C-APT-008
 
+*Desde 1.4.0.*
+
 **Causa:** la opción del compilador `-Ar4c.manifest` tiene un valor distinto de `true` o `false`. La opción se lee
 una vez por compilación; el error no tiene posición en el código.
 
@@ -840,6 +842,8 @@ public interface QuoteClient {
 
 ### R4C-ASY-005
 
+*Desde 1.4.0.*
+
 **Causa:** `@Timeout` declara un `total` en un método que devuelve un `Mono` o un `Flux` de Reactor. El total abre
 un [deadline](guides/deadlines.md), que viaja en el hilo de quien llama y en el trabajo que la librería empieza, pero
 todavía no en el contexto de Reactor, así que las políticas de un `Mono` o un `Flux` no lo verían.
@@ -1001,6 +1005,8 @@ hacia afuera.
 
 ### R4C-BUD-001
 
+*Desde 1.4.0.*
+
 **Causa:** con los valores de las anotaciones, y los valores por defecto para los atributos que no fijan, una llamada
 puede tardar más que el `@TimeBudget` del método. Aquí tres intentos de hasta un segundo, y las esperas de 200 ms y
 400 ms entre ellos, suman 3,6 s.
@@ -1042,6 +1048,8 @@ public interface QuoteClient {
 
 ### R4C-BUD-002
 
+*Desde 1.4.0.*
+
 **Causa:** un método con `@TimeBudget` que ningún timeout acota: no tiene `@Timeout`, su timeout está desactivado o
 no tiene ninguna política. Una llamada puede entonces tardar lo que tarde el método, así que ningún presupuesto se
 cumple.
@@ -1080,6 +1088,8 @@ public interface QuoteClient {
 ```
 
 ### R4C-BUD-003
+
+*Desde 1.4.0.*
 
 **Causa:** `@TimeBudget` en un método que devuelve un `Flux`, directamente o a través de su tipo. El timeout de un
 stream se reinicia con cada elemento, así que nada acota cuánto tarda el stream completo.
@@ -2839,6 +2849,8 @@ con un resilience4cata más nuevo se usa en una aplicación cuyo árbol de depen
 
 ### R4C-RT-022
 
+*Desde 1.4.0.*
+
 **Causa:** `Pipeline.Builder.order(...)` lista una capa más de una vez (`IllegalStateException` desde `build()`). Cada
 capa tiene un solo lugar en el orden, como en [`@PolicyOrder`](#r4c-ord-001).
 
@@ -2986,6 +2998,8 @@ clase (`Resilient.create`) o se construye su pipeline, así que buscarlas antes 
 
 ### R4C-REG-010
 
+*Desde 1.4.0.*
+
 **Causa:** `Resilient.of` o `Resilient.create` (o la integración con el framework al crear el bean) construye una
 clase con un `@TimeBudget`, y con los valores de las políticas tal como están configurados una llamada puede tardar
 más que el presupuesto, o ningún timeout la acota (`IllegalStateException`). El procesador comprobó los valores de
@@ -3005,6 +3019,8 @@ o sube el presupuesto. Consulta [presupuesto de tiempo](policies/README.md#time-
 
 
 ### R4C-REG-011
+
+*Desde 1.4.0.*
 
 **Causa:** `Resilient.of` o `Resilient.create` (o la integración con el framework al crear el bean) construye una
 clase con un método cuyo `@Timeout` no declara `total`, y la configuración le da uno a ese timeout: `defaults.timeout.total`,
@@ -3295,6 +3311,8 @@ los demás procesadores. Para arrancar sin las políticas a propósito, pon
 `resilience4cata.spring.allow-missing-processor=true`, o añade el bean a `resilience4cata.spring.exclude`.
 
 ### R4C-SPR-007
+
+*Desde 1.4.0.*
 
 **Causa:** una opción de la integración con Spring Boot tiene un valor inválido: desde 1.4.0, un
 `resilience4cata.spring.events.buffer-size` negativo. El contexto no arranca.

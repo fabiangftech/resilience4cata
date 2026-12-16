@@ -160,6 +160,8 @@ CompletableFuture<String> build(String reportId);
 
 ## 整个调用：`total` :id=total
 
+*从 1.4.0 起。*
+
 `value` 限制一次尝试。`total` 限制整个调用，包括所有尝试及其间的等待：
 
 <!-- snippet: timeout-total -->
@@ -197,7 +199,7 @@ public interface TotalQuoteClient {
 | 属性 | 类型 | 默认值 | 配置键 | 含义 |
 |---|---|---|---|---|
 | `value` | 时长 | `1s` | `defaults.timeout.value` | 一次尝试最多可以花费的时间。大于 0。有 `total` 而没有 `value` 时为 `total`。 |
-| `total` | 时长 | 无 | `defaults.timeout.total` | 整个调用最多可以花费的时间，包括尝试和等待：它会打开一个[截止时间](../guides/deadlines.md)（见[上文](#total)）。大于 0。 |
+| `total` | 时长 | 无 | `defaults.timeout.total` | 整个调用最多可以花费的时间，包括尝试和等待：它会打开一个[截止时间](../guides/deadlines.md)（见[上文](#total)）。大于 0。 *从 1.4.0 起。* |
 | `config` | `String` | `default` | 仅限注解 | 作为起点的命名配置。 |
 | `locked` | `boolean` | `false` | 仅限注解 | 保留注解中设置的值：`instances.<id>.*` 键无法修改它们。见[锁定实例](../guides/configuration.md#locking-an-instance)。 |
 | `enabled` | `boolean` | `true` | `defaults.timeout.enabled` | `false` 放行所有调用；不设置则继承。 |

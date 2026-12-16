@@ -130,6 +130,8 @@ A taxa de falhas é NaN porque o breaker está aberto. O rate limiter mostra 98 
 
 ## Contagens e latência de chamadas :id=call-metrics
 
+*A partir da 1.4.0.*
+
 O Resilience4j conta e mede o tempo de cada chamada. O resilience4cata faz isso só para as instâncias que você escolher, porque custa algo a cada chamada ([custo](../benchmarks.md#call-metrics)). Ligue na configuração, para uma instância, uma configuração nomeada ou os defaults, de um circuit breaker, um retry ou um timeout (ou nos seus builders):
 
 - `recordCalls = true` conta as chamadas por resultado, e não lê nenhum relógio;

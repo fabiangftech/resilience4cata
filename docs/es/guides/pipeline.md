@@ -70,6 +70,8 @@ Tres formas de llamar:
 
 ## Cambiar el orden :id=changing-the-order
 
+*Desde 1.4.0.*
+
 `order(...)` mueve capas como lo hace [`@PolicyOrder`](../policies/README.md#changing-the-order) en un método anotado,
 con las mismas reglas: las capas listadas se mueven juntas, de la más externa a la más interna, al lugar de la más
 externa de ellas, y las demás mantienen su orden por defecto. Aquí el breaker registra cada operación una vez, no cada

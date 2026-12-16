@@ -160,6 +160,8 @@ O timeout cobre o stage, não a chamada ao método que o retorna: um método que
 
 ## A chamada inteira: `total` :id=total
 
+*A partir da 1.4.0.*
+
 `value` limita uma tentativa. `total` limita a chamada inteira, com todas as tentativas e as esperas entre elas:
 
 <!-- snippet: timeout-total -->
@@ -197,7 +199,7 @@ A chamada roda dentro de um [prazo](../guides/deadlines.md) de 500 ms, aberto de
 | Atributo | Tipo | Padrão | Chave de config | Significado |
 |---|---|---|---|---|
 | `value` | duração | `1s` | `defaults.timeout.value` | Tempo máximo que uma tentativa pode levar. Maior que 0. Com `total` e sem `value`, `total`. |
-| `total` | duração | nenhum | `defaults.timeout.total` | Tempo máximo que a chamada inteira pode levar, tentativas e esperas incluídas: abre um [prazo](../guides/deadlines.md) (veja [acima](#total)). Maior que 0. |
+| `total` | duração | nenhum | `defaults.timeout.total` | Tempo máximo que a chamada inteira pode levar, tentativas e esperas incluídas: abre um [prazo](../guides/deadlines.md) (veja [acima](#total)). Maior que 0. *A partir da 1.4.0.* |
 | `config` | `String` | `default` | só na anotação | Configuração nomeada da qual partir. |
 | `locked` | `boolean` | `false` | só na anotação | Mantém os valores definidos na anotação: as chaves `instances.<id>.*` não podem mudá-los. Veja [Travando uma instância](../guides/configuration.md#locking-an-instance). |
 | `enabled` | `boolean` | `true` | `defaults.timeout.enabled` | `false` deixa toda chamada passar; não definido herda. |

@@ -270,6 +270,8 @@ instances.shipping.circuitBreaker.failureRateThreshold = 30  <- 'instances.shipp
 
 ## Un manifiesto de las políticas :id=manifest
 
+*Desde 1.4.0.*
+
 Con la opción del compilador `-Ar4c.manifest=true`, el procesador escribe un manifiesto JSON de cada tipo protegido en
 `META-INF/resilience4cata/manifest/<tipo>.json`, en la salida de clases. Lista cada método protegido, sus políticas
 de la más externa a la más interna (en [su orden](../policies/README.md#default-order), o el que fija

@@ -188,6 +188,8 @@ Binding the same registry again does nothing. One `OpenTelemetryMetrics` can bin
 
 ## Context propagation :id=context
 
+*Since 1.4.0.*
+
 An asynchronous retry's next attempt, a hedge, or a call that waited for a rate limiter or a bulkhead starts on a new virtual thread, which has no current span. The spans your HTTP client or database driver start there then begin a new trace. `OpenTelemetryContextPropagator` carries the caller's `Context` (span and baggage) to that thread:
 
 <!-- snippet: opentelemetry-context -->

@@ -110,5 +110,5 @@ listener); el bean `ResilienceConfig` sigue disponible para construirlo con `con
 | `resilience4cata.spring.verify-instances` | `fail` (`warn` con inicialización perezosa) | `fail`, `warn` u `off` para claves de instancia que no corresponden a nada |
 | `resilience4cata.spring.health.down-when-open` | vacío | Ids de breakers (o `*`) que ponen la salud en DOWN mientras están abiertos |
 | `resilience4cata.spring.metrics.enabled` | `true` | Registra los medidores de Micrometer |
-| `resilience4cata.spring.context-propagation.enabled` | `false` | Registra un `MicrometerContextPropagator` cuando `io.micrometer:context-propagation` está en el class path ([contexto](async.md#context-frameworks)) |
+| `resilience4cata.spring.context-propagation.enabled` | `false` | Registra un `MicrometerContextPropagator` cuando `io.micrometer:context-propagation` está en el class path ([contexto](async.md#context-frameworks)) *Desde 1.4.0.* |
 | `management.health.resilience4cata.enabled` | `true` | El indicador de salud |

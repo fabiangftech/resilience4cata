@@ -251,6 +251,8 @@ public interface PriceClient {
 
 ### R4C-APT-008
 
+*A partir da 1.4.0.*
+
 **Causa:** a opção do compilador `-Ar4c.manifest` tem um valor diferente de `true` ou `false`. A opção é lida uma vez
 por compilação; o erro não tem posição no código.
 
@@ -830,6 +832,8 @@ public interface QuoteClient {
 
 ### R4C-ASY-005
 
+*A partir da 1.4.0.*
+
 **Causa:** `@Timeout` declara um `total` num método que retorna um `Mono` ou um `Flux` do Reactor. O total abre
 um [prazo](guides/deadlines.md), que vai na thread de quem chama e no trabalho que a biblioteca começa, mas ainda não
 no contexto do Reactor, então as políticas de um `Mono` ou `Flux` não o veriam.
@@ -990,6 +994,8 @@ public interface ReportClient {
 
 ### R4C-BUD-001
 
+*A partir da 1.4.0.*
+
 **Causa:** com os valores das anotações, e os padrões embutidos para os atributos que elas deixam sem definir, uma
 chamada pode levar mais do que o `@TimeBudget` do método. Aqui três tentativas de até um segundo, e as esperas de
 200 ms e 400 ms entre elas, somam 3,6 s.
@@ -1031,6 +1037,8 @@ public interface QuoteClient {
 
 ### R4C-BUD-002
 
+*A partir da 1.4.0.*
+
 **Causa:** um método com `@TimeBudget` que nenhum timeout limita: não tem `@Timeout`, seu timeout está desabilitado,
 ou não tem nenhuma policy. Uma chamada pode então levar tanto quanto o método, então nenhum orçamento vale.
 
@@ -1068,6 +1076,8 @@ public interface QuoteClient {
 ```
 
 ### R4C-BUD-003
+
+*A partir da 1.4.0.*
 
 **Causa:** `@TimeBudget` num método que retorna um `Flux`, diretamente ou através do seu tipo. O timeout de um stream
 recomeça a cada elemento, então nada limita quanto o stream inteiro leva.
@@ -2822,6 +2832,8 @@ resilience4cata-core`, `mvn dependency:tree`).
 
 ### R4C-RT-022
 
+*A partir da 1.4.0.*
+
 **Causa:** `Pipeline.Builder.order(...)` lista uma camada mais de uma vez (`IllegalStateException` de `build()`). Cada
 camada tem um só lugar na ordem, como em [`@PolicyOrder`](#r4c-ord-001).
 
@@ -2965,6 +2977,8 @@ sugere o mais próximo. As instâncias são criadas quando sua interface é envo
 
 ### R4C-REG-010
 
+*A partir da 1.4.0.*
+
 **Causa:** `Resilient.of` ou `Resilient.create` (ou a integração com o framework ao criar o bean) constrói uma classe
 com um `@TimeBudget`, e com os valores das policies como configurados uma chamada pode levar mais do que o orçamento,
 ou nenhum timeout a limita (`IllegalStateException`). O processador verificou os valores das anotações, com os padrões
@@ -2984,6 +2998,8 @@ ou aumente o orçamento. Veja [orçamento de tempo](policies/README.md#time-budg
 
 
 ### R4C-REG-011
+
+*A partir da 1.4.0.*
 
 **Causa:** `Resilient.of` ou `Resilient.create` (ou a integração com o framework ao criar o bean) constrói uma classe
 com um método cujo `@Timeout` não declara `total`, e a configuração dá um a esse timeout: `defaults.timeout.total`, o
@@ -3270,6 +3286,8 @@ listados. Para iniciar sem as policies de propósito, defina `resilience4cata.sp
 liste o bean em `resilience4cata.spring.exclude`.
 
 ### R4C-SPR-007
+
+*A partir da 1.4.0.*
 
 **Causa:** uma configuração da integração com Spring Boot tem um valor inválido: a partir da 1.4.0, um
 `resilience4cata.spring.events.buffer-size` negativo. O contexto não consegue iniciar.

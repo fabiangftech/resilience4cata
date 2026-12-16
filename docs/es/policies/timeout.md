@@ -160,6 +160,8 @@ El timeout cubre el stage, no la llamada al método que lo devuelve: un método 
 
 ## La llamada entera: `total` :id=total
 
+*Desde 1.4.0.*
+
 `value` acota un intento. `total` acota la llamada entera, con todos los intentos y las esperas entre ellos:
 
 <!-- snippet: timeout-total -->
@@ -197,7 +199,7 @@ La llamada corre dentro de un [deadline](../guides/deadlines.md) de 500 ms, abie
 | Atributo | Tipo | Por defecto | Clave de config | Significado |
 |---|---|---|---|---|
 | `value` | duración | `1s` | `defaults.timeout.value` | Tiempo máximo que puede tardar un intento. Mayor que 0. Con `total` y sin `value`, `total`. |
-| `total` | duración | ninguno | `defaults.timeout.total` | Tiempo máximo que puede tardar la llamada entera, intentos y esperas incluidos: abre un [deadline](../guides/deadlines.md) (ver [arriba](#total)). Mayor que 0. |
+| `total` | duración | ninguno | `defaults.timeout.total` | Tiempo máximo que puede tardar la llamada entera, intentos y esperas incluidos: abre un [deadline](../guides/deadlines.md) (ver [arriba](#total)). Mayor que 0. *Desde 1.4.0.* |
 | `config` | `String` | `default` | solo anotación | Configuración con nombre de la que partir. |
 | `locked` | `boolean` | `false` | solo anotación | Conserva los valores fijados en la anotación: las claves `instances.<id>.*` no pueden cambiarlos. Ver [Bloquear una instancia](../guides/configuration.md#bloquear-una-instancia). |
 | `enabled` | `boolean` | `true` | `defaults.timeout.enabled` | `false` deja pasar todas las llamadas; sin escribirlo, se hereda. |

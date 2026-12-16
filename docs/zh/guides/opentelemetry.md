@@ -188,6 +188,8 @@ metrics.close(); // at shutdown: removes the gauge callbacks, and the counters s
 
 ## 上下文传播 :id=context
 
+*从 1.4.0 起。*
+
 异步重试的下一次尝试、hedge，或者等待过限流器或舱壁的调用，会在一个新的虚拟线程上启动，那里没有当前 span。你的 HTTP 客户端或数据库驱动在那里启动的 span 就会开始一条新的 trace。`OpenTelemetryContextPropagator` 把调用方的 `Context`（span 和 baggage）带到那个线程：
 
 <!-- snippet: opentelemetry-context -->

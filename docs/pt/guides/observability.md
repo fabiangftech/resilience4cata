@@ -71,6 +71,8 @@ Cada política resolve seus listeners uma vez, quando a instância é criada, em
 
 ### Histórico de eventos :id=history
 
+*A partir da 1.4.0.*
+
 `EventHistory` (a partir da 1.4.0) é um listener que guarda os últimos eventos de cada id de instância, para uma página
 ou um endpoint que mostra o que aconteceu recentemente. Ele fica desligado a menos que você o registre; as integrações
 com [Spring Boot](spring-observability.md#events), [Micronaut](micronaut-observability.md#events) e [Quarkus](quarkus-observability.md#dev-ui) registram um quando
