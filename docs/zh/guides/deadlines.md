@@ -2,6 +2,8 @@
 
 一个受保护的方法调用另一个时，会把自己的全部预算都交给它：重试会开始一次无法按时完成的尝试，超时会等满自己的值，而调用方早已放弃。`Deadline` 是一个时间点，在它之内发起的每个受保护调用都遵守它，所以嵌套调用只得到剩下的时间。
 
+*从 1.4.0 起。*
+
 ## 截止时间内的调用 :id=a-call-inside-a-deadline
 
 这个例子的客户端每次尝试有一个超时，共三次尝试：
@@ -35,7 +37,7 @@ String price = Deadline.after(Duration.ofMillis(500)).call(() -> pricing.quotePr
 
 调用方最多等 500 ms；没有截止时间则是 200 + 150 + 200 + 150 + 200 = 900 ms。如果服务很快失败，比如 10 ms，三次尝试分别在 0、160 和 320 ms 开始：截止时间给它们留了时间，什么都不切断。
 
-`run(Runnable)` 对不返回值的工作做同样的事。`call` 原样放行受检异常，所以 servlet 过滤器可以用它包住 `chain.doFilter(request, response)`。
+`run(Runnable)` 对不返回值的工作做同样的事。`call` 原样放行受检异常。工作抛出两种受检异常时，例如 servlet 过滤器的 `chain.doFilter(request, response)` 抛出 `IOException` 和 `ServletException`，`call` 声明的是它们的共同父类型 `Exception`（[Spring Boot](spring-policies.md#feature-deadlines) 给出了这个过滤器）。
 
 ## 嵌套调用得到剩下的时间 :id=nested-calls-get-what-is-left
 
@@ -108,7 +110,7 @@ server.createContext("/price", exchange -> {
 });
 ```
 
-到达时已无剩余时间的请求（`X-Request-Timeout: 0`）直接得到 504，不会到达价格服务。在 Spring、Micronaut 或 Quarkus 中，同样的 `Deadline.after(...).call(...)` 放在 servlet 过滤器、HTTP 过滤器或包住链条其余部分的拦截器里。
+到达时已无剩余时间的请求（`X-Request-Timeout: 0`）直接得到 504，不会到达价格服务。在框架中，同样的 `Deadline.after(...).call(...)` 要放在能包住运行端点的那个线程的地方：[Spring Boot](spring-policies.md#feature-deadlines) 中是 servlet 过滤器，[Micronaut](micronaut-policies.md#feature-deadlines) 中是控制器上的 around advice，[Quarkus](quarkus-policies.md#feature-deadlines) 中是资源上的 CDI 拦截器。
 
 ## 异步方法 :id=asynchronous-methods
 

@@ -70,6 +70,8 @@ Três formas de chamar:
 
 ## Mudar a ordem :id=changing-the-order
 
+*A partir da 1.4.0.*
+
 `order(...)` move camadas como [`@PolicyOrder`](../policies/README.md#changing-the-order) faz em um método anotado,
 com as mesmas regras: as camadas listadas se movem juntas, da mais externa para a mais interna, para o lugar da mais
 externa delas, e as outras mantêm a ordem padrão. Aqui o breaker registra cada operação uma vez, não cada tentativa:

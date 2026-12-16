@@ -69,6 +69,8 @@ assertThatThrownBy(() -> eta.get(5, TimeUnit.SECONDS))
 
 ## 上下文：MDC、追踪和其他 thread-local :id=context
 
+*从 1.4.0 起。*
+
 策略之后启动的工作运行在一个新的虚拟线程上，它没有调用方的任何 thread-local。如果什么都不做，重试的第二次尝试在记录日志时没有请求的 MDC，在那里开始的 span 也没有父 span。注册一个 `ContextPropagator`，库就会在异步调用开始时捕获调用方的值，并在这些工作周围恢复它们：重试的下一次尝试、对冲请求、限流器的延迟启动、排队的舱壁调用获得槽位时、触发的异步超时。降级方法，以及在该线程上完成的你的依赖 stage，也能看到它们。
 
 一个 MDC 传播器，来自 `examples/src/test`：
@@ -135,6 +137,8 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
 `MicrometerContextPropagator.create(ContextSnapshotFactory)` 接受你自己的 factory：另一个 `ContextRegistry`，或 `clearMissing(true)`，使工作看不到调用方没有的值。
 
 ### Spring Boot、Micronaut 和 Quarkus :id=context-frameworks
+
+*从 1.4.0 起。*
 
 声明 `ContextPropagator` bean。集成会把每一个注册到它构建的注册表上：在 Spring Boot 和 Micronaut 上按 `@Order` 排序，在 Quarkus 上按 `@Priority` 排序，优先级最高的在前。
 

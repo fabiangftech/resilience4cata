@@ -130,6 +130,8 @@ r4c_retry_retries_total{name="payments"} 3.0
 
 ## 调用计数与延迟 :id=call-metrics
 
+*从 1.4.0 起。*
+
 Resilience4j 统计每一次调用并为其计时。resilience4cata 只对你选择的实例这样做，因为它会给每次调用带来一些开销（[开销](../benchmarks.md#call-metrics)）。在配置中为熔断器、重试或超时的某个实例、某个命名配置或默认值开启它（也可以在它们的 builder 上开启）：
 
 - `recordCalls = true` 按结果统计调用次数，不读取时钟；

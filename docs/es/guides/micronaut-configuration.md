@@ -109,4 +109,4 @@ aplicar la configuración con `config.applyTo(builder)`.
 | `resilience4cata.micronaut.health.enabled` | `true` | El indicador de salud |
 | `resilience4cata.micronaut.health.down-when-open` | vacío | Ids de breakers (o `*`) que ponen la salud en DOWN mientras están abiertos |
 | `resilience4cata.micronaut.metrics.enabled` | `true` | Registrar los medidores de Micrometer |
-| `resilience4cata.micronaut.context-propagation.enabled` | `true` | Llevar el `PropagatedContext` de Micronaut al trabajo que los policies arrancan en otro hilo ([contexto](async.md#context-frameworks)) |
+| `resilience4cata.micronaut.context-propagation.enabled` | `true` | Llevar el `PropagatedContext` de Micronaut al trabajo que los policies arrancan en otro hilo ([contexto](async.md#context-frameworks)) *Desde 1.4.0.* |

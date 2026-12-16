@@ -87,6 +87,8 @@ public interface ReportApi {
 
 ## 时间预算 :id=time-budget
 
+*从 1.4.0 起。*
+
 一个三次尝试、每次超时一秒的重试，加上退避可能耗时 3.6 秒，比只等三秒的调用方更久。`@TimeBudget` 声明一次调用（包括它的全部策略）最多可以耗时多久，处理器根据策略的取值累加出一次调用最长可能的耗时：
 
 <!-- snippet: policies-time-budget -->

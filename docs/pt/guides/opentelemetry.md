@@ -188,6 +188,8 @@ Vincular o mesmo registry de novo não faz nada. Um `OpenTelemetryMetrics` pode 
 
 ## Propagação de contexto :id=context
 
+*A partir da 1.4.0.*
+
 A próxima tentativa de um retry assíncrono, um hedge ou uma chamada que esperou por um rate limiter ou um bulkhead começa numa thread virtual nova, que não tem span atual. Os spans que o seu cliente HTTP ou driver de banco de dados iniciarem ali começam então um trace novo. `OpenTelemetryContextPropagator` leva o `Context` de quem chama (span e baggage) para essa thread:
 
 <!-- snippet: opentelemetry-context -->

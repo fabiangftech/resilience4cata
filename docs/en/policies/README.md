@@ -98,6 +98,8 @@ What else to know:
 
 ## Time budget :id=time-budget
 
+*Since 1.4.0.*
+
 A retry of three attempts, each with a one-second timeout, can take 3.6 seconds with its backoff, longer than a
 caller that waits three. `@TimeBudget` says how long a call may take, all its policies included, and the processor
 adds up the longest a call can take from their values:

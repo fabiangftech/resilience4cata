@@ -130,6 +130,8 @@ The failure rate is NaN because the breaker is open. The rate limiter shows 98 o
 
 ## Call counts and latency :id=call-metrics
 
+*Since 1.4.0.*
+
 Resilience4j counts and times every call. resilience4cata does it only for the instances you choose, because it costs every call something ([cost](../benchmarks.md#call-metrics)). Turn it on in the configuration, for one instance, a named configuration or the defaults, of a circuit breaker, a retry or a timeout (or on their builders):
 
 - `recordCalls = true` counts the calls by outcome, and reads no clock;

@@ -70,6 +70,8 @@ charge.run(() -> client.cancel(order));                                  // a ca
 
 ## 改变顺序 :id=changing-the-order
 
+*从 1.4.0 起。*
+
 `order(...)` 移动各层的方式与 [`@PolicyOrder`](../policies/README.md#changing-the-order) 在加注解的方法上相同，规则也一样：列出的层按从外到内的顺序一起移到其中最外层原来的位置，其余各层保持默认顺序。下面的例子中，熔断器对每次操作只记录一次，而不是每次尝试都记录：
 
 <!-- snippet: pipeline-order -->

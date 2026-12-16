@@ -100,6 +100,8 @@ Lo que conviene saber:
 
 ## Presupuesto de tiempo :id=time-budget
 
+*Desde 1.4.0.*
+
 Un retry de tres intentos, cada uno con un timeout de un segundo, puede tardar 3,6 segundos con su backoff, más que un
 llamador que espera tres. `@TimeBudget` dice cuánto puede tardar una llamada, todas sus políticas incluidas, y el
 procesador suma lo máximo que puede tardar una llamada a partir de sus valores:

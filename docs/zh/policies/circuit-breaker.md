@@ -152,6 +152,8 @@ long price(String sku);
 
 ### 自动半开 :id=auto-half-open
 
+*从 1.4.0 起。*
+
 没有调用时，打开的熔断器在 `waitInOpen` 过去很久之后，其快照、健康检查和指标仍显示 `OPEN`。`autoHalfOpen` 在等待结束时把它转为半开，与 Resilience4j 的 `automaticTransitionFromOpenToHalfOpenEnabled` 相同。它是一个配置键，默认关闭，也可以在 builder 上设置（`CircuitBreakerConfig.builder().autoHalfOpen(true)`）：
 
 ```properties
@@ -177,8 +179,8 @@ instances.payments.circuitBreaker.autoHalfOpen=true
 | `waitInOpen` | 时长 | `60s` | `defaults.circuitBreaker.waitInOpen` | 熔断器保持打开多久，之后下一次调用才可以试探。 |
 | `halfOpenCalls` | `int` | `10` | `defaults.circuitBreaker.halfOpenCalls` | 半开状态允许的试探调用数。至少为 1。 |
 | `maxWaitInHalfOpen` | 时长 | `0`（无限制） | `defaults.circuitBreaker.maxWaitInHalfOpen` | 半开状态的最长时间，超过后若试探未完成则再次打开。 |
-| `waitInOpenMultiplier` | `double` | `1`（固定） | `defaults.circuitBreaker.waitInOpenMultiplier` | 熔断器每次从半开再次打开时，等待时间为上一次等待乘以该值，最多到 `maxWaitInOpen`；关闭后恢复为 `waitInOpen`。有限值，至少为 1。 |
-| `maxWaitInOpen` | 时长 | `0`（无限制） | `defaults.circuitBreaker.maxWaitInOpen` | `waitInOpenMultiplier` 能达到的最长等待时间。不能短于 `waitInOpen`；乘数大于 1 时建议设置。 |
+| `waitInOpenMultiplier` | `double` | `1`（固定） | `defaults.circuitBreaker.waitInOpenMultiplier` | 熔断器每次从半开再次打开时，等待时间为上一次等待乘以该值，最多到 `maxWaitInOpen`；关闭后恢复为 `waitInOpen`。有限值，至少为 1。 *从 1.4.0 起。* |
+| `maxWaitInOpen` | 时长 | `0`（无限制） | `defaults.circuitBreaker.maxWaitInOpen` | `waitInOpenMultiplier` 能达到的最长等待时间。不能短于 `waitInOpen`；乘数大于 1 时建议设置。 *从 1.4.0 起。* |
 | `recordOn` | `Class<? extends Throwable>[]` | `{Throwable.class}` | `defaults.circuitBreaker.recordOn` | 记录为失败的异常。其他 throwable 算作成功。本地拒绝永远不会被记录。 |
 | `ignoreOn` | `Class<? extends Throwable>[]` | `{}` | `defaults.circuitBreaker.ignoreOn` | 不计入任何一方的异常；优先于 `recordOn` 和分类器。 |
 | `classifier` | `Class<?>` | 无 | 仅限注解 | 一个 `Classifier<T>`，按它的判断记录结果和异常。取代 `recordOn`。见[分类器](../guides/classifiers.md)。 |

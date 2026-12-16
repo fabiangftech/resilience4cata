@@ -152,6 +152,8 @@ The rejection, `dev.resilience4cata.CallNotPermittedException`, is a `RuntimeExc
 
 ### Automatic half-open :id=auto-half-open
 
+*Since 1.4.0.*
+
 With no calls, an open breaker stays `OPEN` in its snapshot, health checks and metrics long after `waitInOpen` has passed. `autoHalfOpen` moves it to half-open when the wait ends, as Resilience4j's `automaticTransitionFromOpenToHalfOpenEnabled` does. It is a configuration key, off by default, also on the builder (`CircuitBreakerConfig.builder().autoHalfOpen(true)`):
 
 ```properties
@@ -177,8 +179,8 @@ instances.payments.circuitBreaker.autoHalfOpen=true
 | `waitInOpen` | duration | `60s` | `defaults.circuitBreaker.waitInOpen` | How long the breaker stays open before the next call may probe. |
 | `halfOpenCalls` | `int` | `10` | `defaults.circuitBreaker.halfOpenCalls` | Probe calls allowed in half-open. At least 1. |
 | `maxWaitInHalfOpen` | duration | `0` (no limit) | `defaults.circuitBreaker.maxWaitInHalfOpen` | Longest time in half-open before opening again if the probes have not finished. |
-| `waitInOpenMultiplier` | `double` | `1` (fixed) | `defaults.circuitBreaker.waitInOpenMultiplier` | Each time the breaker opens again from half-open, it waits the previous wait times this, up to `maxWaitInOpen`; back to `waitInOpen` once it closes. Finite, at least 1. |
-| `maxWaitInOpen` | duration | `0` (no limit) | `defaults.circuitBreaker.maxWaitInOpen` | Longest wait `waitInOpenMultiplier` can reach. Not shorter than `waitInOpen`; set one when the multiplier is above 1. |
+| `waitInOpenMultiplier` | `double` | `1` (fixed) | `defaults.circuitBreaker.waitInOpenMultiplier` | Each time the breaker opens again from half-open, it waits the previous wait times this, up to `maxWaitInOpen`; back to `waitInOpen` once it closes. Finite, at least 1. *Since 1.4.0.* |
+| `maxWaitInOpen` | duration | `0` (no limit) | `defaults.circuitBreaker.maxWaitInOpen` | Longest wait `waitInOpenMultiplier` can reach. Not shorter than `waitInOpen`; set one when the multiplier is above 1. *Since 1.4.0.* |
 | `recordOn` | `Class<? extends Throwable>[]` | `{Throwable.class}` | `defaults.circuitBreaker.recordOn` | Exceptions recorded as failures. Other throwables count as successes. Local rejections are never recorded. |
 | `ignoreOn` | `Class<? extends Throwable>[]` | `{}` | `defaults.circuitBreaker.ignoreOn` | Exceptions that count neither way; wins over `recordOn` and the classifier. |
 | `classifier` | `Class<?>` | none | annotation only | A `Classifier<T>` that records results and exceptions as it says. Replaces `recordOn`. See [Classifiers](../guides/classifiers.md). |

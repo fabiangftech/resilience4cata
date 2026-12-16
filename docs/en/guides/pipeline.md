@@ -70,6 +70,8 @@ Three ways to call:
 
 ## Changing the order :id=changing-the-order
 
+*Since 1.4.0.*
+
 `order(...)` moves layers as [`@PolicyOrder`](../policies/README.md#changing-the-order) does on an annotated method,
 with the same rules: the listed layers move together, outermost first, to the place of the outermost of them, and the
 others keep their default order. Here the breaker records each operation once, not each attempt:

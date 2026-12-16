@@ -152,6 +152,8 @@ A rejeição, `dev.resilience4cata.CallNotPermittedException`, é uma `RuntimeEx
 
 ### Half-open automático :id=auto-half-open
 
+*A partir da 1.4.0.*
+
 Sem chamadas, um breaker aberto continua dizendo `OPEN` no snapshot, nos health checks e nas métricas muito depois de `waitInOpen` ter passado. `autoHalfOpen` o move para half-open quando a espera termina, como o `automaticTransitionFromOpenToHalfOpenEnabled` do Resilience4j. É uma chave de configuração, desligada por padrão, também no builder (`CircuitBreakerConfig.builder().autoHalfOpen(true)`):
 
 ```properties
@@ -177,8 +179,8 @@ instances.payments.circuitBreaker.autoHalfOpen=true
 | `waitInOpen` | duração | `60s` | `defaults.circuitBreaker.waitInOpen` | Quanto tempo o breaker fica aberto antes que a próxima chamada possa testar. |
 | `halfOpenCalls` | `int` | `10` | `defaults.circuitBreaker.halfOpenCalls` | Chamadas de teste permitidas em semiaberto. Pelo menos 1. |
 | `maxWaitInHalfOpen` | duração | `0` (sem limite) | `defaults.circuitBreaker.maxWaitInHalfOpen` | Tempo máximo em semiaberto antes de abrir de novo se os testes não terminaram. |
-| `waitInOpenMultiplier` | `double` | `1` (fixa) | `defaults.circuitBreaker.waitInOpenMultiplier` | Cada vez que o breaker abre de novo a partir de half-open, ele espera a espera anterior vezes este valor, até `maxWaitInOpen`; volta a `waitInOpen` quando fecha. Finito, no mínimo 1. |
-| `maxWaitInOpen` | duração | `0` (sem limite) | `defaults.circuitBreaker.maxWaitInOpen` | A espera mais longa que `waitInOpenMultiplier` pode alcançar. Não menor que `waitInOpen`; defina uma quando o multiplicador for maior que 1. |
+| `waitInOpenMultiplier` | `double` | `1` (fixa) | `defaults.circuitBreaker.waitInOpenMultiplier` | Cada vez que o breaker abre de novo a partir de half-open, ele espera a espera anterior vezes este valor, até `maxWaitInOpen`; volta a `waitInOpen` quando fecha. Finito, no mínimo 1. *A partir da 1.4.0.* |
+| `maxWaitInOpen` | duração | `0` (sem limite) | `defaults.circuitBreaker.maxWaitInOpen` | A espera mais longa que `waitInOpenMultiplier` pode alcançar. Não menor que `waitInOpen`; defina uma quando o multiplicador for maior que 1. *A partir da 1.4.0.* |
 | `recordOn` | `Class<? extends Throwable>[]` | `{Throwable.class}` | `defaults.circuitBreaker.recordOn` | Exceções registradas como falhas. Outros throwables contam como sucessos. Rejeições locais nunca são registradas. |
 | `ignoreOn` | `Class<? extends Throwable>[]` | `{}` | `defaults.circuitBreaker.ignoreOn` | Exceções que não contam para nenhum lado; vencem `recordOn` e o classifier. |
 | `classifier` | `Class<?>` | nenhum | só na anotação | Um `Classifier<T>` que registra resultados e exceções como ele disser. Substitui `recordOn`. Veja [Classifiers](../guides/classifiers.md). |

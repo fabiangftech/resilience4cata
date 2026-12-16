@@ -589,3 +589,59 @@ public class ResilienceErrors {
     }
 }
 ```
+
+### Prazos por requisição :id=feature-deadlines
+
+*A partir da 1.4.0.*
+
+Um [prazo](deadlines.md) aberto onde a requisição chega alcança cada bean anotado que a requisição chama, então uma
+chamada aninhada recebe só o tempo que resta a quem chamou. O Spring MVC roda o controller na thread da cadeia de
+filtros, então um filtro de servlet o abre, aqui a partir de um cabeçalho em que o cliente diz quanto vai esperar:
+
+<!-- snippet: spring-request-deadline-filter -->
+```java
+@Component
+public class RequestDeadlineFilter extends OncePerRequestFilter {
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        String header = request.getHeader("X-Request-Timeout");   // milliseconds, sent by the caller
+        Duration allowed = header != null ? Duration.ofMillis(Long.parseLong(header)) : Duration.ofSeconds(2);
+        try {
+            Deadline.after(allowed).call(() -> {
+                chain.doFilter(request, response);   // the controller, and every protected call it makes
+                return null;
+            });
+        } catch (IOException | ServletException | RuntimeException e) {
+            throw e;
+        } catch (Exception e) {   // never: with two checked exceptions, call() declares their common type
+            throw new ServletException(e);
+        }
+    }
+}
+```
+
+`call` deixa passar uma exceção verificada sem mudança, mas `doFilter` lança duas, então `call` declara o supertipo
+comum delas, `Exception`: o primeiro `catch` as relança como estão. Dentro do prazo, um `@Timeout` espera no máximo o
+tempo que resta, um `@Retry` não começa uma tentativa que o prazo cortaria (desiste com `reason=deadline` em
+`r4c.retry.gave.up`), e uma chamada que começa sem tempo falha com `DeadlineExceededException` sem chegar ao método.
+Essa exceção é uma `CallRejectedException`, que o advice [acima](#feature-rejections) responde com 503; um handler
+mais específico responde 504, como para um timeout:
+
+<!-- snippet: spring-request-deadline-status -->
+```java
+@ExceptionHandler(DeadlineExceededException.class)   // more specific than CallRejectedException's 503
+ProblemDetail outOfTime(DeadlineExceededException e) {
+    return ProblemDetail.forStatusAndDetail(HttpStatus.GATEWAY_TIMEOUT, e.getMessage());
+}
+```
+
+Um controller que retorna o `CompletableFuture` de um bean assíncrono também recebe o prazo: as tentativas que o seu
+retry começa depois em outras threads, quando o filtro já retornou, continuam com ele. O mesmo filtro funciona no
+[Spring Boot 3](spring.md#spring-boot-3).
+
+**Não com Spring WebFlux.** Um `WebFilter` retorna antes de o handler rodar, na thread que se inscrever depois, então
+um prazo que ele abra não alcança nada; e as políticas dos métodos `Mono` e `Flux` ainda não leem prazos
+([prazos](deadlines.md#small-print)). Um handler WebFlux que faz uma chamada anotada bloqueante em outro scheduler
+pode ele mesmo abrir um prazo em volta dessa chamada.

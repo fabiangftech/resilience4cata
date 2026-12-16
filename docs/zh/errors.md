@@ -224,6 +224,8 @@ public interface PriceClient {
 
 ### R4C-APT-008
 
+*从 1.4.0 起。*
+
 **触发条件：** 编译器选项 `-Ar4c.manifest` 的值既不是 `true` 也不是 `false`。该选项每次编译只读取一次；此错误没有源码位置。
 
 **错误示例**（使用 `-Ar4c.manifest=yes` 编译）：
@@ -765,6 +767,8 @@ public interface QuoteClient {
 
 ### R4C-ASY-005
 
+*从 1.4.0 起。*
+
 **触发条件：** `@Timeout` 在返回 Reactor 的 `Mono` 或 `Flux` 的方法上声明了 `total`。total 会打开一个[截止时间](guides/deadlines.md)，它会在调用方线程上以及库启动的工作中传递，但还不会进入 Reactor 的上下文，所以 `Mono` 或 `Flux` 的策略看不到它。
 
 **错误示例：**
@@ -914,6 +918,8 @@ public interface ReportClient {
 
 ### R4C-BUD-001
 
+*从 1.4.0 起。*
+
 **触发条件：** 使用注解的值，以及注解未设置的属性的内置默认值，一次调用可能超过方法的 `@TimeBudget`。这里三次最长一秒的尝试，加上它们之间 200 ms 和 400 ms 的等待，合计 3.6 s。
 
 **错误示例：**
@@ -952,6 +958,8 @@ public interface QuoteClient {
 
 ### R4C-BUD-002
 
+*从 1.4.0 起。*
+
 **触发条件：** 带 `@TimeBudget` 的方法没有任何超时限制：它没有 `@Timeout`、其超时被禁用，或者它根本没有策略。这样一次调用的耗时可以与方法本身一样长，因此任何预算都无法成立。
 
 **错误示例：**
@@ -987,6 +995,8 @@ public interface QuoteClient {
 ```
 
 ### R4C-BUD-003
+
+*从 1.4.0 起。*
 
 **触发条件：** 在直接或通过其类型返回 `Flux` 的方法上使用 `@TimeBudget`。流的超时在每个元素上重新开始，因此没有任何东西限制整个流的耗时。
 
@@ -2659,6 +2669,8 @@ exports com.acme to dev.resilience4cata.core;
 
 ### R4C-RT-022
 
+*从 1.4.0 起。*
+
 **触发条件：** `Pipeline.Builder.order(...)` 多次列出同一层（`build()` 抛出 `IllegalStateException`）。每一层在顺序中只有一个位置，与 [`@PolicyOrder`](#r4c-ord-001) 相同。
 
 **错误示例：** `Pipeline.builder(registry, "p").retry().timeout().order(TIMEOUT, RETRY, TIMEOUT).build()`
@@ -2764,6 +2776,8 @@ interface Inventory {
 
 ### R4C-REG-010
 
+*从 1.4.0 起。*
+
 **触发条件：** `Resilient.of` 或 `Resilient.create`（或创建 bean 的框架集成）构建一个带 `@TimeBudget` 的类，而按配置后的策略取值，一次调用可能超过预算，或者没有任何超时限制它（`IllegalStateException`）。处理器检查的是注解的值，其余属性使用内置默认值；之后命名配置、外部配置或注册表的 builder 修改了它们。消息会逐项列出求和过程：
 
 ```text
@@ -2778,6 +2792,8 @@ Lower the policies' values (attempts, delays, timeouts, waits) in the annotation
 
 
 ### R4C-REG-011
+
+*从 1.4.0 起。*
 
 **触发条件：** `Resilient.of` 或 `Resilient.create`（或创建 bean 的框架集成）构建一个类，其中某个方法的 `@Timeout` 没有声明 `total`，而配置给了该超时一个 total：`defaults.timeout.total`、命名配置中的，或实例自己的（`IllegalStateException`）。生成的代码只在注解声明了 `total` 的方法上打开它的截止时间，所以配置的值会被忽略。消息会给出方法、配置层级及其键：
 
@@ -2995,6 +3011,8 @@ instances."com.acme.Api#get(java.lang.String)".retry.max-attempts=5
 **修复：** 把 `resilience4cata-processor` 添加到注解处理器路径，然后执行 clean 后重新构建（[安装](start/installation.md)）：Gradle 中使用 `annotationProcessor`（测试源码使用 `testAnnotationProcessor`），Maven 中使用 `maven-compiler-plugin` 的 `annotationProcessorPaths`，其中还必须列出所有其他注解处理器。若有意在没有策略的情况下启动，设置 `resilience4cata.spring.allow-missing-processor=true`，或者把该 bean 列入 `resilience4cata.spring.exclude`。
 
 ### R4C-SPR-007
+
+*从 1.4.0 起。*
 
 **触发条件：** Spring Boot 集成的某个设置具有无效值：从 1.4.0 起，为负数的 `resilience4cata.spring.events.buffer-size`。上下文启动失败。
 

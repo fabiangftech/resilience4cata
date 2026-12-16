@@ -69,6 +69,8 @@ Quando você mesmo faz `join()` ou `get()` no future, o JDK embrulha a falha: `j
 
 ## Contexto: MDC, tracing e outros thread-locals :id=context
 
+*A partir da 1.4.0.*
+
 O trabalho que uma policy inicia depois roda em uma nova virtual thread, que não tem nenhum dos thread-locals de quem chama. Sem mais nada, a segunda tentativa de um retry faz log sem o MDC da requisição, e um span iniciado ali não tem pai. Registre um `ContextPropagator`, e a biblioteca captura os valores de quem chama quando uma chamada assíncrona começa e os restaura em volta desse trabalho: a próxima tentativa de um retry, um hedge, o início adiado de um rate limiter, uma chamada na fila de um bulkhead quando obtém sua vaga, um timeout assíncrono que dispara. O fallback, e os seus stages dependentes que se completam nessa thread, também os veem.
 
 Um propagator de MDC, de `examples/src/test`:
@@ -135,6 +137,8 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
 `MicrometerContextPropagator.create(ContextSnapshotFactory)` aceita uma factory sua: outro `ContextRegistry`, ou `clearMissing(true)` para que o trabalho não veja nenhum valor que quem chama não tinha.
 
 ### Spring Boot, Micronaut e Quarkus :id=context-frameworks
+
+*A partir da 1.4.0.*
 
 Declare beans `ContextPropagator`. A integração registra cada um no registry que constrói, na ordem de `@Order` no Spring Boot e no Micronaut, e na ordem de `@Priority`, a maior primeiro, no Quarkus.
 
