@@ -98,6 +98,8 @@ PaymentGateway payments = Resilient.of(PaymentGateway.class, delegate, registry)
 | `r4c.retry.calls.duration` | `ObservableDoubleCounter` | `s` | `name`, `outcome` | `callStats()`，需开启 `recordLatency` |
 | `r4c.timeout.calls` | `ObservableLongCounter` | `{call}` | `name`, `outcome` (`success`, `failure`, `timeout`) | `callStats()`，需开启 `recordCalls` 或 `recordLatency` |
 | `r4c.timeout.calls.duration` | `ObservableDoubleCounter` | `s` | `name`, `outcome` | `callStats()`，需开启 `recordLatency` |
+| `r4c.retry.attempts` | `ObservableLongCounter` | `{attempt}` | `name`, `attempt` (`1`, `2`, `3`, `4+`), `outcome` (`success`, `failure`, `rejected`) | `attemptStats()`，需开启 `recordAttempts` |
+| `r4c.retry.attempts.duration` | `ObservableDoubleCounter` | `s` | `name`, `attempt`, `outcome` | `attemptStats()`，需开启 `recordAttempts` 和 `recordLatency` |
 
 - **比率是百分比**（0 到 100），单位为 `%`，与快照和 Micrometer 模块一致，而不是单位为 `1` 的比值（0 到 1）。
 - **比率在有意义之前没有数据点。** 在熔断器的窗口积累到 `minimumCalls` 次调用之前（半开时为 `halfOpenCalls`），在熔断器打开、强制打开或禁用时（此时没有窗口），以及对于 `slow.call.rate` 在慢调用检测关闭时，快照报告 `-1`。OpenTelemetry 的数据点不能是 NaN，因此模块在那次采集中不为该实例记录数据点：该序列会出现空缺。
@@ -105,6 +107,7 @@ PaymentGateway payments = Resilient.of(PaymentGateway.class, delegate, registry)
 - `reason` 跟随 `RetryEvent.Reason`：后续版本新增的原因会作为新的属性值出现，模块无需改动。
 - instrumentation scope 为 `dev.resilience4cata`，scope 版本为模块的版本。
 - **调用计数** 只对开启了 `recordCalls` 或 `recordLatency` 的实例存在（两者的说明见 [Micrometer](micrometer.md#call-metrics)）。耗时是以秒为单位的第二个计数器，而不是直方图：平均耗时等于 `.duration` 的速率除以调用次数的速率。
+- **尝试计数** 从 1.4.0 起只对开启了 `recordAttempts` 的重试存在（[Micrometer](micrometer.md#attempt-metrics)）。Polly 把尝试报告为直方图；这里与调用计数一样是总和（[原因](../design.md#attempt-metrics-sums)）。
 
 不要把异常类或消息作为属性：在实践中它们是无界的。重试和超时实例没有 gauge：它们的状态就是它们的配置。
 
@@ -115,6 +118,7 @@ PaymentGateway payments = Resilient.of(PaymentGateway.class, delegate, registry)
 - **两次采集之间 gauge 没有开销。** 一个批量回调在每次采集时构建一个 `registry.snapshot()`，它会遍历熔断器的窗口，频率为 reader 的间隔。
 - **监听器从不抛出异常**：OpenTelemetry 内部的失败通过 `System.Logger` 以 `DEBUG` 级别记录，调用继续进行。
 - **开启 `recordCalls` 或 `recordLatency` 时，** 每次调用都会累加到策略中的分段计数器，`recordLatency` 还会读取两次时钟（[已测量](../benchmarks.md#call-metrics)）；批量回调在每次采集时读取这些计数器。
+- **开启 `recordAttempts` 时，** 每次尝试都会累加到一个分段计数器，同时开启 `recordLatency` 时，每次被重试的尝试还会多读取两次时钟（[已测量](../benchmarks.md#attempt-metrics)）。
 
 尚未测量：一个事件在 SDK 聚合下所花的时间。
 

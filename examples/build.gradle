@@ -117,6 +117,10 @@ tasks.named('test') {
     if (seed.present) {
         systemProperty 'test.seed', seed.get()
     }
+    // AttemptMetricsBaselineTest: the release whose processor generated the examples, if not this build's.
+    if (generatedBy.isPresent()) {
+        systemProperty 'r4c.generatedBy', generatedBy.get()
+    }
 }
 
 def blockHoundTest = tasks.register('blockHoundTest', Test) {

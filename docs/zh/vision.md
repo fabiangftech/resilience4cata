@@ -92,7 +92,7 @@ quotePrice: @ResilienceContract(maxAttempts = 2), but 3 attempts can start:
 | R1-TEST-1 | 文档写明测试所证明的内容：取消一个异步调用会传到被委托的调用（`design.md`），超时所在的层号，以及包住整个重试的超时（`policies/timeout.md`） | 各语言的页面都与测试一致 |
 | R1-TEST-2 | 一个测试在断路器位于重试之内和之外时运行同一个失败的操作 | 在内时记录三次失败，在外时记录一次 |
 | R2-METRICS-1 | 两个指标模块中的验收测试：一个操作失败两次，第三次尝试成功 | 能从指标中读出一次逻辑调用、三次尝试和一次成功 |
-| R2-METRICS-2 | 尝试次数成为单独的指标，作为新指标与现有指标并存：每次尝试的耗时及其序号，与逻辑调用分开，与 Polly 的报告方式相同（除 HTTP 的 `http.request.resend_count` 之外，OpenTelemetry 对此没有约定）。在此任务发布之前生成的代码不报告尝试次数 | 验收测试无需公式即可读出三次尝试；现有指标不变 |
+| R2-METRICS-2 | 尝试次数成为单独的指标，作为新指标与现有指标并存：每次尝试的耗时及其序号，与逻辑调用分开，与 Polly 的报告方式相同（除 HTTP 的 `http.request.resend_count` 之外，OpenTelemetry 对此没有约定）。在此任务发布之前生成的同步重试不报告尝试次数。异步、Mono/Flux 和 Pipeline 会报告 | 验收测试无需公式即可读出三次尝试；现有指标不变 |
 | R2-METRICS-3 | 指标契约列出每一种状态转换，以及重试或对冲放弃的每一种原因 | `contract/metrics.txt` 包含它们 |
 | R2-POLICY-1 | 在同一个方法上同时设置每次尝试的超时和整个操作的上限，通过计划在 1.4.0 中实现的[截止时间](roadmap.md#deadlines)；无法在截止时间之前完成的尝试不会开始。`@Retry(maxDuration = …)` 如今已经可以限定整个操作，但它在每次等待之前做决定，从不停止已经开始的尝试；两者的关系在其 pull request 中说明 | 有使用 `ManualClock` 的测试，并且时间预算的最坏情况能识别它 |
 | R2-POLICY-2 | `Pipeline` 可以接受一个顺序，就像 `@PolicyOrder` | 在任何顺序下 `Pipeline` 与生成的代码行为一致 |
@@ -118,7 +118,7 @@ quotePrice: @ResilienceContract(maxAttempts = 2), but 3 attempts can start:
 
 2.0 保持不变的内容（已决定）：
 
-- 由 1.x 处理器生成的代码可以在 2.x 运行时上运行。这意味着在整个 2.x 系列中保留 `dev.resilience4cata.generated` 的成员以及生成的代码所调用的配置构建器。1.4.0 之前生成的类不报告调用次数，R2-METRICS-2 之前生成的类不报告尝试次数，没有计划的库不参与 2.x 的分析。
+- 由 1.x 处理器生成的代码可以在 2.x 运行时上运行。这意味着在整个 2.x 系列中保留 `dev.resilience4cata.generated` 的成员以及生成的代码所调用的配置构建器。1.4.0 之前生成的类不报告调用次数，R2-METRICS-2 之前生成的同步重试不报告尝试次数（异步、Mono/Flux 和 Pipeline 会报告），没有计划的库不参与 2.x 的分析。
 - 指标的名称和标签。新的指标（例如尝试次数）在 1.x 中添加；2.0 不移除任何指标，因此仪表盘和告警继续可用。
 - [兼容性](reference/compatibility.md)列出的其他所有内容：注解、配置键、Java API、错误码、端点的 JSON、各集成的属性，以及最低 Java 21。
 

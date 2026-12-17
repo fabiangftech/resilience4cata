@@ -755,6 +755,21 @@ The difference, with minus without: **+1.9 MB of image** in both; **+11 ms (Spri
 - For comparison, on the same machines: Resilience4j's circuit breaker, which times every call, 135 ns (1 thread) and 1613 ns (4 threads); its retry, which counts every call, 22.9 ns.
 - Locally on an Apple M1 the clock is dearer under contention: `recordLatency` cost about 340 ns per call with 4 threads (retry and timeout).
 
+## Attempt counts, 1.4.0 (2026-12-16, AWS Graviton3) :id=attempt-metrics
+
+`recordAttempts` ([design](design.md#attempt-metrics)), measured with `infra/bench.sh` on 14 `c7g.xlarge` machines (JDK 21, 6 forks; the calibration benchmark spread 0.3 % between them), `main` (`e496dbc`) against the change (`90c6795`). `CallStatsBenchmark` runs a retry (3 attempts, no delay) with every key off, with `recordCalls`, with `recordLatency`, with `recordAttempts` alone, and with `recordAttempts` and `recordLatency`: a call whose first attempt succeeds, in generated code and in a `Pipeline`, and a call whose first attempt fails (`retryOnce`). ns/op with 1 / 4 threads, 0 B/op in every case:
+
+| | Off | `recordCalls` | `recordLatency` | `recordAttempts` | `recordAttempts` + `recordLatency` |
+|---|---:|---:|---:|---:|---:|
+| First attempt succeeds | 1.3 / 1.3 | 12.3 / 13.9 | 87.2 / 93.2 | 12.5 / 14.0 | 108.4 / 112.8 |
+| The same, `Pipeline` | 2.1 / 2.1 | 12.7 / 13.8 | 87.5 / 93.7 | 13.1 / 16.6 | 108.8 / 113.2 |
+| Second attempt succeeds | 7.1 / 7.0 | 20.8 / 28.1 | 94.0 / 103.1 | 40.5 / 47.0 ± 6.1 | 203.0 / 228.5 |
+
+- **Counting attempts costs what counting calls costs:** one striped add per attempt, about 11 ns, and no clock read. A call that retries once makes two adds.
+- **Timing them shares the call's clock reads** when the first attempt succeeds (about 21 ns more than `recordLatency`, for the attempt's two adds), and adds two clock reads per retried attempt, the end of the one and the start of the next: about 109 ns more on these machines for a call that retries once.
+- **Off, against `main`:** a retry whose first attempt succeeds 1.3 → 1.3 ns, in a pipeline with a circuit breaker 3.3 → 3.4 ns, generated 2.2 → 2.3 ns, four policies 59.5 → 59.5 ns, the async retry 8.8 → 8.5 ns, the async stack 68.5 → 67.9 ns, with the same bytes per call (0 synchronous, 24 B and 128 B async). A call that retries once, which now carries the attempt's start through the loop, 7.0 → 7.3 ns with one thread and 7.1 → 7.7 ns with four (the subclass style 6.0 → 6.2 and 6.4 ns).
+- **The six-policy stacks** (`PipelineBenchmark.*All`, one thread) measured 74 ns on `main` in every fork, and on the change 74 ns in some forks and 80 ns in most. The compiled code of `Pipeline.execute` and `Pipeline.retrying` has the same size in both (3032 and 2904 bytes, Apple M1): it is above C2's `InlineSmallCode`, so whether the benchmark's loop inlines them depends on whether it is compiled before them, and on these machines the change's forks mostly lost that race. With four threads, and with the policies in another order, the two are within the error.
+
 ## The async retry's already-done shortcut, 1.4.0 (2026-12-06 Apple M1, 2026-12-07 AWS Graviton3) :id=async-retry-done
 
 The CI allocation gate sometimes failed on `AsyncBenchmark.resilience4cataStack`: 208 B in every fork instead of 152, on pull requests that did not touch the runtime. The 56 B were the asynchronous retry's per-call state (`AsyncAttempts`), created even when the first attempt had already succeeded; it stayed off the heap only when the JIT inlined the stage's `whenComplete`, which some forks on GitHub's two-core x86 runners did not. The other policies already answered an already-done stage with a completed copy ([0.11.0](#flux-and-done-stages)); from 1.4.0 the retry does too, when it has no classifier, so nothing is left to the JIT. With escape analysis turned off the stack measures 160 B instead of 240.

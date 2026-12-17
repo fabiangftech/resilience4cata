@@ -319,6 +319,80 @@ tudo com qualquer código gerado.
 2. Os exportadores de Micrometer e OpenTelemetry, `contract/metrics.txt` e a documentação: a FAQ, a página de migração
    e os guias de métricas.
 
+## Métricas de tentativas (1.4.0) :id=attempt-metrics
+
+Status: **aprovado** pelo responsável em 2026-12-16 (R2-METRICS-2 no [plano](plan-1.0.md)): as tentativas do retry
+contadas por número e resultado, e cronometradas, por instância, ao lado das contagens de chamadas
+([acima](#call-metrics)). As tentativas do hedge ficam para a 1.5.
+
+### O que é contado :id=attempt-metrics-outcomes
+
+| Métrica (Micrometer, OpenTelemetry) | Tipo | Tags |
+|---|---|---|
+| `r4c.retry.attempts` | contador (`{attempt}`) | `name`, `attempt` = `1` \| `2` \| `3` \| `4+`, `outcome` = `success` \| `failure` \| `rejected` |
+| `r4c.retry.attempts.duration` | contador, segundos | `name`, `attempt`, `outcome` |
+
+- **Uma contagem por tentativa que rodou**, no seu fim: uma chamada que tem sucesso na terceira tentativa conta a
+  tentativa `1` `failure`, a `2` `failure` e a `3` `success`.
+- **`rejected`** é uma tentativa que terminou com uma `CallRejectedException`: um circuit breaker, bulkhead, rate
+  limiter ou adaptive limit interno a recusou, ou um [prazo](guides/deadlines.md) já tinha passado. Ela não passou tempo
+  no método protegido. Toda outra falha é `failure`, assim como um resultado que o classifier rejeitou e um classifier
+  que lança.
+- **A tag `attempt`** vai até `maxAttempts`, e as tentativas 4 e posteriores compartilham `4+`, então um retry tem no
+  máximo doze séries por métrica, seja qual for seu `maxAttempts`.
+- **A duração de uma tentativa** é só a tentativa, sem a espera antes da próxima. A duração das contagens de chamadas
+  ([acima](#call-metrics-outcomes)) cobre as tentativas e as esperas.
+- **Um retry desativado** conta sua única tentativa como tentativa `1`.
+- **Uma tentativa assíncrona cancelada** não é contada, como as chamadas canceladas não são.
+- **A tentativa de um método `Flux`** cobre seu stream até o primeiro elemento, quando o retry se compromete com ele.
+
+### Como ativar :id=attempt-metrics-switch
+
+- **Uma chave por retry,** `recordAttempts`, `false` por padrão: `defaults.retry.recordAttempts`,
+  `instances.<name>.retry.recordAttempts`, uma configuração nomeada, ou `RetryConfig.Builder.recordAttempts(true)`. Não
+  há atributo de anotação, como para `recordCalls`.
+- **Sozinha ela conta** e não lê nenhum relógio. **Com `recordLatency`** também cronometra cada tentativa; a última
+  tentativa compartilha a leitura do relógio do fim da chamada, e cada tentativa seguida de um retry custa mais duas: seu
+  fim, e o início da próxima, depois da espera.
+- **As chaves são independentes:** `recordLatency` liga as contagens de chamadas (como `recordCalls` faz) mas não as
+  tentativas, e `recordAttempts` não liga nenhuma contagem de chamadas.
+- **No código:** `RetryHandle.attemptStats()` retorna um `AttemptStats` (`attempts()`, `outcomes()`,
+  `count(attempt, outcome)`, `timed()`, `totalNanos(attempt, outcome)`), ou `null` quando a chave está desativada.
+- **Os exportadores a seguem**, sem um interruptor próprio: uma instância com `recordAttempts` exporta
+  `r4c.retry.attempts`, com uma série por tentativa e resultado desde o início; as séries `.duration` só com
+  `recordLatency` também.
+
+### Por que somas, não um histograma :id=attempt-metrics-sums
+
+O Polly informa a duração de cada tentativa como um histograma (`resilience.polly.strategy.attempt.duration`, com o
+número da tentativa e se ela foi tratada). Aqui, como para as contagens de chamadas, uma contagem e uma duração total por
+série: a média de uma tentativa é a taxa de uma sobre a taxa da outra, e as contagens respondem à pergunta que o plano
+faz (alguma terceira tentativa chega a começar?) sem buckets. Um histograma por tentativa e resultado multiplicaria as
+doze séries pelos seus buckets, e registrar nele custa mais que uma soma distribuída a cada tentativa. Buckets podem ser
+adicionados depois, sob uma chave própria, sem mudar estas métricas.
+
+### Código gerado :id=attempt-metrics-generated
+
+O loop de um retry síncrono está no código gerado, então ele precisa dizer quando cada tentativa começou: o processador
+1.4.0 mantém um `r4c$attemptStart` ao lado de `r4c$start`, o define a partir do valor que `pause(delay, attempts, start)`
+agora retorna, e o passa para `onSuccess`, `onFailure`, `onFailedResult` e `onClassifierFailure` (três sobrecargas
+novas; os métodos da 1.4 que não recebiam o início da tentativa foram mudados no lugar, já que nenhuma versão publicada
+os tem). Um início `0` significa "não registrar": os métodos que código gerado mais antigo chama o passam, então um retry
+síncrono gerado antes da 1.4.0 não conta tentativas, em vez de contar suas falhas sem seus sucessos. O nível do código
+gerado continua 3 (`Abi`): isto sai na mesma versão que as contagens de chamadas. Retries assíncronos, métodos `Mono` e
+`Flux` (que passam por `executeAsync`) e `Pipeline` têm seus loops no core e contam tentativas com qualquer código
+gerado.
+
+### Como é guardado e quanto custa :id=attempt-metrics-cost
+
+- **Um `LongAdder` por rótulo de tentativa e resultado** (e um segundo para os nanossegundos com `recordLatency`), num
+  objeto que só existe com a chave ativada. Os contadores de chamadas e os de tentativas ficam atrás de um só campo,
+  então um retry com todas as chaves desativadas ainda paga uma única verificação de `null` por chamada.
+- **Desativado:** nada além dessa verificação. O estado por chamada do retry assíncrono mantém seu tamanho: só com
+  tentativas cronometradas ele usa uma subclasse que guarda o início da tentativa.
+- **Ativado:** uma soma distribuída por tentativa, e com `recordLatency` duas leituras do relógio por tentativa seguida
+  de um retry. Sem alocação numa chamada síncrona ([medido](benchmarks.md#attempt-metrics)).
+
 ## Half-open automático (1.4.0) :id=auto-half-open
 
 Status: **aprovado** pelo dono em 2026-12-05: uma chave de configuração e um setter do builder, sem atributo de

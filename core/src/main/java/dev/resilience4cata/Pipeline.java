@@ -367,24 +367,21 @@ public final class Pipeline<T extends @Nullable Object> {
     @SuppressWarnings("java:S1181")
     private <X extends Throwable> T retrying(RetryPolicy retry, PipelineCall<? extends T, X> call) throws X {
         long start = retry.start();
+        long attemptStart = start;
         int attempts = 0;
         while (true) {
             try {
                 T result = circuitBreakerLayer(call);
-                if (start != 0L) { // never 0 while calls are counted
-                    retry.onSuccess(attempts, start);
+                if (start != 0L) { // never 0 while calls or attempts are counted
+                    retry.onSuccess(attempts, start, attemptStart);
                 }
                 return result;
             } catch (ClassifierFailure inner) {
-                return classifierFailed(retry, Objects.requireNonNull(inner.getCause()), attempts + 1, start);
+                return classifierFailed(retry, Objects.requireNonNull(inner.getCause()), attempts + 1, start, attemptStart);
             } catch (Throwable e) {
-                long delay = retry.onFailure(++attempts, e, start);
-                if (delay < 0 || !retry.pause(delay, attempts, start)) {
-                    FallbackPolicy fallbackPolicy = this.fallback;
-                    if (fallbackPolicy == null || !fallbackPolicy.handles(e)) {
-                        throw e;
-                    }
-                    return fallback(e, attempts);
+                long delay = retry.onFailure(++attempts, e, start, attemptStart);
+                if (delay < 0 || (attemptStart = retry.pause(delay, attempts, start)) == 0L) {
+                    return giveUp(e, attempts); // e is unchecked or an X; kept out of this loop for inlining
                 }
             }
         }
@@ -397,27 +394,24 @@ public final class Pipeline<T extends @Nullable Object> {
     private <X extends Throwable> T classifiedRetrying(RetryPolicy retry, Classifier<? super T> classifier,
             PipelineCall<? extends T, X> call) throws X {
         long start = retry.start();
+        long attemptStart = start;
         int attempts = 0;
         while (true) {
             T result;
             try {
                 result = circuitBreakerLayer(call);
             } catch (ClassifierFailure inner) {
-                return classifierFailed(retry, Objects.requireNonNull(inner.getCause()), attempts + 1, start);
+                return classifierFailed(retry, Objects.requireNonNull(inner.getCause()), attempts + 1, start, attemptStart);
             } catch (Throwable e) {
                 Classifier.Outcome verdict;
                 try {
                     verdict = classifier.classify(null, e);
                 } catch (RuntimeException | Error classifierFailure) {
-                    return classifierFailed(retry, classifierFailure, attempts + 1, start);
+                    return classifierFailed(retry, classifierFailure, attempts + 1, start, attemptStart);
                 }
-                long delay = retry.onFailure(++attempts, e, start, verdict);
-                if (delay < 0 || !retry.pause(delay, attempts, start)) {
-                    FallbackPolicy fallbackPolicy = this.fallback;
-                    if (fallbackPolicy == null || !fallbackPolicy.handles(e)) {
-                        throw e;
-                    }
-                    return fallback(e, attempts);
+                long delay = retry.onFailure(++attempts, e, start, attemptStart, verdict);
+                if (delay < 0 || (attemptStart = retry.pause(delay, attempts, start)) == 0L) {
+                    return giveUp(e, attempts); // e is unchecked or an X; kept out of this loop for inlining
                 }
                 continue;
             }
@@ -425,16 +419,16 @@ public final class Pipeline<T extends @Nullable Object> {
             try {
                 verdict = classifier.classify(result, null);
             } catch (RuntimeException | Error classifierFailure) {
-                return classifierFailed(retry, classifierFailure, attempts + 1, start);
+                return classifierFailed(retry, classifierFailure, attempts + 1, start, attemptStart);
             }
             if (verdict != Classifier.Outcome.FAILURE) {
                 if (start != 0L) {
-                    retry.onSuccess(attempts, start);
+                    retry.onSuccess(attempts, start, attemptStart);
                 }
                 return result;
             }
-            long wait = retry.onFailedResult(++attempts, start);
-            if (wait < 0 || !retry.pause(wait, attempts, start)) {
+            long wait = retry.onFailedResult(++attempts, start, attemptStart);
+            if (wait < 0 || (attemptStart = retry.pause(wait, attempts, start)) == 0L) {
                 // Rejected, but no retries left: the last result, or a ResultRejectedException.
                 return throwOnExhaustedResult ? giveUp(retry.rejected(result, attempts), attempts) : result;
             }
@@ -445,19 +439,20 @@ public final class Pipeline<T extends @Nullable Object> {
      * The classifier (the retry's, or the breaker's) threw: the retries end with its exception, as in generated
      * code.
      */
-    private T classifierFailed(RetryPolicy retry, Throwable classifierFailure, int attempts, long start) {
-        retry.onClassifierFailure(attempts, classifierFailure, start);
+    private T classifierFailed(RetryPolicy retry, Throwable classifierFailure, int attempts, long start,
+            long attemptStart) {
+        retry.onClassifierFailure(attempts, classifierFailure, start, attemptStart);
         return giveUp(classifierFailure, attempts);
     }
 
     /**
-     * Ends the retries with an unchecked failure (the classifier's, or a {@link ResultRejectedException}):
-     * the fallback's result if it handles it.
+     * Ends the retries with a failure: the call's own (unchecked, or the X that execute declares), the classifier's
+     * or a {@link ResultRejectedException}; the fallback's result if it handles it.
      */
     private T giveUp(Throwable failure, int attempts) {
         FallbackPolicy fallbackPolicy = this.fallback;
         if (fallbackPolicy == null || !fallbackPolicy.handles(failure)) {
-            throw Pipeline.<RuntimeException>sneaky(failure); // unchecked: thrown by a Classifier
+            throw Pipeline.<RuntimeException>sneaky(failure); // unchecked, or the X that execute declares
         }
         return fallback(failure, attempts);
     }
@@ -674,32 +669,30 @@ public final class Pipeline<T extends @Nullable Object> {
         boolean fused = index == 0;
         Classifier<? super T> classifier = retryClassifier;
         long start = retry.start();
+        long attemptStart = start;
         int attempts = 0;
         while (true) {
             T result;
             try {
                 result = orderedLayer(order, index + 1, call);
             } catch (ClassifierFailure inner) {
-                return orderedClassifierFailed(retry, Objects.requireNonNull(inner.getCause()), attempts + 1, start, fused);
+                return orderedClassifierFailed(retry, Objects.requireNonNull(inner.getCause()), attempts + 1, start,
+                        attemptStart, fused);
             } catch (Throwable e) {
                 long delay;
                 if (classifier == null) {
-                    delay = retry.onFailure(++attempts, e, start);
+                    delay = retry.onFailure(++attempts, e, start, attemptStart);
                 } else {
                     Classifier.Outcome verdict;
                     try {
                         verdict = classifier.classify(null, e);
                     } catch (RuntimeException | Error classifierFailure) {
-                        return orderedClassifierFailed(retry, classifierFailure, attempts + 1, start, fused);
+                        return orderedClassifierFailed(retry, classifierFailure, attempts + 1, start, attemptStart, fused);
                     }
-                    delay = retry.onFailure(++attempts, e, start, verdict);
+                    delay = retry.onFailure(++attempts, e, start, attemptStart, verdict);
                 }
-                if (delay < 0 || !retry.pause(delay, attempts, start)) {
-                    FallbackPolicy fallbackPolicy = this.fallback;
-                    if (!fused || fallbackPolicy == null || !fallbackPolicy.handles(e)) {
-                        throw e;
-                    }
-                    return fallback(e, attempts);
+                if (delay < 0 || (attemptStart = retry.pause(delay, attempts, start)) == 0L) {
+                    return orderedGiveUp(e, attempts, fused);
                 }
                 continue;
             }
@@ -710,17 +703,17 @@ public final class Pipeline<T extends @Nullable Object> {
                 try {
                     verdict = classifier.classify(result, null);
                 } catch (RuntimeException | Error classifierFailure) {
-                    return orderedClassifierFailed(retry, classifierFailure, attempts + 1, start, fused);
+                    return orderedClassifierFailed(retry, classifierFailure, attempts + 1, start, attemptStart, fused);
                 }
             }
             if (verdict != Classifier.Outcome.FAILURE) {
                 if (start != 0L) {
-                    retry.onSuccess(attempts, start);
+                    retry.onSuccess(attempts, start, attemptStart);
                 }
                 return result;
             }
-            long wait = retry.onFailedResult(++attempts, start);
-            if (wait < 0 || !retry.pause(wait, attempts, start)) {
+            long wait = retry.onFailedResult(++attempts, start, attemptStart);
+            if (wait < 0 || (attemptStart = retry.pause(wait, attempts, start)) == 0L) {
                 return throwOnExhaustedResult ? orderedGiveUp(retry.rejected(result, attempts), attempts, fused) : result;
             }
         }
@@ -728,15 +721,15 @@ public final class Pipeline<T extends @Nullable Object> {
 
     /** {@link #classifierFailed} for {@link #orderedRetry}: the fallback runs here only if the retry is outermost. */
     private T orderedClassifierFailed(RetryPolicy retry, Throwable classifierFailure, int attempts, long start,
-            boolean fused) {
-        retry.onClassifierFailure(attempts, classifierFailure, start);
+            long attemptStart, boolean fused) {
+        retry.onClassifierFailure(attempts, classifierFailure, start, attemptStart);
         return orderedGiveUp(classifierFailure, attempts, fused);
     }
 
     /** {@link #giveUp} for {@link #orderedRetry}: the fallback runs here only if the retry is outermost. */
     private T orderedGiveUp(Throwable failure, int attempts, boolean fused) {
         if (!fused) {
-            throw Pipeline.<RuntimeException>sneaky(failure); // unchecked: thrown by a Classifier, or a rejection
+            throw Pipeline.<RuntimeException>sneaky(failure); // unchecked, or the X that execute declares, or a rejection
         }
         return giveUp(failure, attempts);
     }

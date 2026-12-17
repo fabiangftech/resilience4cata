@@ -101,6 +101,25 @@ class ContractTest {
         provider.close();
         Contract.check("metrics.txt", lines);
         everyReasonAndTransition(lines);
+        everyAttemptAndOutcome(lines);
+    }
+
+    /**
+     * R2-METRICS-2: the contract lists every attempt label and every outcome of a retry's attempts, with and without
+     * durations. The labels are literals here, as dashboards write them: these sources compile against the last
+     * release too, whose API has no attempt counts.
+     */
+    private static void everyAttemptAndOutcome(Set<String> lines) {
+        for (String module : List.of("micrometer", "opentelemetry")) {
+            for (String metric : List.of("r4c.retry.attempts", "r4c.retry.attempts.duration")) {
+                for (String attempt : List.of("1", "2", "3", "4+")) {
+                    assertThat(lines).contains(module + " " + metric + " tag attempt=" + attempt);
+                }
+                for (String outcome : List.of("success", "failure", "rejected")) {
+                    assertThat(lines).contains(module + " " + metric + " tag outcome=" + outcome);
+                }
+            }
+        }
     }
 
     /**

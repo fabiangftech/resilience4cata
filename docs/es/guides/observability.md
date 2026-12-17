@@ -203,6 +203,8 @@ Los nombres van en minúsculas y separados por puntos, como recomienda Micromete
 | `r4c.adaptivelimit.limit`, `r4c.adaptivelimit.concurrent.calls` | gauge | `name` | `AdaptiveLimitHandle` |
 | `r4c.circuitbreaker.calls`, `r4c.retry.calls`, `r4c.timeout.calls` | counter | `name`, `outcome` | `callStats()`, solo con `recordCalls` o `recordLatency` ([Micrometer](micrometer.md#call-metrics)) |
 | `r4c.circuitbreaker.calls.duration`, `r4c.retry.calls.duration`, `r4c.timeout.calls.duration` | counter (segundos) | `name`, `outcome` | `callStats()`, solo con `recordLatency` |
+| `r4c.retry.attempts` | counter | `name`, `attempt`, `outcome` | `RetryHandle.attemptStats()`, solo con `recordAttempts` ([Micrometer](micrometer.md#attempt-metrics)) |
+| `r4c.retry.attempts.duration` | counter (segundos) | `name`, `attempt`, `outcome` | `RetryHandle.attemptStats()`, solo con `recordAttempts` y `recordLatency` |
 
 ### Otra librería de métricas :id=diy
 

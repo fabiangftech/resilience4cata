@@ -1,6 +1,7 @@
 package dev.resilience4cata.opentelemetry;
 
 import dev.resilience4cata.AdaptiveLimitSnapshot;
+import dev.resilience4cata.AttemptStats;
 import dev.resilience4cata.BulkheadSnapshot;
 import dev.resilience4cata.CallStats;
 import dev.resilience4cata.CircuitBreakerSnapshot;
@@ -8,6 +9,7 @@ import dev.resilience4cata.CircuitBreakerState;
 import dev.resilience4cata.RateLimiterSnapshot;
 import dev.resilience4cata.ResilienceRegistry;
 import dev.resilience4cata.ResilienceSnapshot;
+import dev.resilience4cata.RetryHandle;
 import dev.resilience4cata.RetrySnapshot;
 import dev.resilience4cata.TimeoutSnapshot;
 import dev.resilience4cata.event.AdaptiveLimitEvent;
@@ -63,8 +65,11 @@ import org.jspecify.annotations.Nullable;
  * {@value #WAITING_CALLS}, {@value #MAX_CONCURRENT}, {@value #AVAILABLE_PERMITS}, {@value #LIMIT},
  * {@value #LIMIT_CONCURRENT_CALLS}. Call counts, attribute {@code outcome}, for the instances whose {@code recordCalls}
  * or {@code recordLatency} is on: {@value #CIRCUIT_BREAKER_CALLS}, {@value #RETRY_CALLS}, {@value #TIMEOUT_CALLS};
- * with {@code recordLatency}, their total duration in seconds, under the same name with {@code .duration}. Every
- * metric has a {@code name} attribute (the policy instance id); attribute values are lowercase.
+ * with {@code recordLatency}, their total duration in seconds, under the same name with {@code .duration}. Attempts,
+ * attributes {@code attempt} and {@code outcome}, for the retries whose {@code recordAttempts} is on:
+ * {@value #RETRY_ATTEMPTS}; with {@code recordLatency} too, their total duration in seconds, under the same name with
+ * {@code .duration}. Every metric has a {@code name} attribute (the policy instance id); attribute values are
+ * lowercase.
  *
  * <p>Counters cost nothing on success paths: the listener runs only when a policy publishes an event,
  * and finds its {@link Attributes} in a cache, so it allocates nothing beyond the event once an
@@ -147,6 +152,15 @@ public final class OpenTelemetryMetrics implements AutoCloseable {
      * @since 1.4.0
      */
     public static final String TIMEOUT_CALLS = "r4c.timeout.calls";
+    /**
+     * Counter: attempts made by a retry with {@code recordAttempts}; attributes {@code attempt} ({@code 1}, {@code 2},
+     * {@code 3}, {@code 4+}, up to the retry's {@code maxAttempts}) and {@code outcome} ({@code success},
+     * {@code failure}, {@code rejected}). With {@code recordLatency} too, their total duration is
+     * {@code r4c.retry.attempts.duration}, in seconds.
+     *
+     * @since 1.4.0
+     */
+    public static final String RETRY_ATTEMPTS = "r4c.retry.attempts";
 
     static final AttributeKey<String> NAME = AttributeKey.stringKey("name");
     static final AttributeKey<String> KIND = AttributeKey.stringKey("kind");
@@ -155,6 +169,7 @@ public final class OpenTelemetryMetrics implements AutoCloseable {
     static final AttributeKey<String> REASON = AttributeKey.stringKey("reason");
     static final AttributeKey<String> STATE_KEY = AttributeKey.stringKey("state");
     static final AttributeKey<String> OUTCOME = AttributeKey.stringKey("outcome");
+    static final AttributeKey<String> ATTEMPT = AttributeKey.stringKey("attempt");
     private static final String DURATION = ".duration";
 
     private static final String CALL_UNIT = "{call}";
@@ -197,6 +212,8 @@ public final class OpenTelemetryMetrics implements AutoCloseable {
     private final ConcurrentHashMap<String, Attributes[]> stateAttributes = new ConcurrentHashMap<>();
     /** Per {@code <kind> <instance id>}, indexed as the instance's {@link CallStats#outcomes()}. */
     private final ConcurrentHashMap<String, Attributes[]> outcomeAttributes = new ConcurrentHashMap<>();
+    /** Per retry id, indexed as its {@link AttemptStats#attempts()} times {@link AttemptStats#outcomes()}. */
+    private final ConcurrentHashMap<String, Attributes[]> attemptAttributes = new ConcurrentHashMap<>();
 
     /** One gauge callback per bound registry, which it reaches only weakly. */
     private record BoundCallback(WeakReference<ResilienceRegistry> registry, BatchCallback callback) {
@@ -304,7 +321,14 @@ public final class OpenTelemetryMetrics implements AutoCloseable {
                 callCounter(RETRY_CALLS, "Calls through the retry, by outcome"),
                 callDuration(RETRY_CALLS, "retry"),
                 callCounter(TIMEOUT_CALLS, "Calls through the timeout, by outcome"),
-                callDuration(TIMEOUT_CALLS, "timeout"));
+                callDuration(TIMEOUT_CALLS, "timeout"),
+                meter.counterBuilder(RETRY_ATTEMPTS).setUnit(ATTEMPT_UNIT)
+                        .setDescription("Attempts made by the retry, by attempt number and outcome; with recordAttempts")
+                        .buildObserver(),
+                meter.counterBuilder(RETRY_ATTEMPTS + DURATION).ofDoubles().setUnit("s")
+                        .setDescription("Total duration of the attempts made by the retry, by attempt number and outcome,"
+                                + " in seconds; with recordAttempts and recordLatency")
+                        .buildObserver());
         Gauges gauges = new Gauges(state, failureRate, slowCallRate, concurrent, waiting, maxConcurrent, permits, limit,
                 limitConcurrent);
         // The SDK keeps the callback for as long as it is registered, so it must not hold the registry: a registry that
@@ -331,7 +355,8 @@ public final class OpenTelemetryMetrics implements AutoCloseable {
             });
             callbacks.add(new BoundCallback(reference, meter.batchCallback(observe, state, failureRate, slowCallRate,
                     concurrent, waiting, maxConcurrent, permits, limit, limitConcurrent, calls.breaker,
-                    calls.breakerDuration, calls.retry, calls.retryDuration, calls.timeout, calls.timeoutDuration)));
+                    calls.breakerDuration, calls.retry, calls.retryDuration, calls.timeout, calls.timeoutDuration,
+                    calls.attempts, calls.attemptsDuration)));
         }
     }
 
@@ -424,7 +449,8 @@ public final class OpenTelemetryMetrics implements AutoCloseable {
 
     /**
      * The call counts of the instances whose {@code recordCalls} or {@code recordLatency} is on, read from their
-     * {@link CallStats} at each collection.
+     * {@link CallStats} at each collection, and the attempts of the retries whose {@code recordAttempts} is on, read
+     * from their {@link AttemptStats}.
      */
     private final class CallCounts {
         final ObservableLongMeasurement breaker;
@@ -433,16 +459,23 @@ public final class OpenTelemetryMetrics implements AutoCloseable {
         final ObservableDoubleMeasurement retryDuration;
         final ObservableLongMeasurement timeout;
         final ObservableDoubleMeasurement timeoutDuration;
+        final ObservableLongMeasurement attempts;
+        final ObservableDoubleMeasurement attemptsDuration;
 
+        // java:S107: one field per instrument, built once per bind.
+        @SuppressWarnings("java:S107")
         CallCounts(ObservableLongMeasurement breaker, ObservableDoubleMeasurement breakerDuration,
                 ObservableLongMeasurement retry, ObservableDoubleMeasurement retryDuration,
-                ObservableLongMeasurement timeout, ObservableDoubleMeasurement timeoutDuration) {
+                ObservableLongMeasurement timeout, ObservableDoubleMeasurement timeoutDuration,
+                ObservableLongMeasurement attempts, ObservableDoubleMeasurement attemptsDuration) {
             this.breaker = breaker;
             this.breakerDuration = breakerDuration;
             this.retry = retry;
             this.retryDuration = retryDuration;
             this.timeout = timeout;
             this.timeoutDuration = timeoutDuration;
+            this.attempts = attempts;
+            this.attemptsDuration = attemptsDuration;
         }
 
         void observe(ResilienceRegistry registry, ResilienceSnapshot snapshot) {
@@ -451,7 +484,9 @@ public final class OpenTelemetryMetrics implements AutoCloseable {
                         breakerDuration);
             }
             for (RetrySnapshot r : snapshot.retries()) {
-                observe("retry", r.id(), registry.retry(r.id()).callStats(), retry, retryDuration);
+                RetryHandle handle = registry.retry(r.id());
+                observe("retry", r.id(), handle.callStats(), retry, retryDuration);
+                observeAttempts(r.id(), handle.attemptStats());
             }
             for (TimeoutSnapshot t : snapshot.timeouts()) {
                 observe("timeout", t.id(), registry.timeout(t.id()).callStats(), timeout, timeoutDuration);
@@ -476,6 +511,30 @@ public final class OpenTelemetryMetrics implements AutoCloseable {
                 count.record(stats.count(outcome), attributes[i]);
                 if (stats.timed()) {
                     duration.record(stats.totalNanos(outcome) / 1e9, attributes[i]);
+                }
+            }
+        }
+
+        private void observeAttempts(String id, @Nullable AttemptStats stats) {
+            if (stats == null) {
+                return; // recordAttempts is off
+            }
+            List<String> labels = stats.attempts();
+            List<String> outcomes = stats.outcomes();
+            Attributes[] attributes = cached(attemptAttributes, id, key -> {
+                Attributes[] all = new Attributes[labels.size() * outcomes.size()];
+                for (int i = 0; i < all.length; i++) {
+                    all[i] = Attributes.of(NAME, id, ATTEMPT, labels.get(i / outcomes.size()), OUTCOME,
+                            outcomes.get(i % outcomes.size()));
+                }
+                return all;
+            });
+            for (int i = 0; i < attributes.length; i++) {
+                String attempt = labels.get(i / outcomes.size());
+                String outcome = outcomes.get(i % outcomes.size());
+                attempts.record(stats.count(attempt, outcome), attributes[i]);
+                if (stats.timed()) {
+                    attemptsDuration.record(stats.totalNanos(attempt, outcome) / 1e9, attributes[i]);
                 }
             }
         }

@@ -98,6 +98,8 @@ Every metric has a `name` attribute: the policy instance id (the `name` in the a
 | `r4c.retry.calls.duration` | `ObservableDoubleCounter` | `s` | `name`, `outcome` | `callStats()`, with `recordLatency` |
 | `r4c.timeout.calls` | `ObservableLongCounter` | `{call}` | `name`, `outcome` (`success`, `failure`, `timeout`) | `callStats()`, with `recordCalls` or `recordLatency` |
 | `r4c.timeout.calls.duration` | `ObservableDoubleCounter` | `s` | `name`, `outcome` | `callStats()`, with `recordLatency` |
+| `r4c.retry.attempts` | `ObservableLongCounter` | `{attempt}` | `name`, `attempt` (`1`, `2`, `3`, `4+`), `outcome` (`success`, `failure`, `rejected`) | `attemptStats()`, with `recordAttempts` |
+| `r4c.retry.attempts.duration` | `ObservableDoubleCounter` | `s` | `name`, `attempt`, `outcome` | `attemptStats()`, with `recordAttempts` and `recordLatency` |
 
 - **Rates are percentages** (0 to 100) with unit `%`, as in the snapshot and the Micrometer module, not ratios (0 to 1) with unit `1`.
 - **A rate has no point until it means something.** The snapshot reports `-1` until the breaker's window holds `minimumCalls` calls (`halfOpenCalls` while half-open), while the breaker is open, forced open or disabled (there is no window), and, for `slow.call.rate`, when slow-call detection is off. OpenTelemetry points cannot be NaN, so the module records no point for that instance at that collection: the series has a gap.
@@ -105,6 +107,7 @@ Every metric has a `name` attribute: the policy instance id (the `name` in the a
 - `reason` follows `RetryEvent.Reason`: a reason added in a later version appears as a new attribute value with no change in the module.
 - The instrumentation scope is `dev.resilience4cata`, with the module's version as scope version.
 - **Call counts** exist only for instances whose `recordCalls` or `recordLatency` is on ([Micrometer](micrometer.md#call-metrics) explains both). The duration is a second counter in seconds, not a histogram: the average is the rate of `.duration` over the rate of the calls.
+- **Attempt counts** exist only for retries whose `recordAttempts` is on, from 1.4.0 ([Micrometer](micrometer.md#attempt-metrics)). Polly reports attempts as a histogram; these are sums, like the call counts ([why](../design.md#attempt-metrics-sums)).
 
 Don't add the exception class or message as an attribute: they are unbounded in practice. Retry and timeout instances have no gauges: their state is their configuration.
 
@@ -115,6 +118,7 @@ Don't add the exception class or message as an attribute: they are unbounded in 
 - **Gauges cost nothing between collections.** One batch callback builds one `registry.snapshot()` per collection, which walks the breakers' windows, at the reader's interval.
 - **The listener never throws**: a failure inside OpenTelemetry is logged at `DEBUG` through `System.Logger` and the call goes on.
 - **With `recordCalls` or `recordLatency`,** each call adds to striped counters in the policy, and `recordLatency` reads the clock twice ([measured](../benchmarks.md#call-metrics)); the batch callback reads the counters at each collection.
+- **With `recordAttempts`,** each attempt adds to a striped counter, and with `recordLatency` too a retried attempt reads the clock twice more ([measured](../benchmarks.md#attempt-metrics)).
 
 Not measured yet: the time an event takes with the SDK's aggregation.
 

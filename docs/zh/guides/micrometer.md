@@ -92,6 +92,8 @@ metrics.bindTo(registry); // gauges, for every breaker, bulkhead and rate limite
 | `r4c.retry.calls.duration` | 函数计数器，秒 | `name`、`outcome` | `r4c_retry_calls_duration_seconds_total` |
 | `r4c.timeout.calls` | 函数计数器 | `name`、`outcome` = `success` \| `failure` \| `timeout` | `r4c_timeout_calls_total` |
 | `r4c.timeout.calls.duration` | 函数计数器，秒 | `name`、`outcome` | `r4c_timeout_calls_duration_seconds_total` |
+| `r4c.retry.attempts` | 函数计数器 | `name`、`attempt` = `1` \| `2` \| `3` \| `4+`、`outcome` = `success` \| `failure` \| `rejected` | `r4c_retry_attempts_total` |
+| `r4c.retry.attempts.duration` | 函数计数器，秒 | `name`、`attempt`、`outcome` | `r4c_retry_attempts_duration_seconds_total` |
 
 标签值为小写：状态 `closed`、`open`、`half_open`、`forced_open`、`disabled`；重试原因 `max_attempts`、`max_duration`、`not_retryable`、`interrupted`、`classifier_failed`、`budget_exhausted`；对冲请求原因 `delay`、`failure`（`hedged`）以及 `budget_exhausted`、`rejected`、`aborted`（`skipped`）（后续版本新增的原因会自动出现）。
 
@@ -101,6 +103,7 @@ metrics.bindTo(registry); // gauges, for every breaker, bulkhead and rate limite
 - **仪表** 在实例被绑定时注册：熔断器的五个 `state` 序列（一个为 1，其余为 0）、它的两个比率、舱壁的三个仪表、限流器的一个以及自适应限流的两个。重试、对冲请求、超时和降级没有仪表。
 - **比率为 NaN**：直到熔断器的窗口中有 `minimumCalls` 次调用为止；在熔断器打开、强制打开或禁用期间（此时没有窗口）；以及对于慢调用比率，在慢调用检测关闭时（没有 `slowCallDuration`）。Prometheus 把 NaN 作为值存储；图表中显示为空缺。
 - **调用计数** 在实例被绑定时注册，仅针对开启了 `recordCalls` 或 `recordLatency` 的实例，从一开始每个结果就有一个序列；`.duration` 序列仅在开启 `recordLatency` 时存在。其他实例没有这些序列（[下文](#call-metrics)）。
+- **尝试计数** 同样如此，仅针对开启了 `recordAttempts` 的重试，从一开始每个尝试标签和结果就有一个序列；`.duration` 序列仅在同时开启 `recordLatency` 时存在（[下文](#attempt-metrics)）。
 
 ## Prometheus 中显示的内容 :id=prometheus
 
@@ -162,6 +165,40 @@ r4c_retry_calls_duration_seconds_total{name="accounts",outcome="success_without_
 - **共享同一超时 id 的调用点**（用同一个 id 构建的 pipeline）合并计数，由第一个调用点的键决定。
 - **同步重试的成功** 只在 1.4.0 或更高版本处理器生成的代码中才会统计：请用它重新构建（[设计](../design.md#call-metrics-generated)）。
 
+## 尝试 :id=attempt-metrics
+
+*从 1.4.0 起。*
+
+重试的调用计数说明调用是否需要重试；它的尝试计数说明调用走了多远：第三次尝试是否曾经开始过，以及除去等待之外每次尝试耗时多久。在重试的配置中或其 builder 上设置 `recordAttempts = true`，即可按序号和结果统计其尝试次数；同时开启 `recordLatency` 时，还会累计它们的耗时。单独开启时不读取时钟。
+
+```properties
+instances.search.retry.recordAttempts=true
+instances.search.retry.recordLatency=true
+```
+
+`attempt` 标签是尝试的序号，最多到 `maxAttempts`，第 4 次及以后的尝试合并在 `4+` 中。`outcome` 为 `success`、`failure`，或者在内层策略（熔断器、舱壁、限流器或自适应限流）拒绝了该尝试或[截止时间](deadlines.md)已过时为 `rejected`。在名为 `attempted` 的重试（`maxAttempts = 2`）上开启两个键，经过一次调用，其第一次尝试在 100 ms 后失败，一秒后的第二次尝试在 50 ms 内成功，一次抓取包含以下内容（项目测试中的真实抓取）：
+
+<!-- snippet: micrometer-prometheus-attempts -->
+```text
+r4c_retry_attempts_total{attempt="1",name="attempted",outcome="failure"} 1.0
+r4c_retry_attempts_total{attempt="1",name="attempted",outcome="rejected"} 0.0
+r4c_retry_attempts_total{attempt="1",name="attempted",outcome="success"} 0.0
+r4c_retry_attempts_total{attempt="2",name="attempted",outcome="failure"} 0.0
+r4c_retry_attempts_total{attempt="2",name="attempted",outcome="rejected"} 0.0
+r4c_retry_attempts_total{attempt="2",name="attempted",outcome="success"} 1.0
+r4c_retry_attempts_duration_seconds_total{attempt="1",name="attempted",outcome="failure"} 0.1
+r4c_retry_attempts_duration_seconds_total{attempt="1",name="attempted",outcome="rejected"} 0.0
+r4c_retry_attempts_duration_seconds_total{attempt="1",name="attempted",outcome="success"} 0.0
+r4c_retry_attempts_duration_seconds_total{attempt="2",name="attempted",outcome="failure"} 0.0
+r4c_retry_attempts_duration_seconds_total{attempt="2",name="attempted",outcome="rejected"} 0.0
+r4c_retry_attempts_duration_seconds_total{attempt="2",name="attempted",outcome="success"} 0.05
+```
+
+- **尝试的耗时** 只包括该尝试本身：调用的耗时（在 `r4c.retry.calls.duration` 中）还涵盖了等待。
+- **`recordLatency` 不会开启尝试计数**，`recordAttempts` 也不会开启调用计数：每个都是独立的键（[配置参考](../reference/configuration.md#retry)）。
+- **同步重试的尝试** 只在 1.4.0 或更高版本处理器生成的代码中才会统计。异步重试、`Mono` 和 `Flux` 方法以及 pipeline 无论生成代码的版本如何都会统计（[设计](../design.md#attempt-metrics-generated)）。
+- **是总和而不是直方图，** 与调用计数一样：一次尝试的平均耗时等于 `.duration` 的速率除以尝试次数的速率（[原因](../design.md#attempt-metrics-sums)）。
+
 ## Grafana 面板 :id=grafana
 
 大多数服务所需面板的 PromQL：
@@ -180,6 +217,8 @@ r4c_retry_calls_duration_seconds_total{name="accounts",outcome="success_without_
 | 每秒降级数 | `sum by (instance) (rate(r4c_fallback_applied_total[5m]))` | 降级回答所占的比例 |
 | 每秒调用数，按结果 | `sum by (name, outcome) (rate(r4c_retry_calls_total[5m]))` | 需开启 `recordCalls` 或 `recordLatency`；`r4c_circuitbreaker_calls_total` 和 `r4c_timeout_calls_total` 同理 |
 | 平均耗时 | `rate(r4c_retry_calls_duration_seconds_total[5m]) / rate(r4c_retry_calls_total[5m])` | 需开启 `recordLatency`；按结果 |
+| 每秒第三次尝试数 | `sum by (name) (rate(r4c_retry_attempts_total{attempt="3"}[5m]))` | 需开启 `recordAttempts`；0 表示没有调用需要第三次尝试 |
+| 平均尝试耗时 | `sum by (name, attempt) (rate(r4c_retry_attempts_duration_seconds_total[5m])) / sum by (name, attempt) (rate(r4c_retry_attempts_total[5m]))` | 需开启 `recordAttempts` 和 `recordLatency` |
 
 ## 基数 :id=cardinality
 
@@ -190,6 +229,7 @@ r4c_retry_calls_duration_seconds_total{name="accounts",outcome="success_without_
 - 一个对冲请求：最多两个 `hedged` 序列、一个 `won`、一个 `failed`，以及每个出现过的原因各一个 `skipped` 序列；
 - 一个舱壁：3 个仪表和一个 `rejected`；一个限流器：1 个仪表和一个 `rejected`；一个超时或一个降级：一个计数器。
 - 开启 `recordCalls` 时：熔断器或超时多 3 个序列，重试多 4 个；开启 `recordLatency` 时数量翻倍。
+- 开启 `recordAttempts` 时：每个尝试标签 3 个序列，因此一个重试最多 12 个；同时开启 `recordLatency` 时数量翻倍。
 
 让实例 id 保持有界：它们来自你的代码（注解的 `name`、方法、pipeline id），因此本来就是有界的，除非你用请求数据构建 pipeline id。永远不要这样做，无论是为了指标还是为了策略本身——那样策略将永远无法共享状态。优先使用由调用同一依赖的方法共享的 `name`：每个依赖一个序列比每个方法一个序列更易读。不要自己把异常类或消息添加为标签：实际上它们是无界的。
 
@@ -212,5 +252,6 @@ metrics.close(); // removes every meter it registered; the services keep working
 - **抓取** 读取句柄；两个比率各获取一次熔断器快照，这会遍历熔断器的窗口。
 - **创建实例**（包装服务或构建 pipeline 时）会列出一次注册表的实例，以注册新的仪表。
 - 开启 **`recordCalls` 或 `recordLatency`** 时，每次调用都会累加到策略中的分段计数器，`recordLatency` 还会读取两次时钟（[已测量](../benchmarks.md#call-metrics)）；抓取时读取这些计数器。关闭时没有任何变化。
+- 开启 **`recordAttempts`** 时，每次尝试都会累加到一个分段计数器，同时开启 `recordLatency` 时，每次被重试的尝试还会多读取两次时钟（[已测量](../benchmarks.md#attempt-metrics)）。
 
 该模块的开销尚未测量。

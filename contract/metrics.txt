@@ -78,6 +78,28 @@ micrometer r4c.hedge.won counter
 micrometer r4c.hedge.won tag name
 micrometer r4c.ratelimiter.available.permits gauge
 micrometer r4c.ratelimiter.available.permits tag name
+micrometer r4c.retry.attempts counter
+micrometer r4c.retry.attempts tag attempt
+micrometer r4c.retry.attempts tag attempt=1
+micrometer r4c.retry.attempts tag attempt=2
+micrometer r4c.retry.attempts tag attempt=3
+micrometer r4c.retry.attempts tag attempt=4+
+micrometer r4c.retry.attempts tag name
+micrometer r4c.retry.attempts tag outcome
+micrometer r4c.retry.attempts tag outcome=failure
+micrometer r4c.retry.attempts tag outcome=rejected
+micrometer r4c.retry.attempts tag outcome=success
+micrometer r4c.retry.attempts.duration counter unit=seconds
+micrometer r4c.retry.attempts.duration tag attempt
+micrometer r4c.retry.attempts.duration tag attempt=1
+micrometer r4c.retry.attempts.duration tag attempt=2
+micrometer r4c.retry.attempts.duration tag attempt=3
+micrometer r4c.retry.attempts.duration tag attempt=4+
+micrometer r4c.retry.attempts.duration tag name
+micrometer r4c.retry.attempts.duration tag outcome
+micrometer r4c.retry.attempts.duration tag outcome=failure
+micrometer r4c.retry.attempts.duration tag outcome=rejected
+micrometer r4c.retry.attempts.duration tag outcome=success
 micrometer r4c.retry.calls counter
 micrometer r4c.retry.calls tag name
 micrometer r4c.retry.calls tag outcome
@@ -195,6 +217,28 @@ opentelemetry r4c.hedge.won long_sum unit={call}
 opentelemetry r4c.hedge.won tag name
 opentelemetry r4c.ratelimiter.available.permits long_gauge unit={permit}
 opentelemetry r4c.ratelimiter.available.permits tag name
+opentelemetry r4c.retry.attempts long_sum unit={attempt}
+opentelemetry r4c.retry.attempts tag attempt
+opentelemetry r4c.retry.attempts tag attempt=1
+opentelemetry r4c.retry.attempts tag attempt=2
+opentelemetry r4c.retry.attempts tag attempt=3
+opentelemetry r4c.retry.attempts tag attempt=4+
+opentelemetry r4c.retry.attempts tag name
+opentelemetry r4c.retry.attempts tag outcome
+opentelemetry r4c.retry.attempts tag outcome=failure
+opentelemetry r4c.retry.attempts tag outcome=rejected
+opentelemetry r4c.retry.attempts tag outcome=success
+opentelemetry r4c.retry.attempts.duration double_sum unit=s
+opentelemetry r4c.retry.attempts.duration tag attempt
+opentelemetry r4c.retry.attempts.duration tag attempt=1
+opentelemetry r4c.retry.attempts.duration tag attempt=2
+opentelemetry r4c.retry.attempts.duration tag attempt=3
+opentelemetry r4c.retry.attempts.duration tag attempt=4+
+opentelemetry r4c.retry.attempts.duration tag name
+opentelemetry r4c.retry.attempts.duration tag outcome
+opentelemetry r4c.retry.attempts.duration tag outcome=failure
+opentelemetry r4c.retry.attempts.duration tag outcome=rejected
+opentelemetry r4c.retry.attempts.duration tag outcome=success
 opentelemetry r4c.retry.calls long_sum unit={call}
 opentelemetry r4c.retry.calls tag name
 opentelemetry r4c.retry.calls tag outcome

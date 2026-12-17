@@ -2602,6 +2602,7 @@ public final class ResilienceProcessor extends AbstractProcessor {
         List<String> lines = new ArrayList<>();
         lines.add("final " + Kind.RETRY.policyType + " r4c$retry = this." + Kind.RETRY.field + index + ";");
         lines.add("final long r4c$start = r4c$retry.start();");
+        lines.add("long r4c$attemptStart = r4c$start;");
         lines.add("int r4c$attempts = 0;");
         lines.add("while (true) {");
         lines.add("    try {");
@@ -2618,8 +2619,8 @@ public final class ResilienceProcessor extends AbstractProcessor {
             lines.addAll(innerClassifierFailure(onClassifierFailure));
         }
         lines.add("    } catch (java.lang.Throwable r4c$e) {");
-        lines.add("        final long r4c$delay = r4c$retry.onFailure(++r4c$attempts, r4c$e, r4c$start);");
-        lines.add("        if (r4c$delay < 0 || !r4c$retry.pause(r4c$delay, r4c$attempts, r4c$start)) {");
+        lines.add("        final long r4c$delay = r4c$retry.onFailure(++r4c$attempts, r4c$e, r4c$start, r4c$attemptStart);");
+        lines.add("        if (r4c$delay < 0 || " + NEXT_ATTEMPT + "r4c$delay" + NO_NEXT_ATTEMPT + ") {");
         for (String line : giveUp) {
             lines.add("            " + line);
         }
@@ -2630,13 +2631,22 @@ public final class ResilienceProcessor extends AbstractProcessor {
     }
 
     /**
-     * Counts a successful call for {@code recordCalls}. {@code start()} is never 0 while calls are counted, so the
-     * test is on a local, with no field read when nothing is counted.
+     * Counts a successful call for {@code recordCalls}, and its attempt for {@code recordAttempts}. {@code start()} is
+     * never 0 while calls or attempts are counted, so the test is on a local, with no field read when nothing is
+     * counted.
      */
     private static final List<String> ON_SUCCESS = List.of(
             "        if (r4c$start != 0L) {",
-            "            r4c$retry.onSuccess(r4c$attempts, r4c$start);",
+            "            r4c$retry.onSuccess(r4c$attempts, r4c$start, r4c$attemptStart);",
             "        }");
+
+    /**
+     * The wait before the next attempt, as a condition that is true when the wait was interrupted: {@code pause}
+     * returns when the next attempt starts, kept in {@code r4c$attemptStart} for {@code recordAttempts}, or 0 when
+     * interrupted. Written as {@code NEXT_ATTEMPT + delay + NO_NEXT_ATTEMPT}.
+     */
+    private static final String NEXT_ATTEMPT = "(r4c$attemptStart = r4c$retry.pause(";
+    private static final String NO_NEXT_ATTEMPT = ", r4c$attempts, r4c$start)) == 0L";
 
     /** What the retry layer does when it gives up on the failure in {@code failure}: run the fallback, or rethrow. */
     private static List<String> giveUp(MethodModel model, int index, String failure, String attempts, boolean isVoid,
@@ -2679,7 +2689,7 @@ public final class ResilienceProcessor extends AbstractProcessor {
      */
     private static List<String> onClassifierFailure(List<String> giveUp) {
         List<String> lines = new ArrayList<>();
-        lines.add("r4c$retry.onClassifierFailure(r4c$attempts + 1, r4c$c, r4c$start);");
+        lines.add("r4c$retry.onClassifierFailure(r4c$attempts + 1, r4c$c, r4c$start, r4c$attemptStart);");
         lines.addAll(giveUp);
         return lines;
     }
@@ -2719,6 +2729,7 @@ public final class ResilienceProcessor extends AbstractProcessor {
         lines.add("final " + Kind.RETRY.policyType + " r4c$retry = this." + Kind.RETRY.field + index + ";");
         lines.add("final " + classifierType + " r4c$classifier = this." + classifierField + ";");
         lines.add("final long r4c$start = r4c$retry.start();");
+        lines.add("long r4c$attemptStart = r4c$start;");
         lines.add("int r4c$attempts = 0;");
         lines.add("while (true) {");
         if (!isVoid) {
@@ -2731,8 +2742,9 @@ public final class ResilienceProcessor extends AbstractProcessor {
         }
         lines.add("    } catch (java.lang.Throwable r4c$e) {");
         lines.addAll(indent(indent(classify("null, r4c$e", onClassifierFailure))));
-        lines.add("        final long r4c$delay = r4c$retry.onFailure(++r4c$attempts, r4c$e, r4c$start, r4c$verdict);");
-        lines.add("        if (r4c$delay < 0 || !r4c$retry.pause(r4c$delay, r4c$attempts, r4c$start)) {");
+        lines.add("        final long r4c$delay = r4c$retry.onFailure(++r4c$attempts, r4c$e, r4c$start, r4c$attemptStart,"
+                + " r4c$verdict);");
+        lines.add("        if (r4c$delay < 0 || " + NEXT_ATTEMPT + "r4c$delay" + NO_NEXT_ATTEMPT + ") {");
         for (String line : giveUp) {
             lines.add("            " + line);
         }
@@ -2745,8 +2757,8 @@ public final class ResilienceProcessor extends AbstractProcessor {
         lines.addAll(ON_SUCCESS);
         lines.add("        " + accept);
         lines.add("    }");
-        lines.add("    final long r4c$wait = r4c$retry.onFailedResult(++r4c$attempts, r4c$start);");
-        lines.add("    if (r4c$wait < 0 || !r4c$retry.pause(r4c$wait, r4c$attempts, r4c$start)) {");
+        lines.add("    final long r4c$wait = r4c$retry.onFailedResult(++r4c$attempts, r4c$start, r4c$attemptStart);");
+        lines.add("    if (r4c$wait < 0 || " + NEXT_ATTEMPT + "r4c$wait" + NO_NEXT_ATTEMPT + ") {");
         String rejected = "r4c$retry.rejected(" + (isVoid ? "null" : "r4c$result") + ", r4c$attempts)";
         if (giveUpOnRejected == null) {
             lines.add("        " + accept + " // rejected, but no retries left: the last result");

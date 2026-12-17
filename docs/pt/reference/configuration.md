@@ -87,6 +87,7 @@ Atributos de `@Retry`. Veja [Retry](../policies/retry.md).
 | `defaults.retry.budgetWindow` | `R4C_DEFAULTS_RETRY_BUDGETWINDOW` | duração | `10s` | 1s a 1h | Orçamento de retries: até quanto tempo atrás chamadas e retries são contados. |
 | `defaults.retry.recordCalls` | `R4C_DEFAULTS_RETRY_RECORDCALLS` | boolean | `false` | `true`, `false` | Conta as chamadas da instância por resultado (`success_without_retry`, `success_with_retry`, `failure_without_retry`, `failure_with_retry`): `RetryHandle.callStats()`, exportado pelos módulos de métricas. Não lê o relógio. *A partir da 1.4.0.* |
 | `defaults.retry.recordLatency` | `R4C_DEFAULTS_RETRY_RECORDLATENCY` | boolean | `false` | `true`, `false` | Conta as chamadas como `recordCalls`, e também soma sua duração por resultado. Lê o relógio duas vezes por chamada: o custo está em [benchmarks](../benchmarks.md#call-metrics). *A partir da 1.4.0.* |
+| `defaults.retry.recordAttempts` | `R4C_DEFAULTS_RETRY_RECORDATTEMPTS` | boolean | `false` | `true`, `false` | Conta cada tentativa pelo seu número (`1`, `2`, `3`, `4+`) e resultado (`success`, `failure`, `rejected`), para `r4c.retry.attempts`. Não lê o relógio; com `recordLatency` também ligado, soma ainda a duração de cada tentativa. `recordLatency` não o liga. Retries síncronos precisam de código gerado pelo processador 1.4.0: veja o [design](../design.md#attempt-metrics) e o custo em [benchmarks](../benchmarks.md#attempt-metrics). *A partir da 1.4.0.* |
 
 ## Hedge :id=hedge
 

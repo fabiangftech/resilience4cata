@@ -87,6 +87,7 @@
 | `defaults.retry.budgetWindow` | `R4C_DEFAULTS_RETRY_BUDGETWINDOW` | 时长 | `10s` | 1s 到 1h | 重试预算：统计调用和重试的回溯时长。 |
 | `defaults.retry.recordCalls` | `R4C_DEFAULTS_RETRY_RECORDCALLS` | boolean | `false` | `true`、`false` | 按结果（`success_without_retry`、`success_with_retry`、`failure_without_retry`、`failure_with_retry`）统计实例的调用次数：`RetryHandle.callStats()`，由指标模块导出。不读取时钟。 *从 1.4.0 起。* |
 | `defaults.retry.recordLatency` | `R4C_DEFAULTS_RETRY_RECORDLATENCY` | boolean | `false` | `true`、`false` | 像 `recordCalls` 一样统计调用次数，并按结果累计其耗时。每次调用读取两次时钟：开销见[基准测试](../benchmarks.md#call-metrics)。 *从 1.4.0 起。* |
+| `defaults.retry.recordAttempts` | `R4C_DEFAULTS_RETRY_RECORDATTEMPTS` | boolean | `false` | `true`、`false` | 按编号（`1`、`2`、`3`、`4+`）和结果（`success`、`failure`、`rejected`）统计每次尝试，供 `r4c.retry.attempts` 使用。不读取时钟；同时开启 `recordLatency` 时，还会累计每次尝试的耗时。`recordLatency` 不会开启它。同步重试需要 1.4.0 处理器生成的代码：见[设计](../design.md#attempt-metrics)，开销见[基准测试](../benchmarks.md#attempt-metrics)。 *从 1.4.0 起。* |
 
 ## 对冲请求 :id=hedge
 

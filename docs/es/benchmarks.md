@@ -755,6 +755,21 @@ La diferencia, con menos sin: **+1,9 MB de imagen** en las dos; **+11 ms (Spring
 - Como comparación, en las mismas máquinas: el circuit breaker de Resilience4j, que mide cada llamada, 135 ns (1 hilo) y 1613 ns (4 hilos); su retry, que cuenta cada llamada, 22.9 ns.
 - En local, en un Apple M1, el reloj es más caro con contención: `recordLatency` costó unos 340 ns por llamada con 4 hilos (retry y timeout).
 
+## Cuentas de intentos, 1.4.0 (2026-12-16, AWS Graviton3) :id=attempt-metrics
+
+`recordAttempts` ([diseño](design.md#attempt-metrics)), medido con `infra/bench.sh` en 14 máquinas `c7g.xlarge` (JDK 21, 6 forks; el benchmark de calibración varió un 0.3 % entre ellas), `main` (`e496dbc`) contra el cambio (`90c6795`). `CallStatsBenchmark` ejecuta un retry (3 intentos, sin espera) con todas las claves desactivadas, con `recordCalls`, con `recordLatency`, con `recordAttempts` solo, y con `recordAttempts` y `recordLatency`: una llamada cuyo primer intento tiene éxito, en código generado y en un `Pipeline`, y una llamada cuyo primer intento falla (`retryOnce`). ns/op con 1 / 4 hilos, 0 B/op en todos los casos:
+
+| | Desactivado | `recordCalls` | `recordLatency` | `recordAttempts` | `recordAttempts` + `recordLatency` |
+|---|---:|---:|---:|---:|---:|
+| El primer intento tiene éxito | 1.3 / 1.3 | 12.3 / 13.9 | 87.2 / 93.2 | 12.5 / 14.0 | 108.4 / 112.8 |
+| Lo mismo, `Pipeline` | 2.1 / 2.1 | 12.7 / 13.8 | 87.5 / 93.7 | 13.1 / 16.6 | 108.8 / 113.2 |
+| El segundo intento tiene éxito | 7.1 / 7.0 | 20.8 / 28.1 | 94.0 / 103.1 | 40.5 / 47.0 ± 6.1 | 203.0 / 228.5 |
+
+- **Contar intentos cuesta lo mismo que contar llamadas:** una suma repartida por intento, unos 11 ns, sin leer el reloj. Una llamada que reintenta una vez hace dos sumas.
+- **Medir su duración comparte las lecturas del reloj de la llamada** cuando el primer intento tiene éxito (unos 21 ns más que `recordLatency`, por las dos sumas del intento), y añade dos lecturas del reloj por cada intento reintentado, el final de uno y el inicio del siguiente: unos 109 ns más en estas máquinas para una llamada que reintenta una vez.
+- **Desactivado, frente a `main`:** un retry cuyo primer intento tiene éxito 1.3 → 1.3 ns, en un pipeline con un circuit breaker 3.3 → 3.4 ns, generado 2.2 → 2.3 ns, cuatro políticas 59.5 → 59.5 ns, el retry asíncrono 8.8 → 8.5 ns, el stack asíncrono 68.5 → 67.9 ns, con los mismos bytes por llamada (0 en síncrono, 24 B y 128 B en asíncrono). Una llamada que reintenta una vez, que ahora lleva el inicio del intento a lo largo del bucle, 7.0 → 7.3 ns con un hilo y 7.1 → 7.7 ns con cuatro (el estilo subclase 6.0 → 6.2 y 6.4 ns).
+- **Los stacks de seis políticas** (`PipelineBenchmark.*All`, un hilo) midieron 74 ns en `main` en todos los forks, y con el cambio 74 ns en algunos forks y 80 ns en la mayoría. El código compilado de `Pipeline.execute` y `Pipeline.retrying` tiene el mismo tamaño en los dos (3032 y 2904 bytes, Apple M1): está por encima del `InlineSmallCode` de C2, así que el que el bucle del benchmark les haga inline depende de si se compila antes que ellos, y en estas máquinas los forks del cambio perdieron esa carrera casi siempre. Con cuatro hilos, y con las políticas en otro orden, los dos quedan dentro del error.
+
 ## El atajo del retry asíncrono para etapas ya terminadas, 1.4.0 (2026-12-06 Apple M1, 2026-12-07 AWS Graviton3) :id=async-retry-done
 
 El gate de allocations de CI a veces fallaba en `AsyncBenchmark.resilience4cataStack`: 208 B en todos los forks en vez de 152, en pull requests que no tocaban el runtime. Los 56 B eran el estado por llamada del retry asíncrono (`AsyncAttempts`), que se creaba aunque el primer intento ya hubiera terminado bien; solo quedaba fuera del heap cuando el JIT hacía inline del `whenComplete` de la etapa, y algunos forks en los runners x86 de dos núcleos de GitHub no lo hacían. Las demás políticas ya respondían a una etapa terminada con una copia completada ([0.11.0](#flux-and-done-stages)); desde la 1.4.0 el retry también, cuando no tiene classifier, así que nada queda en manos del JIT. Con el escape analysis apagado, el stack mide 160 B en vez de 240.

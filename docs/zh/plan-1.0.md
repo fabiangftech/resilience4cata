@@ -227,7 +227,7 @@
   - [x] R1-TEST-1：文档写明测试所证明的内容：取消一个异步调用会传到被委托的调用（`design.md`），超时所在的层号，以及包住整个重试的超时（`policies/timeout.md`）（#284）。
   - [x] R1-TEST-2：一个测试在断路器位于重试之内和之外时运行同一个失败的操作：在内时记录三次失败，在外时记录一次（#282）。
   - [x] R2-METRICS-1：Micrometer 和 OpenTelemetry 模块中的验收测试：一个操作失败两次，第三次尝试成功，指标显示一次逻辑调用、三次尝试和一次成功（#282）。
-  - [ ] R2-METRICS-2：尝试次数成为单独的指标，作为新指标与现有指标并存，并附上前后的 JMH 数据。
+  - [x] R2-METRICS-2：尝试次数成为单独的指标，作为新指标与现有指标并存，并附上前后的 JMH 数据（#298）。
   - [x] R2-METRICS-3：`contract/metrics.txt` 列出每一种状态转换，以及重试或对冲放弃的每一种原因（#283）。
   - [x] R2-POLICY-1：在同一个方法上同时设置每次尝试的超时和整个操作的上限，基于上面的[截止时间](roadmap.md#deadlines)实现（#294）：`@Timeout(value, total)`。
   - [x] R2-POLICY-2：`Pipeline` 可以接受一个顺序，就像 `@PolicyOrder`，由 `PipelineEquivalenceTest` 检查（#292）。

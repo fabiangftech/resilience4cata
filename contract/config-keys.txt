@@ -69,6 +69,7 @@ defaults.retry.maxAttempts R4C_DEFAULTS_RETRY_MAXATTEMPTS int
 defaults.retry.maxDelay R4C_DEFAULTS_RETRY_MAXDELAY duration
 defaults.retry.maxDuration R4C_DEFAULTS_RETRY_MAXDURATION duration
 defaults.retry.multiplier R4C_DEFAULTS_RETRY_MULTIPLIER double
+defaults.retry.recordAttempts R4C_DEFAULTS_RETRY_RECORDATTEMPTS boolean
 defaults.retry.recordCalls R4C_DEFAULTS_RETRY_RECORDCALLS boolean
 defaults.retry.recordLatency R4C_DEFAULTS_RETRY_RECORDLATENCY boolean
 defaults.retry.retryOn R4C_DEFAULTS_RETRY_RETRYON classes

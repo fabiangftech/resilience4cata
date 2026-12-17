@@ -311,6 +311,79 @@ count everything with any generated code.
 2. The Micrometer and OpenTelemetry exporters, `contract/metrics.txt`, and the documentation: the FAQ, the migration
    page and the metrics guides.
 
+## Attempt metrics (1.4.0) :id=attempt-metrics
+
+Status: **approved** by the owner on 2026-12-16 (R2-METRICS-2 in the [plan](plan-1.0.md)): the retry's attempts
+counted by number and outcome, and timed, per instance, beside the call counts ([above](#call-metrics)). The hedge's
+attempts are left for 1.5.
+
+### What is counted :id=attempt-metrics-outcomes
+
+| Metric (Micrometer, OpenTelemetry) | Type | Tags |
+|---|---|---|
+| `r4c.retry.attempts` | counter (`{attempt}`) | `name`, `attempt` = `1` \| `2` \| `3` \| `4+`, `outcome` = `success` \| `failure` \| `rejected` |
+| `r4c.retry.attempts.duration` | counter, seconds | `name`, `attempt`, `outcome` |
+
+- **One count per attempt that ran**, at its end: a call that succeeds on its third attempt counts attempt `1`
+  `failure`, `2` `failure` and `3` `success`.
+- **`rejected`** is an attempt that ended with a `CallRejectedException`: an inner circuit breaker, bulkhead, rate
+  limiter or adaptive limit refused it, or a [deadline](guides/deadlines.md) had passed. It took no time in the
+  protected method. Every other failure is `failure`, and so are a result the classifier rejected and a classifier
+  that throws.
+- **The `attempt` tag** goes up to `maxAttempts`, and attempts 4 and later share `4+`, so a retry has at most twelve
+  series per metric whatever its `maxAttempts`.
+- **An attempt's duration** is the attempt alone, without the wait before the next one. The call counts' duration
+  ([above](#call-metrics-outcomes)) covers the attempts and the waits.
+- **A disabled retry** counts its one attempt as attempt `1`.
+- **A cancelled asynchronous attempt** is not counted, as cancelled calls are not.
+- **A `Flux` method's attempt** spans its stream up to the first element, when the retry commits to it.
+
+### Turning it on :id=attempt-metrics-switch
+
+- **One key per retry,** `recordAttempts`, `false` by default: `defaults.retry.recordAttempts`,
+  `instances.<name>.retry.recordAttempts`, a named configuration, or `RetryConfig.Builder.recordAttempts(true)`. There
+  is no annotation attribute, as for `recordCalls`.
+- **Alone it counts** and reads no clock. **With `recordLatency`** it also times each attempt; the last attempt shares
+  the call's end-of-call clock read, and each attempt that is retried costs two more: its end, and the start of the
+  next one, after the wait.
+- **The keys are independent:** `recordLatency` turns on the call counts (as `recordCalls` does) but not the attempts,
+  and `recordAttempts` turns on no call counts.
+- **In code:** `RetryHandle.attemptStats()` returns an `AttemptStats` (`attempts()`, `outcomes()`,
+  `count(attempt, outcome)`, `timed()`, `totalNanos(attempt, outcome)`), or `null` when the key is off.
+- **The exporters follow it**, with no switch of their own: an instance with `recordAttempts` exports
+  `r4c.retry.attempts`, with one series per attempt and outcome from the start; the `.duration` series only with
+  `recordLatency` too.
+
+### Why sums, not a histogram :id=attempt-metrics-sums
+
+Polly reports each attempt's duration as a histogram (`resilience.polly.strategy.attempt.duration`, with the attempt
+number and whether it was handled). Here, as for the call counts, a count and a total duration per series: the average
+of an attempt is the rate of the one over the rate of the other, and the counts answer the question the plan asks
+(does a third attempt ever start?) without buckets. A histogram per attempt and outcome would multiply the twelve
+series by its buckets, and recording into it costs more than a striped add on every attempt. Buckets can be added
+later, under a key of their own, without changing these metrics.
+
+### Generated code :id=attempt-metrics-generated
+
+A synchronous retry's loop is in the generated code, so it has to say when each attempt started: the 1.4.0 processor
+keeps an `r4c$attemptStart` beside `r4c$start`, sets it from the value `pause(delay, attempts, start)` now returns,
+and passes it to `onSuccess`, `onFailure`, `onFailedResult` and `onClassifierFailure` (three new overloads; the 1.4
+methods that took no attempt start were changed in place, as no release has them). A start of `0` means "do not
+record": the methods older generated code calls pass it, so a synchronous retry generated before 1.4.0 counts no
+attempts, rather than its failures without its successes. The level of generated code stays 3 (`Abi`): this ships
+in the same release as the call counts. Asynchronous retries, `Mono` and `Flux` methods (which go through
+`executeAsync`) and `Pipeline` have their loops in the core and count attempts with any generated code.
+
+### How it is kept and what it costs :id=attempt-metrics-cost
+
+- **A `LongAdder` per attempt label and outcome** (and a second one for the nanoseconds with `recordLatency`), in an
+  object that exists only with the key on. The call counters and the attempt counters sit behind one field, so a retry
+  with every key off still pays a single `null` check per call.
+- **Off:** nothing more than that check. The asynchronous retry's per-call state keeps its size: only with timed
+  attempts does it use a subclass that holds the attempt's start.
+- **On:** one striped add per attempt, and with `recordLatency` two clock reads per retried attempt. No allocation on
+  a synchronous call ([measured](benchmarks.md#attempt-metrics)).
+
 ## Automatic half-open (1.4.0) :id=auto-half-open
 
 Status: **approved** by the owner on 2026-12-05: a configuration key and a builder setter, with no annotation attribute

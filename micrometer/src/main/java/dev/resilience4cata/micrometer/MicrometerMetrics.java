@@ -4,6 +4,7 @@ import dev.resilience4cata.AdaptiveLimitHandle;
 import dev.resilience4cata.AdaptiveLimitSnapshot;
 import dev.resilience4cata.BulkheadHandle;
 import dev.resilience4cata.BulkheadSnapshot;
+import dev.resilience4cata.AttemptStats;
 import dev.resilience4cata.CallStats;
 import dev.resilience4cata.CircuitBreakerHandle;
 import dev.resilience4cata.CircuitBreakerState;
@@ -65,6 +66,12 @@ import org.jspecify.annotations.Nullable;
  * {@code recordLatency} is on: the durations only with {@code recordLatency}. They read the instance's
  * {@link CallStats} when Micrometer collects them; the calls themselves only add to striped counters. The average
  * duration of an outcome is the rate of its {@code .duration} over the rate of its calls.
+ *
+ * <p><b>Attempts</b> ({@code r4c.retry.attempts}, tagged with the {@code attempt}, {@code 1}, {@code 2}, {@code 3} or
+ * {@code 4+}, and the {@code outcome}, {@code success}, {@code failure} or {@code rejected}; and
+ * {@code r4c.retry.attempts.duration}, in seconds) are function counters registered the same way, for the retries
+ * whose {@code recordAttempts} is on: the durations only with {@code recordLatency} too. They read the retry's
+ * {@link AttemptStats}.
  *
  * <p><b>Lifecycle.</b> Gauges hold the policies weakly (Micrometer's default), so meters never keep a
  * {@link ResilienceRegistry} alive: once the registry is garbage collected its gauges report NaN, until a registry
@@ -190,8 +197,10 @@ public final class MicrometerMetrics implements AutoCloseable {
             for (RetrySnapshot retry : snapshot.retries()) {
                 RetryHandle handle = registry.retry(retry.id());
                 CallStats stats = handle.callStats();
-                if (stats != null && claim("retry " + retry.id())) {
-                    bind("retry " + retry.id(), handle, () -> bindCalls("r4c.retry.calls", "retry", retry.id(), stats));
+                AttemptStats attempts = handle.attemptStats();
+                // One key and one binding for both, so that the weak reference covers the calls and the attempts.
+                if ((stats != null || attempts != null) && claim("retry " + retry.id())) {
+                    bind("retry " + retry.id(), handle, () -> bindRetry(retry.id(), stats, attempts));
                 }
             }
             for (TimeoutSnapshot timeout : snapshot.timeouts()) {
@@ -291,6 +300,38 @@ public final class MicrometerMetrics implements AutoCloseable {
                         .description("Total duration of the calls through the " + policy
                                 + ", by outcome, in seconds; with recordLatency")
                         .baseUnit("seconds").tag("name", instance).tag("outcome", outcome).register(meters));
+            }
+        }
+    }
+
+    /** A retry's call counts, with {@code recordCalls} or {@code recordLatency}, and its attempts, with {@code recordAttempts}. */
+    private void bindRetry(String instance, @Nullable CallStats calls, @Nullable AttemptStats attempts) {
+        if (calls != null) {
+            bindCalls("r4c.retry.calls", "retry", instance, calls);
+        }
+        if (attempts != null) {
+            bindAttempts(instance, attempts);
+        }
+    }
+
+    /**
+     * The attempts of one retry, one counter per attempt label and outcome, and with {@code recordLatency} their
+     * durations. Held weakly, as {@link #bindCalls} holds the call counts.
+     */
+    private void bindAttempts(String instance, AttemptStats stats) {
+        for (String attempt : stats.attempts()) {
+            for (String outcome : stats.outcomes()) {
+                gauges.add(FunctionCounter.builder("r4c.retry.attempts", stats, s -> s.count(attempt, outcome))
+                        .description("Attempts made by the retry, by attempt number and outcome; with recordAttempts")
+                        .tag("name", instance).tag("attempt", attempt).tag("outcome", outcome).register(meters));
+                if (stats.timed()) {
+                    gauges.add(FunctionCounter.builder("r4c.retry.attempts.duration", stats,
+                                    s -> s.totalNanos(attempt, outcome) / 1e9)
+                            .description("Total duration of the attempts made by the retry, by attempt number and"
+                                    + " outcome, in seconds; with recordAttempts and recordLatency")
+                            .baseUnit("seconds").tag("name", instance).tag("attempt", attempt).tag("outcome", outcome)
+                            .register(meters));
+                }
             }
         }
     }

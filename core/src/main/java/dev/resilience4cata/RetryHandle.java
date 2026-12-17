@@ -32,4 +32,16 @@ public interface RetryHandle {
     default @Nullable CallStats callStats() {
         return null;
     }
+
+    /**
+     * The attempts this instance has counted, by attempt number and outcome, when its configuration's
+     * {@code recordAttempts} is on.
+     *
+     * @return the counts (and, with {@code recordLatency}, durations), or {@code null} when {@code recordAttempts} is
+     *     off
+     * @since 1.4.0
+     */
+    default @Nullable AttemptStats attemptStats() {
+        return null;
+    }
 }

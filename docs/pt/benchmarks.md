@@ -755,6 +755,21 @@ A diferença, com menos sem: **+1.9 MB de imagem** nos dois; **+11 ms (Spring Bo
 - Para comparar, nas mesmas máquinas: o circuit breaker do Resilience4j, que mede cada chamada, 135 ns (1 thread) e 1613 ns (4 threads); seu retry, que conta cada chamada, 22.9 ns.
 - Localmente, num Apple M1, o relógio é mais caro com contenção: `recordLatency` custou cerca de 340 ns por chamada com 4 threads (retry e timeout).
 
+## Contagens de tentativas, 1.4.0 (2026-12-16, AWS Graviton3) :id=attempt-metrics
+
+`recordAttempts` ([design](design.md#attempt-metrics)), medido com `infra/bench.sh` em 14 máquinas `c7g.xlarge` (JDK 21, 6 forks; o benchmark de calibração variou 0.3 % entre elas), `main` (`e496dbc`) contra a mudança (`90c6795`). `CallStatsBenchmark` executa um retry (3 tentativas, sem espera) com todas as chaves desativadas, com `recordCalls`, com `recordLatency`, só com `recordAttempts`, e com `recordAttempts` e `recordLatency`: uma chamada cuja primeira tentativa tem sucesso, em código gerado e num `Pipeline`, e uma chamada cuja primeira tentativa falha (`retryOnce`). ns/op com 1 / 4 threads, 0 B/op em todos os casos:
+
+| | Desativado | `recordCalls` | `recordLatency` | `recordAttempts` | `recordAttempts` + `recordLatency` |
+|---|---:|---:|---:|---:|---:|
+| A primeira tentativa tem sucesso | 1.3 / 1.3 | 12.3 / 13.9 | 87.2 / 93.2 | 12.5 / 14.0 | 108.4 / 112.8 |
+| O mesmo, `Pipeline` | 2.1 / 2.1 | 12.7 / 13.8 | 87.5 / 93.7 | 13.1 / 16.6 | 108.8 / 113.2 |
+| A segunda tentativa tem sucesso | 7.1 / 7.0 | 20.8 / 28.1 | 94.0 / 103.1 | 40.5 / 47.0 ± 6.1 | 203.0 / 228.5 |
+
+- **Contar tentativas custa o mesmo que contar chamadas:** uma soma distribuída por tentativa, cerca de 11 ns, sem ler o relógio. Uma chamada que faz um retry faz duas somas.
+- **Medir o tempo delas compartilha as leituras do relógio da chamada** quando a primeira tentativa tem sucesso (cerca de 21 ns a mais que `recordLatency`, pelas duas somas da tentativa), e acrescenta duas leituras do relógio por tentativa repetida, o fim de uma e o início da seguinte: cerca de 109 ns a mais nessas máquinas para uma chamada que faz um retry.
+- **Desativado, contra `main`:** um retry cuja primeira tentativa tem sucesso 1.3 → 1.3 ns, num pipeline com um circuit breaker 3.3 → 3.4 ns, gerado 2.2 → 2.3 ns, quatro políticas 59.5 → 59.5 ns, o retry assíncrono 8.8 → 8.5 ns, a pilha assíncrona 68.5 → 67.9 ns, com os mesmos bytes por chamada (0 no síncrono, 24 B e 128 B no assíncrono). Uma chamada que faz um retry, que agora leva o início da tentativa pelo loop, 7.0 → 7.3 ns com uma thread e 7.1 → 7.7 ns com quatro (o estilo subclasse 6.0 → 6.2 e 6.4 ns).
+- **As pilhas de seis políticas** (`PipelineBenchmark.*All`, uma thread) mediram 74 ns no `main` em todos os forks, e na mudança 74 ns em alguns forks e 80 ns na maioria. O código compilado de `Pipeline.execute` e `Pipeline.retrying` tem o mesmo tamanho nos dois (3032 e 2904 bytes, Apple M1): fica acima do `InlineSmallCode` do C2, então se o loop do benchmark faz inline deles depende de ele ser compilado antes deles, e nessas máquinas os forks da mudança perderam essa corrida na maioria das vezes. Com quatro threads, e com as políticas em outra ordem, os dois ficam dentro do erro.
+
 ## O atalho do retry assíncrono para estágios já concluídos, 1.4.0 (2026-12-06 Apple M1, 2026-12-07 AWS Graviton3) :id=async-retry-done
 
 O gate de alocação do CI às vezes falhava em `AsyncBenchmark.resilience4cataStack`: 208 B em todos os forks em vez de 152, em pull requests que não tocavam o runtime. Os 56 B eram o estado por chamada do retry assíncrono (`AsyncAttempts`), criado mesmo quando a primeira tentativa já tinha terminado com sucesso; ele só ficava fora do heap quando o JIT fazia inline do `whenComplete` do estágio, o que alguns forks nos runners x86 de dois núcleos do GitHub não faziam. As outras políticas já respondiam a um estágio concluído com uma cópia completada ([0.11.0](#flux-and-done-stages)); a partir da 1.4.0 o retry também, quando não tem classifier, então nada fica por conta do JIT. Com o escape analysis desligado, o stack mede 160 B em vez de 240.

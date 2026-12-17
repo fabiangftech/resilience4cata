@@ -158,6 +158,8 @@ class OtlpExportTest {
         Pipeline.builder(registry, MetricsParityTest.CALL_METRICS, String.class).retry().circuitBreaker()
                 .timeout(t -> t.timeout(Duration.ofSeconds(1))).build()
                 .execute(() -> "a"); // the call counts and their durations (withCallMetrics)
+        Pipeline.builder(registry, MetricsParityTest.ATTEMPT_METRICS, String.class).retry().build()
+                .execute(() -> "a"); // the attempt counts and their durations (withCallMetrics)
         Pipeline<String> search = Pipeline.builder(registry, "search", String.class)
                 .circuitBreaker(cb -> cb.windowSize(2).minimumCalls(2).slowCallDuration(Duration.ofSeconds(1))).build();
         search.execute(() -> "a");

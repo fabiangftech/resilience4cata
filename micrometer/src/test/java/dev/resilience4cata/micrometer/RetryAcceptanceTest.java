@@ -14,8 +14,10 @@ import org.junit.jupiter.api.Test;
 
 /**
  * R2-METRICS-1: an operation fails twice and succeeds on its third attempt, and the metrics show one logical call,
- * three attempts and a success. The attempts are read as {@code 1 + r4c.retry.retries}, and again from the breaker
- * inside the retry, which records every attempt: there is no attempt metric of its own yet (R2-METRICS-2).
+ * three attempts and a success. Since R2-METRICS-2 the three attempts are read directly, with {@code recordAttempts},
+ * from {@code r4c.retry.attempts}: attempt 1 and 2 failed, attempt 3 succeeded, with no formula. The other reads
+ * ({@code 1 + r4c.retry.retries}, and the breaker inside the retry, which records every attempt) are kept unchanged,
+ * which shows that the attempt metric changes no other metric.
  */
 class RetryAcceptanceTest {
 
@@ -28,7 +30,7 @@ class RetryAcceptanceTest {
     void twoFailuresThenASuccessAreOneCallThreeAttemptsAndASuccess() throws Exception {
         metrics.bindTo(registry);
         Pipeline<String> pipeline = Pipeline.builder(registry, "quotes", String.class)
-                .retry(r -> r.maxAttempts(3).delay(Duration.ofMillis(100)).recordCalls(true))
+                .retry(r -> r.maxAttempts(3).delay(Duration.ofMillis(100)).recordCalls(true).recordAttempts(true))
                 .circuitBreaker(cb -> cb.recordCalls(true))
                 .build();
         int[] attempts = {0};
@@ -54,6 +56,17 @@ class RetryAcceptanceTest {
         // the breaker inside the retry sees each attempt: two failures, then the success
         assertThat(calls("r4c.circuitbreaker.calls", "failure")).isEqualTo(2);
         assertThat(calls("r4c.circuitbreaker.calls", "success")).isEqualTo(1);
+        // the attempts themselves, by number: read directly
+        assertThat(attempts("1", "failure")).isEqualTo(1);
+        assertThat(attempts("2", "failure")).isEqualTo(1);
+        assertThat(attempts("3", "success")).isEqualTo(1);
+        assertThat(meters.find("r4c.retry.attempts").functionCounters()).as("nothing else").hasSize(9)
+                .filteredOn(c -> c.count() > 0).hasSize(3);
+    }
+
+    private double attempts(String attempt, String outcome) {
+        return meters.get("r4c.retry.attempts").tag("name", "quotes").tag("attempt", attempt).tag("outcome", outcome)
+                .functionCounter().count();
     }
 
     private double calls(String name, String outcome) {

@@ -82,7 +82,7 @@ Con el [módulo de Micrometer](guides/micrometer.md) (`resilience4cata-micromete
 
 ### ¿Cuenta las llamadas exitosas o mide la latencia? :id=success-metrics
 
-Solo para las instancias que elijas. Desactivado por defecto, las llamadas exitosas no publican ningún evento ni actualizan ningún contador, ya que un contador en cada llamada sería una escritura en memoria compartida en la ruta crítica. Pon `recordCalls = true` en un circuit breaker, retry o timeout para contar sus llamadas por resultado, o `recordLatency = true` para además sumar su duración, lo que lee el reloj dos veces por llamada ([coste](benchmarks.md#call-metrics)). Los módulos de Micrometer y OpenTelemetry las exportan como `r4c.<policy>.calls` y `r4c.<policy>.calls.duration` ([Micrometer](guides/micrometer.md#call-metrics)).
+Solo para las instancias que elijas. Desactivado por defecto, las llamadas exitosas no publican ningún evento ni actualizan ningún contador, ya que un contador en cada llamada sería una escritura en memoria compartida en la ruta crítica. Pon `recordCalls = true` en un circuit breaker, retry o timeout para contar sus llamadas por resultado, o `recordLatency = true` para además sumar su duración, lo que lee el reloj dos veces por llamada ([coste](benchmarks.md#call-metrics)). Los módulos de Micrometer y OpenTelemetry las exportan como `r4c.<policy>.calls` y `r4c.<policy>.calls.duration` ([Micrometer](guides/micrometer.md#call-metrics)). Los intentos de un retry, por número y resultado, tienen una clave propia, `recordAttempts`, exportada como `r4c.retry.attempts` ([intentos](guides/micrometer.md#attempt-metrics)).
 
 ### ¿Cómo pruebo código que espera segundos entre retries? :id=testing
 

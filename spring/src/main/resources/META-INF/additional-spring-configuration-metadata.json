@@ -99,6 +99,11 @@
     "defaultValue" : false,
     "description" : "Default recordLatency of every retry (true or false)."
   }, {
+    "name" : "resilience4cata.defaults.retry.record-attempts",
+    "type" : "java.lang.Boolean",
+    "defaultValue" : false,
+    "description" : "Default recordAttempts of every retry (true or false)."
+  }, {
     "name" : "resilience4cata.defaults.hedge.enabled",
     "type" : "java.lang.Boolean",
     "defaultValue" : true,

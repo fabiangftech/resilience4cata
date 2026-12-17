@@ -227,7 +227,7 @@ Aditivo, então não bloqueia o congelamento. Aproximadamente em ordem de valor.
   - [x] R1-TEST-1: a documentação diz o que os testes provam: cancelar uma chamada async chega ao delegado (`design.md`), o número da camada do timeout e o timeout em volta de todo o retry (`policies/timeout.md`) (#284).
   - [x] R1-TEST-2: um teste roda a mesma operação com falha com o breaker dentro e fora do retry: três falhas registradas dentro, uma fora (#282).
   - [x] R2-METRICS-1: o teste de aceitação nos módulos de Micrometer e OpenTelemetry: uma operação falha duas vezes e tem sucesso na terceira tentativa, e as métricas mostram uma chamada lógica, três tentativas e um sucesso (#282).
-  - [ ] R2-METRICS-2: as tentativas como métrica própria, adicionada ao lado das métricas existentes, com números de JMH antes e depois.
+  - [x] R2-METRICS-2: as tentativas como métrica própria, adicionada ao lado das métricas existentes, com números de JMH antes e depois (#298).
   - [x] R2-METRICS-3: `contract/metrics.txt` lista cada transição e cada motivo pelo qual um retry ou um hedge desiste (#283).
   - [x] R2-POLICY-1: um timeout por tentativa e um limite para a operação inteira no mesmo método, construído com os [deadlines](roadmap.md#deadlines) acima (#294): `@Timeout(value, total)`.
   - [x] R2-POLICY-2: `Pipeline` aceita uma ordem, como `@PolicyOrder`, verificado por `PipelineEquivalenceTest` (#292).

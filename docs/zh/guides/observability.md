@@ -176,6 +176,8 @@ for (RateLimiterSnapshot r : snapshot.rateLimiters()) {
 | `r4c.adaptivelimit.limit`、`r4c.adaptivelimit.concurrent.calls` | 仪表 | `name` | `AdaptiveLimitHandle` |
 | `r4c.circuitbreaker.calls`、`r4c.retry.calls`、`r4c.timeout.calls` | 计数器 | `name`、`outcome` | `callStats()`，仅在开启 `recordCalls` 或 `recordLatency` 时（[Micrometer](micrometer.md#call-metrics)） |
 | `r4c.circuitbreaker.calls.duration`、`r4c.retry.calls.duration`、`r4c.timeout.calls.duration` | 计数器（秒） | `name`、`outcome` | `callStats()`，仅在开启 `recordLatency` 时 |
+| `r4c.retry.attempts` | 计数器 | `name`、`attempt`、`outcome` | `RetryHandle.attemptStats()`，仅在开启 `recordAttempts` 时（[Micrometer](micrometer.md#attempt-metrics)） |
+| `r4c.retry.attempts.duration` | 计数器（秒） | `name`、`attempt`、`outcome` | `RetryHandle.attemptStats()`，仅在开启 `recordAttempts` 和 `recordLatency` 时 |
 
 ### 其他指标库 :id=diy
 

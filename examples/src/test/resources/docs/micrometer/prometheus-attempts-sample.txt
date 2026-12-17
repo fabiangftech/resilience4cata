@@ -1,0 +1,15 @@
+# The data lines of a real scrape (PrometheusMeterRegistry), compared by MicrometerGuideTest.
+# tag::micrometer-prometheus-attempts[]
+r4c_retry_attempts_total{attempt="1",name="attempted",outcome="failure"} 1.0
+r4c_retry_attempts_total{attempt="1",name="attempted",outcome="rejected"} 0.0
+r4c_retry_attempts_total{attempt="1",name="attempted",outcome="success"} 0.0
+r4c_retry_attempts_total{attempt="2",name="attempted",outcome="failure"} 0.0
+r4c_retry_attempts_total{attempt="2",name="attempted",outcome="rejected"} 0.0
+r4c_retry_attempts_total{attempt="2",name="attempted",outcome="success"} 1.0
+r4c_retry_attempts_duration_seconds_total{attempt="1",name="attempted",outcome="failure"} 0.1
+r4c_retry_attempts_duration_seconds_total{attempt="1",name="attempted",outcome="rejected"} 0.0
+r4c_retry_attempts_duration_seconds_total{attempt="1",name="attempted",outcome="success"} 0.0
+r4c_retry_attempts_duration_seconds_total{attempt="2",name="attempted",outcome="failure"} 0.0
+r4c_retry_attempts_duration_seconds_total{attempt="2",name="attempted",outcome="rejected"} 0.0
+r4c_retry_attempts_duration_seconds_total{attempt="2",name="attempted",outcome="success"} 0.05
+# end::micrometer-prometheus-attempts[]

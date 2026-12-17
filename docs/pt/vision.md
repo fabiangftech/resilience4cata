@@ -159,7 +159,7 @@ coluna *Sai* do 2.0 e a introdução da 2.x dizem quando.
 | R1-TEST-1 | A documentação diz o que os testes provam: cancelar uma chamada async chega ao delegado (`design.md`), o número da camada do timeout e o timeout em volta de todo o retry (`policies/timeout.md`) | As páginas batem com os testes, em todos os idiomas |
 | R1-TEST-2 | Um teste roda a mesma operação com falha com o breaker dentro e fora do retry | Registra três falhas dentro, uma fora |
 | R2-METRICS-1 | O teste de aceitação nos dois módulos de métricas: uma operação falha duas vezes e tem sucesso na terceira tentativa | Uma chamada lógica, três tentativas e um sucesso podem ser lidos nas métricas |
-| R2-METRICS-2 | As tentativas são uma métrica própria, adicionada ao lado das métricas existentes: a duração de cada tentativa com seu número, separada da chamada lógica, como o Polly as informa (o OpenTelemetry não tem convenção para isso além de `http.request.resend_count` no HTTP). O código gerado antes de esta tarefa sair não informa tentativas | O teste de aceitação lê três tentativas sem fórmula; nenhuma métrica muda |
+| R2-METRICS-2 | As tentativas são uma métrica própria, adicionada ao lado das métricas existentes: a duração de cada tentativa com seu número, separada da chamada lógica, como o Polly as informa (o OpenTelemetry não tem convenção para isso além de `http.request.resend_count` no HTTP). Retries síncronos gerados antes desta tarefa não informam tentativas. Assíncronos, Mono/Flux e Pipeline informam | O teste de aceitação lê três tentativas sem fórmula; nenhuma métrica muda |
 | R2-METRICS-3 | O contrato de métricas lista cada transição e cada motivo pelo qual um retry ou um hedge desiste | `contract/metrics.txt` os tem |
 | R2-POLICY-1 | Um timeout por tentativa e um limite para a operação inteira no mesmo método, pelos [deadlines](roadmap.md#deadlines) planejados para a 1.4.0; uma tentativa que não consegue terminar antes do deadline não começa. `@Retry(maxDuration = …)` limita a operação hoje, mas decide antes de cada espera e nunca interrompe uma tentativa que já começou; seu pull request diz como os dois se relacionam | Testes com um `ManualClock`, e o pior caso do orçamento de tempo o conhece |
 | R2-POLICY-2 | `Pipeline` aceita uma ordem, como `@PolicyOrder` | `Pipeline` e o código gerado se comportam igual em qualquer ordem |
@@ -190,8 +190,8 @@ O que o 2.0 mantém, por decisão:
 
 - O código gerado por um processador 1.x roda num runtime 2.x. Isso mantém, durante toda a linha 2.x, os membros de
   `dev.resilience4cata.generated` e os builders de configuração que o código gerado chama. Classes geradas antes da
-  1.4.0 não informam contagens de chamadas, as geradas antes do R2-METRICS-2 não informam contagens de tentativas, e
-  uma biblioteca sem plano fica fora da análise da 2.x.
+  1.4.0 não informam contagens de chamadas, retries síncronos gerados antes do R2-METRICS-2 não informam tentativas (os
+  assíncronos, Mono/Flux e Pipeline informam), e uma biblioteca sem plano fica fora da análise da 2.x.
 - Os nomes e tags das métricas. Métricas novas, como a de tentativas, são adicionadas na 1.x; o 2.0 não remove
   nenhuma, então dashboards e alertas continuam funcionando.
 - Todo o resto que a [compatibilidade](reference/compatibility.md) lista: as anotações, as chaves de configuração, a
