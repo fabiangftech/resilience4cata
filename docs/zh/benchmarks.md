@@ -755,6 +755,21 @@ resilience4cata 给原生镜像增加了什么：`./gradlew :native:footprint:fo
 - 作为对比，在同样的机器上：Resilience4j 的 circuit breaker（对每次调用计时）为 135 ns（1 线程）和 1613 ns（4 线程）；其 retry（对每次调用计数）为 22.9 ns。
 - 在本地 Apple M1 上，竞争时时钟更昂贵：4 线程时 `recordLatency` 每次调用约 340 ns（retry 和 timeout）。
 
+## 尝试计数，1.4.0（2026-12-16，AWS Graviton3） :id=attempt-metrics
+
+`recordAttempts`（[设计](design.md#attempt-metrics)），用 `infra/bench.sh` 在 14 台 `c7g.xlarge` 机器上测量（JDK 21，6 个 fork；校准基准在机器间的差异为 0.3%），对比 `main`（`e496dbc`）与本次修改（`90c6795`）。`CallStatsBenchmark` 运行一个 retry（3 次尝试，无等待），分为所有键都关闭、开启 `recordCalls`、开启 `recordLatency`、只开启 `recordAttempts`、同时开启 `recordAttempts` 和 `recordLatency` 五种情况：一个第一次尝试即成功的调用（分别在生成代码和 `Pipeline` 中），以及一个第一次尝试失败的调用（`retryOnce`）。ns/op，1 / 4 线程，所有情况均为 0 B/op：
+
+| | 关闭 | `recordCalls` | `recordLatency` | `recordAttempts` | `recordAttempts` + `recordLatency` |
+|---|---:|---:|---:|---:|---:|
+| 第一次尝试成功 | 1.3 / 1.3 | 12.3 / 13.9 | 87.2 / 93.2 | 12.5 / 14.0 | 108.4 / 112.8 |
+| 同上，`Pipeline` | 2.1 / 2.1 | 12.7 / 13.8 | 87.5 / 93.7 | 13.1 / 16.6 | 108.8 / 113.2 |
+| 第二次尝试成功 | 7.1 / 7.0 | 20.8 / 28.1 | 94.0 / 103.1 | 40.5 / 47.0 ± 6.1 | 203.0 / 228.5 |
+
+- **计数尝试的开销与计数调用相同**：每次尝试一次分段累加，约 11 ns，不读时钟。重试一次的调用做两次累加。
+- **第一次尝试即成功时，对尝试计时与调用共用时钟读取**（比 `recordLatency` 多约 21 ns，用于该尝试的两次累加）；每次被重试的尝试则增加两次时钟读取，即前一次尝试的结束和下一次尝试的开始：在这些机器上，重试一次的调用多约 109 ns。
+- **关闭时，与 `main` 相比**：第一次尝试即成功的 retry 1.3 → 1.3 ns，在带 circuit breaker 的 pipeline 中 3.3 → 3.4 ns，生成代码 2.2 → 2.3 ns，四个策略 59.5 → 59.5 ns，异步 retry 8.8 → 8.5 ns，异步 stack 68.5 → 67.9 ns，每次调用的字节数相同（同步为 0，异步为 24 B 和 128 B）。重试一次的调用现在要在循环中携带尝试的开始时间，1 线程 7.0 → 7.3 ns，4 线程 7.1 → 7.7 ns（子类风格 6.0 → 6.2 和 6.4 ns）。
+- **六个策略的 stack**（`PipelineBenchmark.*All`，1 线程）在 `main` 上每个 fork 都测得 74 ns，在本次修改上部分 fork 为 74 ns，多数为 80 ns。`Pipeline.execute` 和 `Pipeline.retrying` 编译后的代码在两个版本中大小相同（3032 和 2904 字节，Apple M1）：超过了 C2 的 `InlineSmallCode`，因此基准测试的循环能否内联它们，取决于该循环是否先于它们被编译，而在这些机器上本次修改的 fork 大多输掉了这场竞争。4 线程时，以及策略换成另一种顺序时，两者的差异都在误差范围内。
+
 ## 异步重试对已完成阶段的捷径，1.4.0（2026-12-06 Apple M1，2026-12-07 AWS Graviton3） :id=async-retry-done
 
 CI 的内存分配门禁有时会在 `AsyncBenchmark.resilience4cataStack` 上失败：在没有改动运行时的 pull request 中，所有 fork 都测得 208 B 而不是 152 B。多出的 56 B 是异步重试的每次调用状态（`AsyncAttempts`），即使第一次尝试已经成功也会创建；只有当 JIT 内联了该阶段的 `whenComplete` 时它才不会分配到堆上，而 GitHub 双核 x86 runner 上的部分 fork 没有内联。其他策略早已对已完成的阶段返回一个已完成的副本（[0.11.0](#flux-and-done-stages)）；从 1.4.0 起，没有 classifier 的重试也这样做，因此不再依赖 JIT。关闭逃逸分析时，stack 测得 160 B，而不是 240 B。
