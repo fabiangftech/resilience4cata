@@ -226,6 +226,47 @@ breaker 和 timeout 通过生成的代码已经调用的方法看到每次调用
 1. 本设计；两个配置键、core 中的计数、处理器的 `onSuccess`、测试和 JMH 数据。
 2. Micrometer 和 OpenTelemetry 导出器、`contract/metrics.txt` 以及文档：FAQ、迁移页面和指标指南。
 
+## 尝试指标（1.4.0） :id=attempt-metrics
+
+状态：维护者于 2026-12-16 **批准**（[计划](plan-1.0.md)中的 R2-METRICS-2）：按实例统计重试的尝试次数，按序号和结果计数并计时，与调用计数并存（[见上文](#call-metrics)）。hedge 的尝试留到 1.5。
+
+### 计数内容 :id=attempt-metrics-outcomes
+
+| 指标（Micrometer、OpenTelemetry） | 类型 | 标签 |
+|---|---|---|
+| `r4c.retry.attempts` | counter（`{attempt}`） | `name`、`attempt` = `1` \| `2` \| `3` \| `4+`、`outcome` = `success` \| `failure` \| `rejected` |
+| `r4c.retry.attempts.duration` | counter，秒 | `name`、`attempt`、`outcome` |
+
+- **每次实际执行的尝试计数一次**，在其结束时：第三次尝试成功的调用计为尝试 `1` `failure`、`2` `failure` 和 `3` `success`。
+- **`rejected`** 是以 `CallRejectedException` 结束的尝试：内层的 circuit breaker、bulkhead、rate limiter 或 adaptive limit 拒绝了它，或者[截止时间](guides/deadlines.md)已过。它没有在受保护的方法中花费时间。其他所有失败都是 `failure`，被 classifier 拒绝的结果和抛出异常的 classifier 也一样。
+- **`attempt` 标签**最多到 `maxAttempts`，第 4 次及以后的尝试共用 `4+`，因此无论 `maxAttempts` 是多少，一个重试每个指标最多有十二个序列。
+- **尝试的耗时**只包括该尝试本身，不含下一次尝试之前的等待。调用计数的耗时（[见上文](#call-metrics-outcomes)）涵盖所有尝试和等待。
+- **禁用的重试**将其唯一一次尝试计为尝试 `1`。
+- **被取消的异步尝试**不计数，与被取消的调用一样。
+- **`Flux` 方法的尝试**覆盖其流直到第一个元素，即重试确定采用它的时刻。
+
+### 如何开启 :id=attempt-metrics-switch
+
+- **每个重试一个键**，`recordAttempts`，默认 `false`：`defaults.retry.recordAttempts`、`instances.<name>.retry.recordAttempts`、命名配置，或 `RetryConfig.Builder.recordAttempts(true)`。与 `recordCalls` 一样，没有注解属性。
+- **单独开启时只计数**，不读取时钟。**同时开启 `recordLatency`** 时还会为每次尝试计时；最后一次尝试与调用共用调用结束时的那次时钟读取，每次被重试的尝试多花两次读取：它的结束，以及等待之后下一次尝试的开始。
+- **这些键相互独立：**`recordLatency` 会开启调用计数（与 `recordCalls` 一样），但不会开启尝试计数；`recordAttempts` 不会开启任何调用计数。
+- **在代码中：**`RetryHandle.attemptStats()` 返回一个 `AttemptStats`（`attempts()`、`outcomes()`、`count(attempt, outcome)`、`timed()`、`totalNanos(attempt, outcome)`），该键关闭时返回 `null`。
+- **导出器跟随它**，没有单独的开关：开启了 `recordAttempts` 的实例导出 `r4c.retry.attempts`，从一开始就为每个尝试和结果各提供一个序列；`.duration` 序列仅在同时开启 `recordLatency` 时导出。
+
+### 为什么是总和而不是直方图 :id=attempt-metrics-sums
+
+Polly 将每次尝试的耗时报告为直方图（`resilience.polly.strategy.attempt.duration`，附带尝试序号以及是否被处理）。这里与调用计数一样，每个序列一个计数和一个总耗时：一次尝试的平均耗时是后者的速率除以前者的速率，而计数无需分桶就能回答计划提出的问题（第三次尝试是否曾经开始过？）。按尝试和结果划分的直方图会把十二个序列乘以分桶数，而且每次尝试写入直方图的开销高于一次分段累加。分桶以后可以在单独的键下添加，而无需改动这些指标。
+
+### 生成的代码 :id=attempt-metrics-generated
+
+同步重试的循环位于生成的代码中，因此必须由它说明每次尝试何时开始：1.4.0 处理器在 `r4c$start` 旁保留一个 `r4c$attemptStart`，用 `pause(delay, attempts, start)` 现在返回的值设置它，并将其传给 `onSuccess`、`onFailure`、`onFailedResult` 和 `onClassifierFailure`（三个新的重载；1.4 中不接受尝试开始时间的方法被就地修改，因为还没有任何发布版本包含它们）。开始时间为 `0` 表示“不记录”：旧版生成代码调用的方法传入的就是它，因此 1.4.0 之前生成的同步重试不计任何尝试，而不是只计失败、不计成功。生成代码的级别仍为 3（`Abi`）：它与调用计数在同一版本中发布。异步重试、`Mono` 和 `Flux` 方法（经由 `executeAsync`）以及 `Pipeline` 的循环位于 core 中，无论生成代码的版本如何都会统计尝试。
+
+### 如何保存及其开销 :id=attempt-metrics-cost
+
+- **每个尝试标签和结果一个 `LongAdder`**（开启 `recordLatency` 时再加一个用于纳秒），放在仅当该键开启时才存在的对象中。调用计数器和尝试计数器位于同一个字段之后，因此所有键都关闭的重试每次调用仍只需一次 `null` 检查。
+- **关闭时：**除了这次检查之外没有其他开销。异步重试的每次调用状态大小不变：只有在为尝试计时时才使用保存尝试开始时间的子类。
+- **开启时：**每次尝试一次分段累加，开启 `recordLatency` 时每次被重试的尝试多读取两次时钟。同步调用无分配（[已测量](benchmarks.md#attempt-metrics)）。
+
 ## 自动半开（1.4.0） :id=auto-half-open
 
 状态：所有者于 2026-12-05 **批准**：一个配置键和一个 builder 方法，暂不提供注解属性：以后可以在不破坏任何东西的情况下添加，而已发布的属性在 1.x 内无法移除（[路线图](roadmap.md#auto-half-open)）。完成于 #213。

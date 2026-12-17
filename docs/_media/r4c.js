@@ -673,11 +673,11 @@
           return ['try {', '    return ' + next + ';', '} catch (' + t.T + ' r4c$e) {'].concat(ind(fallbackCatch(t), 4), ['}']);
         case 'retry':
           return ['final ' + P + 'RetryPolicy r4c$retry = this.retry0;', 'final long r4c$start = r4c$retry.start();',
-            'int r4c$attempts = 0;', 'while (true) {', '    try {', '        final ' + R + ' r4c$value = ' + next + ';',
-            '        if (r4c$start != 0L) {', '            r4c$retry.onSuccess(r4c$attempts, r4c$start);', '        }',
+            'long r4c$attemptStart = r4c$start;', 'int r4c$attempts = 0;', 'while (true) {', '    try {', '        final ' + R + ' r4c$value = ' + next + ';',
+            '        if (r4c$start != 0L) {', '            r4c$retry.onSuccess(r4c$attempts, r4c$start, r4c$attemptStart);', '        }',
             '        return r4c$value;', '    } catch (' + t.T + ' r4c$e) {',
-            '        final long r4c$delay = r4c$retry.onFailure(++r4c$attempts, r4c$e, r4c$start);',
-            '        if (r4c$delay < 0 || !r4c$retry.pause(r4c$delay, r4c$attempts, r4c$start)) {']
+            '        final long r4c$delay = r4c$retry.onFailure(++r4c$attempts, r4c$e, r4c$start, r4c$attemptStart);',
+            '        if (r4c$delay < 0 || (r4c$attemptStart = r4c$retry.pause(r4c$delay, r4c$attempts, r4c$start)) == 0L) {']
             .concat(ind(withFallback ? fallbackCatch(t) : ['throw r4c$e;'], 12), ['        }', '    }', '}']);
         case 'cb':
           return ['final ' + P + 'CircuitBreakerPolicy r4c$cb = this.circuitBreaker0;', 'final long r4c$token = r4c$cb.acquire();',

@@ -71,17 +71,18 @@ client.charge(order);</pre>
     <span class="k">public</span> <span class="t">Receipt</span> charge(<span class="t">Order</span> p0) {
         <span class="k">final</span> <span class="t">RetryPolicy</span> r4c$retry = <span class="k">this</span>.retry0;
         <span class="k">final</span> <span class="k">long</span> r4c$start = r4c$retry.start();
+        <span class="k">long</span> r4c$attemptStart = r4c$start;
         <span class="k">int</span> r4c$attempts = <span class="n">0</span>;
         <span class="k">while</span> (<span class="k">true</span>) {
             <span class="k">try</span> {
                 <span class="k">final</span> <span class="t">Receipt</span> r4c$value = <span class="k">this</span>.r4c$circuitBreaker0(p0);
                 <span class="k">if</span> (r4c$start != <span class="n">0L</span>) {
-                    r4c$retry.onSuccess(r4c$attempts, r4c$start);
+                    r4c$retry.onSuccess(r4c$attempts, r4c$start, r4c$attemptStart);
                 }
                 <span class="k">return</span> r4c$value;
             } <span class="k">catch</span> (<span class="t">Throwable</span> r4c$e) {
-                <span class="k">final</span> <span class="k">long</span> r4c$delay = r4c$retry.onFailure(++r4c$attempts, r4c$e, r4c$start);
-                <span class="k">if</span> (r4c$delay &lt; <span class="n">0</span> || !r4c$retry.pause(r4c$delay, r4c$attempts, r4c$start)) {
+                <span class="k">final</span> <span class="k">long</span> r4c$delay = r4c$retry.onFailure(++r4c$attempts, r4c$e, r4c$start, r4c$attemptStart);
+                <span class="k">if</span> (r4c$delay &lt; <span class="n">0</span> || (r4c$attemptStart = r4c$retry.pause(r4c$delay, r4c$attempts, r4c$start)) == <span class="n">0L</span>) {
                     <span class="k">throw</span> r4c$e;
                 }
             }

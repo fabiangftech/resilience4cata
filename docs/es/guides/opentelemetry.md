@@ -98,6 +98,8 @@ Cada métrica tiene un atributo `name`: el id de la instancia de la política (e
 | `r4c.retry.calls.duration` | `ObservableDoubleCounter` | `s` | `name`, `outcome` | `callStats()`, con `recordLatency` |
 | `r4c.timeout.calls` | `ObservableLongCounter` | `{call}` | `name`, `outcome` (`success`, `failure`, `timeout`) | `callStats()`, con `recordCalls` o `recordLatency` |
 | `r4c.timeout.calls.duration` | `ObservableDoubleCounter` | `s` | `name`, `outcome` | `callStats()`, con `recordLatency` |
+| `r4c.retry.attempts` | `ObservableLongCounter` | `{attempt}` | `name`, `attempt` (`1`, `2`, `3`, `4+`), `outcome` (`success`, `failure`, `rejected`) | `attemptStats()`, con `recordAttempts` |
+| `r4c.retry.attempts.duration` | `ObservableDoubleCounter` | `s` | `name`, `attempt`, `outcome` | `attemptStats()`, con `recordAttempts` y `recordLatency` |
 
 - **Las tasas son porcentajes** (de 0 a 100) con unidad `%`, como en el snapshot y en el módulo de Micrometer, no proporciones (de 0 a 1) con unidad `1`.
 - **Una tasa no tiene punto hasta que significa algo.** El snapshot reporta `-1` hasta que la ventana del breaker contiene `minimumCalls` llamadas (`halfOpenCalls` mientras está semiabierto), mientras el breaker está abierto, forzado abierto o deshabilitado (no hay ventana) y, para `slow.call.rate`, cuando la detección de llamadas lentas está desactivada. Los puntos de OpenTelemetry no pueden ser NaN, así que el módulo no registra ningún punto para esa instancia en esa recolección: la serie tiene un hueco.
@@ -105,6 +107,7 @@ Cada métrica tiene un atributo `name`: el id de la instancia de la política (e
 - `reason` sigue a `RetryEvent.Reason`: un motivo agregado en una versión posterior aparece como un nuevo valor del atributo sin ningún cambio en el módulo.
 - El instrumentation scope es `dev.resilience4cata`, con la versión del módulo como versión del scope.
 - **Las cuentas de llamadas** existen solo para las instancias con `recordCalls` o `recordLatency` activado ([Micrometer](micrometer.md#call-metrics) explica las dos). La duración es un segundo contador en segundos, no un histograma: la media es la tasa de `.duration` sobre la tasa de las llamadas.
+- **Las cuentas de intentos** existen solo para los retries con `recordAttempts` activado, desde 1.4.0 ([Micrometer](micrometer.md#attempt-metrics)). Polly informa los intentos como un histograma; estas son sumas, como las cuentas de llamadas ([por qué](../design.md#attempt-metrics-sums)).
 
 No agregues la clase ni el mensaje de la excepción como atributo: en la práctica no están acotados. Las instancias de retry y timeout no tienen gauges: su estado es su configuración.
 
@@ -115,6 +118,7 @@ No agregues la clase ni el mensaje de la excepción como atributo: en la prácti
 - **Los gauges no cuestan nada entre recolecciones.** Un solo batch callback construye un `registry.snapshot()` por recolección, que recorre las ventanas de los breakers, al intervalo del reader.
 - **El listener nunca lanza excepciones**: un fallo dentro de OpenTelemetry se registra en `DEBUG` mediante `System.Logger` y la llamada continúa.
 - **Con `recordCalls` o `recordLatency`,** cada llamada suma en contadores repartidos dentro de la política, y `recordLatency` lee el reloj dos veces ([medido](../benchmarks.md#call-metrics)); el batch callback lee los contadores en cada recolección.
+- **Con `recordAttempts`,** cada intento suma en un contador repartido, y con `recordLatency` también un intento reintentado lee el reloj dos veces más ([medido](../benchmarks.md#attempt-metrics)).
 
 Aún no medido: el tiempo que tarda un evento con la agregación del SDK.
 

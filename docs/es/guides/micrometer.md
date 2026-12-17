@@ -92,6 +92,8 @@ Los nombres y tags son los de [Observabilidad](observability.md#metric-names); l
 | `r4c.retry.calls.duration` | function counter, segundos | `name`, `outcome` | `r4c_retry_calls_duration_seconds_total` |
 | `r4c.timeout.calls` | function counter | `name`, `outcome` = `success` \| `failure` \| `timeout` | `r4c_timeout_calls_total` |
 | `r4c.timeout.calls.duration` | function counter, segundos | `name`, `outcome` | `r4c_timeout_calls_duration_seconds_total` |
+| `r4c.retry.attempts` | function counter | `name`, `attempt` = `1` \| `2` \| `3` \| `4+`, `outcome` = `success` \| `failure` \| `rejected` | `r4c_retry_attempts_total` |
+| `r4c.retry.attempts.duration` | function counter, segundos | `name`, `attempt`, `outcome` | `r4c_retry_attempts_duration_seconds_total` |
 
 Los valores de los tags van en minúsculas: estados `closed`, `open`, `half_open`, `forced_open`, `disabled`; motivos del retry `max_attempts`, `max_duration`, `not_retryable`, `interrupted`, `classifier_failed`, `budget_exhausted`; motivos del hedge `delay`, `failure` (`hedged`) y `budget_exhausted`, `rejected`, `aborted` (`skipped`) (un motivo agregado en una versión posterior aparece solo).
 
@@ -101,6 +103,7 @@ Cuándo aparece cada meter:
 - **Los gauges** se registran al conectar la instancia: las cinco series `state` del circuit breaker (una vale 1, las demás 0), sus dos tasas, los tres gauges del bulkhead, el del rate limiter y los dos del adaptive limit. Los retries, hedges, timeouts y fallbacks no tienen gauges.
 - **Las tasas son NaN** hasta que la ventana del breaker contiene `minimumCalls` llamadas, mientras el breaker está abierto, forzado abierto o desactivado (entonces no hay ventana) y, para la tasa de llamadas lentas, cuando la detección de llamadas lentas está apagada (sin `slowCallDuration`). Prometheus guarda NaN como un valor; los gráficos muestran un hueco.
 - **Las cuentas de llamadas** se registran al conectar la instancia, solo para las instancias con `recordCalls` o `recordLatency` activado, con una serie por resultado desde el principio; las series `.duration`, solo con `recordLatency`. Las demás instancias no tienen ninguna ([más abajo](#call-metrics)).
+- **Las cuentas de intentos**, igual, solo para los retries con `recordAttempts` activado, con una serie por etiqueta de intento y resultado desde el principio; las series `.duration`, solo con `recordLatency` también ([más abajo](#attempt-metrics)).
 
 ## Lo que muestra Prometheus :id=prometheus
 
@@ -162,6 +165,40 @@ r4c_retry_calls_duration_seconds_total{name="accounts",outcome="success_without_
 - **Los puntos de llamada que comparten el id de un timeout** (pipelines construidos con un mismo id) se cuentan juntos, y deciden las claves del primero.
 - **Un retry síncrono cuenta sus éxitos** solo en código generado por el procesador 1.4.0 o posterior: recompila con él ([diseño](../design.md#call-metrics-generated)).
 
+## Intentos :id=attempt-metrics
+
+*Desde 1.4.0.*
+
+Las cuentas de llamadas de un retry dicen si la llamada necesitó un reintento; sus intentos dicen hasta dónde llegó: si alguna vez empieza un tercer intento, y cuánto tarda cada uno aparte de las esperas. Pon `recordAttempts = true` en un retry, en la configuración o en su builder, para contar sus intentos por número y resultado; con `recordLatency` también activado, suma además su duración. Sola, no lee ningún reloj.
+
+```properties
+instances.search.retry.recordAttempts=true
+instances.search.retry.recordLatency=true
+```
+
+El tag `attempt` es el número del intento, hasta `maxAttempts`, con los intentos 4 y siguientes juntos en `4+`. El `outcome` es `success`, `failure`, o `rejected` cuando una política interior (un circuit breaker, bulkhead, rate limiter o adaptive limit) rechazó el intento o ya había pasado un [deadline](deadlines.md). Con las dos claves activadas en un retry llamado `attempted` (`maxAttempts = 2`), tras una llamada cuyo primer intento falló en 100 ms y cuyo segundo, un segundo después, tuvo éxito en 50 ms, un scrape contiene (un scrape real en las pruebas del proyecto):
+
+<!-- snippet: micrometer-prometheus-attempts -->
+```text
+r4c_retry_attempts_total{attempt="1",name="attempted",outcome="failure"} 1.0
+r4c_retry_attempts_total{attempt="1",name="attempted",outcome="rejected"} 0.0
+r4c_retry_attempts_total{attempt="1",name="attempted",outcome="success"} 0.0
+r4c_retry_attempts_total{attempt="2",name="attempted",outcome="failure"} 0.0
+r4c_retry_attempts_total{attempt="2",name="attempted",outcome="rejected"} 0.0
+r4c_retry_attempts_total{attempt="2",name="attempted",outcome="success"} 1.0
+r4c_retry_attempts_duration_seconds_total{attempt="1",name="attempted",outcome="failure"} 0.1
+r4c_retry_attempts_duration_seconds_total{attempt="1",name="attempted",outcome="rejected"} 0.0
+r4c_retry_attempts_duration_seconds_total{attempt="1",name="attempted",outcome="success"} 0.0
+r4c_retry_attempts_duration_seconds_total{attempt="2",name="attempted",outcome="failure"} 0.0
+r4c_retry_attempts_duration_seconds_total{attempt="2",name="attempted",outcome="rejected"} 0.0
+r4c_retry_attempts_duration_seconds_total{attempt="2",name="attempted",outcome="success"} 0.05
+```
+
+- **La duración de un intento** es solo el intento: la duración de la llamada, en `r4c.retry.calls.duration`, cubre también las esperas.
+- **`recordLatency` no activa los intentos**, y `recordAttempts` no activa las cuentas de llamadas: cada una es su propia clave ([referencia de configuración](../reference/configuration.md#retry)).
+- **Un retry síncrono cuenta sus intentos** solo en código generado por el procesador 1.4.0 o posterior. Los retries asíncronos, los métodos `Mono` y `Flux` y los pipelines los cuentan con cualquier código generado ([diseño](../design.md#attempt-metrics-generated)).
+- **Sumas, no un histograma,** como para las llamadas: la duración media de un intento es la tasa de `.duration` sobre la tasa de los intentos ([por qué](../design.md#attempt-metrics-sums)).
+
 ## Paneles de Grafana :id=grafana
 
 PromQL para los paneles que necesitan la mayoría de los servicios:
@@ -180,6 +217,8 @@ PromQL para los paneles que necesitan la mayoría de los servicios:
 | Fallbacks por segundo | `sum by (instance) (rate(r4c_fallback_applied_total[5m]))` | la proporción de respuestas degradadas |
 | Llamadas por segundo, por resultado | `sum by (name, outcome) (rate(r4c_retry_calls_total[5m]))` | con `recordCalls` o `recordLatency`; igual con `r4c_circuitbreaker_calls_total` y `r4c_timeout_calls_total` |
 | Duración media | `rate(r4c_retry_calls_duration_seconds_total[5m]) / rate(r4c_retry_calls_total[5m])` | con `recordLatency`; por resultado |
+| Terceros intentos por segundo | `sum by (name) (rate(r4c_retry_attempts_total{attempt="3"}[5m]))` | con `recordAttempts`; 0 significa que ninguna llamada necesitó un tercer intento |
+| Duración media de un intento | `sum by (name, attempt) (rate(r4c_retry_attempts_duration_seconds_total[5m])) / sum by (name, attempt) (rate(r4c_retry_attempts_total[5m]))` | con `recordAttempts` y `recordLatency` |
 
 ## Cardinalidad :id=cardinality
 
@@ -190,6 +229,7 @@ Cada serie lleva `name`, y sus otros tags tienen un conjunto fijo de valores, as
 - un hedge: hasta dos series `hedged`, una `won`, una `failed` y una serie `skipped` por cada motivo que ocurrió;
 - un bulkhead: 3 gauges y una `rejected`; un rate limiter: 1 gauge y una `rejected`; un timeout o un fallback: un counter.
 - con `recordCalls`: 3 series más para un circuit breaker o un timeout, 4 para un retry; con `recordLatency`, el doble.
+- con `recordAttempts`: 3 series por etiqueta de intento, así que hasta 12 para un retry; con `recordLatency` también, el doble.
 
 Mantén acotados los ids de instancia: vienen de tu código (un `name` de anotación, un método, un id de pipeline), así que lo están, salvo que construyas ids de pipeline con datos de la request. No lo hagas nunca, ni por las métricas ni por las propias políticas, que entonces nunca compartirían estado. Prefiere un `name` compartido por los métodos que llaman a la misma dependencia: una serie por dependencia se lee mejor que una por método. No agregues tú la clase ni el mensaje de la excepción como tag: en la práctica no están acotados.
 
@@ -212,5 +252,6 @@ metrics.close(); // removes every meter it registered; the services keep working
 - Un **scrape** lee los handles; cada una de las dos tasas toma un snapshot del breaker, que recorre su ventana.
 - **Crear una instancia** (al envolver un servicio o construir un pipeline) lista una vez las instancias del registry para registrar los gauges nuevos.
 - Con **`recordCalls` o `recordLatency`**, cada llamada suma en contadores repartidos dentro de la política, y `recordLatency` lee el reloj dos veces ([medido](../benchmarks.md#call-metrics)); un scrape lee los contadores. Desactivados, nada cambia.
+- Con **`recordAttempts`**, cada intento suma en un contador repartido, y con `recordLatency` también un intento reintentado lee el reloj dos veces más ([medido](../benchmarks.md#attempt-metrics)).
 
 El overhead del módulo todavía no se ha medido.

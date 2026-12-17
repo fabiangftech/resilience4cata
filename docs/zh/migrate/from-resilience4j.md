@@ -189,6 +189,8 @@ Resilience4j 的实例由使用其名称的所有地方共享。在 resilience4c
 
 Resilience4j 统计每一次调用并为其计时（它的熔断器、重试和 time limiter 的 `calls` meter）。resilience4cata 只对你设置了 `recordCalls = true`（按结果计数，不读取时钟）或 `recordLatency = true`（还记录耗时）的熔断器、重试或超时实例这样做，因为它会给每次调用带来开销（[开销](../benchmarks.md#call-metrics)）。meter 为 `r4c.<policy>.calls` 和 `r4c.<policy>.calls.duration`，带 `outcome` 标签（[Micrometer](../guides/micrometer.md#call-metrics)）；耗时是以秒为单位的计数器，而不是计时器，因此仪表板用两个速率相除得到平均值。同步重试只有在 1.4.0 处理器生成的代码中才会统计成功。
 
+Resilience4j 没有按尝试的指标。在重试上设置 `recordAttempts = true` 后，resilience4cata 按序号（`1`、`2`、`3`、`4+`）和结果（`success`、`failure`、`rejected`）统计其尝试次数，导出为 `r4c.retry.attempts`，同时开启 `recordLatency` 时还会为它们计时（[尝试](../guides/micrometer.md#attempt-metrics)）。
+
 ### 带注解的类与 `@Transactional` :id=transactions
 
 当 Spring 的注解位于类上时，Resilience4j 的切面和 Spring 的事务代理按切面优先级排序。在 resilience4cata 中，带注解的类会变成一个生成的子类，而 Spring 的代理包在它外面，位于策略之外：一个事务会横跨每一次尝试。因此，同时被重试（或对冲）且带事务的 bean 会以 [`R4C-SPR-004`](../errors.md#r4c-spr-004)（Micronaut 为 `R4C-MN-005`，Quarkus 为 `R4C-QK-002`）终止启动。请把策略放到接口上，或者把事务移到另一个 bean 中（[Spring：带注解的类](../guides/spring-beans.md#classes)）。

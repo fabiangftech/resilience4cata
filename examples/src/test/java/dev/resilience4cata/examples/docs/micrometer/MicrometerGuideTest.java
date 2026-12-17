@@ -142,6 +142,34 @@ class MicrometerGuideTest {
         assertThat(scraped).isEqualTo(sample("prometheus-calls-sample.txt"));
     }
 
+    @Test
+    void thePrometheusSampleOfAttemptsIsARealScrape() throws Exception {
+        ManualClock clock = new ManualClock();
+        PrometheusMeterRegistry prometheus = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
+        MicrometerMetrics metrics = MicrometerMetrics.create(prometheus);
+        // recordAttempts and recordLatency on the retry, through configuration keys (MetricsParityTest.withCallMetrics)
+        ResilienceRegistry registry = MetricsParityTest.withCallMetrics(ResilienceTesting.registry(clock)).build();
+        metrics.bindTo(registry);
+        Pipeline<String> search = Pipeline.builder(registry, MetricsParityTest.ATTEMPT_METRICS, String.class)
+                .retry(r -> r.maxAttempts(2).delay(Duration.ofSeconds(1)))
+                .build();
+        clock.advance(Duration.ofSeconds(1)); // a retry that counts reads a clock at 0 as 1 ns: start elsewhere
+        boolean[] failed = {false};
+        search.execute(() -> {
+            if (!failed[0]) {
+                failed[0] = true;
+                clock.sleep(Duration.ofMillis(100));
+                throw new IOException("down");
+            }
+            clock.sleep(Duration.ofMillis(50));
+            return "found";
+        });
+
+        List<String> scraped = prometheus.scrape().lines().filter(line -> line.startsWith("r4c_retry_attempts")).toList();
+
+        assertThat(scraped).isEqualTo(sample("prometheus-attempts-sample.txt"));
+    }
+
     private static List<String> sample() throws IOException {
         return sample("prometheus-sample.txt");
     }

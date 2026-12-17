@@ -321,6 +321,81 @@ core y lo cuentan todo con cualquier código generado.
 2. Los exportadores de Micrometer y OpenTelemetry, `contract/metrics.txt` y la documentación: la FAQ, la página de
    migración y las guías de métricas.
 
+## Métricas de intentos (1.4.0) :id=attempt-metrics
+
+Estado: **aprobado** por el responsable el 2026-12-16 (R2-METRICS-2 en el [plan](plan-1.0.md)): los intentos del retry
+contados por número y resultado, y cronometrados, por instancia, junto a las cuentas de llamadas
+([arriba](#call-metrics)). Los intentos del hedge quedan para 1.5.
+
+### Qué se cuenta :id=attempt-metrics-outcomes
+
+| Métrica (Micrometer, OpenTelemetry) | Tipo | Tags |
+|---|---|---|
+| `r4c.retry.attempts` | counter (`{attempt}`) | `name`, `attempt` = `1` \| `2` \| `3` \| `4+`, `outcome` = `success` \| `failure` \| `rejected` |
+| `r4c.retry.attempts.duration` | counter, segundos | `name`, `attempt`, `outcome` |
+
+- **Una cuenta por intento que se ejecutó**, al terminar: una llamada que tiene éxito en su tercer intento cuenta el
+  intento `1` `failure`, el `2` `failure` y el `3` `success`.
+- **`rejected`** es un intento que terminó con una `CallRejectedException`: lo rechazó un circuit breaker, bulkhead,
+  rate limiter o adaptive limit interior, o ya había pasado un [deadline](guides/deadlines.md). No pasó tiempo en el
+  método protegido. Cualquier otro fallo es `failure`, y también lo son un resultado que el clasificador rechazó y un
+  clasificador que lanza.
+- **El tag `attempt`** llega hasta `maxAttempts`, y los intentos 4 y siguientes comparten `4+`, así que un retry tiene
+  como mucho doce series por métrica, sea cual sea su `maxAttempts`.
+- **La duración de un intento** es solo el intento, sin la espera antes del siguiente. La duración de las cuentas de
+  llamadas ([arriba](#call-metrics-outcomes)) cubre los intentos y las esperas.
+- **Un retry desactivado** cuenta su único intento como intento `1`.
+- **Un intento asíncrono cancelado** no se cuenta, como no se cuentan las llamadas canceladas.
+- **El intento de un método `Flux`** abarca su stream hasta el primer elemento, cuando el retry se compromete con él.
+
+### Cómo se activa :id=attempt-metrics-switch
+
+- **Una clave por retry,** `recordAttempts`, `false` por defecto: `defaults.retry.recordAttempts`,
+  `instances.<name>.retry.recordAttempts`, una configuración con nombre, o `RetryConfig.Builder.recordAttempts(true)`.
+  No hay atributo de anotación, igual que para `recordCalls`.
+- **Sola, cuenta** y no lee ningún reloj. **Con `recordLatency`** también cronometra cada intento; el último intento
+  comparte la lectura del reloj del final de la llamada, y cada intento que se reintenta cuesta dos más: su final, y el
+  inicio del siguiente, tras la espera.
+- **Las claves son independientes:** `recordLatency` activa las cuentas de llamadas (como `recordCalls`) pero no los
+  intentos, y `recordAttempts` no activa ninguna cuenta de llamadas.
+- **En código:** `RetryHandle.attemptStats()` devuelve un `AttemptStats` (`attempts()`, `outcomes()`,
+  `count(attempt, outcome)`, `timed()`, `totalNanos(attempt, outcome)`), o `null` cuando la clave está desactivada.
+- **Los exportadores la siguen**, sin un interruptor propio: una instancia con `recordAttempts` exporta
+  `r4c.retry.attempts`, con una serie por intento y resultado desde el principio; las series `.duration`, solo con
+  `recordLatency` también.
+
+### Por qué sumas y no un histograma :id=attempt-metrics-sums
+
+Polly informa la duración de cada intento como un histograma (`resilience.polly.strategy.attempt.duration`, con el
+número del intento y si se manejó). Aquí, como en las cuentas de llamadas, una cuenta y una duración total por
+serie: la media de un intento es la tasa de una sobre la tasa de la otra, y las cuentas responden la pregunta que
+plantea el plan (¿empieza alguna vez un tercer intento?) sin buckets. Un histograma por intento y resultado
+multiplicaría las doce series por sus buckets, y registrar en él cuesta más que una suma repartida en cada intento.
+Los buckets se pueden añadir más adelante, con una clave propia, sin cambiar estas métricas.
+
+### Código generado :id=attempt-metrics-generated
+
+El bucle de un retry síncrono está en el código generado, así que este tiene que decir cuándo empezó cada intento:
+el procesador 1.4.0 guarda un `r4c$attemptStart` junto a `r4c$start`, lo fija con el valor que ahora devuelve
+`pause(delay, attempts, start)`, y lo pasa a `onSuccess`, `onFailure`, `onFailedResult` y `onClassifierFailure` (tres
+sobrecargas nuevas; los métodos de 1.4 que no recibían el inicio del intento se cambiaron en su sitio, porque ninguna
+versión publicada los tiene). Un inicio de `0` significa "no registrar": lo pasan los métodos que llama el código
+generado anterior, así que un retry síncrono generado antes de 1.4.0 no cuenta intentos, en vez de contar sus fallos
+sin sus éxitos. El nivel del código generado sigue en 3 (`Abi`): esto sale en la misma versión que las cuentas de
+llamadas. Los retries asíncronos, los métodos `Mono` y `Flux` (que pasan por `executeAsync`) y `Pipeline` tienen sus
+bucles en el core y cuentan los intentos con cualquier código generado.
+
+### Cómo se guarda y lo que cuesta :id=attempt-metrics-cost
+
+- **Un `LongAdder` por etiqueta de intento y resultado** (y un segundo para los nanosegundos con `recordLatency`), en
+  un objeto que solo existe con la clave activada. Los contadores de llamadas y los de intentos están detrás de un
+  mismo campo, así que un retry con todas las claves desactivadas sigue pagando una sola comprobación de `null` por
+  llamada.
+- **Desactivado:** nada más que esa comprobación. El estado por llamada del retry asíncrono conserva su tamaño: solo
+  con intentos cronometrados usa una subclase que guarda el inicio del intento.
+- **Activado:** una suma repartida por intento, y con `recordLatency` dos lecturas del reloj por intento reintentado.
+  Sin asignaciones en una llamada síncrona ([medido](benchmarks.md#attempt-metrics)).
+
 ## Half-open automático (1.4.0) :id=auto-half-open
 
 Estado: **aprobado** por el dueño el 2026-12-05: una clave de configuración y un setter del builder, sin atributo de
