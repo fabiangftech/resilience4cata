@@ -1,0 +1,19 @@
+plugins {
+    id 'r4c.java-library'
+    id 'application'
+}
+
+group = 'dev.resilience4cata.loadtest'
+
+description = 'HTTP load test, plain Java with Resilience4j\'s core API decorators. Not published.'
+
+application {
+    mainClass = 'dev.resilience4cata.loadtest.java.r4j.R4jService'
+}
+
+dependencies {
+    implementation project(':loadtest:r4j-common')
+}
+
+ext.bundleKind = 'dist'
+apply from: '../bundle.gradle'

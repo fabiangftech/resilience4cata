@@ -1,0 +1,20 @@
+plugins {
+    id 'r4c.java-library'
+    // The official Quarkus Gradle plugin builds the application (fast-jar), as in quarkus:it and benchmark:quarkus.
+    alias(libs.plugins.quarkus)
+}
+
+group = 'dev.resilience4cata.loadtest'
+
+description = 'HTTP load test, Quarkus REST on virtual threads with SmallRye Fault Tolerance (MicroProfile annotations). Not published.'
+
+dependencies {
+    implementation enforcedPlatform(libs.quarkus.bom)
+    implementation project(':loadtest:common')
+    implementation libs.quarkus.arc
+    implementation libs.quarkus.rest
+    implementation libs.quarkus.smallrye.fault.tolerance
+}
+
+ext.bundleKind = 'quarkus'
+apply from: '../bundle.gradle'

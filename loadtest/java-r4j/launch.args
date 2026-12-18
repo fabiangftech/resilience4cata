@@ -1,0 +1,1 @@
+-cp app/lib/* dev.resilience4cata.loadtest.java.r4j.R4jService

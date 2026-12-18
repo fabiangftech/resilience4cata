@@ -1,0 +1,19 @@
+plugins {
+    id 'r4c.java-library'
+    id 'application'
+}
+
+group = 'dev.resilience4cata.loadtest'
+
+description = 'HTTP load test, plain Java without resilience: the JDK HTTP server calling the stub directly. Not published.'
+
+application {
+    mainClass = 'dev.resilience4cata.loadtest.java.baseline.BaselineService'
+}
+
+dependencies {
+    implementation project(':loadtest:common')
+}
+
+ext.bundleKind = 'dist'
+apply from: '../bundle.gradle'

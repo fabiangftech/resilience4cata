@@ -1,0 +1,36 @@
+plugins {
+    id 'r4c.java-library'
+    // Gradle's application plugin packages the application (installDist), as in native:micronaut4.
+    id 'application'
+}
+
+group = 'dev.resilience4cata.loadtest'
+
+description = 'HTTP load test, Micronaut 4 (Netty, virtual threads) with Micronaut\'s own @CircuitBreaker (micronaut-retry). Not published.'
+
+application {
+    mainClass = 'dev.resilience4cata.loadtest.micronaut.builtin.BuiltinApplication'
+}
+
+dependencies {
+    implementation platform(libs.micronaut4.platform)
+    implementation project(':loadtest:common')
+    implementation libs.micronaut.inject
+    implementation libs.micronaut.http.server.netty
+    // Micronaut 4.10 needs a JSON codec for its error responses, even if no endpoint returns JSON.
+    implementation libs.micronaut.serde.jackson
+    implementation libs.micronaut.retry
+    runtimeOnly libs.snakeyaml
+    runtimeOnly libs.logback.classic
+    annotationProcessor platform(libs.micronaut4.platform)
+    annotationProcessor libs.micronaut.inject.java
+    annotationProcessor libs.micronaut.serde.processor
+}
+
+tasks.withType(JavaCompile).configureEach {
+    // Micronaut's classes carry annotations of jars it does not ship, as in the micronaut modules.
+    options.compilerArgs.add('-Xlint:-classfile')
+}
+
+ext.bundleKind = 'dist'
+apply from: '../bundle.gradle'

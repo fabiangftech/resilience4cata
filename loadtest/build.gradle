@@ -1,0 +1,14 @@
+// The HTTP load test (infra/loadtest.sh, docs/en/benchmarks.md#http-load-test): one service per framework and
+// library, each calling the downstream stub through the same policies. Not published.
+
+def applications = ['stub',
+                    'java-baseline', 'java-cata', 'java-r4j',
+                    'spring-baseline', 'spring-cata', 'spring-r4j',
+                    'micronaut-baseline', 'micronaut-cata', 'micronaut-r4j', 'micronaut-builtin',
+                    'quarkus-baseline', 'quarkus-cata', 'quarkus-r4j', 'quarkus-smallrye']
+
+tasks.register('bundles') {
+    group = 'load test'
+    description = 'Packs every application of the load test into loadtest/build/bundles (infra/loadtest.sh).'
+    dependsOn applications.collect { ":loadtest:$it:loadtestBundle" }
+}
