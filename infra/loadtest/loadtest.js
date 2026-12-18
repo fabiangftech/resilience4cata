@@ -8,7 +8,8 @@
 //   degraded  20% of downstream calls fail: the services retry
 //   incident  every downstream call fails: the circuit breakers open and reject at once
 //   slow      the stub answers in 300 ms, beyond the 100 ms timeout
-//   ramp      healthy stub, ramping-arrival-rate through the RAMP steps, to find the highest sustainable rate
+//   ramp      healthy stub, ramping-arrival-rate: RAMP_LEAD seconds at RATE (the breakers that the slow stage left
+//             open close again; not counted), then the RAMP steps, to find the highest sustainable rate
 //
 // Environment: TARGET (service base URL), STUB_ADMIN (stub admin base URL), RATE (requests/s of the first five stages),
 // RAMP (comma-separated rates of the ramp's steps), SCALE (multiplies every duration; 1 is the full 10 minutes),
@@ -23,6 +24,8 @@ const RATE = parseInt(__ENV.RATE || '1000', 10);
 const RAMP = (__ENV.RAMP || '1000,2000,3000,4000,5000,6000,7000,8000').split(',').map((r) => parseInt(r, 10));
 const SCALE = parseFloat(__ENV.SCALE || '1');
 const SUMMARY = __ENV.SUMMARY || 'summary.json';
+// Longer than the breakers' 5 s open state, whatever SCALE is.
+const RAMP_LEAD = parseInt(__ENV.RAMP_LEAD || '10', 10);
 
 // Stage name, full duration in seconds, the stub's mode.
 const STAGES = [
@@ -36,6 +39,7 @@ const STAGES = [
 const STATUSES = [200, 500, 502, 503, 504, 0];
 
 const scenarios = {};
+const rampShape = { lead: 0, step: 0 };
 const thresholds = {};
 let start = 0;
 const timing = [];
@@ -52,12 +56,15 @@ for (const stage of STAGES) {
     tags: { stage: 'mode' },
   };
   if (stage.name === 'ramp') {
-    const step = seconds / RAMP.length;
-    const stages = [];
+    // Whole seconds, so that the tags of rampWork and the executor's stages agree.
+    const step = Math.max(2, Math.floor((seconds - RAMP_LEAD) / RAMP.length));
+    const stages = [{ target: RATE, duration: `${RAMP_LEAD}s` }];
     for (const rate of RAMP) {
       stages.push({ target: rate, duration: '1s' });
-      stages.push({ target: rate, duration: `${Math.max(1, Math.round(step - 1))}s` });
+      stages.push({ target: rate, duration: `${step - 1}s` });
     }
+    rampShape.lead = RAMP_LEAD;
+    rampShape.step = step;
     scenarios.ramp = {
       executor: 'ramping-arrival-rate',
       startRate: RATE,
@@ -120,7 +127,7 @@ export function setup() {
     }
   }
   http.get(`${STUB_ADMIN}/mode?latencyMs=2&failureRatio=0`);
-  return { t0: Date.now(), rate: RATE, ramp: RAMP, timing };
+  return { t0: Date.now(), rate: RATE, ramp: RAMP, rampLead: rampShape.lead, rampStep: rampShape.step, timing };
 }
 
 export function setMode() {
@@ -137,9 +144,9 @@ export function work() {
 }
 
 export function rampWork() {
-  const step = Math.min(RAMP.length - 1,
-    Math.floor((Date.now() - exec.scenario.startTime) / (1000 * timing[timing.length - 1].seconds / RAMP.length)));
-  http.get(`${TARGET}/work`, { timeout: '10s', tags: { step: String(step) } });
+  const elapsed = (Date.now() - exec.scenario.startTime) / 1000 - rampShape.lead;
+  const step = elapsed < 0 ? 'lead' : String(Math.min(RAMP.length - 1, Math.floor(elapsed / rampShape.step)));
+  http.get(`${TARGET}/work`, { timeout: '10s', tags: { step } });
 }
 
 export function handleSummary(data) {

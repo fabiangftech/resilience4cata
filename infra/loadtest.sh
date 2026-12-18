@@ -6,8 +6,8 @@
 #
 #   infra/loadtest.sh [variant...]        (default: the 14 variants)
 #
-# Environment: RATE (default 1000 requests/s in the fixed stages), RAMP (default 1000,2000,3000,4000,5000,6000,
-# 7000,8000), SCALE (default 1: 10 minutes per cell), MAX_CELLS (cap on the cells per batch), AWS_REGION (default
+# Environment: RATE (default 2000 requests/s in the fixed stages), RAMP (default 3000,6000,9000,12000,15000,18000,
+# 22000,26000, from a calibration run on 2026-12-18), SCALE (default 1: 10 minutes per cell), MAX_CELLS (cap on the cells per batch), AWS_REGION (default
 # us-east-1). Credentials: AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY or AWS_PROFILE; a .env at the repository root is
 # loaded if present, or the file in ENV_FILE (AWS_ACCESS_KEY is accepted for the key id). Results: loadtest/build/aws/<run-id>/ (raw results
 # per variant, summary.md, cleanup.txt).
@@ -15,8 +15,8 @@ set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 INFRA="$ROOT/infra/loadtest"
-RATE=${RATE:-1000}
-RAMP=${RAMP:-1000,2000,3000,4000,5000,6000,7000,8000}
+RATE=${RATE:-2000}
+RAMP=${RAMP:-3000,6000,9000,12000,15000,18000,22000,26000}
 SCALE=${SCALE:-1}
 VCPUS_PER_CELL=16  # c7g.xlarge (4) + c7g.2xlarge (8) + c7g.xlarge (4)
 ALL=$(python3 "$INFRA/summary.py" --variants)

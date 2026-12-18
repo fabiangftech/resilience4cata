@@ -111,14 +111,15 @@ def stage_row(variant, summary, timing, jfr, cpu):
 
 
 def ramp_steps(summary, timing):
-    ramp = summary['setup_data']['ramp']
-    seconds = next(t['seconds'] for t in timing if t['name'] == 'ramp')
-    step_seconds = seconds / len(ramp)
+    setup = summary['setup_data']
+    ramp = setup['ramp']
+    step_seconds = setup['rampStep']
     steps = []
-    previous = summary['setup_data']['rate']
+    previous = setup['rate']
     for i, rate in enumerate(ramp):
         statuses = {s: count(summary, f'http_reqs{{step:{i},status:{s}}}') for s in (200, 500, 502, 503, 504, 0)}
         total = sum(statuses.values())
+        # One second ramping from the previous rate, then the rest of the step at the rate.
         expected = (previous + rate) / 2 + rate * (step_seconds - 1)
         p99 = metric(summary, f'http_req_duration{{step:{i}}}').get('p(99)')
         ok = (total >= SUSTAINED_SHARE * expected and total > 0
