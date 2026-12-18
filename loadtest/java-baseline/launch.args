@@ -1,1 +1,1 @@
--cp app/lib/* dev.resilience4cata.loadtest.java.baseline.BaselineService
+-Dsun.net.httpserver.nodelay=true -cp app/lib/* dev.resilience4cata.loadtest.java.baseline.BaselineService

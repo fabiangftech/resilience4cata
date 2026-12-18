@@ -12,6 +12,11 @@ import java.util.function.Function;
 /**
  * The HTTP server of the plain Java services: the JDK's {@link HttpServer}, one virtual thread per request, with
  * {@code GET /work} (the protected downstream call) and {@code GET /health}.
+ *
+ * <p>The services and the stub start with {@code -Dsun.net.httpserver.nodelay=true} (their {@code launch.args}):
+ * the JDK server leaves Nagle's algorithm on by default, where Tomcat and Netty turn it off, and on Linux a response
+ * then waited for the client's delayed acknowledgement. In a first AWS run (2026-12-18) the plain Java services
+ * answered in 46 to 91 ms at a median where Spring Boot answered in 2.5 ms.
  */
 public final class PlainHttpServer {
 

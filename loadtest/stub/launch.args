@@ -1,1 +1,1 @@
--cp app/lib/* dev.resilience4cata.loadtest.stub.Stub
+-Dsun.net.httpserver.nodelay=true -cp app/lib/* dev.resilience4cata.loadtest.stub.Stub
