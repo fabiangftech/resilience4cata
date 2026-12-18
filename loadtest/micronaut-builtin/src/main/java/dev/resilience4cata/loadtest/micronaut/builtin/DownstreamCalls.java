@@ -22,6 +22,8 @@ import java.time.Duration;
  *       slow scenario fails at the same time as for the other libraries (the exchange is cancelled by the client).</li>
  *   <li>Micronaut has no bulkhead: none runs. The other libraries' bulkhead (100 calls, no wait) rejects only when
  *       100 calls are in flight.</li>
+ *   <li>{@code throwWrappedException = true}: otherwise an open circuit rethrows the failure that opened it, and a
+ *       rejection could not be told from a failed call.</li>
  * </ul>
  */
 @Singleton
@@ -36,7 +38,7 @@ public class DownstreamCalls {
      * @throws InterruptedException if the call is interrupted
      */
     @CircuitBreaker(attempts = Settings.MAX_RETRIES_TEXT, delay = Settings.RETRY_DELAY, multiplier = "1.0",
-            reset = Settings.WAIT_IN_OPEN, includes = DownstreamException.class)
+            reset = Settings.WAIT_IN_OPEN, includes = DownstreamException.class, throwWrappedException = true)
     public String call() throws InterruptedException {
         return client.call();
     }

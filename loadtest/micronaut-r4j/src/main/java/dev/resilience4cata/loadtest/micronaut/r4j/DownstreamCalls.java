@@ -23,6 +23,13 @@ import java.util.concurrent.Executors;
  * thread of its own, and the controller waits for it; the interceptors take their asynchronous path, the retry
  * scheduling its next attempt on Micronaut's scheduled executor. On timeout the future is cancelled, which does not
  * interrupt the task: the exchange runs on until the stub answers (or the client's 2 s backstop).
+ *
+ * <p>Observed, not adjusted: a retried attempt does not go through the inner interceptors again. With the stub
+ * answering in 300 ms, a call's first attempt times out after 100 ms and its second answers 200 after about 430 ms in
+ * all, with no time limiter (local check, 2026-12-18). The retry interceptor calls {@code proceed()} on the same
+ * invocation context again, which most likely resumes Micronaut's interceptor chain after its last interceptor. That
+ * is how the integration behaves, so it is measured as it is: in this service only the first attempt of a call is
+ * timed, counted by the breaker and held in the bulkhead.
  */
 @Singleton
 public class DownstreamCalls {
