@@ -2,6 +2,12 @@
 
 介绍 resilience4cata 如何构建、测量了什么以及如何用好它的文章。
 
+## resilience4cata 1.4.0 发布 :id=resilience4cata-140-is-out
+
+*2027 年 1 月 1 日*
+
+如何升级，Micronaut 和 Quarkus 中会自动改变什么（异步尝试中的上下文，以及为什么 Spring Boot 需要先开启），以及预告之后新增的内容：链接到修复方法的编译错误、组合策略指南、支持策略，以及负载下的框架。[阅读全文](release-1-4.md)
+
 ## resilience4cata 1.4.0 将于 1 月 1 日发布：即将到来的内容 :id=resilience4cata-140-out-on-1-january-what-is-coming
 
 *2026 年 12 月 10 日*

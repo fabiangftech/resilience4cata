@@ -122,4 +122,4 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
 
 ## 在 1 月 1 日之前 :id=until-1-january
 
-以上内容都已在 `main` 上，有文档，并在 Java 21 和 25、GraalVM 原生镜像以及 Spring Boot、Micronaut 和 Quarkus 中通过了测试。如果其中某项功能正是你在等的，或者它有不适合你应用的地方，请在 GitHub 上提交 [issue](https://github.com/fabiangftech/resilience4cata/issues) 或发起[讨论](https://github.com/fabiangftech/resilience4cata/discussions)。在发布之前还来得及修改。完整列表见[变更日志](../changelog.md#unreleased)。
+以上内容都已在 `main` 上，有文档，并在 Java 21 和 25、GraalVM 原生镜像以及 Spring Boot、Micronaut 和 Quarkus 中通过了测试。如果其中某项功能正是你在等的，或者它有不适合你应用的地方，请在 GitHub 上提交 [issue](https://github.com/fabiangftech/resilience4cata/issues) 或发起[讨论](https://github.com/fabiangftech/resilience4cata/discussions)。在发布之前还来得及修改。完整列表见[变更日志](../changelog.md#v1-4-0)。
