@@ -122,4 +122,4 @@ The next minor version, 1.5.0, is about [deadlines across calls](../roadmap.md#d
 
 ## Until 1 January
 
-Everything above is on `main`, documented, and tested on Java 21 and 25, in GraalVM native images, and in Spring Boot, Micronaut and Quarkus. If one of these features is what you were waiting for, or something in it does not fit your application, open an [issue](https://github.com/fabiangftech/resilience4cata/issues) or a [discussion](https://github.com/fabiangftech/resilience4cata/discussions) on GitHub. There is still time to fix it before the release. The full list is in the [changelog](../changelog.md#unreleased).
+Everything above is on `main`, documented, and tested on Java 21 and 25, in GraalVM native images, and in Spring Boot, Micronaut and Quarkus. If one of these features is what you were waiting for, or something in it does not fit your application, open an [issue](https://github.com/fabiangftech/resilience4cata/issues) or a [discussion](https://github.com/fabiangftech/resilience4cata/discussions) on GitHub. There is still time to fix it before the release. The full list is in the [changelog](../changelog.md#v1-4-0).

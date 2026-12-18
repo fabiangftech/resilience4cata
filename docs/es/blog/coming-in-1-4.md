@@ -122,4 +122,4 @@ La siguiente versión menor, la 1.5.0, trata de los [deadlines entre llamadas](.
 
 ## Hasta el 1 de enero
 
-Todo lo anterior está en `main`, documentado y probado en Java 21 y 25, en imágenes nativas de GraalVM, y en Spring Boot, Micronaut y Quarkus. Si alguna de estas funcionalidades es lo que estabas esperando, o algo en ella no encaja con tu aplicación, abre un [issue](https://github.com/fabiangftech/resilience4cata/issues) o una [discusión](https://github.com/fabiangftech/resilience4cata/discussions) en GitHub. Todavía hay tiempo de arreglarlo antes de la release. La lista completa está en el [changelog](../changelog.md#unreleased).
+Todo lo anterior está en `main`, documentado y probado en Java 21 y 25, en imágenes nativas de GraalVM, y en Spring Boot, Micronaut y Quarkus. Si alguna de estas funcionalidades es lo que estabas esperando, o algo en ella no encaja con tu aplicación, abre un [issue](https://github.com/fabiangftech/resilience4cata/issues) o una [discusión](https://github.com/fabiangftech/resilience4cata/discussions) en GitHub. Todavía hay tiempo de arreglarlo antes de la release. La lista completa está en el [changelog](../changelog.md#v1-4-0).

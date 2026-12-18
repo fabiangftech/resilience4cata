@@ -4,11 +4,11 @@ Mudanças relevantes em cada release do resilience4cata, da mais recente para a 
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), e o projeto usa [Versionamento Semântico](https://semver.org/spec/v2.0.0.html). Até a 1.0.0, uma versão minor pode mudar a API.
 
-## [Unreleased] :id=unreleased
+## [1.4.0] - 2027-01-01 :id=v1-4-0
 
 O que quem migra do Resilience4j sente falta primeiro, e mais para o circuit breaker e os endpoints: propagação de contexto para as partidas assíncronas, contagem e latência de chamadas, passagem automática para semiaberto, uma espera crescente no estado aberto, um manifesto dos métodos protegidos, orçamentos de tempo verificados na compilação e um histórico de eventos. A API existente não muda, cada novidade fica desligada por padrão (exceto a propagação de contexto que o Micronaut e o Quarkus registram por conta própria) e o código gerado por um processor 1.x continua rodando na 1.4.0.
 
-### Adicionado :id=added-unreleased
+### Adicionado :id=added-1-4-0
 
 - **Propagação de contexto para os inícios assíncronos.** `ResilienceRegistry.Builder.contextPropagator(ContextPropagator)` registra um propagator que captura um valor na thread de quem chama quando uma chamada assíncrona começa, e o restaura em volta do trabalho que as policies iniciam depois numa virtual thread nova: a próxima tentativa de um retry, um hedge, o início adiado de um rate limiter, uma chamada na fila de um bulkhead, um timeout assíncrono que dispara. O MDC, os spans de tracing e outros thread-locals chegam assim à tentativa, ao fallback e aos stages de quem chama que se completam ali. Sem propagator nada é capturado ([métodos assíncronos](guides/async.md#context), [design](design.md#context)).
 - **Os beans `ContextPropagator` no Spring Boot, Micronaut e Quarkus** são registrados no registry, na ordem do framework.
@@ -27,7 +27,7 @@ O que quem migra do Resilience4j sente falta primeiro, e mais para o circuit bre
 - **`@Timeout(total = "3s")`: um limite para a chamada inteira.** Todas as tentativas e as esperas entre elas rodam dentro de um prazo de `total`, aberto dentro do fallback e fora do retry: o retry não começa uma tentativa que o total cortaria, e as chamadas protegidas feitas dentro recebem só o que resta. Uma chamada cujo prazo de quem chama já passou chega ao fallback com `DeadlineExceededException`, sem nenhuma tentativa. Com `total` e sem `value`, cada tentativa também pode levar `total`. Uma chave de configuração (`timeout.total`), `TimeoutConfig.total()` e `.timeout(t -> t.total(...))` num `Pipeline`; o pior caso do orçamento de tempo fica limitado por ele. Não em métodos `Mono` e `Flux` ([R4C-ASY-005](errors.md#r4c-asy-005)); um método sem `total` é gerado como antes, e um `total` que a configuração lhe dê falha ao criar a instância ([R4C-REG-011](errors.md#r4c-reg-011)) ([timeout](policies/timeout.md#total)).
 - **`Pipeline` aceita uma ordem de políticas.** `Pipeline.Builder.order(Pipeline.Layer...)` aninha as políticas como `@PolicyOrder` em um método anotado, com as mesmas regras (as camadas listadas se movem juntas para o lugar da mais externa delas, o fallback continua o mais externo), síncrono e assíncrono; `PipelineEquivalenceTest` compara com o código gerado. Uma pipeline na ordem padrão executa o mesmo código de antes. Novo erro [R4C-RT-022](errors.md#r4c-rt-022) (uma camada listada duas vezes); [R4C-RT-020](errors.md#r4c-rt-020) agora também cobre um `Flux` com a ordem mudada. Veja [Mudar a ordem](guides/pipeline.md#changing-the-order).
 
-### Alterado :id=changed-unreleased
+### Alterado :id=changed-1-4-0
 
 - **As aplicações Quarkus com `quarkus-opentelemetry` e `resilience4cata-opentelemetry` levam o span atual aos retries, hedges e esperas assíncronos** que começam em outra thread, e o Quarkus põe os ids de trace e de span no MDC delas. Antes, essas tentativas começavam traces novos. `quarkus.resilience4cata.context-propagation.enabled=false` mantém o comportamento anterior.
 - **As aplicações Micronaut levam o seu `PropagatedContext` aos retries, hedges e esperas assíncronos** que começam em outra thread, como fazem os executors do próprio Micronaut: a tentativa vê o trace, o MDC e a requisição de quem chama. Antes não via nada. Não com `micronaut.propagation=scoped-value`; `resilience4cata.micronaut.context-propagation.enabled=false` mantém o comportamento anterior.
@@ -35,7 +35,7 @@ O que quem migra do Resilience4j sente falta primeiro, e mais para o circuit bre
 - **Um retry assíncrono cuja primeira tentativa já terminou com sucesso** devolve na hora uma cópia completada, como as outras políticas, em vez de acompanhar a chamada: duas vezes mais rápido com uma thread e 24 B a menos por chamada, sem depender do JIT. Uma primeira tentativa ainda pendente, ou um retry com classifier, funciona como antes ([benchmarks](benchmarks.md#async-retry-done)).
 - **Todo erro de compilação termina com um link para a sua seção da referência de erros**, que mostra um exemplo errado e a correção: `See https://resilience4cata.dev/en/errors?id=r4c-fb-002`. Os códigos não mudam; compare com eles, não com o texto ([referência de erros](errors.md)).
 
-### Corrigido :id=fixed-unreleased
+### Corrigido :id=fixed-1-4-0
 
 - **O class loader da próxima tentativa de um retry ou de um hedge.** Quando o stage de uma tentativa falhava em outra thread (a de um cliente HTTP, por exemplo), a próxima tentativa de um retry assíncrono, ou o hedge que essa falha iniciava, rodava com o context class loader dessa thread em vez do de quem chama, que é o que [métodos assíncronos](guides/async.md) promete. Agora o contexto é capturado quando a chamada começa.
 - **O rate limiter sob contenção, mais lento desde a 1.1.0.** Uma correção da 1.1.0 (o estado lido antes do relógio, para que uma espera nunca seja julgada com um horário mais antigo) colocou a leitura do relógio onde quatro threads disputavam a permissão: uma permissão livre custava 513 ns em vez de 184 ns, uma async 1208 ns em vez de 275 ns, com medições dispersas. O relógio é lido primeiro outra vez, e de novo antes de uma espera ou de uma rejeição, então a correção da 1.1.0 continua valendo; uma rejeição agora lê o relógio duas vezes, 34 → 68 ns ([benchmarks](benchmarks.md#rate-limiter-clock-first)).

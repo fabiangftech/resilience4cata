@@ -122,4 +122,4 @@ A próxima versão menor, a 1.5.0, trata de [deadlines entre chamadas](../roadma
 
 ## Até 1º de janeiro :id=until-1-january
 
-Tudo o que está acima está na `main`, documentado e testado no Java 21 e 25, em imagens nativas do GraalVM, e no Spring Boot, no Micronaut e no Quarkus. Se uma dessas funcionalidades é o que você esperava, ou algo nela não se encaixa na sua aplicação, abra uma [issue](https://github.com/fabiangftech/resilience4cata/issues) ou uma [discussão](https://github.com/fabiangftech/resilience4cata/discussions) no GitHub. Ainda há tempo de corrigir antes da release. A lista completa está no [changelog](../changelog.md#unreleased).
+Tudo o que está acima está na `main`, documentado e testado no Java 21 e 25, em imagens nativas do GraalVM, e no Spring Boot, no Micronaut e no Quarkus. Se uma dessas funcionalidades é o que você esperava, ou algo nela não se encaixa na sua aplicação, abra uma [issue](https://github.com/fabiangftech/resilience4cata/issues) ou uma [discussão](https://github.com/fabiangftech/resilience4cata/discussions) no GitHub. Ainda há tempo de corrigir antes da release. A lista completa está no [changelog](../changelog.md#v1-4-0).
