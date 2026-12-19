@@ -205,6 +205,8 @@ El costo sobre la línea base baja de unos 14,5 a 12 ns con un thread. Un CAS so
 - **Límites de la cuenta.** Esta cuenta permite solo 3 instancias spot a la vez (aparte de su cuota de 96 vCPU spot) y 64 vCPU on-demand, así que una corrida usa 3 máquinas spot y 16 on-demand del mismo tipo (`MACHINES`, `SPOT_MACHINES`).
 - Los números de Graviton no se comparan con los de Apple Silicon de las secciones anteriores; se compara base contra nueva dentro de una misma corrida.
 
+La prueba de carga HTTP tiene su propio driver y su propio estado de Terraform: `infra/loadtest.sh [variante...]` compila los 14 servicios (`./gradlew :loadtest:bundles`), crea una celda de tres máquinas on-demand por servicio (`infra/loadtest/`, con su propio estado, VPC, bucket y rol), corre 10 minutos de carga k6 en todas las celdas en paralelo, en tan pocas tandas como permita la cuota de vCPU on-demand, y destruye todo al final, también si falla o con Ctrl+C; después lista con la AWS CLI lo que quede con la etiqueta de la corrida (`cleanup.txt`). `RATE`, `RAMP` y `SCALE` fijan la carga; `infra/loadtest/local.sh` corre las mismas celdas en una sola máquina con etapas más cortas, como ensayo. Método y resultados: [Prueba de carga HTTP](#http-load-test).
+
 ## Cierre del MVP: classifier, pipeline, eventos, testkit (2026-10-24, AWS Graviton3)
 
 Base: commit `3bc496f`. Nueva: el trabajo integrado del classifier, el `Pipeline` programático, eventos y snapshots, y el testkit (`PolicyEnvironment`). Medido con `infra/bench.sh` como se describe arriba. Dos regresiones que aparecieron en la primera corrida se corrigieron y se volvieron a medir; la tabla muestra los números finales.
@@ -968,6 +970,162 @@ Lo que los [deadlines](guides/deadlines.md) cuestan a las políticas que los res
 - **El orden por defecto ejecuta el mismo código que antes**: con 1 hilo todas las filas de pipeline quedan a menos de 0,2 ns o un 2 %. Con 4 hilos `pipelineAll` midió 347 → 485 ns, con errores de ± 27 y ± 69 ns, mientras `pipelineFour` se movió en sentido contrario (341 → 304 ns) y `generatedAll`, cuyo código el cambio no toca, también subió un 8 %: ruido de contención, no un coste del cambio.
 - **Un orden cambiado cuesta unos 15 ns por llamada en un `Pipeline`** con 1 hilo (89,6 ns frente a 74,1 ns para las mismas seis políticas en el orden por defecto). El camino ordenado pasa por un método de capa general por política en lugar de la cadena fija que compila el orden por defecto. El código generado no paga nada por el orden: `generatedAllOrdered` 72,9 ns, `generatedAll` 73,4 ns.
 - No se asigna nada en ningún orden.
+
+## Prueba de carga HTTP (2026-12-18, AWS Graviton3) :id=http-load-test
+
+Las secciones anteriores miden una llamada a través de las políticas, en nanosegundos. Esta pregunta cuánto de eso se ve en un servicio HTTP, donde una petición cuesta además un viaje de red, un servidor HTTP, un cliente HTTP y un framework. Catorce servicios llaman a un stub remoto a través de un retry, un circuit breaker, un timeout y un bulkhead con la misma configuración, bajo la misma carga de k6, cada uno en sus propias máquinas.
+
+**Servicios** (`loadtest/`, no se publica). Cuatro formas de escribir el servicio, cada una sin resiliencia (*baseline*), con resilience4cata y con Resilience4j 2.4.0, más la tolerancia a fallos propia del framework cuando la tiene:
+
+| Framework | Servidor | resilience4cata | Resilience4j | Propia |
+|---|---|---|---|---|
+| Java sin framework | `HttpServer` del JDK, un virtual thread por petición | `Resilient.of` sobre una interfaz anotada | decoradores del core | – |
+| Spring Boot 4.2.0 | MVC sobre Tomcat, virtual threads | `resilience4cata-spring`, clase anotada | `resilience4j-spring-boot4` (aspectos) | – |
+| Micronaut 4.10.24 | Netty, `@ExecuteOn(VIRTUAL)` | `resilience4cata-micronaut4`, clase anotada | `resilience4j-micronaut` (interceptores) | `@CircuitBreaker` (micronaut-retry) |
+| Quarkus 4.0.1 | Quarkus REST, `@RunOnVirtualThread` | la extensión, clase anotada | decoradores del core en un bean (no hay extensión) | SmallRye Fault Tolerance |
+
+Spring Boot 4 es la línea más nueva que soportan las dos librerías. Micronaut 4.10 y no 5: `resilience4j-micronaut` está hecho para Micronaut 4, y Micronaut 5 necesita Java 25, mientras que todos los servicios corren aquí sobre el mismo JDK 21. Cada servicio atiende `GET /work` llamando al stub con el mismo código (`DownstreamClient`: el `HttpClient` del JDK, HTTP/1.1, un timeout de respaldo de 2 s) y responde 200, o 502 si la llamada falló, 503 si una política la rechazó y 504 si venció el timeout.
+
+**Configuración** (`Settings.java`, las mismas constantes para todas las librerías; un test compara con ellas los archivos de propiedades de Resilience4j): retry de 3 intentos con espera fija de 5 ms, solo ante una llamada remota fallida o un timeout; circuit breaker con ventana de 50 llamadas, evaluada cuando está llena, que abre al 50 % de fallos, queda abierto 5 s y luego deja pasar 5 sondas; timeout de 100 ms por intento; bulkhead de 100 llamadas concurrentes sin espera. Todas las librerías las anidan en ese orden (retry, breaker, timeout, bulkhead), que es el suyo por defecto.
+
+**Ajustes para comparar con justicia** (también en el Javadoc de cada servicio):
+
+- El `TimeLimiter` de Resilience4j solo mide un future. Los servicios con la API del core envían cada intento a un executor de virtual threads y lo esperan (`decorateFutureSupplier`, como muestra su documentación); un timeout cancela el future, lo que interrumpe el intento y así cancela el intercambio HTTP, como la interrupción de resilience4cata. Las integraciones de Spring Boot y Micronaut aplican `@TimeLimiter` solo a un método que devuelve `CompletionStage` (la de Micronaut correría si no un método síncrono en el `ForkJoinPool` común), así que su método hace la llamada con `supplyAsync` en un virtual thread y el controlador espera; cancelar ese future no interrumpe la tarea, así que tras un timeout el intercambio sigue hasta que el stub responde.
+- Resilience4j reintenta cualquier excepción por defecto y su breaker cuenta un rechazo del bulkhead como fallo: su retry lista las dos excepciones que reintenta, su breaker ignora `BulkheadFullException` y sus rechazos no llevan stack trace (`writableStackTraceEnabled(false)`), como los de resilience4cata.
+- SmallRye Fault Tolerance: `skipOn = BulkheadException` por la misma razón; en semiabierto necesita 5 éxitos seguidos y vuelve a abrir con el primer fallo, donde los demás evalúan la tasa de sus 5 sondas.
+- Micronaut solo tiene retry y circuit breaker, y su breaker no tiene ventana: una llamada que falla tras su último reintento lo abre por 5 s. No tiene política de timeout, así que en su lugar el timeout de petición de su cliente HTTP es de 100 ms, y no tiene bulkhead. Su `throwWrappedException = true` hace que un circuito abierto lance `CircuitOpenException`, para distinguir un rechazo de una llamada fallida.
+- Observado, no ajustado: en `resilience4j-micronaut` un intento reintentado no vuelve a pasar por los interceptores internos. Con el stub respondiendo en 300 ms, el primer intento de una llamada venció a los 100 ms y el segundo respondió 200 tras unos 430 ms en total (prueba local). Así que en ese servicio solo el primer intento de cada llamada tiene timeout, cuenta para el breaker y ocupa el bulkhead.
+- El servidor HTTP del JDK deja activo el algoritmo de Nagle, que Tomcat y Netty desactivan: el stub y los servicios Java sin framework corren con `-Dsun.net.httpserver.nodelay=true`. Sin eso, una primera corrida midió medianas de 46 a 91 ms en todos los servicios cuyo camino cruzaba un servidor del JDK, frente a 2,5 ms con él; esa corrida se descartó.
+
+**Máquinas** (`infra/loadtest/`, que maneja `infra/loadtest.sh`). Una celda por servicio, tres máquinas on-demand: el servidor (`c7g.xlarge`, 4 núcleos Graviton3), el generador de carga (`c7g.2xlarge`, k6 2.4.0) y el stub (`c7g.xlarge`, un servidor HTTP del JDK que responde en 2 ms). Amazon Linux 2023, Amazon Corretto 21, los mismos flags de JVM para todos los servicios: `-Xms2g -Xmx2g -XX:+UseG1GC -XX:+AlwaysPreTouch` y una grabación de JFR con la configuración por defecto.
+
+**Carga** (`infra/loadtest/loadtest.js`), 10 minutos por celda, a una tasa de llegada constante de RATE peticiones por segundo, cambiando el modo del stub en cada etapa: 1 min de calentamiento; 2 min *sano*; 2 min *degradado* (falla el 20 % de las llamadas remotas, así que los servicios reintentan); 1,5 min *incidente* (fallan todas: los breakers abren y rechazan); 1,5 min *lento* (el stub responde en 300 ms, más que el timeout); y 2 min de `ramping-arrival-rate`, 10 s a RATE (para que cierren los breakers que abrió la etapa lenta) y 8 escalones de 13 s, para la tasa más alta que sostiene cada servicio.
+
+**Se mide** por etapa: la latencia de cada petición sea cual sea su estado (k6), la tasa lograda y los resultados; el tiempo de CPU del servicio (usuario + sistema, muestreado cada segundo) por petición; su tasa de asignación (la suma de las muestras de asignación de JFR, que cuenta también los virtual threads) y sus pausas de GC (JFR). La tasa sostenible más alta es el escalón más alto de la rampa servido al 95 % de su tasa o más, con a lo sumo 1 % de respuestas distintas de 200 y un p99 de a lo sumo 100 ms.
+
+**Corridas.** La cuota On-Demand de la cuenta es de 64 vCPU, así que corren 4 celdas a la vez (16 vCPU cada una) y las 14 celdas llevan 4 lotes, unos 50 minutos, en vez de correr todas juntas: las celdas de una corrida quedan hasta 40 minutos y varias máquinas aparte. Dos corridas completas, sobre el mismo código (`f1cc31f0`), a RATE 2000 peticiones por segundo con escalones de rampa de 3 000 a 26 000: la corrida A en el orden de las tablas, la corrida B en el orden inverso, para que cada celda coincidiera con lotes distintos. Cada lote obtuvo su placement group de tipo cluster. Las tablas son de la corrida A; la última pone las dos corridas lado a lado. Una corrida de calibración y una primera corrida completa anteriores se descartaron: esa midió el algoritmo de Nagle del servidor del JDK (ver los ajustes arriba).
+
+Stub sano (2 min, 240 000 peticiones):
+
+| Servicio | p50 ms | p99 ms | p99.9 ms | 200 / 502 / 503 / 504 | CPU ms/pet. | MB/s | Pausas de GC ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| java-baseline | 2.44 | 2.58 | 3.16 | 240000 / 0 / 0 / 0 | 0.247 | 54.3 | 8.6 |
+| java-cata | 2.41 | 2.53 | 3.32 | 239957 / 0 / 0 / 0 | 0.223 | 55.9 | 8.2 |
+| java-r4j | 2.43 | 2.56 | 2.99 | 240001 / 0 / 0 / 0 | 0.243 | 56.4 | 7.5 |
+| spring-baseline | 2.44 | 2.59 | 4.02 | 240000 / 1 / 0 / 0 | 0.274 | 55.4 | 13.3 |
+| spring-cata | 2.43 | 2.57 | 3.32 | 240001 / 0 / 0 / 0 | 0.263 | 57.8 | 11.5 |
+| spring-r4j | 2.60 | 2.84 | 3.39 | 240002 / 0 / 0 / 0 | 0.438 | 73.0 | 12.9 |
+| micronaut-baseline | 2.41 | 2.53 | 3.61 | 239999 / 0 / 0 / 0 | 0.211 | 41.3 | 14.7 |
+| micronaut-cata | 2.43 | 2.55 | 3.49 | 240000 / 0 / 0 / 0 | 0.233 | 41.8 | 6.9 |
+| micronaut-r4j | 2.48 | 2.65 | 3.37 | 240001 / 1 / 0 / 0 | 0.321 | 49.8 | 11.1 |
+| micronaut-builtin | 2.41 | 2.53 | 3.47 | 240001 / 0 / 0 / 0 | 0.216 | 47.7 | 7.4 |
+| quarkus-baseline | 2.43 | 2.56 | 3.06 | 240000 / 1 / 0 / 0 | 0.236 | 45.7 | 9.2 |
+| quarkus-cata | 2.42 | 2.55 | 3.35 | 240000 / 0 / 0 / 0 | 0.229 | 46.8 | 17.8 |
+| quarkus-r4j | 2.43 | 2.55 | 3.50 | 240000 / 0 / 0 / 0 | 0.244 | 48.8 | 13.5 |
+| quarkus-smallrye | 2.44 | 2.57 | 3.59 | 240001 / 0 / 0 / 0 | 0.243 | 50.4 | 19.0 |
+
+Stub degradado, falla el 20 % de las llamadas remotas:
+
+| Servicio | p50 ms | p99 ms | p99.9 ms | 200 / 502 / 503 / 504 | CPU ms/pet. | MB/s | Pausas de GC ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| java-baseline | 2.44 | 2.59 | 3.49 | 191840 / 48161 / 0 / 0 | 0.255 | 54.0 | 9.1 |
+| java-cata | 2.40 | 17.09 | 17.22 | 218106 / 1866 / 20030 / 0 | 0.254 | 60.6 | 9.3 |
+| java-r4j | 2.44 | 17.18 | 17.33 | 238110 / 1887 / 4 / 0 | 0.298 | 65.7 | 10.6 |
+| spring-baseline | 2.44 | 2.59 | 3.42 | 192055 / 47946 / 0 / 0 | 0.274 | 55.6 | 15.8 |
+| spring-cata | 2.44 | 17.16 | 17.31 | 237987 / 2009 / 6 / 0 | 0.305 | 65.6 | 10.9 |
+| spring-r4j | 2.61 | 17.74 | 18.04 | 238009 / 1983 / 8 / 0 | 0.512 | 85.9 | 20.2 |
+| micronaut-baseline | 2.41 | 2.53 | 3.15 | 191989 / 48012 / 0 / 0 | 0.215 | 41.4 | 15.4 |
+| micronaut-cata | 2.44 | 17.16 | 17.29 | 238191 / 1803 / 7 / 0 | 0.283 | 49.7 | 7.1 |
+| micronaut-r4j | 2.51 | 17.38 | 17.58 | 237937 / 2027 / 0 / 0 | 0.383 | 59.7 | 17.1 |
+| micronaut-builtin | 0.13 | 2.43 | 9.89 | 3289 / 42 / 236670 / 0 | 0.064 | 14.4 | 1.9 |
+| quarkus-baseline | 2.43 | 2.57 | 3.43 | 191898 / 48044 / 0 / 0 | 0.241 | 45.8 | 7.3 |
+| quarkus-cata | 2.43 | 17.13 | 17.26 | 238068 / 1931 / 2 / 0 | 0.272 | 54.7 | 17.9 |
+| quarkus-r4j | 2.45 | 17.23 | 17.39 | 238012 / 1984 / 5 / 0 | 0.307 | 57.5 | 21.2 |
+| quarkus-smallrye | 2.48 | 17.29 | 17.46 | 238089 / 1908 / 5 / 0 | 0.319 | 59.7 | 23.5 |
+
+Incidente, fallan todas las llamadas remotas:
+
+| Servicio | p50 ms | p99 ms | p99.9 ms | 200 / 502 / 503 / 504 | CPU ms/pet. | MB/s | Pausas de GC ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| java-baseline | 2.46 | 2.60 | 2.99 | 5 / 179996 / 0 / 0 | 0.257 | 54.1 | 6.5 |
+| java-cata | 0.13 | 0.19 | 0.40 | 0 / 0 / 179999 / 0 | 0.052 | 20.9 | 1.4 |
+| java-r4j | 0.14 | 0.23 | 0.46 | 0 / 0 / 180000 / 0 | 0.056 | 22.4 | 1.3 |
+| spring-baseline | 2.45 | 2.60 | 3.50 | 6 / 179995 / 0 / 0 | 0.276 | 55.4 | 6.5 |
+| spring-cata | 0.16 | 0.24 | 0.54 | 0 / 0 / 180001 / 0 | 0.104 | 22.0 | 1.6 |
+| spring-r4j | 0.26 | 0.36 | 0.81 | 0 / 0 / 180000 / 0 | 0.204 | 37.7 | 3.3 |
+| micronaut-baseline | 2.42 | 2.54 | 3.29 | 4 / 179998 / 0 / 0 | 0.222 | 41.6 | 11.6 |
+| micronaut-cata | 0.13 | 0.19 | 0.50 | 0 / 0 / 179900 / 0 | 0.054 | 9.1 | 1.7 |
+| micronaut-r4j | 0.15 | 0.22 | 0.87 | 0 / 106 / 179896 / 0 | 0.077 | 22.7 | 5.7 |
+| micronaut-builtin | 0.13 | 0.20 | 0.61 | 0 / 122 / 179826 / 0 | 0.058 | 13.8 | 1.6 |
+| quarkus-baseline | 2.45 | 2.59 | 3.25 | 5 / 179977 / 0 / 0 | 0.253 | 45.8 | 6.2 |
+| quarkus-cata | 0.13 | 0.20 | 0.95 | 0 / 0 / 179981 / 0 | 0.054 | 12.9 | 3.4 |
+| quarkus-r4j | 0.13 | 0.18 | 0.56 | 0 / 0 / 180001 / 0 | 0.057 | 14.6 | 1.8 |
+| quarkus-smallrye | 0.14 | 0.21 | 0.54 | 0 / 0 / 180000 / 0 | 0.066 | 18.8 | 1.9 |
+
+Stub lento, 300 ms por llamada:
+
+| Servicio | p50 ms | p99 ms | p99.9 ms | 200 / 502 / 503 / 504 | CPU ms/pet. | MB/s | Pausas de GC ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| java-baseline | 300.45 | 300.62 | 305.48 | 178898 / 0 / 0 / 0 | 0.264 | 54.5 | 23.6 |
+| java-cata | 0.12 | 0.18 | 0.40 | 0 / 0 / 180000 / 0 | 0.053 | 20.8 | 2.7 |
+| java-r4j | 0.14 | 0.22 | 0.44 | 0 / 0 / 180001 / 0 | 0.052 | 22.4 | 3.0 |
+| spring-baseline | 300.45 | 300.61 | 304.88 | 178883 / 0 / 0 / 0 | 0.274 | 56.4 | 36.2 |
+| spring-cata | 0.16 | 0.24 | 0.49 | 0 / 0 / 180001 / 0 | 0.104 | 22.0 | 3.1 |
+| spring-r4j | 0.25 | 0.36 | 0.74 | 0 / 0 / 180001 / 0 | 0.200 | 37.7 | 5.2 |
+| micronaut-baseline | 300.43 | 300.58 | 303.13 | 178773 / 0 / 0 / 0 | 0.239 | 41.9 | 17.3 |
+| micronaut-cata | 0.13 | 0.18 | 0.39 | 0 / 0 / 180001 / 0 | 0.053 | 9.0 | 0 |
+| micronaut-r4j | 0.15 | 0.22 | 0.42 | 90 / 0 / 179910 / 0 | 0.075 | 22.6 | 1.9 |
+| micronaut-builtin | 0.14 | 99.77 | 100.37 | 0 / 0 / 176368 / 3229 | 0.070 | 14.6 | 2.0 |
+| quarkus-baseline | 300.44 | 300.60 | 304.04 | 178864 / 0 / 0 / 0 | 0.243 | 46.8 | 28.4 |
+| quarkus-cata | 0.13 | 0.20 | 0.42 | 0 / 0 / 180000 / 0 | 0.053 | 12.9 | 1.7 |
+| quarkus-r4j | 0.13 | 0.18 | 0.37 | 0 / 0 / 179999 / 0 | 0.055 | 14.6 | 2.0 |
+| quarkus-smallrye | 0.14 | 0.21 | 0.50 | 0 / 0 / 179999 / 0 | 0.067 | 18.8 | 1.8 |
+
+Rampa, el escalón más alto servido al 95 % de su tasa o más, con a lo sumo 1 % de respuestas distintas de 200 y un p99 de a lo sumo 100 ms:
+
+| Servicio | rps sostenibles | p99 ms en ese escalón |
+|---|---:|---:|
+| java-baseline | 18000 | 5.01 |
+| java-cata | 22000 | 5.29 |
+| java-r4j | 18000 | 4.69 |
+| spring-baseline | 18000 | 6.06 |
+| spring-cata | 18000 | 5.29 |
+| spring-r4j | 12000 | 4.69 |
+| micronaut-baseline | 18000 | 4.42 |
+| micronaut-cata | 18000 | 4.13 |
+| micronaut-r4j | 18000 | 6.90 |
+| micronaut-builtin | 18000 | 3.80 |
+| quarkus-baseline | 18000 | 5.71 |
+| quarkus-cata | 22000 | 5.14 |
+| quarkus-r4j | 18000 | 4.43 |
+| quarkus-smallrye | 18000 | 5.58 |
+
+Corrida A / corrida B, las cifras que más se mueven entre corridas:
+
+| Servicio | CPU ms/pet. sano | CPU ms/pet. degradado | MB/s sano | MB/s degradado | rps sostenibles |
+|---|---:|---:|---:|---:|---:|
+| java-baseline | 0.247 / 0.223 | 0.255 / 0.230 | 54.3 / 53.9 | 54.0 / 53.7 | 18000 / 18000 |
+| java-cata | 0.223 / 0.258 | 0.254 / 0.309 | 55.9 / 54.8 | 60.6 / 63.0 | 22000 / 18000 |
+| java-r4j | 0.243 / 0.256 | 0.298 / 0.313 | 56.4 / 56.8 | 65.7 / 65.0 | 18000 / 18000 |
+| spring-baseline | 0.274 / 0.315 | 0.274 / 0.331 | 55.4 / 57.9 | 55.6 / 57.9 | 18000 / 18000 |
+| spring-cata | 0.263 / 0.275 | 0.305 / 0.319 | 57.8 / 57.5 | 65.6 / 65.7 | 18000 / 18000 |
+| spring-r4j | 0.438 / 0.374 | 0.512 / 0.431 | 73.0 / 69.9 | 85.9 / 82.0 | 12000 / 15000 |
+| micronaut-baseline | 0.211 / 0.217 | 0.215 / 0.235 | 41.3 / 41.2 | 41.4 / 41.6 | 18000 / 22000 |
+| micronaut-cata | 0.233 / 0.233 | 0.283 / 0.281 | 41.8 / 42.3 | 49.7 / 50.3 | 18000 / 18000 |
+| micronaut-r4j | 0.321 / 0.281 | 0.383 / 0.339 | 49.8 / 49.1 | 59.7 / 59.0 | 18000 / 18000 |
+| micronaut-builtin | 0.216 / 0.248 | 0.064 / 0.064 | 47.7 / 49.3 | 14.4 / 14.8 | 18000 / 15000 |
+| quarkus-baseline | 0.236 / 0.254 | 0.241 / 0.256 | 45.7 / 46.6 | 45.8 / 46.6 | 18000 / 18000 |
+| quarkus-cata | 0.229 / 0.230 | 0.272 / 0.289 | 46.8 / 46.6 | 54.7 / 54.8 | 22000 / 22000 |
+| quarkus-r4j | 0.244 / 0.246 | 0.307 / 0.303 | 48.8 / 48.9 | 57.5 / 55.9 | 18000 / 22000 |
+| quarkus-smallrye | 0.243 / 0.244 | 0.319 / 0.270 | 50.4 / 50.8 | 59.7 / 53.0 | 18000 / 12000 |
+
+Lo que muestran las corridas:
+
+- **Una petición sana cuesta lo mismo con o sin resilience4cata.** La mediana es de 2,4 a 2,5 ms y el p99 de 2,5 a 2,7 ms en todos los servicios menos uno, en las dos corridas; el stub solo responde en 2 ms. La CPU por petición se mueve hasta un 16 % entre las dos corridas del mismo servicio (`java-cata` 0,223 / 0,258 ms, `spring-baseline` 0,274 / 0,315 ms), tanto como cualquier diferencia entre un servicio con resilience4cata y su baseline; la asignación, más estable (unos 2,5 MB/s entre corridas), difiere de la del baseline entre −0,4 y +2,4 MB/s, a lo sumo 1 200 bytes por petición junto a los 21 000 a 29 000 del baseline. Las decenas de nanosegundos en que difieren las políticas en las secciones anteriores desaparecen junto a los 220 a 320 µs de CPU por petición del servidor HTTP, el cliente HTTP y el framework.
+- **Lo que sí se ve es cómo llega una integración a la llamada.** `spring-r4j` y `micronaut-r4j` le dan a la llamada su propio future, la única forma en que se aplica su `@TimeLimiter`: en las dos corridas `spring-r4j` cuesta de 0,06 a 0,16 ms más de CPU por petición que `spring-baseline` (+19 a +60 %) y asigna de 12 a 18 MB/s más, con una mediana de 0,04 a 0,16 ms más alta, y `micronaut-r4j` de 0,06 a 0,11 ms más de CPU y 8 MB/s más. La API del core de Resilience4j (`java-r4j`, `quarkus-r4j`) y SmallRye Fault Tolerance quedan dentro del ruido de resilience4cata en CPU, con 0,5 a 4 MB/s más de asignación.
+- **Con el stub fallando, todos los servicios con un breaker de ventana se comportan igual.** Degradado: cerca del 0,8 % de las llamadas fallan sus tres intentos (502) y el p99 pasa a 17 ms (dos reintentos). En la corrida A `java-cata` además respondió 20 030 peticiones con 503: su breaker abrió dos veces durante 5 s, lo que exige 25 fallos entre 50 intentos con una tasa de fallos del 20 %; la corrida B tuvo 7 rechazos, como todos los demás servicios en las dos corridas. Parece una pausa de unos cientos de milisegundos en esa celda (una tanda de timeouts), que no se repitió; queda en la tabla. Incidente y lento: los breakers abren en los primeros intentos y los rechazos tardan de 0,13 a 0,26 ms. Un rechazo cuesta de 0,05 a 0,08 ms de CPU en todas partes salvo en Spring Boot (0,10 a 0,12 ms con resilience4cata, 0,16 a 0,20 ms con Resilience4j), y asigna desde 9 MB/s (`micronaut-cata`) hasta 38 MB/s (`spring-r4j`).
+- **El breaker propio de Micronaut se comporta distinto, por diseño.** Sin ventana, una llamada que falla tres intentos lo abre, y con el stub degradado eso pasa cada pocos milisegundos: rechazó el 98,6 % y el 99,1 % de las peticiones en las dos corridas, donde los demás sirvieron el 99,2 %. En la etapa lenta sus sondas esperan el timeout de 100 ms del cliente (3 200 respuestas 504, p99 de 100 ms), porque no tiene política de timeout que las haga fallar antes.
+- **La rampa no ordena los servicios.** Todos sostienen de 12 000 a 22 000 peticiones por segundo, más o menos lo que dan 4 núcleos a 0,22 a 0,32 ms de CPU por petición; el mismo servicio se movió uno o dos escalones entre corridas (`quarkus-smallrye` 18 000 / 12 000, `micronaut-baseline` 18 000 / 22 000), y los escalones están a 3 000 o 4 000 de distancia. Pasado su límite, los servicios con bulkhead rechazan rápido el exceso (503) y los baselines se quedan atrás de la tasa de llegada; de ahí picos cerca de los 26 000 de la rampa para los primeros y cerca de 18 000 para los segundos. No se midió si 26 000 está también cerca de lo que puede enviar una máquina de k6.
 
 ## Gate de allocations
 

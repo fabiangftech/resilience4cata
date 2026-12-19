@@ -1,0 +1,30 @@
+// Packs one application of the HTTP load test into loadtest/build/bundles/<project>.tar.gz, which infra/loadtest.sh
+// uploads: the application as its framework's official build packages it, under app/, and launch.args, the arguments
+// that follow the JVM flags on the java command line (the same flags for every variant). Each project sets bundleKind
+// before applying this script:
+// - dist: Gradle's application plugin (installDist: app/lib/*.jar), for plain Java and Micronaut;
+// - boot: the Spring Boot plugin's executable jar (bootJar), as app/app.jar;
+// - quarkus: the Quarkus plugin's fast-jar (quarkusBuild: app/quarkus-run.jar and its directories).
+def kind = bundleKind
+
+def bundle = tasks.register('loadtestBundle', Tar) {
+    group = 'load test'
+    description = 'Packs the application and its launch arguments for infra/loadtest.sh.'
+    archiveFileName = "${project.name}.tar.gz"
+    compression = Compression.GZIP
+    destinationDirectory = layout.projectDirectory.dir('../build/bundles')
+    from('launch.args')
+    if (kind == 'dist') {
+        from(tasks.named('installDist')) { into 'app' }
+    } else if (kind == 'boot') {
+        from(tasks.named('bootJar')) {
+            into 'app'
+            rename { 'app.jar' }
+        }
+    } else if (kind == 'quarkus') {
+        dependsOn 'quarkusBuild'
+        from(layout.buildDirectory.dir('quarkus-app')) { into 'app' }
+    } else {
+        throw new GradleException("unknown bundleKind: $kind")
+    }
+}

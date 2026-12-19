@@ -162,7 +162,7 @@ PIT 每次对 core 编译后的代码做一处小改动（反转一个条件、�
 
 ## 在 AWS 上测量 :id=aws
 
-每次调用的耗时在 AWS 上用 JMH 测量，而不是在共享的 CI runner 上，因为那里的耗时是噪声。`infra/bench.sh` 在临时的 `c7g.xlarge` 机器（4 个固定频率的 Graviton3 核心）上运行每个基准测试，并在同一台机器上对比两个版本。一次完整运行约 20 分钟，结束后销毁所有资源。工作原理：[在 AWS 上并行运行](benchmarks.md#parallel-runs-on-aws-infra)。
+每次调用的耗时在 AWS 上用 JMH 测量，而不是在共享的 CI runner 上，因为那里的耗时是噪声。`infra/bench.sh` 在临时的 `c7g.xlarge` 机器（4 个固定频率的 Graviton3 核心）上运行每个基准测试，并在同一台机器上对比两个版本。一次完整运行约 20 分钟，结束后销毁所有资源。工作原理：[在 AWS 上并行运行](benchmarks.md#parallel-runs-on-aws-infra)。HTTP 服务实际看到的开销由 `infra/loadtest.sh` 单独测量：用 k6 对 14 个服务施加负载，每个服务运行在自己的机器上（[HTTP 负载测试](benchmarks.md#http-load-test)）。
 
 > [!MEASURED]
 > AWS `c7g.xlarge`（Graviton3），JDK 21，与配置等价的 Resilience4j 2.4.0 对比，四个线程下每次调用的耗时。来自[真实失败率下的熔断器（2026-11-02）](benchmarks.md#failure-rates)和[竞争下的百分位数（2026-11-12）](benchmarks.md#percentiles)。

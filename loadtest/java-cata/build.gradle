@@ -1,0 +1,22 @@
+plugins {
+    id 'r4c.java-library'
+    id 'application'
+}
+
+group = 'dev.resilience4cata.loadtest'
+
+description = 'HTTP load test, plain Java with resilience4cata: an annotated interface wrapped with Resilient.of. Not published.'
+
+application {
+    mainClass = 'dev.resilience4cata.loadtest.java.cata.CataService'
+}
+
+dependencies {
+    implementation project(':loadtest:common')
+    implementation project(':core')
+    compileOnly project(':annotations')
+    annotationProcessor project(':processor')
+}
+
+ext.bundleKind = 'dist'
+apply from: '../bundle.gradle'

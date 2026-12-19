@@ -107,6 +107,13 @@ resilience4cata 每次调用的开销是多少（与配置等价的 Resilience4j
 
 当四个被装饰的 supplier 共享 Resilience4j 的调用点时，它的成功路径开始每次调用分配 80 B；resilience4cata 生成的每个类都有自己的调用点，保持在 0 B。
 
+### 在 HTTP 服务中 :id=http-service
+
+> [!MEASURED]
+> AWS Graviton3，JDK 21，14 个服务（纯 Java、Spring Boot、Micronaut 和 Quarkus；分别不带韧性、使用 resilience4cata、使用 Resilience4j 2.4.0 以及使用框架自带的容错）通过重试、熔断器、超时和舱壁隔离调用一个 stub，k6 每秒发送 2 000 个请求，共两次运行。数据来自 [HTTP 负载测试](benchmarks.md#http-load-test)。
+
+当一个请求本身需要 2.4 ms 和 220 到 320 µs 的 CPU 时，策略的纳秒级开销完全看不出来：使用 resilience4cata 时，中位数、p99 和每个请求的 CPU 时间都在同一服务不带韧性时两次运行之间的噪声范围内，分配每个请求最多增加 1 200 字节。能看出来的是集成调用方法的方式：Resilience4j 的 Spring Boot 和 Micronaut 集成为了其时间限制器把调用放在单独的 future 上运行，每个请求比不带韧性的服务多花 0.06 到 0.16 ms 的 CPU。最高可持续速率（4 个核心上每秒 12 000 到 22 000 个请求）的差异没有超出其噪声，无法区分这些服务。
+
 ## 零分配门禁 :id=allocation-gate
 
 每个 pull request 都会检查内存分配。`./gradlew :benchmark:allocationCheck` 使用 `-prof gc` 运行 `benchmark/allocation-budgets.properties` 中列出的基准测试，若某个基准测试每次调用分配达到其预算 + 1 B 就会失败。**每条同步成功路径和拒绝路径的预算都是 0 B**：重试、熔断器（计数窗口和时间窗口、打开状态）、限流器、舱壁隔离、超时、classifier、生成的代码以及 `Pipeline`（包括使用捕获型 lambda 时）。异步路径为它们的 future 设有预算（重试为 48 B，stage 已完成时其他策略为 24 B）。门禁看不到的一个例外：新线程上的第一次带超时调用会把该线程注册到超时的 watchdog，约 270 B，这在每个请求一个新虚拟线程时就有影响（[每个新虚拟线程一次超时](benchmarks.md#review-fixes)）。详见[内存分配门禁](benchmarks.md#allocation-gate)。

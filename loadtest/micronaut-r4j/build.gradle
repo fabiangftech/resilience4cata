@@ -1,0 +1,43 @@
+plugins {
+    id 'r4c.java-library'
+    // Gradle's application plugin packages the application (installDist), as in native:micronaut4.
+    id 'application'
+}
+
+group = 'dev.resilience4cata.loadtest'
+
+description = 'HTTP load test, Micronaut 4 (Netty, virtual threads) with resilience4j-micronaut (its annotations and interceptors). Not published.'
+
+application {
+    mainClass = 'dev.resilience4cata.loadtest.micronaut.r4j.R4jApplication'
+}
+
+dependencies {
+    implementation platform(libs.micronaut4.platform)
+    implementation project(':loadtest:r4j-common')
+    implementation libs.micronaut.inject
+    implementation libs.micronaut.http.server.netty
+    // Micronaut 4.10 needs a JSON codec for its error responses, even if no endpoint returns JSON.
+    implementation libs.micronaut.serde.jackson
+    // Resilience4j's Micronaut integration, built for Micronaut 4, with what benchmark:micronaut found it needs: the
+    // consumer module (used by its registries, not declared in its POM), and Reactor with resilience4j-reactor (its
+    // interceptors need a PublisherExtension bean, which exists only with Reactor or RxJava on the class path).
+    implementation libs.resilience4j.micronaut
+    implementation libs.resilience4j.consumer
+    implementation libs.reactor.core
+    implementation libs.resilience4j.reactor
+    implementation libs.resilience4j.ratelimiter
+    runtimeOnly libs.snakeyaml
+    runtimeOnly libs.logback.classic
+    annotationProcessor platform(libs.micronaut4.platform)
+    annotationProcessor libs.micronaut.inject.java
+    annotationProcessor libs.micronaut.serde.processor
+}
+
+tasks.withType(JavaCompile).configureEach {
+    // Micronaut's classes carry annotations of jars it does not ship, as in the micronaut modules.
+    options.compilerArgs.add('-Xlint:-classfile')
+}
+
+ext.bundleKind = 'dist'
+apply from: '../bundle.gradle'

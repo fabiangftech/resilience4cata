@@ -1,0 +1,15 @@
+plugins {
+    id 'r4c.java-library'
+}
+
+group = 'dev.resilience4cata.loadtest'
+
+description = 'HTTP load test: the downstream call decorated with Resilience4j\'s core API, shared by the plain Java and Quarkus services. Not published.'
+
+dependencies {
+    api project(':loadtest:common')
+    api libs.resilience4j.retry
+    api libs.resilience4j.circuitbreaker
+    api libs.resilience4j.timelimiter
+    api libs.resilience4j.bulkhead
+}

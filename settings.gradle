@@ -31,4 +31,11 @@ include 'annotations', 'core', 'processor', 'config', 'all', 'testkit', 'microme
         // Spring Boot, Micronaut and plain Java applications tested on the JVM and as GraalVM native images (CI:
         // native.yml), the framework applications without resilience4cata, and the measurement of what the library
         // adds to their images.
-        'native:scenarios', 'native:spring', 'native:spring-boot3', 'native:micronaut', 'native:micronaut4', 'native:java', 'native:spring-plain', 'native:micronaut-plain', 'native:footprint'
+        'native:scenarios', 'native:spring', 'native:spring-boot3', 'native:micronaut', 'native:micronaut4', 'native:java', 'native:spring-plain', 'native:micronaut-plain', 'native:footprint',
+        // The HTTP load test (infra/loadtest.sh): the downstream stub, the code its services share, and one service per
+        // framework and library (baseline without resilience, resilience4cata, Resilience4j, the framework's own).
+        'loadtest:common', 'loadtest:stub', 'loadtest:r4j-common',
+        'loadtest:java-baseline', 'loadtest:java-cata', 'loadtest:java-r4j',
+        'loadtest:spring-baseline', 'loadtest:spring-cata', 'loadtest:spring-r4j',
+        'loadtest:micronaut-baseline', 'loadtest:micronaut-cata', 'loadtest:micronaut-r4j', 'loadtest:micronaut-builtin',
+        'loadtest:quarkus-baseline', 'loadtest:quarkus-cata', 'loadtest:quarkus-r4j', 'loadtest:quarkus-smallrye'
