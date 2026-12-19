@@ -107,6 +107,13 @@ Reading the table honestly:
 
 With four decorated suppliers sharing Resilience4j's call site, its success path starts allocating 80 B per call; resilience4cata's generated classes each have their own call site and stay at 0 B.
 
+### In an HTTP service :id=http-service
+
+> [!MEASURED]
+> AWS Graviton3, JDK 21, 14 services (plain Java, Spring Boot, Micronaut and Quarkus; without resilience, with resilience4cata, with Resilience4j 2.4.0 and with the framework's own) calling a stub through a retry, a circuit breaker, a timeout and a bulkhead, 2 000 requests per second from k6, two runs. From [HTTP load test](benchmarks.md#http-load-test).
+
+Where a request costs 2.4 ms and 220 to 320 µs of CPU, the policies' nanoseconds do not show: with resilience4cata the median, the p99 and the CPU per request stay within the run-to-run noise of the same service without resilience, and allocation rises by at most 1 200 bytes per request. What shows is how an integration reaches the call: Resilience4j's Spring Boot and Micronaut integrations run it on a future of their own for their time limiter, and cost 0.06 to 0.16 ms more CPU per request than the service without resilience. The highest sustainable rate (12 000 to 22 000 requests per second on 4 cores) does not separate the services beyond its noise.
+
 ## The zero-allocation gate :id=allocation-gate
 
 Allocation is checked on every pull request. `./gradlew :benchmark:allocationCheck` runs the benchmarks listed in `benchmark/allocation-budgets.properties` with `-prof gc` and fails if one allocates its budget + 1 B per call. **Every sync success and rejection path has a budget of 0 B**: retry, circuit breaker (count and time windows, open), rate limiter, bulkhead, timeout, classifiers, generated code and `Pipeline` (also with a capturing lambda). Async paths have budgets for their futures (48 B for a retry, 24 B for another policy whose stage is already complete). One exception the gate does not see: the first timed call on a new thread registers that thread with the timeout's watchdog, about 270 B, which matters with one new virtual thread per request ([a timeout per new virtual thread](benchmarks.md#review-fixes)). Details in [Allocation gate](benchmarks.md#allocation-gate).

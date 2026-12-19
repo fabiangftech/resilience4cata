@@ -94,6 +94,8 @@ verify() {
   } | tee "$WORK/cleanup.txt"
 }
 trap destroy EXIT
+# Ctrl+C or a kill ends the script through exit, so that the EXIT trap destroys everything.
+trap "exit 130" INT TERM
 
 "${TF[@]}" init -input=false > "$WORK/init.log"
 BUCKET=

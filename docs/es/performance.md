@@ -107,6 +107,13 @@ Métodos `Flux`, un stream completo de diez elementos salvo que se indique:
 
 Con cuatro suppliers decorados compartiendo el call site de Resilience4j, su camino de éxito empieza a asignar 80 B por llamada; las clases generadas de resilience4cata tienen cada una su propio call site y se mantienen en 0 B.
 
+### En un servicio HTTP :id=http-service
+
+> [!MEASURED]
+> AWS Graviton3, JDK 21, 14 servicios (Java sin framework, Spring Boot, Micronaut y Quarkus; sin resiliencia, con resilience4cata, con Resilience4j 2.4.0 y con la del propio framework) que llaman a un stub a través de un retry, un circuit breaker, un timeout y un bulkhead, 2 000 peticiones por segundo desde k6, dos corridas. De [Prueba de carga HTTP](benchmarks.md#http-load-test).
+
+Donde una petición cuesta 2,4 ms y de 220 a 320 µs de CPU, los nanosegundos de las políticas no se ven: con resilience4cata la mediana, el p99 y la CPU por petición quedan dentro del ruido entre corridas del mismo servicio sin resiliencia, y la asignación sube a lo sumo 1 200 bytes por petición. Lo que se ve es cómo llega una integración a la llamada: las integraciones de Resilience4j para Spring Boot y Micronaut la corren en su propio future para su time limiter, y cuestan de 0,06 a 0,16 ms más de CPU por petición que el servicio sin resiliencia. La tasa sostenible más alta (de 12 000 a 22 000 peticiones por segundo con 4 núcleos) no separa a los servicios más allá de su ruido.
+
 ## El gate de cero allocations :id=allocation-gate
 
 Las allocations se comprueban en cada pull request. `./gradlew :benchmark:allocationCheck` ejecuta los benchmarks listados en `benchmark/allocation-budgets.properties` con `-prof gc` y falla si alguno asigna su presupuesto + 1 B por llamada. **Todo camino síncrono de éxito y de rechazo tiene un presupuesto de 0 B**: retry, circuit breaker (ventanas por conteo y por tiempo, abierto), rate limiter, bulkhead, timeout, classifiers, código generado y `Pipeline` (también con una lambda que captura). Los caminos async tienen presupuestos para sus futures (48 B para un retry, 24 B para otra política cuyo stage ya está completo). Una excepción que el gate no ve: la primera llamada con timeout en un thread nuevo registra ese thread en el watchdog del timeout, unos 270 B, lo que importa con un virtual thread nuevo por petición ([un timeout por virtual thread nuevo](benchmarks.md#review-fixes)). Detalles en [Gate de allocations](benchmarks.md#gate-de-allocations).
