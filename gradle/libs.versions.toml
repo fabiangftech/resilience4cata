@@ -51,7 +51,7 @@ jacksonAnnotations = "2.23"
 # never bump it with the rest, .github/dependabot.yml ignores the artifacts that use it); its tests run on the
 # Micronaut platform BOM (micronautPlatform), which manages every Micronaut module. The oldest platform BOM, and the
 # Micronaut 4.10 versions of the micronaut4 module, are in gradle/pinned-versions.gradle, out of Dependabot's reach.
-micronautPlatform = "5.2.8"
+micronautPlatform = "5.2.9"
 micronautMinimum = "5.2.0"
 # The quarkus extension's tests (quarkus:it) run on quarkus, the Quarkus Gradle plugin and BOM, the latest release at
 # least two weeks old. The oldest supported Quarkus (quarkusMinimum), which the extension compiles against and
@@ -73,7 +73,7 @@ blockhound = "1.0.19.RELEASE"
 # OpenFeign clients in the spring module's openFeignTest suite, on springBoot only (see spring/build.gradle; Spring Cloud
 # OpenFeign 4 for spring-boot3 is in gradle/pinned-versions.gradle). Keep springCloudOpenfeign on the release whose
 # spring-boot-autoconfigure matches springBoot, and the circuit breaker starter (same version) with it.
-feign = "13.18"
+feign = "13.19"
 springCloudOpenfeign = "5.1.0"
 
 # Test-only, in processor: the Eclipse compiler (ECJ), which runs annotation processors in Eclipse and in IntelliJ
