@@ -94,7 +94,7 @@ Reactor 的 `Mono` 和 `Flux` 支持，需要 `resilience4cata-reactor`：每个
 
 ### 它有多快？ :id=performance
 
-在 AWS Graviton3 上，第一次尝试即成功的重试每次调用耗时 1.4 ns，熔断器 1.9 ns，分配 0 字节，而 Resilience4j 2.4.0 分别为 22.9 ns 和 89.9 ns（[在候选版本上测得](benchmarks.md#release-candidate)）。熔断器的 1.9 ns 在其窗口中没有失败时成立；当每 10 次调用失败 1 次且有四个线程时，为 278 ns 对 940 ns（[真实的失败率](benchmarks.md#failure-rates)）。有竞争的路径在两个库中都要花费数百纳秒，而且这些都是仅在 ARM 上测得的平均值。在调用一个 2 ms 下游的 Spring Boot 服务中，resilience4cata 每个请求的 CPU 比 Resilience4j 的 Spring Boot 集成少 26% 到 40%，后者的 `@TimeLimiter` 把每次调用放在单独的 future 上运行；使用 Resilience4j 的核心 API 时，每次调用的差距在两次运行之间的噪声范围内（[HTTP 负载测试](benchmarks.md#http-load-test)）。参见[性能](performance.md)。
+在 AWS Graviton3 上，第一次尝试即成功的重试每次调用耗时 1.4 ns，熔断器 1.9 ns，分配 0 字节，而 Resilience4j 2.4.0 分别为 22.9 ns 和 89.9 ns（[在候选版本上测得](benchmarks.md#release-candidate)）。熔断器的 1.9 ns 在其窗口中没有失败时成立；当每 10 次调用失败 1 次且有四个线程时，为 278 ns 对 940 ns（[真实的失败率](benchmarks.md#failure-rates)）。有竞争的路径在两个库中都要花费数百纳秒，而且这些都是仅在 ARM 上测得的平均值。在受保护调用不离开进程的 HTTP 服务中，四个框架里使用 resilience4cata 时每个请求的 CPU 都与不带弹性的同一服务相差在两次运行之间的噪声范围内，而 Resilience4j 多花 54% 到 103%，并且在 Spring Boot 中只撑住每秒 30 000 个请求，其他服务都达到了负载生成器的上限 46 000（[廉价的受保护调用](benchmarks.md#http-cheap-call)）。在 2 ms 下游之后，resilience4cata 每个请求的 CPU 比 Resilience4j 的 Spring Boot 集成少 26% 到 40%，后者的 `@TimeLimiter` 把每次调用放在单独的 future 上运行；使用 Resilience4j 的核心 API 时，每次调用的差距在两次运行之间的噪声范围内（[HTTP 负载测试](benchmarks.md#http-load-test)）。参见[性能](performance.md)。
 
 ## 项目 :id=project
 
