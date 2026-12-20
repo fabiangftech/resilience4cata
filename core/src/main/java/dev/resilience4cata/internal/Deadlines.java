@@ -27,6 +27,9 @@ public final class Deadlines {
     /** Whether any thread has installed a deadline; never cleared. Plain on purpose: see the class comment. */
     private static boolean used;
 
+    // java:S5164: never removed on purpose (see "One slot per thread" above). Restoring the outermost deadline sets
+    // the slot's field back to null, so between calls a thread keeps only one empty Slot and no Expiry or clock.
+    @SuppressWarnings("java:S5164")
     private static final ThreadLocal<Slot> CURRENT = new ThreadLocal<>(); // a plain one: the smallest lookup
 
     private Deadlines() {
