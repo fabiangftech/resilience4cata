@@ -94,7 +94,7 @@ Reactor 的 `Mono` 和 `Flux` 支持，需要 `resilience4cata-reactor`：每个
 
 ### 它有多快？ :id=performance
 
-在 AWS Graviton3 上，第一次尝试即成功的重试每次调用耗时 1.4 ns，熔断器 1.9 ns，分配 0 字节，而 Resilience4j 2.4.0 分别为 22.9 ns 和 89.9 ns（[在候选版本上测得](benchmarks.md#release-candidate)）。熔断器的 1.9 ns 在其窗口中没有失败时成立；当每 10 次调用失败 1 次且有四个线程时，为 278 ns 对 940 ns（[真实的失败率](benchmarks.md#failure-rates)）。有竞争的路径在两个库中都要花费数百纳秒，而且这些都是仅在 ARM 上测得的平均值。参见[性能](performance.md)。
+在 AWS Graviton3 上，第一次尝试即成功的重试每次调用耗时 1.4 ns，熔断器 1.9 ns，分配 0 字节，而 Resilience4j 2.4.0 分别为 22.9 ns 和 89.9 ns（[在候选版本上测得](benchmarks.md#release-candidate)）。熔断器的 1.9 ns 在其窗口中没有失败时成立；当每 10 次调用失败 1 次且有四个线程时，为 278 ns 对 940 ns（[真实的失败率](benchmarks.md#failure-rates)）。有竞争的路径在两个库中都要花费数百纳秒，而且这些都是仅在 ARM 上测得的平均值。在调用一个 2 ms 下游的 HTTP 服务中，这些纳秒完全看不出来：使用 resilience4cata 时，每个请求的延迟和 CPU 都在同一服务不带韧性时两次运行之间的噪声范围内（[HTTP 负载测试](benchmarks.md#http-load-test)）。参见[性能](performance.md)。
 
 ## 项目 :id=project
 

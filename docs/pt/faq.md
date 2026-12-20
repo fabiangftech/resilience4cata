@@ -94,7 +94,7 @@ Um timeout síncrono interrompe a thread de quem chama; código que ignora inter
 
 ### Quão rápido ele é? :id=performance
 
-No AWS Graviton3, um retry cuja primeira tentativa tem sucesso custa 1.4 ns e um circuit breaker 1.9 ns por chamada, com 0 bytes alocados, contra 22.9 ns e 89.9 ns do Resilience4j 2.4.0 ([medido na release candidate](benchmarks.md#release-candidate)). Os 1.9 ns do breaker valem enquanto sua janela não tem falhas; com uma chamada em dez falhando e quatro threads são 278 contra 940 ns ([taxas de falha realistas](benchmarks.md#failure-rates)). Caminhos com contenção custam centenas de nanossegundos nas duas bibliotecas, e estas são médias medidas apenas em ARM. Veja [Desempenho](performance.md).
+No AWS Graviton3, um retry cuja primeira tentativa tem sucesso custa 1.4 ns e um circuit breaker 1.9 ns por chamada, com 0 bytes alocados, contra 22.9 ns e 89.9 ns do Resilience4j 2.4.0 ([medido na release candidate](benchmarks.md#release-candidate)). Os 1.9 ns do breaker valem enquanto sua janela não tem falhas; com uma chamada em dez falhando e quatro threads são 278 contra 940 ns ([taxas de falha realistas](benchmarks.md#failure-rates)). Caminhos com contenção custam centenas de nanossegundos nas duas bibliotecas, e estas são médias medidas apenas em ARM. Num serviço HTTP que chama um downstream de 2 ms, esses nanossegundos não aparecem: a latência e a CPU por requisição com resilience4cata ficaram dentro do ruído entre execuções do mesmo serviço sem resiliência ([teste de carga HTTP](benchmarks.md#http-load-test)). Veja [Desempenho](performance.md).
 
 ## Projeto :id=project
 

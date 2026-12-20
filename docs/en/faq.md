@@ -94,7 +94,7 @@ A sync timeout interrupts the caller's thread; code that ignores interrupts (cla
 
 ### How fast is it? :id=performance
 
-On AWS Graviton3, a retry whose first attempt succeeds costs 1.4 ns and a circuit breaker 1.9 ns per call, with 0 bytes allocated, against 22.9 ns and 89.9 ns for Resilience4j 2.4.0 ([measured on the release candidate](benchmarks.md#release-candidate)). The breaker's 1.9 ns holds while its window has no failure; with one call in ten failing and four threads it is 278 against 940 ns ([realistic failure rates](benchmarks.md#failure-rates)). Contended paths cost hundreds of nanoseconds in both libraries, and these are averages measured on ARM only. See [Performance](performance.md).
+On AWS Graviton3, a retry whose first attempt succeeds costs 1.4 ns and a circuit breaker 1.9 ns per call, with 0 bytes allocated, against 22.9 ns and 89.9 ns for Resilience4j 2.4.0 ([measured on the release candidate](benchmarks.md#release-candidate)). The breaker's 1.9 ns holds while its window has no failure; with one call in ten failing and four threads it is 278 against 940 ns ([realistic failure rates](benchmarks.md#failure-rates)). Contended paths cost hundreds of nanoseconds in both libraries, and these are averages measured on ARM only. In an HTTP service calling a 2 ms downstream, those nanoseconds do not show: the latency and CPU per request with resilience4cata stayed within the run-to-run noise of the same service without resilience ([HTTP load test](benchmarks.md#http-load-test)). See [Performance](performance.md).
 
 ## Project :id=project
 

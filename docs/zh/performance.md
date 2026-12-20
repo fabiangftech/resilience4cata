@@ -112,7 +112,13 @@ resilience4cata 每次调用的开销是多少（与配置等价的 Resilience4j
 > [!MEASURED]
 > AWS Graviton3，JDK 21，14 个服务（纯 Java、Spring Boot、Micronaut 和 Quarkus；分别不带韧性、使用 resilience4cata、使用 Resilience4j 2.4.0 以及使用框架自带的容错）通过重试、熔断器、超时和舱壁隔离调用一个 stub，k6 每秒发送 2 000 个请求，共两次运行。数据来自 [HTTP 负载测试](benchmarks.md#http-load-test)。
 
-当一个请求本身需要 2.4 ms 和 220 到 320 µs 的 CPU 时，策略的纳秒级开销完全看不出来：使用 resilience4cata 时，中位数、p99 和每个请求的 CPU 时间都在同一服务不带韧性时两次运行之间的噪声范围内，分配每个请求最多增加 1 200 字节。能看出来的是集成调用方法的方式：Resilience4j 的 Spring Boot 和 Micronaut 集成为了其时间限制器把调用放在单独的 future 上运行，每个请求比不带韧性的服务多花 0.06 到 0.16 ms 的 CPU。最高可持续速率（4 个核心上每秒 12 000 到 22 000 个请求）的差异没有超出其噪声，无法区分这些服务。
+当一个请求本身需要 2.4 ms 和 220 到 320 µs 的 CPU 时，策略的纳秒级开销完全看不出来：使用 resilience4cata 时，中位数、p99 和每个请求的 CPU 时间都在同一服务不带韧性时两次运行之间的噪声范围内，分配每个请求最多增加 1 200 字节。能看出来的是集成调用方法的方式：Resilience4j 的 Spring Boot 和 Micronaut 集成为了其时间限制器把调用放在单独的 future 上运行，每个请求比不带韧性的服务多花 0.06 到 0.16 ms 的 CPU。Resilience4j 的核心 API（纯 Java 和 Quarkus 中）在 CPU 上与 resilience4cata 的差异在噪声范围内。最高可持续速率（4 个核心上每秒 12 000 到 22 000 个请求）的差异没有超出其噪声，无法区分这些服务。
+
+| Spring Boot，stub 正常 | p99，运行 A | 每个请求的 CPU，运行 A / B | 分配速率，运行 A / B |
+|---|---:|---:|---:|
+| 不带韧性 | 2.59 ms | 0.274 / 0.315 ms | 55.4 / 57.9 MB/s |
+| resilience4cata | 2.57 ms | 0.263 / 0.275 ms | 57.8 / 57.5 MB/s |
+| Resilience4j，`@TimeLimiter` 运行在 future 上 | 2.84 ms | 0.438 / 0.374 ms | 73.0 / 69.9 MB/s |
 
 ## 零分配门禁 :id=allocation-gate
 
