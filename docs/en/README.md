@@ -237,7 +237,7 @@ at CheckoutService.pay</pre>
           <li><h3>Bulkhead with free slots<small>one bulkhead shared by all threads</small></h3><span class="bars" role="img" aria-label="Bulkhead with free slots: resilience4cata 17.3 ns with 1 thread and 1 051 ns with 16; Resilience4j 20.1 ns and 6 365 ns."><span class="bar r4c"><i style="width:60.4%"></i><b>1 051 ns</b></span><span class="bar r4j"><i style="width:76.1%"></i><b>6 365 ns</b></span></span><span class="ratio">6.1× faster with 16 threads</span></li>
         </ul>
       </div>
-      <p class="axis-note">Time per call on a logarithmic scale; lower is better. Means measured on ARM (Graviton3) only. The breaker plot is the case where every call succeeds; once calls fail the gap narrows (3.4× with four threads when one call in ten fails), see <a href="/en/performance">Performance</a>.</p>
+      <p class="axis-note">Time per call on a logarithmic scale; lower is better. Means measured on ARM (Graviton3) only. The breaker plot is the case where every call succeeds; once calls fail the gap narrows (3.4× with four threads when one call in ten fails), see <a href="/en/performance">Performance</a>. These gaps are per call: in an HTTP service calling a 2 ms downstream they shrink to run-to-run noise, except for Resilience4j's Spring Boot and Micronaut integrations, which run the call on a future of their own (<a href="/en/benchmarks?id=http-load-test">HTTP load test</a>).</p>
       <details><summary>Show as a table</summary>
         <div class="tablewrap"><table>
           <thead><tr><th>Scenario</th><th class="num">Threads</th><th class="num">resilience4cata</th><th class="num">Resilience4j</th><th class="num">Ratio</th></tr></thead>

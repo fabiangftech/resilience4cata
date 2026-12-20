@@ -112,7 +112,13 @@ Con cuatro suppliers decorados compartiendo el call site de Resilience4j, su cam
 > [!MEASURED]
 > AWS Graviton3, JDK 21, 14 servicios (Java sin framework, Spring Boot, Micronaut y Quarkus; sin resiliencia, con resilience4cata, con Resilience4j 2.4.0 y con la del propio framework) que llaman a un stub a través de un retry, un circuit breaker, un timeout y un bulkhead, 2 000 peticiones por segundo desde k6, dos corridas. De [Prueba de carga HTTP](benchmarks.md#http-load-test).
 
-Donde una petición cuesta 2,4 ms y de 220 a 320 µs de CPU, los nanosegundos de las políticas no se ven: con resilience4cata la mediana, el p99 y la CPU por petición quedan dentro del ruido entre corridas del mismo servicio sin resiliencia, y la asignación sube a lo sumo 1 200 bytes por petición. Lo que se ve es cómo llega una integración a la llamada: las integraciones de Resilience4j para Spring Boot y Micronaut la corren en su propio future para su time limiter, y cuestan de 0,06 a 0,16 ms más de CPU por petición que el servicio sin resiliencia. La tasa sostenible más alta (de 12 000 a 22 000 peticiones por segundo con 4 núcleos) no separa a los servicios más allá de su ruido.
+Donde una petición cuesta 2,4 ms y de 220 a 320 µs de CPU, los nanosegundos de las políticas no se ven: con resilience4cata la mediana, el p99 y la CPU por petición quedan dentro del ruido entre corridas del mismo servicio sin resiliencia, y la asignación sube a lo sumo 1 200 bytes por petición. Lo que se ve es cómo llega una integración a la llamada: las integraciones de Resilience4j para Spring Boot y Micronaut la corren en su propio future para su time limiter, y cuestan de 0,06 a 0,16 ms más de CPU por petición que el servicio sin resiliencia. La API core de Resilience4j, en Java sin framework y en Quarkus, queda dentro del ruido de resilience4cata en CPU. La tasa sostenible más alta (de 12 000 a 22 000 peticiones por segundo con 4 núcleos) no separa a los servicios más allá de su ruido.
+
+| Spring Boot, stub sano | p99, corrida A | CPU por petición, corrida A / B | Asignado, corrida A / B |
+|---|---:|---:|---:|
+| Sin resiliencia | 2.59 ms | 0.274 / 0.315 ms | 55.4 / 57.9 MB/s |
+| resilience4cata | 2.57 ms | 0.263 / 0.275 ms | 57.8 / 57.5 MB/s |
+| Resilience4j, `@TimeLimiter` sobre un future | 2.84 ms | 0.438 / 0.374 ms | 73.0 / 69.9 MB/s |
 
 ## El gate de cero allocations :id=allocation-gate
 

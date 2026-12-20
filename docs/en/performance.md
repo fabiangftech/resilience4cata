@@ -112,7 +112,13 @@ With four decorated suppliers sharing Resilience4j's call site, its success path
 > [!MEASURED]
 > AWS Graviton3, JDK 21, 14 services (plain Java, Spring Boot, Micronaut and Quarkus; without resilience, with resilience4cata, with Resilience4j 2.4.0 and with the framework's own) calling a stub through a retry, a circuit breaker, a timeout and a bulkhead, 2 000 requests per second from k6, two runs. From [HTTP load test](benchmarks.md#http-load-test).
 
-Where a request costs 2.4 ms and 220 to 320 µs of CPU, the policies' nanoseconds do not show: with resilience4cata the median, the p99 and the CPU per request stay within the run-to-run noise of the same service without resilience, and allocation rises by at most 1 200 bytes per request. What shows is how an integration reaches the call: Resilience4j's Spring Boot and Micronaut integrations run it on a future of their own for their time limiter, and cost 0.06 to 0.16 ms more CPU per request than the service without resilience. The highest sustainable rate (12 000 to 22 000 requests per second on 4 cores) does not separate the services beyond its noise.
+Where a request costs 2.4 ms and 220 to 320 µs of CPU, the policies' nanoseconds do not show: with resilience4cata the median, the p99 and the CPU per request stay within the run-to-run noise of the same service without resilience, and allocation rises by at most 1 200 bytes per request. What shows is how an integration reaches the call: Resilience4j's Spring Boot and Micronaut integrations run it on a future of their own for their time limiter, and cost 0.06 to 0.16 ms more CPU per request than the service without resilience. Resilience4j's core API, in plain Java and in Quarkus, stays within the noise of resilience4cata on CPU. The highest sustainable rate (12 000 to 22 000 requests per second on 4 cores) does not separate the services beyond its noise.
+
+| Spring Boot, healthy stub | p99, run A | CPU per request, run A / B | Allocated, run A / B |
+|---|---:|---:|---:|
+| Without resilience | 2.59 ms | 0.274 / 0.315 ms | 55.4 / 57.9 MB/s |
+| resilience4cata | 2.57 ms | 0.263 / 0.275 ms | 57.8 / 57.5 MB/s |
+| Resilience4j, `@TimeLimiter` on a future | 2.84 ms | 0.438 / 0.374 ms | 73.0 / 69.9 MB/s |
 
 ## The zero-allocation gate :id=allocation-gate
 

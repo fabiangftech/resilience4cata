@@ -98,6 +98,8 @@ JMH against Resilience4j 2.4.0 with equivalent configuration, AWS `c7g.xlarge` (
 
 Method, fairness adjustments and every result: [benchmarks](docs/en/benchmarks.md#release-candidate) (the failing breaker row: [failure rates](docs/en/benchmarks.md#failure-rates)). Also measured: [percentiles under contention](docs/en/benchmarks.md#percentiles), [services under a CPU limit](docs/en/benchmarks.md#cpu-limit) and what the library adds to a [GraalVM native image](docs/en/benchmarks.md#native-footprint) (+1.9 MB of image, +11 ms of startup on Spring Boot, +5 ms on Micronaut). Speed is measured on ARM so far (Graviton3, Apple M1), not yet on x86.
 
+These are nanoseconds per call. In HTTP services calling a downstream that answers in 2 ms, at 2 000 requests per second, the median, the p99 and the CPU per request with resilience4cata stayed within the run-to-run noise of the same service without resilience, and Resilience4j's core API within the noise of resilience4cata; what did show was Resilience4j's Spring Boot and Micronaut integrations, whose `@TimeLimiter` runs the call on a future of its own (on Spring Boot, 0.06 to 0.16 ms more CPU per request than without resilience). Method and every result: [HTTP load test](docs/en/benchmarks.md#http-load-test).
+
 CI fails a pull request if a sync success or rejection path starts allocating, and runs the concurrency tests (jcstress) on both x86 and ARM after every merge ([why both](docs/en/blog/jcstress-on-arm-and-x86.md)).
 
 ## Documentation
