@@ -1,0 +1,19 @@
+plugins {
+    id 'r4c.java-library'
+    id 'application'
+}
+
+group = 'dev.resilience4cata.loadtest'
+
+description = 'The downstream stub of the HTTP load test: a JDK HTTP server with a configurable latency and failure ratio, switched at run time through an admin port. Not published.'
+
+application {
+    mainClass = 'dev.resilience4cata.loadtest.stub.Stub'
+}
+
+dependencies {
+    implementation project(':loadtest:common')
+}
+
+ext.bundleKind = 'dist'
+apply from: '../bundle.gradle'

@@ -1,0 +1,28 @@
+plugins {
+    id 'r4c.java-library'
+    // The official Spring Boot plugin builds the executable jar, as in native:spring.
+    alias(libs.plugins.spring.boot)
+}
+
+group = 'dev.resilience4cata.loadtest'
+
+description = 'HTTP load test, Spring Boot MVC on virtual threads with resilience4cata-spring (an annotated class bean). Not published.'
+
+dependencies {
+    implementation platform(libs.spring.boot.dependencies)
+    implementation project(':loadtest:common')
+    implementation project(':spring')
+    implementation libs.spring.boot.autoconfigure
+    implementation libs.spring.boot.webmvc
+    implementation libs.spring.boot.tomcat
+    compileOnly project(':annotations')
+    annotationProcessor project(':processor')
+}
+
+tasks.withType(JavaCompile).configureEach {
+    // As Spring Boot's Gradle plugin does for applications: Spring matches parameters by name.
+    options.compilerArgs.add('-parameters')
+}
+
+ext.bundleKind = 'boot'
+apply from: '../bundle.gradle'

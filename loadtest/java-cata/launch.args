@@ -1,0 +1,1 @@
+-Dsun.net.httpserver.nodelay=true -cp app/lib/* dev.resilience4cata.loadtest.java.cata.CataService

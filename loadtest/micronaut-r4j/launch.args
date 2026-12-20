@@ -1,0 +1,1 @@
+-cp app/lib/* dev.resilience4cata.loadtest.micronaut.r4j.R4jApplication

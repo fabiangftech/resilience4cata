@@ -16,6 +16,12 @@ infra/crash*.log
 infra/*.tfplan
 infra/*.tfvars
 
+# Terraform state and plugins of the HTTP load test (infra/loadtest/, its own state)
+infra/loadtest/.terraform/
+infra/loadtest/terraform.tfstate*
+infra/loadtest/.terraform.tfstate.lock.info
+infra/loadtest/crash*.log
+
 # Local secrets (AWS keys for infra/bench.sh)
 .env
 .env.*

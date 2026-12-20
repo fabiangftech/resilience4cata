@@ -1,0 +1,8 @@
+plugins {
+    id 'r4c.java-library'
+}
+
+// Its own group, as the other unpublished applications.
+group = 'dev.resilience4cata.loadtest'
+
+description = 'The code every service of the HTTP load test shares: the downstream client (the JDK HttpClient), the policy settings, the status codes and the plain JDK HTTP server. Not published.'

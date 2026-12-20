@@ -162,7 +162,7 @@ The same job runs a Spring Boot, a Micronaut and a Quarkus application for an ho
 
 ## Measured on AWS :id=aws
 
-Time per call is measured with JMH on AWS rather than on shared CI runners, whose timing is noise. `infra/bench.sh` runs every benchmark on temporary `c7g.xlarge` machines (4 Graviton3 cores with a fixed clock) and compares two revisions on the same machine. A full run takes about 20 minutes and is destroyed at the end. How it works: [Parallel runs on AWS](benchmarks.md#parallel-runs-on-aws-infra).
+Time per call is measured with JMH on AWS rather than on shared CI runners, whose timing is noise. `infra/bench.sh` runs every benchmark on temporary `c7g.xlarge` machines (4 Graviton3 cores with a fixed clock) and compares two revisions on the same machine. A full run takes about 20 minutes and is destroyed at the end. How it works: [Parallel runs on AWS](benchmarks.md#parallel-runs-on-aws-infra). What an HTTP service sees is measured separately by `infra/loadtest.sh`: k6 load against 14 services, each on its own machines ([HTTP load test](benchmarks.md#http-load-test)).
 
 > [!MEASURED]
 > AWS `c7g.xlarge` (Graviton3), JDK 21, against Resilience4j 2.4.0 with equivalent configuration, nanoseconds per call with four threads. From [Circuit breaker at realistic failure rates (2026-11-02)](benchmarks.md#failure-rates) and [Percentiles under contention (2026-11-12)](benchmarks.md#percentiles).
