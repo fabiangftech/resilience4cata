@@ -86,6 +86,18 @@ variable "scale" {
   default     = 1
 }
 
+variable "rates" {
+  description = "Rates of the fixed stage per framework (the variant's first word) and phase, e.g. { java = \"local:20000,zero:12000\" }; a phase or framework not listed uses rate."
+  type        = map(string)
+  default     = {}
+}
+
+variable "phases" {
+  description = "Empty: one run of the full scenario. Otherwise comma-separated phases run one after the other in each cell, each with a fresh service and the short profile of loadtest.js: local (no downstream call) or zero (the stub with no added latency)."
+  type        = string
+  default     = ""
+}
+
 variable "max_minutes" {
   description = "Hard limit: a machine powers off (and terminates) after this many minutes whatever happens."
   type        = number

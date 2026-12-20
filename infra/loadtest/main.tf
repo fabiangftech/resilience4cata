@@ -42,6 +42,7 @@ locals {
         ip      = cidrhost(aws_subnet.run.cidr_block, 10 + index * 4 + r.host)
         stub    = cidrhost(aws_subnet.run.cidr_block, 10 + index * 4 + 1)
         server  = cidrhost(aws_subnet.run.cidr_block, 10 + index * 4 + 2)
+        rates   = lookup(var.rates, split("-", variant)[0], "")
       }
     }
   ]...)
@@ -222,6 +223,8 @@ resource "aws_instance" "machine" {
     rate        = var.rate
     ramp        = var.ramp
     scale       = var.scale
+    phases      = var.phases
+    rates       = each.value.rates
   })
 
   tags = {

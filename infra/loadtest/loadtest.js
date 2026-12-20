@@ -11,7 +11,11 @@
 //   ramp      healthy stub, ramping-arrival-rate: RAMP_LEAD seconds at RATE (the breakers that the slow stage left
 //             open close again; not counted), then the RAMP steps, to find the highest sustainable rate
 //
-// Environment: TARGET (service base URL), STUB_ADMIN (stub admin base URL), RATE (requests/s of the first five stages),
+// PROFILE=cheap is the short profile of the cheap protected call (docs/en/benchmarks.md#http-cheap-call): the stub at
+// 0 ms added latency, no failures; warmup 45 s, healthy 90 s at RATE, ramp 90 s. The service then calls either the
+// stub or nothing at all (DOWNSTREAM_URL=local), so the stub's mode only matters in the first case.
+//
+// Environment: PROFILE (full or cheap), TARGET (service base URL), STUB_ADMIN (stub admin base URL), RATE (requests/s of the first five stages),
 // RAMP (comma-separated rates of the ramp's steps), SCALE (multiplies every duration; 1 is the full 10 minutes),
 // SUMMARY (where handleSummary writes its JSON).
 import http from 'k6/http';
@@ -26,9 +30,10 @@ const SCALE = parseFloat(__ENV.SCALE || '1');
 const SUMMARY = __ENV.SUMMARY || 'summary.json';
 // Longer than the breakers' 5 s open state, whatever SCALE is.
 const RAMP_LEAD = parseInt(__ENV.RAMP_LEAD || '10', 10);
+const PROFILE = __ENV.PROFILE || 'full';
 
 // Stage name, full duration in seconds, the stub's mode.
-const STAGES = [
+const FULL = [
   { name: 'warmup', seconds: 60, latencyMs: 2, failureRatio: 0 },
   { name: 'healthy', seconds: 120, latencyMs: 2, failureRatio: 0 },
   { name: 'degraded', seconds: 120, latencyMs: 2, failureRatio: 0.2 },
@@ -36,6 +41,12 @@ const STAGES = [
   { name: 'slow', seconds: 90, latencyMs: 300, failureRatio: 0 },
   { name: 'ramp', seconds: 120, latencyMs: 2, failureRatio: 0 },
 ];
+const CHEAP = [
+  { name: 'warmup', seconds: 45, latencyMs: 0, failureRatio: 0 },
+  { name: 'healthy', seconds: 90, latencyMs: 0, failureRatio: 0 },
+  { name: 'ramp', seconds: 90, latencyMs: 0, failureRatio: 0 },
+];
+const STAGES = PROFILE === 'cheap' ? CHEAP : FULL;
 const STATUSES = [200, 500, 502, 503, 504, 0];
 
 const scenarios = {};
@@ -126,8 +137,8 @@ export function setup() {
       sleep(1);
     }
   }
-  http.get(`${STUB_ADMIN}/mode?latencyMs=2&failureRatio=0`);
-  return { t0: Date.now(), rate: RATE, ramp: RAMP, rampLead: rampShape.lead, rampStep: rampShape.step, timing };
+  http.get(`${STUB_ADMIN}/mode?latencyMs=${STAGES[0].latencyMs}&failureRatio=0`);
+  return { t0: Date.now(), profile: PROFILE, rate: RATE, ramp: RAMP, rampLead: rampShape.lead, rampStep: rampShape.step, timing };
 }
 
 export function setMode() {

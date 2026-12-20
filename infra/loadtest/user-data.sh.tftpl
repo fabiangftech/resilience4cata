@@ -9,6 +9,7 @@ exec > /var/log/r4c-loadtest.log 2>&1
 BUCKET='${bucket}'
 VARIANT='${variant}'  # a cell name: the variant, or <variant>.<n> for a repeat of it on other machines
 ROLE='${role}'
+PHASES='${phases}'  # empty: the full scenario; otherwise phases (local, zero) run one after the other
 RESULTS="s3://$BUCKET/results/$VARIANT"
 
 finish() {
@@ -45,12 +46,37 @@ run_java() { # <bundle> <extra JVM flags> <env...>: starts the bundle in /opt/ap
   set +f
 }
 
-wait_for_load() { # then stops the JVM and waits for it to exit (it writes its recording on exit)
-  while ! load_done; do sleep 10; done
-  echo "== $(date +%T) load finished"
+stop_app() { # stops the JVM and waits for it to exit (it writes its recording on exit)
   kill "$PID"
   for _ in $(seq 1 60); do kill -0 "$PID" 2>/dev/null || break; sleep 1; done
   kill -9 "$PID" 2>/dev/null || true
+}
+
+wait_for_load() {
+  while ! load_done; do sleep 10; done
+  echo "== $(date +%T) load finished"
+  stop_app
+}
+
+marker() { # <key>: whether results/<cell>/<key> exists
+  aws s3api head-object --bucket "$BUCKET" --key "results/$VARIANT/$1" > /dev/null 2>&1
+}
+
+put_marker() { # <key>
+  printf "" | aws s3 cp - "$RESULTS/$1"
+}
+
+phase_rate() { # <phase>: this cell's rate for the phase (rates = "local:20000,zero:12000"), else the run's rate
+  local r
+  r=$(echo '${rates}' | tr ',' '\n' | grep "^$1:" | cut -d: -f2)
+  echo "$${r:-${rate}}"
+}
+
+run_k6() { # <summary file> <rate> <extra k6 options...>
+  local summary=$1 rate=$2; shift 2
+  ./k6 run --quiet -e TARGET=http://${server_ip}:8080 -e STUB_ADMIN=http://${stub_ip}:9081 -e RATE="$rate" \
+      -e RAMP=${ramp} -e SCALE=${scale} -e SUMMARY="$summary" "$@" /opt/loadtest.js >> /opt/k6.txt 2>&1
+  echo "k6 exit code $?"
 }
 
 case "$ROLE" in
@@ -61,6 +87,27 @@ case "$ROLE" in
     ;;
   server)
     aws s3 cp "s3://$BUCKET/src/cpu-sampler.sh" /opt/cpu-sampler.sh && chmod +x /opt/cpu-sampler.sh
+    if [ -n "$PHASES" ]; then
+      # Each phase gets a fresh JVM, its own recording and CPU samples, and results under results/<cell>/<phase>/.
+      for phase in $${PHASES//,/ }; do
+        url=http://${stub_ip}:9080/data
+        [ "$phase" = local ] && url=local
+        mkdir -p "/opt/$phase"
+        cd /
+        rm -rf /opt/app
+        run_java "$${VARIANT%%.*}" "-XX:StartFlightRecording=filename=/opt/$phase/app.jfr,settings=default,dumponexit=true" \
+            PORT=8080 DOWNSTREAM_URL=$url
+        /opt/cpu-sampler.sh "$PID" "/opt/$phase/cpu.csv" &
+        until curl -sf http://localhost:8080/health > /dev/null; do sleep 1; done
+        put_marker "$phase/server.ready"
+        echo "== $(date +%T) $phase: service ready"
+        while ! marker "$phase/load.done"; do sleep 5; done
+        stop_app
+        cp /opt/app.log "/opt/$phase/app.log"
+        for f in app.jfr cpu.csv app.log; do aws s3 cp "/opt/$phase/$f" "$RESULTS/$phase/$f" || true; done
+      done
+      exit 0
+    fi
     run_java "$${VARIANT%%.*}" "-XX:StartFlightRecording=filename=/opt/app.jfr,settings=default,dumponexit=true" \
         PORT=8080 DOWNSTREAM_URL=http://${stub_ip}:9080/data
     /opt/cpu-sampler.sh "$PID" /opt/cpu.csv &
@@ -79,9 +126,18 @@ case "$ROLE" in
     tar xzf "k6-$v-linux-arm64.tar.gz" --strip-components 1
     ./k6 version
     aws s3 cp "s3://$BUCKET/src/loadtest.js" /opt/loadtest.js
-    ./k6 run --quiet -e TARGET=http://${server_ip}:8080 -e STUB_ADMIN=http://${stub_ip}:9081 -e RATE=${rate} \
-        -e RAMP=${ramp} -e SCALE=${scale} -e SUMMARY=/opt/summary.json /opt/loadtest.js > /opt/k6.txt 2>&1
-    echo "k6 exit code $?"
+    if [ -n "$PHASES" ]; then
+      for phase in $${PHASES//,/ }; do
+        while ! marker "$phase/server.ready"; do sleep 5; done
+        mkdir -p "/opt/$phase"
+        run_k6 "/opt/$phase/summary.json" "$(phase_rate "$phase")" -e PROFILE=cheap
+        cp /opt/k6.txt "/opt/$phase/k6.txt"
+        for f in summary.json k6.txt; do aws s3 cp "/opt/$phase/$f" "$RESULTS/$phase/$f" || true; done
+        put_marker "$phase/load.done"
+      done
+      exit 0
+    fi
+    run_k6 /opt/summary.json ${rate}
     for f in summary.json k6.txt; do aws s3 cp "/opt/$f" "$RESULTS/$f" || true; done
     ;;
 esac
