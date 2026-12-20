@@ -8,7 +8,9 @@
 #   infra/loadtest.sh java-cata java-cata.2   (<variant>.<n>: the same variant again, in a cell of its own)
 #
 # Environment: RATE (default 2000 requests/s in the fixed stages), RAMP (default 3000,6000,9000,12000,15000,18000,
-# 22000,26000, from a calibration run on 2026-12-18), SCALE (default 1: 10 minutes per cell), MAX_CELLS (cap on the cells per batch), AWS_REGION (default
+# 22000,26000, from a calibration run on 2026-12-18), SCALE (default 1: 10 minutes per cell), PHASES (empty: the
+# full scenario; local,zero: the cheap-call phases one after the other, see loadtest.js), RATES (fixed rate per
+# framework and phase, e.g. java=local:20000/zero:12000,spring=local:9000/zero:7000; others use RATE), MAX_CELLS (cap on the cells per batch), AWS_REGION (default
 # us-east-1). Credentials: AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY or AWS_PROFILE; a .env at the repository root is
 # loaded if present, or the file in ENV_FILE (AWS_ACCESS_KEY is accepted for the key id). Results: loadtest/build/aws/<run-id>/ (raw results
 # per variant, summary.md, cleanup.txt).
@@ -19,6 +21,16 @@ INFRA="$ROOT/infra/loadtest"
 RATE=${RATE:-2000}
 RAMP=${RAMP:-3000,6000,9000,12000,15000,18000,22000,26000}
 SCALE=${SCALE:-1}
+PHASES=${PHASES:-}
+RATES=${RATES:-}  # per framework and phase, e.g. java=local:20000/zero:12000,spring=local:9000/zero:7000
+RATES_JSON=$(python3 -c '
+import json, sys
+out = {}
+for item in filter(None, sys.argv[1].split(",")):
+    framework, phases = item.split("=")
+    out[framework] = phases.replace("/", ",")
+print(json.dumps(out, separators=(",", ":")))
+' "$RATES")
 VCPUS_PER_CELL=16  # c7g.xlarge (4) + c7g.2xlarge (8) + c7g.xlarge (4)
 ALL=$(python3 "$INFRA/summary.py" --variants)
 VARIANTS=${*:-$ALL}
@@ -50,7 +62,7 @@ per_batch=$(( (${quota%.*} - used) / VCPUS_PER_CELL ))
 read -r -a variants <<< "$(echo $VARIANTS)"
 batches=$(( (${#variants[@]} + per_batch - 1) / per_batch ))
 log "quota $quota vCPUs, $used in use: $per_batch cells per batch, ${#variants[@]} cells in $batches batches"
-echo "quota=$quota used=$used per_batch=$per_batch batches=$batches rate=$RATE ramp=$RAMP scale=$SCALE" > "$WORK/plan.txt"
+echo "quota=$quota used=$used per_batch=$per_batch batches=$batches rate=$RATE ramp=$RAMP scale=$SCALE phases=$PHASES rates=$RATES" > "$WORK/plan.txt"
 git -C "$ROOT" rev-parse --short HEAD >> "$WORK/plan.txt"
 
 TF=(terraform -chdir="$INFRA")
@@ -58,7 +70,7 @@ STRATEGY=cluster
 tf() { # <apply|destroy>: with this run's variables and the current batch (CELLS_JSON)
   "${TF[@]}" "$1" -auto-approve -input=false -var "run_id=$RUN_ID" -var "region=$AWS_REGION" \
       -var "bundles_dir=$ROOT/loadtest/build/bundles" -var "rate=$RATE" -var "ramp=$RAMP" -var "scale=$SCALE" \
-      -var "placement_strategy=$STRATEGY" -var "cells=$CELLS_JSON"
+      -var "phases=$PHASES" -var "rates=$RATES_JSON" -var "placement_strategy=$STRATEGY" -var "cells=$CELLS_JSON"
 }
 CELLS_JSON='{}'
 destroy() {
@@ -143,6 +155,18 @@ print(json.dumps({c: names.index(c) if c in names else len(names) + repeats.inde
 done
 
 # 3. Summarise; the trap destroys everything and checks what is left.
-python3 "$INFRA/summary.py" "$WORK/results" > "$WORK/summary.md"
+if [ -z "$PHASES" ]; then
+  python3 "$INFRA/summary.py" "$WORK/results" > "$WORK/summary.md"
+else
+  # One summary per phase, over the cells' results/<cell>/<phase>/ directories.
+  for phase in ${PHASES//,/ }; do
+    mkdir -p "$WORK/$phase"
+    for cell in "$WORK"/results/*/; do
+      cell=$(basename "$cell")
+      [ -d "$WORK/results/$cell/$phase" ] && ln -sfn "$WORK/results/$cell/$phase" "$WORK/$phase/$cell"
+    done
+    { echo "## Phase $phase"; echo; python3 "$INFRA/summary.py" "$WORK/$phase"; } >> "$WORK/summary.md"
+  done
+fi
 cat "$WORK/summary.md"
 log "results in $WORK"

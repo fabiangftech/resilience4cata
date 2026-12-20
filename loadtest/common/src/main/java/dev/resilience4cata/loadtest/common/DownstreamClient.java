@@ -6,22 +6,35 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * The downstream call of every service: one GET to the stub through the JDK's {@link HttpClient} (HTTP/1.1, the
  * client's default executor and connection pool), on the calling thread. An error status or a failed exchange throws
  * {@link DownstreamException}; an interrupt (a synchronous timeout) cancels the exchange and throws
  * {@link InterruptedException}, as {@link HttpClient#send} does.
+ *
+ * <p>With {@value #URL_VARIABLE} set to {@value #LOCAL}, there is no downstream: a call looks up one of
+ * {@value #LOCAL_ENTRIES} prebuilt strings in a {@link HashMap}, at a random key, and returns it. It allocates nothing
+ * and takes a few tens of nanoseconds, so that a request costs only the HTTP server, the framework and the policies
+ * (the cheap protected call of docs/en/benchmarks.md#http-cheap-call).
  */
 public final class DownstreamClient {
 
     /** The environment variable with the stub's URL. */
     public static final String URL_VARIABLE = "DOWNSTREAM_URL";
+    /** The value of {@value #URL_VARIABLE} for an in-process call with no downstream. */
+    public static final String LOCAL = "local";
     private static final String DEFAULT_URL = "http://localhost:9080/data";
+    private static final int LOCAL_ENTRIES = 1024;
 
     private final HttpClient client;
     private final HttpRequest request;
+    private final Map<String, String> local;
+    private final String[] keys;
 
     /**
      * Creates a client.
@@ -35,6 +48,21 @@ public final class DownstreamClient {
                 .connectTimeout(Duration.ofSeconds(1))
                 .build();
         this.request = HttpRequest.newBuilder(uri).timeout(requestTimeout).GET().build();
+        this.local = null;
+        this.keys = null;
+    }
+
+    private DownstreamClient() {
+        this.client = null;
+        this.request = null;
+        Map<String, String> entries = new HashMap<>();
+        String[] names = new String[LOCAL_ENTRIES];
+        for (int i = 0; i < LOCAL_ENTRIES; i++) {
+            names[i] = "key-" + i;
+            entries.put(names[i], "value-" + i);
+        }
+        this.local = entries;
+        this.keys = names;
     }
 
     /**
@@ -55,6 +83,9 @@ public final class DownstreamClient {
      */
     public static DownstreamClient fromEnvironment(Duration requestTimeout) {
         String url = System.getenv(URL_VARIABLE);
+        if (LOCAL.equals(url)) {
+            return new DownstreamClient();
+        }
         return new DownstreamClient(URI.create(url == null || url.isBlank() ? DEFAULT_URL : url), requestTimeout);
     }
 
@@ -66,6 +97,9 @@ public final class DownstreamClient {
      * @throws DownstreamException if the stub answers with an error status or the exchange fails
      */
     public String call() throws InterruptedException {
+        if (local != null) {
+            return local.get(keys[ThreadLocalRandom.current().nextInt(LOCAL_ENTRIES)]);
+        }
         HttpResponse<String> response;
         try {
             response = client.send(request, HttpResponse.BodyHandlers.ofString());

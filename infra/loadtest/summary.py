@@ -172,7 +172,8 @@ def main():
     print('Latency of every request, whatever its status. Outcomes: 200 ok, 502 failed, 503 rejected, 504 timed out, '
           '500 error, 0 no answer. CPU: the service process, user + system. Allocation: MB (10^6 bytes) per second, '
           'from JFR. GC: total pause time in the stage.\n')
-    for stage in REPORTED:
+    # The cheap profile has only the healthy stage and the ramp.
+    for stage in [s for s in REPORTED if all(s in rows for rows, _, _ in cells.values())]:
         print(f'### {stage}\n')
         print('| Variant | p50 ms | p99 ms | p99.9 ms | rps | 200 / 502 / 503 / 504 / other | dropped | CPU ms/req '
               '| MB/s | GC pause ms |')
