@@ -7,7 +7,7 @@ set -uo pipefail
 exec > /var/log/r4c-loadtest.log 2>&1
 
 BUCKET='${bucket}'
-VARIANT='${variant}'
+VARIANT='${variant}'  # a cell name: the variant, or <variant>.<n> for a repeat of it on other machines
 ROLE='${role}'
 RESULTS="s3://$BUCKET/results/$VARIANT"
 
@@ -61,7 +61,7 @@ case "$ROLE" in
     ;;
   server)
     aws s3 cp "s3://$BUCKET/src/cpu-sampler.sh" /opt/cpu-sampler.sh && chmod +x /opt/cpu-sampler.sh
-    run_java "$VARIANT" "-XX:StartFlightRecording=filename=/opt/app.jfr,settings=default,dumponexit=true" \
+    run_java "$${VARIANT%%.*}" "-XX:StartFlightRecording=filename=/opt/app.jfr,settings=default,dumponexit=true" \
         PORT=8080 DOWNSTREAM_URL=http://${stub_ip}:9080/data
     /opt/cpu-sampler.sh "$PID" /opt/cpu.csv &
     wait_for_load

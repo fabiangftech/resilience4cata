@@ -5,6 +5,7 @@
 # script then checks with the AWS CLI that nothing tagged with the run is left.
 #
 #   infra/loadtest.sh [variant...]        (default: the 14 variants)
+#   infra/loadtest.sh java-cata java-cata.2   (<variant>.<n>: the same variant again, in a cell of its own)
 #
 # Environment: RATE (default 2000 requests/s in the fixed stages), RAMP (default 3000,6000,9000,12000,15000,18000,
 # 22000,26000, from a calibration run on 2026-12-18), SCALE (default 1: 10 minutes per cell), MAX_CELLS (cap on the cells per batch), AWS_REGION (default
@@ -101,7 +102,14 @@ trap "exit 130" INT TERM
 BUCKET=
 for ((b = 0; b < batches; b++)); do
   batch=("${variants[@]:$((b * per_batch)):$per_batch}")
-  CELLS_JSON=$(python3 -c 'import json,sys; all=sys.argv[1].split(); print(json.dumps({v: all.index(v) for v in sys.argv[2:]}, separators=(",", ":")))' "$ALL" "${batch[@]}")
+  # Each cell's index fixes its addresses: a variant's place among all variants, a repeat's after them.
+  CELLS_JSON=$(python3 -c '
+import json, sys
+names, cells, batch = sys.argv[1].split(), sys.argv[2].split(), sys.argv[3:]
+repeats = [c for c in cells if c not in names]
+assert all(r.split(".")[0] in names for r in repeats), repeats
+print(json.dumps({c: names.index(c) if c in names else len(names) + repeats.index(c) for c in batch}, separators=(",", ":")))
+' "$ALL" "${variants[*]}" "${batch[@]}")
   log "batch $((b + 1))/$batches: ${batch[*]} (placement: $STRATEGY)"
   # A cluster placement group can lack capacity: fall back to no group, and record it.
   for attempt in 1 2 3; do
