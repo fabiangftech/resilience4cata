@@ -120,6 +120,17 @@ Onde uma requisição custa 2,4 ms e de 220 a 320 µs de CPU, os nanossegundos d
 | resilience4cata | 2.57 ms | 0.263 / 0.275 ms | 57.8 / 57.5 MB/s |
 | Resilience4j, `@TimeLimiter` sobre um future | 2.84 ms | 0.438 / 0.374 ms | 73.0 / 69.9 MB/s |
 
+> [!MEASURED]
+> As mesmas máquinas e serviços, sem o downstream: o método protegido é uma busca em memória, ou o stub responde sem latência adicional, a uma taxa fixa abaixo do limite do serviço mais lento, com quatro células executadas duas vezes. De [A chamada protegida barata](benchmarks.md#http-cheap-call).
+
+Quando a chamada protegida é barata, uma requisição custa de 0.04 a 0.06 ms de CPU, e a diferença aparece, embora não do lado do resilience4cata: os serviços com resilience4cata ficam entre −0.005 e +0.003 ms de CPU por requisição do serviço sem resiliência, mais ou menos o ruído entre duas células do mesmo serviço (0.001 a 0.003 ms), enquanto o Resilience4j custa de 0.023 a 0.065 ms a mais (+54 a +103 %) em todos os frameworks, com um p99 maior em três dos quatro. A causa mais provável, que esta execução não isolou, é como o Resilience4j aplica um timeout, um future noutra thread por chamada, mais do que os nanossegundos das políticas. Só `spring-r4j` sustentou uma taxa menor (30 000 requisições por segundo, contra o limite do gerador de carga, cerca de 45 600, nos outros). Com o stub a 0 ms o cliente HTTP leva a CPU de volta a 0.20 a 0.34 ms por requisição, e o Resilience4j custa cerca de 5 % a mais em Java puro, de 0.04 a 0.09 ms a mais no Micronaut e no Spring Boot, e o mesmo no Quarkus.
+
+| Sem downstream, CPU por requisição | Java puro | Spring Boot | Micronaut | Quarkus |
+|---|---:|---:|---:|---:|
+| Sem resiliência | 0.050 ms | 0.063 ms | 0.040 ms | 0.041 ms |
+| resilience4cata | 0.051 / 0.052 ms | 0.061 / 0.058 ms | 0.041 ms | 0.044 ms |
+| Resilience4j | 0.077 ms | 0.128 / 0.126 ms | 0.077 ms | 0.064 ms |
+
 ## O gate de alocação zero :id=allocation-gate
 
 A alocação é verificada em cada pull request. `./gradlew :benchmark:allocationCheck` executa os benchmarks listados em `benchmark/allocation-budgets.properties` com `-prof gc` e falha se algum alocar seu orçamento + 1 B por chamada. **Todo caminho síncrono de sucesso e de rejeição tem orçamento de 0 B**: retry, circuit breaker (janelas por contagem e por tempo, aberto), rate limiter, bulkhead, timeout, classifiers, código gerado e `Pipeline` (também com uma lambda que captura). Os caminhos async têm orçamentos para seus futures (48 B para um retry, 24 B para outra política cujo stage já está concluído). Uma exceção que o gate não vê: a primeira chamada com timeout em uma thread nova registra essa thread no watchdog do timeout, cerca de 270 B, o que importa com uma virtual thread nova por requisição ([um timeout por virtual thread nova](benchmarks.md#review-fixes)). Detalhes em [Gate de alocação](benchmarks.md#allocation-gate).

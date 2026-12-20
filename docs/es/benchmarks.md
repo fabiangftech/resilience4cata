@@ -205,7 +205,7 @@ El costo sobre la línea base baja de unos 14,5 a 12 ns con un thread. Un CAS so
 - **Límites de la cuenta.** Esta cuenta permite solo 3 instancias spot a la vez (aparte de su cuota de 96 vCPU spot) y 64 vCPU on-demand, así que una corrida usa 3 máquinas spot y 16 on-demand del mismo tipo (`MACHINES`, `SPOT_MACHINES`).
 - Los números de Graviton no se comparan con los de Apple Silicon de las secciones anteriores; se compara base contra nueva dentro de una misma corrida.
 
-La prueba de carga HTTP tiene su propio driver y su propio estado de Terraform: `infra/loadtest.sh [variante...]` compila los 14 servicios (`./gradlew :loadtest:bundles`), crea una celda de tres máquinas on-demand por servicio (`infra/loadtest/`, con su propio estado, VPC, bucket y rol), corre 10 minutos de carga k6 en todas las celdas en paralelo, en tan pocas tandas como permita la cuota de vCPU on-demand, y destruye todo al final, también si falla o con Ctrl+C; después lista con la AWS CLI lo que quede con la etiqueta de la corrida (`cleanup.txt`). `RATE`, `RAMP` y `SCALE` fijan la carga; `infra/loadtest/local.sh` corre las mismas celdas en una sola máquina con etapas más cortas, como ensayo. Método y resultados: [Prueba de carga HTTP](#http-load-test).
+La prueba de carga HTTP tiene su propio driver y su propio estado de Terraform: `infra/loadtest.sh [variante...]` compila los 14 servicios (`./gradlew :loadtest:bundles`), crea una celda de tres máquinas on-demand por servicio (`infra/loadtest/`, con su propio estado, VPC, bucket y rol), corre 10 minutos de carga k6 en todas las celdas en paralelo, en tan pocas tandas como permita la cuota de vCPU on-demand, y destruye todo al final, también si falla o con Ctrl+C; después lista con la AWS CLI lo que quede con la etiqueta de la corrida (`cleanup.txt`). `RATE`, `RAMP` y `SCALE` fijan la carga, y `PHASES=local,zero` con `RATES` corre en su lugar la [llamada protegida barata](#http-cheap-call); `infra/loadtest/local.sh` corre las mismas celdas en una sola máquina con etapas más cortas, como ensayo. Método y resultados: [Prueba de carga HTTP](#http-load-test).
 
 ## Cierre del MVP: classifier, pipeline, eventos, testkit (2026-10-24, AWS Graviton3)
 
@@ -1137,6 +1137,66 @@ Lo que muestran las corridas:
 - **Con el stub fallando, todos los servicios con un breaker de ventana se comportan igual.** Degradado: cerca del 0,8 % de las llamadas fallan sus tres intentos (502) y el p99 pasa a 17 ms (dos reintentos). En la corrida A `java-cata` además respondió 20 030 peticiones con 503: su breaker abrió dos veces durante 5 s, lo que exige 25 fallos entre 50 intentos con una tasa de fallos del 20 %; la corrida B tuvo 7 rechazos, como todos los demás servicios en las dos corridas. Fue azar, no una pausa: ninguna petición de esa etapa tardó más de 23,5 ms, así que ningún intento venció, y la grabación de JFR no muestra pausas de GC ni caídas de CPU o de fallos por segundo antes de ninguna de las dos aperturas (a los 240 s y a los 277 s; cada una cerró tras sus 5 s). Con intentos que fallan de forma independiente al 20 %, una ventana de 50 llamadas a veces contiene 25 fallos: con la misma secuencia aleatoria, la ventana de resilience4cata y el breaker de Resilience4j 2.4.0 abren en los mismos intentos, 0,14 veces por etapa degradada en promedio (2 000 etapas simuladas de 300 000 intentos), así que en las 18 etapas degradadas de breakers con ventana de las corridas A y B cabía esperar unas 2,6 aperturas, y se vieron 2. La causa es la configuración, una ventana de 50 al 50 % frente a una tasa de fallos del 20 %, común a todas las librerías; una ventana más grande lo haría más raro. Una corrida solo de las celdas Java (corrida C, abajo) no lo repitió. Incidente y lento: los breakers abren en los primeros intentos y los rechazos tardan de 0,13 a 0,26 ms. Un rechazo cuesta de 0,05 a 0,08 ms de CPU en todas partes salvo en Spring Boot (0,10 a 0,12 ms con resilience4cata, 0,16 a 0,20 ms con Resilience4j), y asigna desde 9 MB/s (`micronaut-cata`) hasta 38 MB/s (`spring-r4j`).
 - **El breaker propio de Micronaut se comporta distinto, por diseño.** Sin ventana, una llamada que falla tres intentos lo abre, y con el stub degradado eso pasa cada pocos milisegundos: rechazó el 98,6 % y el 99,1 % de las peticiones en las dos corridas, donde los demás sirvieron el 99,2 %. En la etapa lenta sus sondas esperan el timeout de 100 ms del cliente (3 200 respuestas 504, p99 de 100 ms), porque no tiene política de timeout que las haga fallar antes.
 - **La rampa no ordena los servicios.** Todos sostienen de 12 000 a 22 000 peticiones por segundo, más o menos lo que dan 4 núcleos a 0,22 a 0,32 ms de CPU por petición; el mismo servicio se movió uno o dos escalones entre corridas (`quarkus-smallrye` 18 000 / 12 000, `micronaut-baseline` 18 000 / 22 000), y los escalones están a 3 000 o 4 000 de distancia. Pasado su límite, los servicios con bulkhead rechazan rápido el exceso (503) y los baselines se quedan atrás de la tasa de llegada; de ahí picos cerca de los 26 000 de la rampa para los primeros y cerca de 18 000 para los segundos. No se midió si 26 000 está también cerca de lo que puede enviar una máquina de k6.
+
+### La llamada protegida barata (2026-12-20) :id=http-cheap-call
+
+Detrás de un downstream de 2 ms las políticas desaparecen junto a 220 a 320 µs de CPU por petición. Esta corrida quita el downstream para ver si se notan cuando la llamada protegida es barata. Los 12 servicios de los cuatro frameworks (baseline, resilience4cata, Resilience4j; no los del propio framework) corrieron en dos fases, una tras otra en cada celda, cada una con una JVM nueva:
+
+- **local**: sin downstream. Con `DOWNSTREAM_URL=local` el método protegido busca una de 1 024 cadenas preconstruidas en un `HashMap` con una clave al azar y no asigna nada, detrás del mismo retry, circuit breaker, timeout y bulkhead, así que una petición cuesta el servidor HTTP, el framework y las políticas. El stub queda ocioso.
+- **zero**: el endpoint de siempre, con el stub respondiendo sin latencia añadida.
+
+Las mismas máquinas, flags de la JVM, ajustes y código que arriba. Cada fase corre `PROFILE=cheap` de `loadtest.js`: 45 s de calentamiento, 90 s a una tasa fija (la etapa *healthy* de las tablas) y la rampa de 2 minutos (10 s a la tasa fija y luego 8 escalones de 13 s a 6 000, 10 000, 14 000, 18 000, 24 000, 30 000, 38 000 y 46 000 peticiones por segundo). La tasa fija es la misma para todos los servicios de un framework y una fase, por debajo de donde el más lento de los tres empezó a fallar en una calibración corta (cuatro celdas de Resilience4j, rampas de 39 s): local 20 000 (Java sin framework y Spring Boot) y 32 000 (Micronaut y Quarkus); zero 12 000 (Java sin framework y Micronaut), 8 000 (Spring Boot) y 14 000 (Quarkus). `java-cata`, `java-r4j`, `spring-cata` y `spring-r4j` corrieron dos veces en la misma corrida, en máquinas propias, para mostrar el ruido. La fase local de los servicios de Java sin framework corrió primero a 32 000, que con la duración completa resultó estar por encima de su límite (p50 de 5 a 174 ms, decenas de miles de llegadas descartadas, también en el baseline); esa fase se repitió a 20 000 en una corrida aparte, y esas son las cifras de abajo.
+
+Fase local, sin downstream:
+
+| Servicio | rps | p50 / p99 / p99.9 ms | CPU ms/pet. | MB/s | Pausas de GC ms | rps sostenibles |
+|---|---:|---:|---:|---:|---:|---:|
+| java-baseline | 19995 | 0.17 / 0.36 / 1.02 | 0.050 | 358.1 | 33.5 | 46000 |
+| java-cata | 19997 | 0.16 / 0.33 / 0.75 | 0.051 | 377.9 | 36.0 | 46000 |
+| java-cata (2) | 19997 | 0.16 / 0.35 / 1.01 | 0.052 | 380.8 | 37.8 | 46000 |
+| java-r4j | 19986 | 0.18 / 0.48 / 1.87 | 0.077 | 410.1 | 35.9 | 46000 |
+| spring-baseline | 19991 | 0.13 / 0.39 / 2.14 | 0.063 | 194.6 | 52.1 | 46000 |
+| spring-cata | 19994 | 0.13 / 0.31 / 1.41 | 0.061 | 198.7 | 54.6 | 46000 |
+| spring-cata (2) | 19994 | 0.12 / 0.29 / 1.19 | 0.058 | 200.3 | 49.2 | 46000 |
+| spring-r4j | 19985 | 0.21 / 0.86 / 3.83 | 0.128 | 384.3 | 120.7 | 30000 |
+| spring-r4j (2) | 19984 | 0.21 / 0.76 / 3.73 | 0.126 | 366.9 | 117.7 | 30000 |
+| micronaut-baseline | 31986 | 0.12 / 0.28 / 2.29 | 0.040 | 143.2 | 38.2 | 46000 |
+| micronaut-cata | 31987 | 0.12 / 0.28 / 1.98 | 0.041 | 148.3 | 18.5 | 46000 |
+| micronaut-r4j | 31988 | 0.16 / 0.38 / 2.37 | 0.077 | 263.7 | 35.4 | 46000 |
+| quarkus-baseline | 31987 | 0.13 / 0.34 / 1.86 | 0.041 | 205.4 | 30.5 | 46000 |
+| quarkus-cata | 31991 | 0.13 / 0.31 / 2.28 | 0.044 | 212.7 | 31.8 | 46000 |
+| quarkus-r4j | 31991 | 0.14 / 0.33 / 2.15 | 0.064 | 252.4 | 23.7 | 46000 |
+
+Fase zero, el stub sin latencia añadida:
+
+| Servicio | rps | p50 / p99 / p99.9 ms | CPU ms/pet. | MB/s | Pausas de GC ms | rps sostenibles |
+|---|---:|---:|---:|---:|---:|---:|
+| java-baseline | 11924 | 0.64 / 3.62 / 94.16 | 0.246 | 557.3 | 224.8 | 18000 |
+| java-cata | 11998 | 0.48 / 1.55 / 3.53 | 0.223 | 437.3 | 57.9 | 18000 |
+| java-cata (2) | 11997 | 0.44 / 1.29 / 3.70 | 0.220 | 426.9 | 63.5 | 18000 |
+| java-r4j | 11995 | 0.49 / 1.99 / 7.18 | 0.232 | 462.2 | 68.0 | 18000 |
+| java-r4j (2) | 11996 | 0.46 / 1.70 / 5.72 | 0.233 | 442.8 | 57.2 | 18000 |
+| spring-baseline | 7997 | 0.48 / 1.51 / 5.31 | 0.286 | 229.0 | 70.3 | 18000 |
+| spring-cata | 7997 | 0.41 / 0.66 / 2.35 | 0.257 | 223.8 | 38.7 | 18000 |
+| spring-cata (2) | 7999 | 0.39 / 0.64 / 2.05 | 0.257 | 224.4 | 37.9 | 18000 |
+| spring-r4j | 7998 | 0.56 / 1.18 / 4.30 | 0.342 | 281.3 | 73.0 | 14000 |
+| spring-r4j (2) | 7998 | 0.52 / 1.02 / 3.61 | 0.333 | 293.7 | 61.0 | 14000 |
+| micronaut-baseline | 11975 | 0.47 / 2.01 / 12.57 | 0.217 | 253.3 | 112.1 | 18000 |
+| micronaut-cata | 11996 | 0.42 / 0.74 / 1.93 | 0.204 | 254.9 | 34.0 | 18000 |
+| micronaut-r4j | 11999 | 0.50 / 1.01 / 2.61 | 0.242 | 290.1 | 43.1 | 18000 |
+| quarkus-baseline | 13883 | 0.54 / 6.74 / 146.82 | 0.209 | 327.2 | 283.9 | 18000 |
+| quarkus-cata | 13997 | 0.48 / 1.06 / 2.46 | 0.204 | 332.7 | 40.7 | 18000 |
+| quarkus-r4j | 13995 | 0.45 / 0.92 / 2.51 | 0.203 | 346.2 | 45.1 | 24000 |
+
+Todas las peticiones de ambas etapas fijas respondieron 200, salvo 16 y 64 rechazos (503) en las dos celdas de `spring-r4j` de la fase local y 94 en `java-r4j` de la fase zero.
+
+Lo que muestra la llamada barata:
+
+- **Sin downstream, resilience4cata sigue sin costar CPU que se distinga del ruido.** Una petición cuesta de 0.040 a 0.063 ms de CPU, cinco veces menos que detrás del stub de 2 ms, y el servicio con resilience4cata queda a entre −0.005 y +0.003 ms de su baseline; las dos celdas del mismo servicio difieren en 0.001 a 0.003 ms. La allocation sube de 0.15 a 0.3 KB por petición en los frameworks y de 1.0 a 1.1 KB en Java sin framework; p50 y p99 no se mueven.
+- **Resilience4j ahora se nota, en todos los frameworks.** Cuesta de 0.023 a 0.027 ms más de CPU por petición que el baseline con su API core (`java-r4j`, `quarkus-r4j`, +54 a +56 %), 0.037 ms en Micronaut (+93 %) y de 0.063 a 0.065 ms en Spring Boot (+100 a +103 %, ambas celdas), frente a 0.003 ms entre dos celdas del mismo servicio, y por debajo del 16 % que la CPU se movió entre las corridas A y B de arriba (0.008 ms a este coste); detrás del stub de 2 ms la API core quedaba dentro del ruido. Asigna de 1.5 KB (Quarkus) a 8.6–9.5 KB (Spring Boot) más por petición, y su p99 es mayor en Java sin framework (0.48 frente a 0.33 a 0.36 ms), Spring Boot (0.76 a 0.86 frente a 0.29 a 0.39 ms) y Micronaut (0.38 frente a 0.28 ms), no en Quarkus. Decenas de microsegundos es mucho más que las decenas de nanosegundos en que difieren las políticas en las secciones de arriba: la causa más probable, que esta corrida no aisló, es cómo aplica Resilience4j un timeout, un future en otro hilo (virtual) por llamada, que resilience4cata no necesita.
+- **El throughput solo separa a Spring Boot.** Todos los servicios locales salvo `spring-r4j` sostuvieron el último escalón de la rampa, 46 000 peticiones por segundo (con un pico logrado de unas 45 600): es el límite del generador de carga, no de los servicios. `spring-r4j` sostuvo 30 000 en ambas celdas; los demás, al menos 46 000.
+- **Con una llamada al downstream, aunque sea a 0 ms, domina el cliente HTTP.** La CPU sube a 0.20 a 0.34 ms por petición. resilience4cata frente a Resilience4j: Java sin framework 0.220 a 0.223 frente a 0.232 a 0.233 ms (ambos repetidos, alrededor de un 5 %), Spring Boot 0.257 frente a 0.333 a 0.342 ms, Micronaut 0.204 frente a 0.242 ms, Quarkus 0.204 frente a 0.203 ms. Todos los servicios sostuvieron 18 000 peticiones por segundo salvo `spring-r4j` (14 000, ambas celdas) y `quarkus-r4j` (24 000, una celda; los escalones están separados por 4 000 a 6 000).
+- **Los baselines de la fase zero tuvieron peores colas, sin explicar.** `java-baseline`, `micronaut-baseline` y `quarkus-baseline` tuvieron p99.9 de 13 a 147 ms y de 112 a 284 ms de pausas de GC, donde los servicios con resilience4cata tuvieron de 2 a 4 ms y de 34 a 64 ms; `java-baseline` además asignó unos 10 KB más por petición que `java-cata` y descartó 6 885 llegadas; `spring-baseline` fue más leve (p99 1.51 frente a 0.64 a 0.66 ms). Cada baseline corrió una vez y la causa no se investigó, así que esta corrida no muestra que los servicios con resiliencia sean más rápidos que sin ella; los 0.005 a 0.03 ms menos de CPU que tienen ahí caben en lo que esa diferencia podría explicar.
 
 ## Gate de allocations
 

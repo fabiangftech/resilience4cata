@@ -120,6 +120,17 @@ Donde una petición cuesta 2,4 ms y de 220 a 320 µs de CPU, los nanosegundos de
 | resilience4cata | 2.57 ms | 0.263 / 0.275 ms | 57.8 / 57.5 MB/s |
 | Resilience4j, `@TimeLimiter` sobre un future | 2.84 ms | 0.438 / 0.374 ms | 73.0 / 69.9 MB/s |
 
+> [!MEASURED]
+> Las mismas máquinas y servicios, sin el downstream: el método protegido es una búsqueda en memoria, o el stub responde sin latencia añadida, a una tasa fija por debajo del límite del servicio más lento, con cuatro celdas corridas dos veces. De [La llamada protegida barata](benchmarks.md#http-cheap-call).
+
+Cuando la llamada protegida es barata, una petición cuesta de 0.04 a 0.06 ms de CPU, y la diferencia sí se nota, aunque no del lado de resilience4cata: los servicios con resilience4cata quedan a entre −0.005 y +0.003 ms de CPU por petición del servicio sin resiliencia, más o menos el ruido entre dos celdas del mismo servicio (0.001 a 0.003 ms), mientras que Resilience4j cuesta de 0.023 a 0.065 ms más (+54 a +103 %) en todos los frameworks, con un p99 mayor en tres de los cuatro. La causa más probable, que esta corrida no aisló, es cómo aplica Resilience4j un timeout, un future en otro hilo por llamada, más que los nanosegundos de las políticas. Solo `spring-r4j` sostuvo una tasa menor (30 000 peticiones por segundo, frente al límite del generador de carga, unas 45 600, en los demás). Con el stub a 0 ms el cliente HTTP lleva la CPU de vuelta a 0.20 a 0.34 ms por petición, y Resilience4j cuesta alrededor de un 5 % más en Java sin framework, de 0.04 a 0.09 ms más en Micronaut y Spring Boot, y lo mismo en Quarkus.
+
+| Sin downstream, CPU por petición | Java sin framework | Spring Boot | Micronaut | Quarkus |
+|---|---:|---:|---:|---:|
+| Sin resiliencia | 0.050 ms | 0.063 ms | 0.040 ms | 0.041 ms |
+| resilience4cata | 0.051 / 0.052 ms | 0.061 / 0.058 ms | 0.041 ms | 0.044 ms |
+| Resilience4j | 0.077 ms | 0.128 / 0.126 ms | 0.077 ms | 0.064 ms |
+
 ## El gate de cero allocations :id=allocation-gate
 
 Las allocations se comprueban en cada pull request. `./gradlew :benchmark:allocationCheck` ejecuta los benchmarks listados en `benchmark/allocation-budgets.properties` con `-prof gc` y falla si alguno asigna su presupuesto + 1 B por llamada. **Todo camino síncrono de éxito y de rechazo tiene un presupuesto de 0 B**: retry, circuit breaker (ventanas por conteo y por tiempo, abierto), rate limiter, bulkhead, timeout, classifiers, código generado y `Pipeline` (también con una lambda que captura). Los caminos async tienen presupuestos para sus futures (48 B para un retry, 24 B para otra política cuyo stage ya está completo). Una excepción que el gate no ve: la primera llamada con timeout en un thread nuevo registra ese thread en el watchdog del timeout, unos 270 B, lo que importa con un virtual thread nuevo por petición ([un timeout por virtual thread nuevo](benchmarks.md#review-fixes)). Detalles en [Gate de allocations](benchmarks.md#gate-de-allocations).

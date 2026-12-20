@@ -120,6 +120,17 @@ resilience4cata 每次调用的开销是多少（与配置等价的 Resilience4j
 | resilience4cata | 2.57 ms | 0.263 / 0.275 ms | 57.8 / 57.5 MB/s |
 | Resilience4j，`@TimeLimiter` 运行在 future 上 | 2.84 ms | 0.438 / 0.374 ms | 73.0 / 69.9 MB/s |
 
+> [!MEASURED]
+> 同样的机器和服务，去掉下游：受保护的方法是一次内存查找，或 stub 不增加延迟地应答，以低于最慢服务极限的固定速率运行，其中四个单元运行了两次。数据来自[廉价的受保护调用](benchmarks.md#http-cheap-call)。
+
+当受保护调用很廉价时，一个请求的 CPU 为 0.04 到 0.06 ms，差距确实显现了，但不在 resilience4cata 这一侧：使用 resilience4cata 的服务每个请求的 CPU 与不带韧性的服务相差 −0.005 到 +0.003 ms，大约等于同一服务两个单元之间的噪声（0.001 到 0.003 ms），而 Resilience4j 在每个框架中都多花 0.023 到 0.065 ms（+54 到 +103 %），四个框架中有三个的 p99 更高。最可能的原因（本次运行未单独验证）是 Resilience4j 施加超时的方式，即每次调用都在另一个线程上使用一个 future，而不是策略本身的纳秒级开销。只有 `spring-r4j` 承受的速率更低（每秒 30 000 个请求，其他服务则达到负载生成器约 45 600 的极限）。stub 为 0 ms 时，HTTP 客户端让每个请求的 CPU 回到 0.20 到 0.34 ms，Resilience4j 在纯 Java 中多约 5 %，在 Micronaut 和 Spring Boot 中多 0.04 到 0.09 ms，在 Quarkus 中相同。
+
+| 无下游，每个请求的 CPU | 纯 Java | Spring Boot | Micronaut | Quarkus |
+|---|---:|---:|---:|---:|
+| 不带韧性 | 0.050 ms | 0.063 ms | 0.040 ms | 0.041 ms |
+| resilience4cata | 0.051 / 0.052 ms | 0.061 / 0.058 ms | 0.041 ms | 0.044 ms |
+| Resilience4j | 0.077 ms | 0.128 / 0.126 ms | 0.077 ms | 0.064 ms |
+
 ## 零分配门禁 :id=allocation-gate
 
 每个 pull request 都会检查内存分配。`./gradlew :benchmark:allocationCheck` 使用 `-prof gc` 运行 `benchmark/allocation-budgets.properties` 中列出的基准测试，若某个基准测试每次调用分配达到其预算 + 1 B 就会失败。**每条同步成功路径和拒绝路径的预算都是 0 B**：重试、熔断器（计数窗口和时间窗口、打开状态）、限流器、舱壁隔离、超时、classifier、生成的代码以及 `Pipeline`（包括使用捕获型 lambda 时）。异步路径为它们的 future 设有预算（重试为 48 B，stage 已完成时其他策略为 24 B）。门禁看不到的一个例外：新线程上的第一次带超时调用会把该线程注册到超时的 watchdog，约 270 B，这在每个请求一个新虚拟线程时就有影响（[每个新虚拟线程一次超时](benchmarks.md#review-fixes)）。详见[内存分配门禁](benchmarks.md#allocation-gate)。
