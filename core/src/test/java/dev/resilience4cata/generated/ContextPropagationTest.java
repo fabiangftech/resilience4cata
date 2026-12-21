@@ -358,6 +358,24 @@ class ContextPropagationTest {
     }
 
     @Test
+    void aRestoreThatReturnsNoScopeRunsTheWorkAndReportsNothing() {
+        Thread thread = Thread.currentThread();
+        Thread.UncaughtExceptionHandler own = thread.getUncaughtExceptionHandler();
+        thread.setUncaughtExceptionHandler((t, failure) -> uncaught.add(failure));
+        try {
+            Object context = CallContext.capture(() -> () -> null);
+            AtomicInteger ran = new AtomicInteger();
+
+            ((CallContext) context).run(ran::incrementAndGet);
+
+            assertThat(ran).hasValue(1);
+            assertThat(uncaught).as("nothing to close").isEmpty();
+        } finally {
+            thread.setUncaughtExceptionHandler(own);
+        }
+    }
+
+    @Test
     void severalPropagatorsRestoreInOrderAndCloseInReverseAndAFailedRestoreClosesWhatItOpened() {
         List<String> steps = new ArrayList<>();
         ContextPropagator a = () -> () -> {

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import dev.resilience4cata.BulkheadConfig;
 import dev.resilience4cata.CallNotPermittedException;
 import dev.resilience4cata.CircuitBreakerConfig;
+import dev.resilience4cata.Deadline;
 import dev.resilience4cata.HedgeCancelledException;
 import dev.resilience4cata.HedgeConfig;
 import dev.resilience4cata.Ticker;
@@ -509,6 +510,376 @@ class HedgePolicyTest {
         assertThat(((HedgeCancelledException) first).id()).isEqualTo("h");
     }
 
+    // ---- the call's context and deadline
+
+    private HedgePolicy hedgeWhoseContextCannotBeRestored(RuntimeException failure, int maxAttempts) {
+        PolicyEnvironment failing = environment.withPropagators(List.of(() -> () -> {
+            throw failure;
+        }));
+        return new HedgePolicy("h", HedgeConfig.builder().delay(DELAY).budgetPercent(0).maxAttempts(maxAttempts)
+                .build(), failing);
+    }
+
+    @Test
+    void aDelayThatCannotRestoreTheCallersContextEndsTheCallWithTheFailureAndStartsNothing() {
+        IllegalStateException failure = new IllegalStateException("restore");
+        CompletableFuture<String> result = hedgeWhoseContextCannotBeRestored(failure, 3).executeAsync(attempts);
+
+        ticker.advance(DELAY_NANOS);
+
+        assertThat(attempts.started()).as("no attempt without the caller's context").isOne();
+        assertThatThrownBy(result::join).hasCause(failure);
+        assertThat(attempts.get(0)).as("cancelled, as a cancel by the caller would").isCancelled();
+        assertThat(ticker.pendingTasks()).isZero();
+        ticker.advance(DELAY_NANOS * 10);
+        assertThat(attempts.started()).isOne();
+    }
+
+    @Test
+    void aFailureWhoseNextAttemptCannotRestoreTheContextEndsTheCallAndTakesTheDelayOff() {
+        IllegalStateException failure = new IllegalStateException("restore");
+        CompletableFuture<String> result = hedgeWhoseContextCannotBeRestored(failure, 3).executeAsync(attempts);
+        attempts.get(0).completeExceptionally(new IOException("down"));
+        assertThat(ticker.pendingTasks()).as("the first delay and the launch after the failure").isEqualTo(2);
+
+        ticker.advance(0);
+
+        assertThat(attempts.started()).isOne();
+        assertThatThrownBy(result::join).hasCause(failure);
+        assertThat(ticker.pendingTasks()).as("the armed delay is cancelled").isZero();
+    }
+
+    @Test
+    void aContextFailureAfterTheCallSettledChangesNothing() {
+        HedgePolicy hedge = hedge(b -> b.maxAttempts(3));
+        CompletableFuture<String> first = new CompletableFuture<>();
+        HedgePolicy.HedgeCall<String> call = hedge.startForTest(attempts, first);
+        ticker.advance(DELAY_NANOS);
+        attempts.get(0).complete("second");
+        int settled = call.progressForTest();
+
+        call.contextFailed(new IllegalStateException("late"));
+
+        assertThat(call.result).isCompletedWithValue("second");
+        assertThat(call.progressForTest()).isEqualTo(settled);
+    }
+
+    @Test
+    void aContextFailureWinsOverAttemptsInFlightAndLaterOutcomesAreDropped() {
+        HedgePolicy hedge = hedge(b -> b.maxAttempts(3));
+        CompletableFuture<String> first = new CompletableFuture<>();
+        HedgePolicy.HedgeCall<String> call = hedge.startForTest(attempts, first);
+        ticker.advance(DELAY_NANOS);
+        IllegalStateException failure = new IllegalStateException("restore");
+
+        call.contextFailed(failure);
+
+        assertThatThrownBy(call.result::join).hasCause(failure);
+        assertThat(first).isCancelled();
+        assertThat(attempts.get(0)).as("every hedge too").isCancelled();
+        assertThat(ticker.pendingTasks()).as("the third attempt's delay").isZero();
+        assertThat(call.launch(HedgeEvent.Reason.DELAY, -1)).isFalse();
+        assertThat(events).as("a context failure publishes no Failed").noneMatch(HedgeEvent.Failed.class::isInstance);
+    }
+
+    @Test
+    void noHedgeStartsOnceTheCallersDeadlineHasPassed() {
+        HedgePolicy hedge = hedge(b -> b.maxAttempts(3));
+        CompletableFuture<String> result = Deadline.after(DELAY, ticker).call(() -> hedge.executeAsync(attempts));
+
+        ticker.advance(DELAY_NANOS); // exactly at the deadline: no time left
+
+        assertThat(attempts.started()).isOne();
+        assertThat(hedgeEvents()).containsExactly(new HedgeEvent.Skipped("h", DELAY_NANOS, 2,
+                HedgeEvent.SkipReason.DEADLINE));
+        ticker.advance(DELAY_NANOS * 10);
+        assertThat(attempts.started()).as("stopped: no later delay either").isOne();
+        attempts.get(0).complete("first");
+        assertThat(result).isCompletedWithValue("first");
+    }
+
+    @Test
+    void aHedgeStartsWhileTheCallersDeadlineLeavesTime() {
+        CompletableFuture<String> result = Deadline.after(DELAY.plusNanos(1), ticker)
+                .call(() -> hedge().executeAsync(attempts));
+
+        ticker.advance(DELAY_NANOS);
+
+        assertThat(attempts.started()).isEqualTo(2);
+        attempts.get(1).complete("second");
+        assertThat(result).isCompletedWithValue("second");
+    }
+
+    @Test
+    void aFailureAfterTheDeadlineStartsNothingAndTheLastFailureEndsTheCall() {
+        HedgePolicy hedge = hedge(b -> b.maxAttempts(3));
+        CompletableFuture<String> result = Deadline.after(DELAY, ticker).call(() -> hedge.executeAsync(attempts));
+        ticker.advance(DELAY_NANOS - 1);
+        ticker.advance(1); // the delay fires at the deadline and stops the hedges
+        IOException down = new IOException("down");
+
+        attempts.get(0).completeExceptionally(down);
+        ticker.advance(0);
+
+        assertThat(attempts.started()).isOne();
+        assertThatThrownBy(result::join).hasCause(down);
+        assertThat(hedgeEvents()).last().isEqualTo(new HedgeEvent.Failed("h", DELAY_NANOS, 1, down));
+    }
+
+    @Test
+    void aFailureLaunchStoppedByTheDeadlineSettlesWhenEveryAttemptHasFailed() {
+        HedgePolicy hedge = hedge(b -> b.maxAttempts(3));
+        CompletableFuture<String> result = Deadline.after(DELAY, ticker).call(() -> hedge.executeAsync(attempts));
+        IOException down = new IOException("down");
+        attempts.get(0).completeExceptionally(down); // the launch after it waits for the next advance
+        ticker.advance(DELAY_NANOS);
+
+        assertThat(attempts.started()).isOne();
+        assertThatThrownBy(result::join).hasCause(down);
+        assertThat(hedgeEvents()).containsExactly(
+                new HedgeEvent.Skipped("h", DELAY_NANOS, 2, HedgeEvent.SkipReason.DEADLINE),
+                new HedgeEvent.Failed("h", DELAY_NANOS, 1, down));
+    }
+
+    // ---- the fast path, and outcomes after the call settled
+
+    @Test
+    void aFirstAttemptAlreadyCompletedAsALinkedFutureNeedsNoTimerEither() {
+        LinkedFuture<String> inner = new LinkedFuture<>();
+        inner.complete("inner");
+
+        CompletableFuture<String> result = hedge().executeAsync(() -> inner);
+
+        assertThat(result).isCompletedWithValue("inner").isExactlyInstanceOf(CompletableFuture.class);
+    }
+
+    @Test
+    void aCompletedStageOfAnotherClassGoesThroughTheHedgeAndStillWins() {
+        CompletableFuture<String> subclass = new CompletableFuture<>() { };
+        subclass.complete("subclass");
+
+        CompletableFuture<String> result = hedge().executeAsync(() -> subclass);
+
+        assertThat(result).as("only exact classes take the fast path").isInstanceOf(LinkedFuture.class)
+                .isCompletedWithValue("subclass");
+        assertThat(ticker.pendingTasks()).isZero();
+    }
+
+    @Test
+    void aDisabledHedgeReturnsASuccessWithoutTheFallback() {
+        HedgePolicy hedge = hedge(b -> b.enabled(false));
+        FallbackPolicy fallback = new FallbackPolicy("h", List.of(Throwable.class), List.of(), environment);
+        CompletableFuture<String> result = hedge.executeAsync(attempts, fallback,
+                (failure, attempted) -> CompletableFuture.completedFuture("fallback"));
+
+        attempts.get(0).complete("ok");
+
+        assertThat(result).isCompletedWithValue("ok");
+    }
+
+    /** Attempts whose stages cannot be completed from outside, so a loser outlives the call. */
+    private final List<CompletableFuture<String>> uncancellable = new CopyOnWriteArrayList<>();
+
+    private CompletionStage<String> uncancellableAttempt() {
+        CompletableFuture<String> stage = new CompletableFuture<>();
+        uncancellable.add(stage);
+        return stage.minimalCompletionStage();
+    }
+
+    @Test
+    void aLateSuccessOfALoserThatCouldNotBeCancelledIsDropped() {
+        CompletableFuture<String> result = hedge().executeAsync(this::uncancellableAttempt);
+        ticker.advance(DELAY_NANOS);
+        uncancellable.get(0).complete("first");
+        int before = hedgeEvents().size();
+
+        uncancellable.get(1).complete("late");
+
+        assertThat(result).isCompletedWithValue("first");
+        assertThat(hedgeEvents()).as("no Won for a late success").hasSize(before);
+    }
+
+    @Test
+    void aLateFailureOfALoserThatCouldNotBeCancelledIsDropped() {
+        CompletableFuture<String> result = hedge(b -> b.maxAttempts(3).abortOn(List.of(IllegalStateException.class)))
+                .executeAsync(this::uncancellableAttempt);
+        ticker.advance(DELAY_NANOS);
+        uncancellable.get(1).complete("second");
+        int before = hedgeEvents().size();
+
+        uncancellable.get(0).completeExceptionally(new IllegalStateException("late"));
+
+        assertThat(result).isCompletedWithValue("second");
+        assertThat(hedgeEvents()).as("no Skipped or Failed for a late failure").hasSize(before);
+    }
+
+    @Test
+    void anAbortAfterTheLastAttemptStartedSkipsNothing() {
+        IllegalArgumentException abort = new IllegalArgumentException("definitive");
+        CompletableFuture<String> result = hedge(b -> b.abortOn(List.of(IllegalArgumentException.class)))
+                .executeAsync(attempts);
+        ticker.advance(DELAY_NANOS);
+
+        attempts.get(1).completeExceptionally(abort);
+
+        assertThatThrownBy(result::join).hasCause(abort);
+        assertThat(hedgeEvents()).containsExactly(new HedgeEvent.Hedged("h", DELAY_NANOS, 2, HedgeEvent.Reason.DELAY),
+                new HedgeEvent.Failed("h", DELAY_NANOS, 2, abort));
+    }
+
+    @Test
+    void aRejectionAfterTheLastAttemptStartedSkipsNothing() {
+        CompletableFuture<String> result = hedge().executeAsync(attempts);
+        ticker.advance(DELAY_NANOS);
+
+        attempts.get(1).completeExceptionally(new CallNotPermittedException("cb"));
+        attempts.get(0).complete("first");
+
+        assertThat(result).isCompletedWithValue("first");
+        assertThat(hedgeEvents()).noneMatch(HedgeEvent.Skipped.class::isInstance);
+    }
+
+    @Test
+    void aCallThatFailedOnEveryAttemptStaysSettledAndLaunchesNothing() {
+        HedgePolicy hedge = hedge();
+        CompletableFuture<String> first = new CompletableFuture<>();
+        HedgePolicy.HedgeCall<String> call = hedge.startForTest(attempts, first);
+        ticker.advance(DELAY_NANOS);
+        attempts.get(0).completeExceptionally(new IOException("second"));
+        assertThat(call.result).as("attempt 1 is still in flight").isNotDone();
+
+        first.completeExceptionally(new IOException("first"));
+
+        assertThat(call.result).isCompletedExceptionally();
+        assertThat(call.progressForTest() & 0x100).as("SETTLED").isNotZero();
+        assertThat(call.launch(HedgeEvent.Reason.FAILURE, -1)).isFalse();
+        assertThat(attempts.started()).isOne();
+    }
+
+    @Test
+    void launchStartsNothingAtMaxAttemptsOrForAStaleDelay() {
+        HedgePolicy hedge = hedge(b -> b.maxAttempts(3));
+        CompletableFuture<String> first = new CompletableFuture<>();
+        HedgePolicy.HedgeCall<String> call = hedge.startForTest(attempts, first);
+        ticker.advance(DELAY_NANOS);
+        assertThat(attempts.started()).as("attempt 2").isOne();
+
+        assertThat(call.launch(HedgeEvent.Reason.DELAY, 1)).as("armed when one attempt had started").isFalse();
+        assertThat(call.launch(HedgeEvent.Reason.DELAY, 2)).as("armed for this one").isTrue();
+        assertThat(call.launch(HedgeEvent.Reason.FAILURE, -1)).as("all three started").isFalse();
+        assertThat(attempts.started()).isEqualTo(2);
+        assertThat(call.progressForTest() & 0xF).isEqualTo(3);
+    }
+
+    @Test
+    void aFailureWhoseNextAttemptTheBudgetRefusesEndsTheCall() {
+        HedgePolicy hedge = hedge(b -> b.budgetPercent(10).budgetMinHedgesPerSecond(0));
+        IOException down = new IOException("down");
+        CompletableFuture<String> result = hedge.executeAsync(attempts);
+
+        attempts.get(0).completeExceptionally(down);
+        ticker.advance(0);
+
+        assertThat(attempts.started()).isOne();
+        assertThatThrownBy(result::join).hasCause(down);
+        assertThat(hedgeEvents()).containsExactly(
+                new HedgeEvent.Skipped("h", 0, 2, HedgeEvent.SkipReason.BUDGET_EXHAUSTED),
+                new HedgeEvent.Failed("h", 0, 1, down));
+    }
+
+    @Test
+    void aCallCancelledWhileItsNextDelayIsBeingScheduledTakesThatDelayOffTheTicker() {
+        CompletableFuture<String> result = hedge(b -> b.maxAttempts(3)).executeAsync(attempts);
+        // When attempt 2 starts, it arms the delay of attempt 3: cancel the call in between, as another thread could.
+        ticker.beforeSchedule = () -> result.cancel(true);
+
+        ticker.advance(DELAY_NANOS);
+
+        assertThat(attempts.started()).isEqualTo(2);
+        assertThat(result).isCancelled();
+        assertThat(ticker.pendingTasks()).as("the delay of attempt 3, cancelled before its task was set").isZero();
+    }
+
+    // ---- later attempts on the production timer
+
+    @Test
+    void onTheSharedTimerLaterDelaysAreScheduledThereToo() {
+        List<Runnable> launched = new ArrayList<>();
+        TimeoutTimer timer = new TimeoutTimer(launched::add);
+        java.util.concurrent.atomic.AtomicLong clock = new java.util.concurrent.atomic.AtomicLong();
+        PolicyEnvironment real = PolicyEnvironment.forTest(clock::get, RetryPolicy.Sleeper.NONE);
+        HedgePolicy hedge = new HedgePolicy("h", HedgeConfig.builder().delay(DELAY).maxAttempts(3).budgetPercent(0)
+                .build(), real, timer);
+
+        CompletableFuture<String> result = hedge.executeAsync(attempts);
+        timer.tick(0);
+        timer.tick(DELAY_NANOS);
+        assertThat(launched).hasSize(1);
+        assertThat(launched.get(0)).as("the first delay is the call itself").isInstanceOf(HedgePolicy.HedgeCall.class);
+        clock.set(DELAY_NANOS);
+        launched.get(0).run();
+        assertThat(attempts.started()).isEqualTo(2);
+        timer.tick(DELAY_NANOS + 1);
+        assertThat(timer.pending()).as("the delay of attempt 3").isOne();
+        assertThat(launched).hasSize(1);
+
+        timer.tick(2 * DELAY_NANOS);
+        assertThat(launched).hasSize(2);
+        launched.get(1).run();
+        assertThat(attempts.started()).isEqualTo(3);
+        attempts.get(2).complete("third");
+        assertThat(result).isCompletedWithValue("third");
+    }
+
+    @Test
+    void onTheSharedTimerALaterDelayThatCannotRestoreTheContextEndsTheCall() {
+        List<Runnable> launched = new ArrayList<>();
+        TimeoutTimer timer = new TimeoutTimer(launched::add);
+        IllegalStateException failure = new IllegalStateException("restore");
+        java.util.concurrent.atomic.AtomicLong clock = new java.util.concurrent.atomic.AtomicLong();
+        PolicyEnvironment real = PolicyEnvironment.forTest(clock::get, RetryPolicy.Sleeper.NONE)
+                .withPropagators(List.of(() -> () -> {
+                    throw failure;
+                }));
+        HedgePolicy hedge = new HedgePolicy("h", HedgeConfig.builder().delay(DELAY).maxAttempts(3).budgetPercent(0)
+                .build(), real, timer);
+        CompletableFuture<String> result = hedge.executeAsync(attempts);
+        timer.tick(0);
+        timer.tick(DELAY_NANOS);
+        clock.set(DELAY_NANOS);
+        launched.get(0).run(); // attempt 2, here without the context
+        timer.tick(DELAY_NANOS + 1);
+        timer.tick(2 * DELAY_NANOS);
+        Runnable next = launched.get(1);
+
+        CallContext.around(((TimerEntry) next).context, next).run(); // what the timer's virtual thread runs
+
+        assertThat(attempts.started()).isEqualTo(2);
+        assertThatThrownBy(result::join).hasCause(failure);
+        assertThat(attempts.get(0)).isCancelled();
+        assertThat(attempts.get(1)).isCancelled();
+    }
+
+    // ---- cancelling a loser
+
+    @Test
+    void aLoserThatIsAPlainFutureIsCancelledAndOneThatRefusesIsLeftRunning() {
+        HedgePolicy hedge = hedge();
+        FutureTask<String> plain = new FutureTask<>(() -> "never");
+        CompletableFuture<String> minimal = new CompletableFuture<>();
+        CompletionStage<String> refusing = minimal.minimalCompletionStage();
+        CompletableFuture<String> regular = new CompletableFuture<>();
+
+        hedge.cancelAttempt(plain);
+        hedge.cancelAttempt(refusing);
+        hedge.cancelAttempt(regular);
+        hedge.cancelAttempt(new Object());
+
+        assertThat(plain).isCancelled();
+        assertThat(minimal).as("a minimal stage cannot be completed from outside").isNotDone();
+        assertThat(regular.handle((value, failure) -> failure).join()).isInstanceOf(HedgeCancelledException.class);
+    }
+
     // ---- helpers
 
     /** The delegate: each call starts an attempt whose stage the test completes. */
@@ -544,6 +915,8 @@ class HedgePolicyTest {
         private final List<Task> tasks = new ArrayList<>();
         private final List<LongConsumer> listeners = new ArrayList<>();
         private long now;
+        /** Runs once, on the scheduling thread, before the next task is scheduled. */
+        volatile @org.jspecify.annotations.Nullable Runnable beforeSchedule;
 
         @Override
         public synchronized long read() {
@@ -556,9 +929,16 @@ class HedgePolicyTest {
         }
 
         @Override
-        public synchronized Future<?> schedule(long delayNanos, Runnable task) {
+        public Future<?> schedule(long delayNanos, Runnable task) {
+            Runnable hook = beforeSchedule;
+            if (hook != null) {
+                beforeSchedule = null;
+                hook.run();
+            }
             FutureTask<Void> future = new FutureTask<>(task, null);
-            tasks.add(new Task(now + delayNanos, future));
+            synchronized (this) {
+                tasks.add(new Task(now + delayNanos, future));
+            }
             return future;
         }
 

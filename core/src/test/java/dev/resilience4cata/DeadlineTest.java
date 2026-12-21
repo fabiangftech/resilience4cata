@@ -3,6 +3,7 @@ package dev.resilience4cata;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.resilience4cata.internal.Deadlines;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
@@ -141,6 +142,33 @@ class DeadlineTest {
 
         far.run(() -> near.run(() -> assertThat(Deadline.current()).isSameAs(near)));
         near.run(() -> far.run(() -> assertThat(Deadline.current()).isSameAs(near)));
+    }
+
+    @Test
+    void theCurrentDeadlineOfATimeoutsTotalIsSeenAsADeadlineWithItsTimeLeft() {
+        Object total = new Object(); // what a timeout's total installs: an expiry that no Deadline owns
+        Deadlines.Expiry previous = Deadlines.install(new Deadlines.Expiry(clock::read, clock.read() + 400, total));
+        try {
+            Deadline current = Deadline.current();
+            assertThat(current).isNotNull();
+            assertThat(current.remaining()).isEqualTo(Duration.ofNanos(400));
+            clock.advance(Duration.ofNanos(400));
+            assertThat(current.expired()).isTrue();
+            assertThat(current.remaining()).isEqualTo(Duration.ZERO);
+        } finally {
+            Deadlines.restore(previous);
+        }
+        assertThat(Deadline.current()).isNull();
+    }
+
+    @Test
+    void aDeadlineThatJustPassedHasNoTimeLeftAndOneNanosecondBeforeItHasOne() {
+        Deadline deadline = Deadline.after(Duration.ofNanos(2), clock);
+        clock.advance(Duration.ofNanos(1));
+        assertThat(deadline.remaining()).isEqualTo(Duration.ofNanos(1));
+        assertThat(deadline.expired()).isFalse();
+        clock.advance(Duration.ofNanos(2));
+        assertThat(deadline.remaining()).isEqualTo(Duration.ZERO);
     }
 
     @Test
