@@ -1,0 +1,7 @@
+# AttemptMetricsTest (dev.resilience4cata.spring.attempts): the 1.4.0 retry keys, in kebab-case.
+resilience4cata:
+  instances:
+    stock:
+      retry:
+        record-attempts: true
+        record-latency: true
