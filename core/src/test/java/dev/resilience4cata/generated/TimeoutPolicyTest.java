@@ -173,6 +173,26 @@ class TimeoutPolicyTest {
     }
 
     @Test
+    void theStampKeepsTheCallNumberThroughATimeoutAndEndsIdle() {
+        // The watchdog's steps replayed one by one through the seams: the call number in the high bits must
+        // survive every state change, or a watchdog holding an old stamp could match a later call.
+        TimeoutPolicy timeout = timeout(Duration.ofMillis(100));
+        TimeoutPolicy.Scope scope = timeout.enter();
+        long running = scope.stampForTest();
+        long call = running & ~3L;
+        assertThat(call).as("a call number").isNotZero();
+        assertThat(scope.state()).isEqualTo(TimeoutPolicy.RUNNING);
+
+        scope.expireIfOverdue(Duration.ofSeconds(1).toNanos(), running);
+
+        assertThat(scope.stampForTest()).isEqualTo(call | TimeoutPolicy.TIMED_OUT);
+        assertThat(scope.state()).isEqualTo(TimeoutPolicy.TIMED_OUT);
+        assertThatThrownBy(() -> timeout.succeeded(scope)).isInstanceOf(CallTimeoutException.class);
+        assertThat(scope.stampForTest()).as("idle, with the same call number").isEqualTo(call | TimeoutPolicy.IDLE);
+        assertThat(Thread.currentThread().isInterrupted()).isFalse();
+    }
+
+    @Test
     void aWatchdogThatReadAnEarlierCallCannotInterruptTheNextOne() {
         // Replays the race deterministically: the watchdog reads the stamp of an overdue call, the
         // call ends and the thread starts another one in the same scope, then the watchdog acts.
