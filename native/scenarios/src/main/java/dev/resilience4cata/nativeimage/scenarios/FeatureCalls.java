@@ -7,9 +7,9 @@ import java.util.concurrent.CompletableFuture;
  * class of its own, {@code FeaturePolicies}, with these annotations on its methods:
  *
  * <pre>
- * {@literal @}Retry(name = "feature-deadline-retry", maxAttempts = 3, delay = "1h", maxDelay = "1h")  deadlineRetry()
+ * {@literal @}Retry(name = "feature-deadline-retry", maxAttempts = 3, delay = "1h", maxDelay = "1h", jitter = NONE)  deadlineRetry()
  * {@literal @}Timeout("1m")  deadlineTimeout(), answers "deadline-timeout"
- * {@literal @}Retry(name = "feature-total", maxAttempts = 3, delay = "1h", maxDelay = "1h") {@literal @}Timeout(total = "1m")
+ * {@literal @}Retry(name = "feature-total", maxAttempts = 3, delay = "1h", maxDelay = "1h", jitter = NONE) {@literal @}Timeout(total = "1m")
  *     {@literal @}TimeBudget("2m") {@literal @}Fallback(method = "totalFallback")  total()
  * {@literal @}PolicyOrder({CIRCUIT_BREAKER, RETRY}) {@literal @}Retry(name = "feature-order", maxAttempts = 3, delay = "1ms")
  *     {@literal @}CircuitBreaker(name = "feature-order", windowSize = 10, minimumCalls = 10)  ordered()

@@ -7,6 +7,7 @@ import dev.resilience4cata.Deadline;
 import dev.resilience4cata.DeadlineExceededException;
 import dev.resilience4cata.Pipeline;
 import dev.resilience4cata.ResilienceRegistry;
+import dev.resilience4cata.RetryConfig;
 import java.time.Duration;
 import java.util.List;
 import java.util.StringJoiner;
@@ -76,7 +77,8 @@ public final class FeatureApi {
                 .order(Pipeline.Layer.CIRCUIT_BREAKER, Pipeline.Layer.RETRY)
                 .build();
         this.totalPipeline = Pipeline.builder(registry, "feature-pipeline-total", String.class)
-                .retry(retry -> retry.maxAttempts(3).delay(Duration.ofHours(1)).maxDelay(Duration.ofHours(1)))
+                .retry(retry -> retry.maxAttempts(3).delay(Duration.ofHours(1)).maxDelay(Duration.ofHours(1))
+                        .jitter(RetryConfig.Jitter.NONE))
                 .timeout(timeout -> timeout.total(Duration.ofMinutes(1)))
                 .build();
     }
