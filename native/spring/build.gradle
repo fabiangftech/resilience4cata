@@ -41,6 +41,9 @@ dependencies {
     // (native:footprint) and native:spring-plain, which compiles src/main, stay the shop alone.
     testImplementation project(':native:scenarios')
     testImplementation testFixtures(project(':native:scenarios'))
+    // SpringFeaturesTest: Micrometer's context propagation library, as Micrometer Tracing brings it, for the
+    // MicrometerContextPropagator that resilience4cata.spring.context-propagation.enabled=true registers.
+    testImplementation libs.micrometer.context.propagation
     testCompileOnly project(':annotations')
     testAnnotationProcessor project(':processor')
 }
