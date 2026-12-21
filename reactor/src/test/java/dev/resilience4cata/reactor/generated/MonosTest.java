@@ -319,6 +319,55 @@ class MonosTest {
     }
 
     @Test
+    void aConstantMonoIsNeverSubscribedTo() {
+        CountingScalar constant = new CountingScalar();
+
+        assertThat(Monos.stage(constant, Context.empty()).toCompletableFuture()).isCompletedWithValue("constant");
+        assertThat(constant.subscriptions).hasValue(0);
+    }
+
+    /** A constant source that counts its subscriptions. */
+    private static final class CountingScalar extends Mono<String> implements reactor.core.Fuseable.ScalarCallable<String> {
+        final AtomicInteger subscriptions = new AtomicInteger();
+
+        @Override
+        public String call() {
+            return "constant";
+        }
+
+        @Override
+        public void subscribe(reactor.core.CoreSubscriber<? super String> actual) {
+            subscriptions.incrementAndGet();
+            reactor.core.publisher.Operators.complete(actual);
+        }
+    }
+
+    @Test
+    void aMonoDoneWhileSubscribingIsAPlainCompletedFuture() {
+        CompletionStage<String> stage = Monos.stage(Mono.just("hidden").hide(), Context.empty());
+
+        assertThat(stage).isExactlyInstanceOf(CompletableFuture.class);
+        assertThat(stage.toCompletableFuture()).isCompletedWithValue("hidden");
+        assertThat(Monos.stage(Mono.<String>error(new IOException("x")).hide(), Context.empty()))
+                .as("a failure keeps the subscriber").isInstanceOf(StageSubscriber.class);
+    }
+
+    @Test
+    void onlyACompletionExceptionWithACauseIsUnwrappedForTheSubscriber() {
+        // Futures that fail after the subscription: their callback gets the CompletionException as it is.
+        IOException cause = new IOException("inside");
+        CompletableFuture<String> wrapped = new CompletableFuture<>();
+        StepVerifier.create(Monos.defer(context -> wrapped))
+                .then(() -> wrapped.completeExceptionally(new CompletionException(cause)))
+                .expectErrorSatisfies(e -> assertThat(e).isSameAs(cause)).verify(VERIFY);
+        CompletionException bare = new CompletionException("no cause", null);
+        CompletableFuture<String> unwrapped = new CompletableFuture<>();
+        StepVerifier.create(Monos.defer(context -> unwrapped))
+                .then(() -> unwrapped.completeExceptionally(bare))
+                .expectErrorSatisfies(e -> assertThat(e).isSameAs(bare)).verify(VERIFY);
+    }
+
+    @Test
     void aFutureDoneAtSubscriptionIsDeliveredAtOnce() {
         StepVerifier.create(Monos.defer(context -> CompletableFuture.completedFuture("done"))).expectNext("done")
                 .expectComplete().verify(VERIFY);

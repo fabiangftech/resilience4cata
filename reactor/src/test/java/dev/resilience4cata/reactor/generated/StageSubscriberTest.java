@@ -126,6 +126,7 @@ class StageSubscriberTest {
         assertThat(subscriber.completeExceptionally(new CancellationException())).isFalse();
         assertThat(subscription.cancels).hasValue(0);
         assertThat(subscriber).isCompletedWithValue("v");
+        assertThat(subscriber.upstreamCancelledForTest()).isFalse();
     }
 
     @Test

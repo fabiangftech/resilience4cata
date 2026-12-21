@@ -63,6 +63,13 @@ jobs:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
           cache-overwrite-existing: true
 
+      # --configure-on-demand: only the mutation project and the projects it needs are configured (the tested module,
+      # core, the testkit...), so a plugin that only the benchmark, native and Quarkus projects apply cannot fail this
+      # job (2026-12-13 and 2026-12-20: the reactor job failed while :benchmark:quarkus resolved io.quarkus:quarkus-bom,
+      # Maven Central answering 429 Too Many Requests). A run that still fails with a 429, or could not find or fetch an
+      # artifact, is retried twice at most, a minute and then two later, refreshing dependencies (Gradle remembers a
+      # missing module), as in canary.yml. Any other failure fails the job. pipefail: without it the pipeline's status
+      # is tee's, and a failed run would pass.
       - name: Mutation testing
         env:
           MODULE: ${{ matrix.module }}
@@ -77,7 +84,21 @@ jobs:
             reactor) all='dev.resilience4cata.reactor.*'; narrow='dev.resilience4cata.reactor.generated.Monos*' ;;
           esac
           if [ "$EVENT" = pull_request ]; then TARGETS="$narrow"; fi
-          ./gradlew :mutation:pitest "-Pmutation.module=$MODULE" "-Pmutation.targets=${TARGETS:-$all}"
+          set -o pipefail
+          log="$RUNNER_TEMP/gradle.log"
+          refresh=()
+          for attempt in 1 2 3; do
+            if ./gradlew --configure-on-demand "${refresh[@]}" :mutation:pitest "-Pmutation.module=$MODULE" \
+                "-Pmutation.targets=${TARGETS:-$all}" 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            if [ "$attempt" = 3 ] || ! grep -qE 'status code 429|Could not (find|GET|HEAD) ' "$log"; then
+              exit 1
+            fi
+            refresh=(--refresh-dependencies)
+            echo "::warning::Maven Central refused or missed a download; retrying in $((attempt * 60)) s"
+            sleep $((attempt * 60))
+          done
 
       - name: Summary
         if: always()
