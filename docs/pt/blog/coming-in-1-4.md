@@ -118,7 +118,7 @@ Com quatro threads, uma permissão livre do rate limiter custava 513 ns antes da
 
 ## Depois da 1.4.0 :id=after-140
 
-A próxima versão menor, a 1.5.0, trata de [deadlines entre chamadas](../roadmap.md#deadlines). Hoje, um método protegido que chama outro lhe passa todo o seu orçamento. Com um deadline, a chamada interna recebe só o tempo que resta: um retry não inicia uma tentativa que não pode terminar a tempo, e um timeout fica com o menor entre seu valor e o tempo restante. O design ainda está aberto.
+*Atualização, 21 de dezembro:* os [deadlines entre chamadas](../guides/deadlines.md), previstos de início para a 1.5.0, também estão na 1.4.0, com um limite para a chamada inteira, `@Timeout(total = "3s")`, a contagem de tentativas por retry e uma ordem de políticas para `Pipeline`. Com um deadline, uma chamada protegida feita dentro de outra recebe só o tempo que resta: um retry não inicia uma tentativa que não pode terminar a tempo, e um timeout fica com o menor entre seu valor e o tempo restante. Veja o [changelog](../changelog.md#unreleased).
 
 ## Até 1º de janeiro :id=until-1-january
 

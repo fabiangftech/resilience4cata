@@ -6,7 +6,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), e o 
 
 ## [Unreleased] :id=unreleased
 
-O que quem migra do Resilience4j sente falta primeiro, e mais para o circuit breaker e os endpoints: propagação de contexto para as partidas assíncronas, contagem e latência de chamadas, passagem automática para semiaberto, uma espera crescente no estado aberto, um manifesto dos métodos protegidos, orçamentos de tempo verificados na compilação e um histórico de eventos. A API existente não muda, cada novidade fica desligada por padrão (exceto a propagação de contexto que o Micronaut e o Quarkus registram por conta própria) e o código gerado por um processor 1.x continua rodando na 1.4.0.
+O que quem migra do Resilience4j sente falta primeiro, e mais para o circuit breaker e os endpoints: propagação de contexto para as partidas assíncronas, contagem e latência de chamadas e de tentativas, passagem automática para semiaberto, uma espera crescente no estado aberto, um manifesto dos métodos protegidos, orçamentos de tempo verificados na compilação, um histórico de eventos, e deadlines que as chamadas aninhadas respeitam, com um limite para a chamada inteira (`@Timeout(total)`) e uma ordem de políticas para os pipelines. A API existente não muda, cada novidade fica desligada por padrão (exceto a propagação de contexto que o Micronaut e o Quarkus registram por conta própria) e o código gerado por um processor 1.x continua rodando na 1.4.0.
 
 ### Adicionado :id=added-unreleased
 

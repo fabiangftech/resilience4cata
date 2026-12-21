@@ -5,7 +5,7 @@
 #   line ends, environment variables, the clock and thread scheduling differ there. macOS is not in the weekly run:
 #   GitHub starts scheduled runs hours late, at the busiest time, and its macOS runners then often never pick the job
 #   up (cancelled after 15 minutes on 2026-11-23 and 2026-12-07); the maintainers build on macOS (Apple silicon, like
-#   macos-15) locally. Run it by hand before a release.
+#   macos-15) locally. Not a release step: production runs on Linux.
 # Not on every PR: the Windows build alone takes far longer than build.yml. --continue: a weekly run shows every
 # failure, not only the first. Locally, the same command as build.yml:
 #   ./gradlew build -PtestJdk=27

@@ -118,7 +118,7 @@ With four threads, a free permit of the rate limiter cost 513 ns before the fix 
 
 ## After 1.4.0
 
-The next minor version, 1.5.0, is about [deadlines across calls](../roadmap.md#deadlines). Today a protected method that calls another one hands it its whole budget. With a deadline, the inner call gets only the time that is left: a retry does not start an attempt that cannot finish in time, and a timeout takes the smaller of its value and the time left. The design is still open.
+*Update, 21 December:* [deadlines across calls](../guides/deadlines.md), first planned for 1.5.0, are in 1.4.0 too, with a bound on the whole call, `@Timeout(total = "3s")`, attempt counts per retry and a policy order for `Pipeline`. With a deadline, a protected call made inside another one gets only the time that is left: a retry does not start an attempt that cannot finish in time, and a timeout takes the smaller of its value and the time left. See the [changelog](../changelog.md#unreleased).
 
 ## Until 1 January
 
