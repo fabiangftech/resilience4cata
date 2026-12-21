@@ -1,0 +1,6 @@
+# AutoHalfOpenTest (dev.resilience4cata.spring.attempts): the 1.4.0 circuit breaker key, in kebab-case.
+resilience4cata:
+  instances:
+    switchboard:
+      circuit-breaker:
+        auto-half-open: true

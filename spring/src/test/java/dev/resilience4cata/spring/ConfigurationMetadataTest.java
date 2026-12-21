@@ -60,6 +60,22 @@ class ConfigurationMetadataTest {
         }
     }
 
+    @Test
+    void thePublishedMetadataHasThe14Keys() throws IOException {
+        try (InputStream in = getClass().getResourceAsStream("/META-INF/spring-configuration-metadata.json")) {
+            assertThat(in).isNotNull();
+            Map<String, JsonNode> byName = new java.util.HashMap<>();
+            JSON.readTree(in).get("properties").forEach(p -> byName.put(p.get("name").asString(), p));
+            for (String key : List.of("resilience4cata.defaults.retry.record-attempts",
+                    "resilience4cata.defaults.retry.record-latency",
+                    "resilience4cata.defaults.circuit-breaker.auto-half-open")) {
+                assertThat(byName).as(key).containsKey(key);
+                assertThat(byName.get(key).get("type").asString()).as(key).isEqualTo("java.lang.Boolean");
+                assertThat(byName.get(key).get("defaultValue").asBoolean()).as(key).isFalse();
+            }
+        }
+    }
+
     private static ObjectNode expected() throws ReflectiveOperationException {
         ObjectNode root = JSON.createObjectNode();
         ArrayNode groups = root.putArray("groups");
