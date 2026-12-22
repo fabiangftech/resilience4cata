@@ -38,8 +38,13 @@ dependencies {
     testImplementation platform(libs.micronaut4.platform)
     testImplementation libs.micronaut.test.junit5
     testImplementation testFixtures(project(':native:scenarios'))
+    // The 1.4.0 features (features package) are test beans, as in native:micronaut: their annotated class, controllers
+    // and factory, with their native-image configuration.
+    testCompileOnly project(':annotations')
     testAnnotationProcessor platform(libs.micronaut4.platform)
     testAnnotationProcessor libs.micronaut.inject.java
+    testAnnotationProcessor libs.micronaut.graal
+    testAnnotationProcessor project(':processor')
 }
 
 tasks.withType(JavaCompile).configureEach {
@@ -48,6 +53,10 @@ tasks.withType(JavaCompile).configureEach {
 
 // The scenario classes are main sources here: their generated subclasses are Micronaut beans.
 tasks.named('compileJava') {
+    options.compilerArgs.add('-Ar4c.inject=micronaut')
+}
+
+tasks.named('compileTestJava') {
     options.compilerArgs.add('-Ar4c.inject=micronaut')
 }
 
