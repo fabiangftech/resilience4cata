@@ -28,6 +28,12 @@ dependencies {
     testImplementation libs.spring.boot.test
     testImplementation libs.spring.test
     testImplementation testFixtures(project(':native:scenarios'))
+    // SpringBoot3FeaturesTest: Micrometer's context propagation library, at the Spring Boot 3.5 BOM's version, for the
+    // MicrometerContextPropagator that resilience4cata.spring.context-propagation.enabled=true registers.
+    testImplementation 'io.micrometer:context-propagation'
+    // The 1.4.0 features' annotated class (features.FeaturePolicies) is in the test sources, as in native:spring.
+    testCompileOnly project(':annotations')
+    testAnnotationProcessor project(':processor')
 }
 
 tasks.withType(JavaCompile).configureEach {
