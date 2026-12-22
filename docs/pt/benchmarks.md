@@ -1197,6 +1197,34 @@ O que a chamada barata mostra:
 - **Com uma chamada ao downstream, mesmo a 0 ms, o cliente HTTP domina.** A CPU sobe para 0.20 a 0.34 ms por requisição. resilience4cata contra Resilience4j: Java puro 0.220 a 0.223 contra 0.232 a 0.233 ms (ambos repetidos, cerca de 5 %), Spring Boot 0.257 contra 0.333 a 0.342 ms, Micronaut 0.204 contra 0.242 ms, Quarkus 0.204 contra 0.203 ms. Todos os serviços sustentaram 18 000 requisições por segundo exceto `spring-r4j` (14 000, as duas células) e `quarkus-r4j` (24 000, uma célula; os degraus estão separados por 4 000 a 6 000).
 - **Os baselines da fase zero tiveram caudas piores, sem explicação.** `java-baseline`, `micronaut-baseline` e `quarkus-baseline` tiveram p99.9 de 13 a 147 ms e de 112 a 284 ms de pausas de GC, onde os serviços com resilience4cata tiveram de 2 a 4 ms e de 34 a 64 ms; `java-baseline` também alocou cerca de 10 KB a mais por requisição que `java-cata` e descartou 6 885 chegadas; `spring-baseline` foi mais leve (p99 1.51 contra 0.64 a 0.66 ms). Cada baseline rodou uma vez e a causa não foi investigada, então esta execução não mostra que os serviços com resiliência sejam mais rápidos que sem ela; os 0.005 a 0.03 ms a menos de CPU que têm ali cabem no que essa diferença poderia explicar.
 
+## 1.4.0 contra 1.3.0, antes da release (2026-12-21, AWS Graviton3) :id=release-1-4-final
+
+Todos os benchmarks de novo, executados com `infra/bench.sh v1.3.0 636d2a41` em 19 máquinas `c7g.xlarge` (JDK 21; o benchmark de calibração variou 0.6 % entre elas): 536 unidades de benchmark e número de threads, 3 forks cada, as duas versões na mesma máquina. `636d2a41` é a `main` com tudo o que a 1.4.0 adiciona desde [a primeira execução completa](#release-1-4): deadlines, `@Timeout(total)`, a contagem de tentativas e a ordem do `Pipeline`.
+
+**Mais rápido que a 1.3.0**, além do erro e em 5 % ou mais:
+
+| | Threads | 1.3.0 | 1.4.0 |
+|---|---:|---:|---:|
+| Retry async, primeira tentativa já concluída | 1 | 24.8 ns | **8.6 ns** |
+| Retry async + breaker + timeout + bulkhead | 1 | 87.9 ns | **68.3 ns** |
+| Rate limiter async | 4 | 1093.8 ns | **267.6 ns** |
+| Retry de `Mono` | 1 | 140.7 ns | **115.9 ns** |
+| `Mono` com retry + breaker + timeout + bulkhead | 1 | 201.0 ns | **172.2 ns** |
+| Rate limiter de `Mono` | 4 | 1128.2 ns | **381.9 ns** |
+| `Flux` com retry + breaker + timeout + bulkhead | 1 | 755.3 ns | **704.9 ns** |
+| Rate limiter de `Flux` | 4 | 896.6 ns | **409.9 ns** |
+
+**Mais lento que a 1.3.0**, além do erro:
+
+- **Uma rejeição de um rate limiter esgotado, 34 → 68 ns**, com uma e quatro threads: a segunda leitura do relógio da [sua correção](#rate-limiter-clock-first), como previsto.
+- **Uma chamada que falha uma vez e é repetida, de 0.2 a 0.7 ns a mais**: 6.9 → 7.6 ns (`RetryBenchmark`, uma thread), 6.0 → 6.3 ns no estilo de subclasse, 6.1 → 6.3 ns no Spring Boot, 10.2 → 10.7 ns no Micronaut. O loop agora carrega o início da tentativa, e `onFailure` e `pause` verificam se as tentativas são contadas ([contagem de tentativas](#attempt-metrics)). A primeira tentativa que dá certo custa o mesmo que antes. Num Apple M1, o bean do Quarkus mediu 6.8 → 7.2 ns, os mesmos 0.35 ns.
+- **A chamada repetida do Quarkus, 6.2 → 9.5 ns com uma thread**: só nestas máquinas. O mesmo código gerado custa 0.2 ns a mais no Spring Boot, e 0.35 ns a mais no Quarkus num Apple M1 (duas execuções de 2 forks, alternando as versões). O Quarkus também passou de 4.0.0 para 4.0.2 entre os dois builds.
+- **`Pipeline` com seis políticas (`pipelineAll`), 73.7 → 80.7 ns com uma thread**: a corrida de inlining descrita em [contagem de tentativas](#attempt-metrics), que começou com essa mudança (74.2 → 81.3 ns entre `e496dbc` e `a73cb014` em 2026-12-16). O código gerado com as mesmas políticas fica dentro do erro (73.6 → 75.7 ± 3.5 ns), e num Apple M1 o `pipelineAll` mediu 50.4 ns antes dessa mudança e 50.3 ns depois (duas execuções de 2 forks cada). Não é corrigido para a 1.4.0: sem uma máquina que o reproduza, uma mudança só moveria a corrida para outro lugar.
+- **Um timeout async nos beans dos frameworks, 3.7 → 3.9 a 4.0 ns** (4.2 → 4.5 ns no Micronaut), e o timeout síncrono 22.2 → 23.0 ns com uma thread. O timeout agora também verifica se há um deadline, uma leitura de um campo estático enquanto nenhum foi aberto; esta execução não isola se essa é a causa.
+- Com quatro threads, `pipelineFour`, `pipelineAll` e `generatedAll` subiram de 26 a 31 % com erros de até ± 95 ns, enquanto as mesmas linhas com uma thread não se moveram: o ruído de contenção já visto em [a ordem do pipeline](#pipeline-order).
+
+**Contra o Resilience4j 2.4.0**: todos os pares emparelhados por nome (a mesma classe e número de threads, `resilience4cataX` contra `resilience4jX`), 142, foram mais rápidos no resilience4cata. Os mais apertados: um bulkhead com espera e slots livres com uma thread (18.6 contra 20.1 ns), um rate limiter em volta de um `Flux` com uma thread (227.0 contra 234.2 ns), e um hedge que dispara (1060.3 contra 1067.5 µs, onde o atraso do hedge é quase todo o tempo).
+
 ## Gate de alocação :id=allocation-gate
 
 O tempo em runners de CI compartilhados é ruído, mas os bytes alocados por operação não são, então o CI usa um gate sobre eles. `./gradlew :benchmark:allocationCheck` executa todo benchmark listado em `benchmark/allocation-budgets.properties` com ajustes curtos em três forks (`-f 3 -wi 3 -w 200ms -i 3 -r 200ms -t 1 -prof gc`) e falha se o fork que menos aloca alcança o seu orçamento + 1 B/op, ou se falta um benchmark nos resultados. Três forks porque o C2 decide uma vez por JVM se faz scalar replacement de um objeto: um fork mantém os mesmos bytes em toda iteração, e o seguinte pode alocar um ou dois objetos a mais. No runner de CI (x86), 21 execuções do gate de um fork mediram `FluxBenchmark.resilience4cataPipelineStack` em 696, 728, 752 e 776 B e `resilience4cataTimeout` de 384 a 440 B, então o gate falhava de vez em quando em mudanças que não alocam nada; um aquecimento mais longo, em vez disso, colocou todo fork no valor mais alto (Apple M1). Uma alocação que o código passa a fazer aparece em todo fork, então o fork mais baixo ainda a pega. A tabela mostra os bytes de todo fork. Ele imprime uma tabela e escreve `benchmark/build/jmh/allocation-report.md`; o workflow `alloc-gate` o executa em todo PR. Acrescentar um benchmark é uma linha: `<BenchmarkClass>.<method> = <bytes per op>`.
