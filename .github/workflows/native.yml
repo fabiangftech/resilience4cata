@@ -4,8 +4,9 @@
 # configuration overriding an annotation, a listener, a Pipeline, and where the framework has them health turning
 # DOWN, metrics and the endpoint forcing a breaker open. What a framework lacks is skipped with the reason.
 # - quarkus: the Quarkus guide's application (quarkus:it), with the @QuarkusIntegrationTest classes against the image:
-#   the scenarios (ScenariosIT), the annotated class, the interface and REST client wrappers, health, metrics, and the
-#   Mono and Flux beans (src/integrationTest). The same tests run against the jar with ./gradlew :quarkus:it:quarkusIntTest.
+#   the scenarios (ScenariosIT), the 1.4.0 features (FeaturesCatalogIT), the annotated class, the interface and REST
+#   client wrappers, health, metrics, and the Mono and Flux beans (src/integrationTest). The same tests run against the jar
+#   with ./gradlew :quarkus:it:quarkusIntTest.
 # - spring and micronaut: small applications (native:spring, native:micronaut) whose JUnit tests run inside the image
 #   through GraalVM Native Build Tools (nativeTest): the scenarios, an annotated class, a wrapped interface, YAML
 #   configuration, health, metrics and the resilience4cata endpoint over HTTP, and Mono and Flux methods of both
