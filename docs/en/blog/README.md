@@ -2,6 +2,12 @@
 
 Articles about how resilience4cata is built, what it measures, and how to use it well.
 
+## resilience4cata 1.4.0 is out
+
+*1 January 2027*
+
+How to upgrade, what changes on its own in Micronaut and Quarkus (context in asynchronous attempts, and why Spring Boot asks first), and what came after the preview: deadlines across calls and `@Timeout(total)`, attempt counts, a policy order for `Pipeline`, compile errors that link to their fix, a guide to combining policies, a support policy and the frameworks under load. [Read the article](release-1-4.md)
+
 ## resilience4cata 1.4.0, out on 1 January: what is coming
 
 *10 December 2026*
