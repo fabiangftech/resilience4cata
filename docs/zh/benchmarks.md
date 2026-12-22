@@ -1178,6 +1178,34 @@ zero 阶段，stub 不增加延迟：
 - **一旦有下游调用，即使是 0 ms，HTTP 客户端也占主导。** CPU 升至每个请求 0.20 到 0.34 ms。resilience4cata 对 Resilience4j：纯 Java 0.220 到 0.223 对 0.232 到 0.233 ms（均重复测量，约 5 %），Spring Boot 0.257 对 0.333 到 0.342 ms，Micronaut 0.204 对 0.242 ms，Quarkus 0.204 对 0.203 ms。除 `spring-r4j`（14 000，两个单元）和 `quarkus-r4j`（24 000，一个单元；各级之间相差 4 000 到 6 000）外，所有服务都承受住了每秒 18 000 个请求。
 - **zero 阶段的 baseline 尾部延迟更差，原因不明。** `java-baseline`、`micronaut-baseline` 和 `quarkus-baseline` 的 p99.9 为 13 到 147 ms，GC 暂停为 112 到 284 ms，而使用 resilience4cata 的服务为 2 到 4 ms 和 34 到 64 ms；`java-baseline` 每个请求还比 `java-cata` 多分配约 10 KB，并丢弃了 6 885 次到达；`spring-baseline` 较轻（p99 1.51 对 0.64 到 0.66 ms）。每个 baseline 只运行了一次，原因也未调查，因此本次运行并不能说明带韧性的服务比不带的更快；它们在那里少用的 0.005 到 0.03 ms CPU 也在这一差异可以解释的范围内。
 
+## 发布前 1.4.0 与 1.3.0 对比（2026-12-21，AWS Graviton3） :id=release-1-4-final
+
+再次运行全部基准测试，由 `infra/bench.sh v1.3.0 636d2a41` 在 19 台 `c7g.xlarge` 上运行（JDK 21；校准基准在各机器间的离散度为 0.6 %）：536 个“基准测试 × 线程数”单元，每个 3 个 fork，两个版本在同一台机器上运行。`636d2a41` 是包含 1.4.0 自[第一次完整运行](#release-1-4)以来新增全部内容的 `main`：截止时间、`@Timeout(total)`、尝试计数和 `Pipeline` 的顺序。
+
+**比 1.3.0 更快**，超出误差且变化 5 % 或以上的项：
+
+| | 线程数 | 1.3.0 | 1.4.0 |
+|---|---:|---:|---:|
+| 异步重试，第一次尝试已完成 | 1 | 24.8 ns | **8.6 ns** |
+| 异步重试 + 断路器 + 超时 + 舱壁 | 1 | 87.9 ns | **68.3 ns** |
+| 异步限流器 | 4 | 1093.8 ns | **267.6 ns** |
+| `Mono` 重试 | 1 | 140.7 ns | **115.9 ns** |
+| `Mono` 重试 + 断路器 + 超时 + 舱壁 | 1 | 201.0 ns | **172.2 ns** |
+| `Mono` 限流器 | 4 | 1128.2 ns | **381.9 ns** |
+| `Flux` 重试 + 断路器 + 超时 + 舱壁 | 1 | 755.3 ns | **704.9 ns** |
+| `Flux` 限流器 | 4 | 896.6 ns | **409.9 ns** |
+
+**比 1.3.0 更慢**，超出误差的项：
+
+- **耗尽的限流器的一次拒绝，34 → 68 ns**，一个和四个线程均如此：这是[其修复](#rate-limiter-clock-first)带来的第二次时钟读取，符合预期。
+- **失败一次后重试的调用，多 0.2 到 0.7 ns**：6.9 → 7.6 ns（`RetryBenchmark`，一个线程），子类风格 6.0 → 6.3 ns，Spring Boot 6.1 → 6.3 ns，Micronaut 10.2 → 10.7 ns。循环现在携带尝试的开始时间，`onFailure` 和 `pause` 会检查是否在计数尝试（[尝试计数](#attempt-metrics)）。第一次尝试就成功的调用开销不变。在 Apple M1 上，Quarkus 的 bean 测得 6.8 → 7.2 ns，同样是 0.35 ns。
+- **Quarkus 的重试调用，一个线程下 6.2 → 9.5 ns**：只出现在这些机器上。同样的生成代码在 Spring Boot 中只多 0.2 ns，在 Apple M1 上的 Quarkus 中多 0.35 ns（两次各 2 个 fork 的运行，交替两个版本）。两次构建之间 Quarkus 也从 4.0.0 升级到了 4.0.2。
+- **六个策略的 `Pipeline`（`pipelineAll`），一个线程下 73.7 → 80.7 ns**：即[尝试计数](#attempt-metrics)中描述的内联竞争，始于那次改动（2026-12-16 在 `e496dbc` 与 `a73cb014` 之间为 74.2 → 81.3 ns）。相同策略的生成代码在误差范围内（73.6 → 75.7 ± 3.5 ns），在 Apple M1 上 `pipelineAll` 在那次改动之前测得 50.4 ns，之后 50.3 ns（两次运行，各 2 个 fork）。1.4.0 不做修复：没有能复现它的机器，改动只会把竞争挪到别处。
+- **框架 bean 中的异步超时，3.7 → 3.9 到 4.0 ns**（Micronaut 中 4.2 → 4.5 ns），同步超时在一个线程下 22.2 → 23.0 ns。超时现在还会检查是否有截止时间，在从未打开过截止时间时只是一次静态字段读取；这次运行没有确认它是否就是原因。
+- 四个线程下，`pipelineFour`、`pipelineAll` 和 `generatedAll` 上升了 26 % 到 31 %，误差最高达 ± 95 ns，而同样的行在一个线程下没有变化：即[策略顺序](#pipeline-order)中已经见过的争用噪声。
+
+**与 Resilience4j 2.4.0 对比**：按名称配对的全部 142 对（同一个类和线程数，`resilience4cataX` 对 `resilience4jX`）中，resilience4cata 都更快。差距最小的：一个线程下有空闲槽位的等待舱壁（18.6 对 20.1 ns），一个线程下包裹 `Flux` 的限流器（227.0 对 234.2 ns），以及触发的对冲（1060.3 对 1067.5 µs，其中大部分时间是对冲延迟）。
+
 ## 内存分配门禁 :id=allocation-gate
 
 共享 CI runner 上的计时是噪声，但每次操作分配的字节数不是，因此 CI 以它为门禁。`./gradlew :benchmark:allocationCheck` 以简短的设置、三个 fork 运行 `benchmark/allocation-budgets.properties` 中列出的每个基准测试（`-f 3 -wi 3 -w 200ms -i 3 -r 200ms -t 1 -prof gc`），如果分配最少的那个 fork 达到其预算 + 1 B/op，或者某个基准测试从结果中缺失，就会失败。用三个 fork 是因为 C2 在每个 JVM 中只决定一次是否对某个对象做标量替换：一个 fork 在每次迭代中保持相同的字节数，而下一个 fork 可能多分配一两个对象。在 CI runner（x86）上，单 fork 门禁的 21 次运行测得 `FluxBenchmark.resilience4cataPipelineStack` 为 696、728、752 和 776 B，`resilience4cataTimeout` 为 384 到 440 B，因此门禁时不时会因为根本没有分配的改动而失败；更长的预热反而让每个 fork 都落在较高的值上（Apple M1）。代码开始进行的内存分配会在每个 fork 中显现，因此最低的 fork 仍然能捕获它。表格显示每个 fork 的字节数。它会打印一张表格并写入 `benchmark/build/jmh/allocation-report.md`；`alloc-gate` workflow 在每个 PR 上运行它。添加一个基准测试只需一行：`<BenchmarkClass>.<method> = <bytes per op>`。

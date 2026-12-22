@@ -1195,6 +1195,34 @@ What the cheap call shows:
 - **With a downstream call, even at 0 ms, the HTTP client dominates.** CPU rises to 0.20 to 0.34 ms per request. resilience4cata against Resilience4j: plain Java 0.220 to 0.223 against 0.232 to 0.233 ms (both repeated, about 5 %), Spring Boot 0.257 against 0.333 to 0.342 ms, Micronaut 0.204 against 0.242 ms, Quarkus 0.204 against 0.203 ms. Every service sustained 18 000 requests per second except `spring-r4j` (14 000, both cells) and `quarkus-r4j` (24 000, one cell; the steps are 4 000 to 6 000 apart).
 - **The baselines of the zero phase had worse tails, unexplained.** `java-baseline`, `micronaut-baseline` and `quarkus-baseline` had p99.9 of 13 to 147 ms and 112 to 284 ms of GC pauses, where the services with resilience4cata had 2 to 4 ms and 34 to 64 ms; `java-baseline` also allocated about 10 KB more per request than `java-cata`, and dropped 6 885 arrivals; `spring-baseline` was milder (p99 1.51 against 0.64 to 0.66 ms). Each baseline ran once and the cause was not investigated, so this run does not show that the services with resilience are faster than without; their 0.005 to 0.03 ms less CPU there is within what that difference could explain.
 
+## 1.4.0 against 1.3.0, before the release (2026-12-21, AWS Graviton3) :id=release-1-4-final
+
+Every benchmark again, run by `infra/bench.sh v1.3.0 636d2a41` on 19 `c7g.xlarge` machines (JDK 21; the calibration benchmark spread 0.6 % between them): 536 benchmark and thread-count units, 3 forks each, both versions on the same machine. `636d2a41` is `main` with everything 1.4.0 adds since [the first full run](#release-1-4): deadlines, `@Timeout(total)`, attempt counts and the `Pipeline` order.
+
+**Faster than 1.3.0**, beyond the error and by 5 % or more:
+
+| | Threads | 1.3.0 | 1.4.0 |
+|---|---:|---:|---:|
+| Async retry, first attempt already done | 1 | 24.8 ns | **8.6 ns** |
+| Async retry + breaker + timeout + bulkhead | 1 | 87.9 ns | **68.3 ns** |
+| Async rate limiter | 4 | 1093.8 ns | **267.6 ns** |
+| `Mono` retry | 1 | 140.7 ns | **115.9 ns** |
+| `Mono` retry + breaker + timeout + bulkhead | 1 | 201.0 ns | **172.2 ns** |
+| `Mono` rate limiter | 4 | 1128.2 ns | **381.9 ns** |
+| `Flux` retry + breaker + timeout + bulkhead | 1 | 755.3 ns | **704.9 ns** |
+| `Flux` rate limiter | 4 | 896.6 ns | **409.9 ns** |
+
+**Slower than 1.3.0**, beyond the error:
+
+- **A rejection by an exhausted rate limiter, 34 → 68 ns**, with one and four threads: the second clock read of [its fix](#rate-limiter-clock-first), as planned.
+- **A call that fails once and is retried, 0.2 to 0.7 ns more**: 6.9 → 7.6 ns (`RetryBenchmark`, one thread), 6.0 → 6.3 ns in the subclass style, 6.1 → 6.3 ns in Spring Boot, 10.2 → 10.7 ns in Micronaut. The loop now carries the attempt's start, and `onFailure` and `pause` check whether attempts are counted ([attempt counts](#attempt-metrics)). The first attempt that succeeds costs what it did. On an Apple M1, Quarkus's bean measured 6.8 → 7.2 ns, the same 0.35 ns.
+- **Quarkus's retried call, 6.2 → 9.5 ns on one thread**: on these machines only. The same generated code costs 0.2 ns more in Spring Boot, and 0.35 ns more in Quarkus on an Apple M1 (two runs of 2 forks, alternating the versions). Quarkus also moved from 4.0.0 to 4.0.2 between the two builds.
+- **`Pipeline` with six policies (`pipelineAll`), 73.7 → 80.7 ns on one thread**: the inlining race described in [attempt counts](#attempt-metrics), which started with that change (74.2 → 81.3 ns between `e496dbc` and `a73cb014` on 2026-12-16). Generated code with the same policies is within the error (73.6 → 75.7 ± 3.5 ns), and on an Apple M1 `pipelineAll` measured 50.4 ns before that change and 50.3 ns after it (two runs of 2 forks each). Not fixed for 1.4.0: without a machine that reproduces it, a change would only move the race elsewhere.
+- **An async timeout in the framework beans, 3.7 → 3.9 to 4.0 ns** (4.2 → 4.5 ns in Micronaut), and the sync timeout 22.2 → 23.0 ns on one thread. The timeout now also checks for a deadline, one static field read while none was ever opened; this run does not isolate whether that is the cause.
+- With four threads, `pipelineFour`, `pipelineAll` and `generatedAll` rose 26 to 31 % with errors of up to ± 95 ns, while the same rows with one thread did not move: the contention noise already seen in [the pipeline order](#pipeline-order).
+
+**Against Resilience4j 2.4.0**: every pair matched by name (the same class and thread count, `resilience4cataX` against `resilience4jX`), 142, was faster in resilience4cata. The closest: a waiting bulkhead with free slots on one thread (18.6 against 20.1 ns), a rate limiter around a `Flux` on one thread (227.0 against 234.2 ns), and a hedge that fires (1060.3 against 1067.5 µs, where the hedge delay is most of the time).
+
 ## Allocation gate
 
 Timing on shared CI runners is noise, but bytes allocated per operation are not, so CI gates on them. `./gradlew :benchmark:allocationCheck` runs every benchmark listed in `benchmark/allocation-budgets.properties` with short settings in three forks (`-f 3 -wi 3 -w 200ms -i 3 -r 200ms -t 1 -prof gc`) and fails if the fork that allocates least reaches its budget + 1 B/op, or if a benchmark is missing from the results. Three forks because C2 decides once per JVM whether it scalar-replaces an object: a fork keeps the same bytes in every iteration, and the next one can allocate an object or two more. On the CI runner (x86), 21 runs of the one-fork gate measured `FluxBenchmark.resilience4cataPipelineStack` at 696, 728, 752 and 776 B and `resilience4cataTimeout` at 384 to 440 B, so the gate failed now and then on changes that allocate nothing; a longer warm-up put every fork on the higher value instead (Apple M1). An allocation the code starts making shows in every fork, so the lowest fork still catches it. The table shows every fork's bytes. It prints a table and writes `benchmark/build/jmh/allocation-report.md`; the `alloc-gate` workflow runs it on every PR. Adding a benchmark is one line: `<BenchmarkClass>.<method> = <bytes per op>`.
