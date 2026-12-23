@@ -46,7 +46,7 @@ Los pipelines publican los informes JUnit solo cuando un job falla. El conjunto 
 
 ### alloc-gate :id=alloc-gate
 
-`./gradlew :benchmark:allocationCheck` ejecuta cada benchmark listado en `benchmark/allocation-budgets.properties` con el profiler de GC de JMH, en tres forks, y falla si un benchmark asigna su presupuesto o más por llamada. El tiempo en runners compartidos es ruido; los bytes por llamada no, así que solo los bytes bloquean. Hay 64 presupuestos, y 33 de ellos son de 0 B/op: todos los caminos síncronos de éxito y de rechazo. Los caminos async asignan sus futures y tienen presupuestos medidos. Cómo funciona el gate y por qué usa tres forks: [Gate de allocations](benchmarks.md#gate-de-allocations).
+`./gradlew :benchmark:allocationCheck` ejecuta cada benchmark listado en `benchmark/allocation-budgets.properties` con el profiler de GC de JMH, en tres forks (cinco para un benchmark cuyas forks se reparten), y falla si un benchmark asigna su presupuesto o más por llamada. El tiempo en runners compartidos es ruido; los bytes por llamada no, así que solo los bytes bloquean. Hay 64 presupuestos, y 33 de ellos son de 0 B/op: todos los caminos síncronos de éxito y de rechazo. Los caminos async asignan sus futures y tienen presupuestos medidos. Cómo funciona el gate y por qué usa tres forks: [Gate de allocations](benchmarks.md#gate-de-allocations).
 
 ### sonar :id=sonar
 

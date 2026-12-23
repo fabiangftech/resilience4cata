@@ -46,7 +46,7 @@
 
 ### alloc-gate :id=alloc-gate
 
-`./gradlew :benchmark:allocationCheck` 用 JMH 的 GC profiler 运行 `benchmark/allocation-budgets.properties` 中列出的每个基准测试，分三个 fork，如果某个基准测试每次调用分配的字节数达到或超过预算就失败。共享 runner 上的耗时是噪声，每次调用的字节数却不是，所以只有字节数作为门禁。共有 64 个预算，其中 33 个为 0 B/op：所有同步的成功和拒绝路径。异步路径会分配它们的 future，预算是实测值。门禁如何工作以及为什么用三个 fork：[内存分配门禁](benchmarks.md#allocation-gate)。
+`./gradlew :benchmark:allocationCheck` 用 JMH 的 GC profiler 运行 `benchmark/allocation-budgets.properties` 中列出的每个基准测试，分三个 fork（有一个 fork 结果会分化的基准测试用五个），如果某个基准测试每次调用分配的字节数达到或超过预算就失败。共享 runner 上的耗时是噪声，每次调用的字节数却不是，所以只有字节数作为门禁。共有 64 个预算，其中 33 个为 0 B/op：所有同步的成功和拒绝路径。异步路径会分配它们的 future，预算是实测值。门禁如何工作以及为什么用三个 fork：[内存分配门禁](benchmarks.md#allocation-gate)。
 
 ### sonar :id=sonar
 

@@ -46,7 +46,7 @@ The pipelines publish the JUnit reports only when a job fails. The latest full s
 
 ### alloc-gate :id=alloc-gate
 
-`./gradlew :benchmark:allocationCheck` runs every benchmark listed in `benchmark/allocation-budgets.properties` under JMH's GC profiler, in three forks, and fails if a benchmark allocates its budget or more per call. Time on shared runners is noise; bytes per call are not, so only bytes gate. There are 64 budgets, and 33 of them are 0 B/op: every sync success and rejection path. Async paths allocate their futures and have measured budgets. How the gate works and why it uses three forks: [Allocation gate](benchmarks.md#allocation-gate).
+`./gradlew :benchmark:allocationCheck` runs every benchmark listed in `benchmark/allocation-budgets.properties` under JMH's GC profiler, in three forks (five for one benchmark whose forks split), and fails if a benchmark allocates its budget or more per call. Time on shared runners is noise; bytes per call are not, so only bytes gate. There are 64 budgets, and 33 of them are 0 B/op: every sync success and rejection path. Async paths allocate their futures and have measured budgets. How the gate works and why it uses three forks: [Allocation gate](benchmarks.md#allocation-gate).
 
 ### sonar :id=sonar
 
