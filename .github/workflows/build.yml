@@ -50,7 +50,7 @@ jobs:
       # cache-overwrite-existing (in every workflow): a failed attempt on main saves the cache too, under the
       # commit's key, and a re-run that succeeds would then keep it ("cache key not changed"). After a release that
       # entry lacked the new baseline artifacts (Maven Central answered 429), so every PR fetched them again.
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
           cache-overwrite-existing: true
@@ -115,7 +115,7 @@ jobs:
             25
             21
 
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
           cache-overwrite-existing: true
