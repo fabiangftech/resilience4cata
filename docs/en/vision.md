@@ -110,6 +110,117 @@ time, since without a deadline the three attempts can take 3 × 200 ms + 50 ms +
 the third attempt. In 2.0 the plan is written by default with the margin of each clause, so a reviewer sees how close
 a change brings the operation to its limits; the nested case is reported at run time by R3-ANALYSIS-4.
 
+## What a contract counts :id=contract-semantics
+
+Two implementations of the contract must give the same answer on the same method. So each clause names the unit it
+counts and what stays outside it, and a clause the check cannot prove fails: it never passes by default. R2-CONTRACT-1
+implements these semantics; the wording of its diagnoses and its error codes are decided in its pull request.
+
+### The units :id=contract-units
+
+| Unit | What it is | Bounded by |
+|---|---|---|
+| Logical call | One call of the protected method by its caller, until it returns or fails, the fallback included | — |
+| Attempt | One pass through the layers inside the retry or the hedge. It counts as started even when a layer inside it rejects it. A method with neither makes one attempt per logical call | `maxAttempts` |
+| Delegate invocation | An attempt that reaches the method: no layer rejected it | — (at most `maxAttempts`) |
+| Attempt in flight | A delegate invocation that a bulkhead or an adaptive limit still counts: from taking its slot until the method returns, its stage completes or its stream ends, or until it is cancelled | `maxConcurrency` |
+| Caller's wait | The time from the call until the logical call returns or fails, without the fallback's own time | `maxLatency` |
+
+Each clause bounds one unit, and nothing else:
+
+- **`maxLatency`** bounds the caller's wait, as a time budget does. Outside it: the fallback's own time; a timer that
+  fires a few ticks late; synchronous code that ignores the timeout's interrupt; the time an asynchronous method takes
+  before it returns its stage, which no timeout covers ([timeout](policies/timeout.md#async-the-future-fails)); and
+  work that keeps running after a timeout cancelled it. It does not bound the end-to-end latency of a request, which
+  includes the work of the service behind.
+- **`maxAttempts`** bounds the attempts one logical call can start, with the [counting rule](#example). A rejected
+  attempt counts, since it was started, so the delegate invocations of one call are never more than `maxAttempts`,
+  though they can be fewer.
+- **`maxConcurrency`** bounds the attempts in flight in one instance. Only an enabled bulkhead or adaptive limit that
+  counts attempts meets it: one inside the hedge, or one anywhere on a method with no hedge, since a retry's attempts
+  never overlap. A limiter outside a hedge counts logical calls, each of which can have every hedged attempt in
+  flight, so it bounds its limit times the hedge's `maxAttempts`. Outside the clause: work that a timeout gave up on
+  (a bulkhead inside the timeout frees its slot when the timeout cancels the attempt), other instances and replicas,
+  and the concurrency of the service behind. A limiter shared by `name` bounds its methods together, so it meets each
+  method's clause when its limit is no larger.
+- **`sideEffects`** is declared by the team, never inferred: the processor does not read method bodies. The plan
+  prints it as declared, apart from the values the check computed.
+
+### A hedge and a bulkhead :id=contract-hedge
+
+The same number makes two different limits, depending on the order:
+
+<!-- not-compiled: the contract is planned, not built -->
+```java
+@ResilienceContract(maxConcurrency = 5)
+@Hedge(maxAttempts = 3, delay = "50ms")
+@Bulkhead(maxConcurrent = 5)
+CompletableFuture<Quote> quote(String sku);
+```
+
+- *In the default order* the bulkhead is inside the hedge and counts attempts: at most 5 are in flight, and the
+  clause holds.
+- *With `@PolicyOrder({BULKHEAD, HEDGE})`* the bulkhead counts logical calls. Five calls, each with up to three
+  overlapping attempts (when the hedge budget allows them), put up to 15 attempts in flight. The clause fails, and the
+  diagnosis names the order: `quote: maxConcurrency = 5, but 15 attempts can be in flight: the bulkhead (5) is
+  outside the hedge (3 attempts)`.
+
+A team that means to limit callers rather than attempts writes no `maxConcurrency`; the plan shows both numbers
+anyway.
+
+### Disabled policies, configuration and order :id=contract-inputs
+
+- **A disabled policy limits nothing.** A bulkhead or an adaptive limit with `enabled = false` admits every call, and
+  a disabled timeout bounds no time, so neither meets a clause. Written in an annotation, the build fails. A disabled
+  retry or hedge makes one attempt, which `maxAttempts` counts as such.
+- **Configuration.** At compile time the check uses the values as written and the built-in defaults. A policy that
+  configuration can still change (a named `config`, configuration keys, `enabled` not written) is marked in the plan
+  as checked again when the instance is created, and its compile-time result does not count as proved for a
+  deployment. When the instance is created, the effective configuration decides by the same rules:
+  `defaults.bulkhead.enabled=false` fails `Resilient.of` or `Resilient.create` when that bulkhead was what met
+  `maxConcurrency`. A [locked](guides/configuration.md) annotation value is final.
+- **Shared names.** A policy shared by `name` is checked with the configuration it has once created, which is one for
+  all its methods ([R4C-REG-008](errors.md#r4c-reg-008)).
+- **Order.** The check reads the effective order, `@PolicyOrder` included: the one the generated code runs.
+- **Contradictions.** `@TimeBudget` and `maxLatency` on one method are the same clause written twice, and the build
+  fails, whatever their values. A contract on a type and one on its method merge clause by clause, with the
+  precedence of policy attributes: interface, interface method, class, class method.
+
+### Supported methods :id=contract-support
+
+| Method | `maxLatency` | `maxAttempts` | `maxConcurrency` | `sideEffects` |
+|---|---|---|---|---|
+| Synchronous | Yes | Yes | Yes, while the method runs | Yes |
+| `CompletionStage`, `CompletableFuture` | Yes, without the time taken to return the stage | Yes | Yes, until the stage completes or is cancelled | Yes |
+| `Mono` | Yes, from the timeouts of its attempts: `total` is not available there ([R4C-ASY-005](errors.md#r4c-asy-005)) | Yes | Yes, until it completes or is cancelled | Yes |
+| `Flux` | No: the build fails | Yes: the subscriptions the retry makes | Yes, until the stream ends or is cancelled | Yes |
+| `Pipeline` | Not yet: R2-CONTRACT-3 | | | |
+
+A [`Flux`](guides/reactor.md#flux)'s `@Timeout` bounds the time without an element, so a stream that keeps emitting
+can run without end, and no policy bounds the whole stream. `maxLatency` cannot be proved there and is refused, as a
+time budget on a `Flux` is today ([R4C-BUD-003](errors.md#r4c-bud-003)), until a [deadline](guides/deadlines.md) can bound a whole stream.
+
+### When a clause cannot be proved :id=contract-unproved
+
+A clause holds only when the check proves it from the plan; a value that is unknown or unbounded does not prove it.
+A missing limiter, a disabled one, a clause that the method's form does not support: each fails with a diagnosis that
+says why the clause could not be proved, not only that it failed. A value known only once the instance is created
+is checked then, and the plan says so. A clause the team does not write is not checked.
+
+### Worked cases :id=contract-cases
+
+Each case is an acceptance test of R2-CONTRACT-1, and an example in every language of this documentation:
+
+| Case | Result |
+|---|---|
+| Hedge of three attempts, bulkhead of 5 in the default order, `maxConcurrency = 5` | Holds: 5 attempts in flight |
+| The same with `@PolicyOrder({BULKHEAD, HEDGE})` | Fails at compile time: 15 attempts in flight |
+| Bulkhead of 5 with `enabled = false`, `maxConcurrency = 5` | Fails at compile time: no limiter |
+| Bulkhead of 5 that `defaults.bulkhead.enabled=false` disables, `maxConcurrency = 5` | Fails when the instance is created |
+| Three attempts under a 500 ms deadline, `maxAttempts = 2` | Fails through an early failure ([above](#example)) |
+| `Flux` with `@Timeout("5s")`, `maxLatency = "10s"` | Fails at compile time: nothing bounds the whole stream |
+| `CompletableFuture` method with `@Timeout("200ms")` and a fallback, `maxLatency = "300ms"` | Holds; the plan notes that the fallback's own time and the time taken to return the stage are not counted |
+
 ## The rules :id=rules
 
 - **Real major versions, started by conditions, not by a date.** 2.0 is a major in the sense of
@@ -162,8 +273,9 @@ What is left for 1.x, compatible with it. The tasks of the sections below also s
 | R2-POLICY-2 | `Pipeline` takes an order, like `@PolicyOrder` | `Pipeline` and generated code behave the same in every order |
 | R2-COMPILER-1 | Every compile error says how to fix it, or links to its section of the error reference | A test checks every code |
 | R2-COMPILER-2 | **Notes.** The processor reports a finding the project did not ask to enforce as a note, not as an error; today it reports only errors. An option, named in its pull request, turns notes into errors | A test shows a note that leaves the build passing, and the option making it fail |
-| R2-CONTRACT-1 | **The contract.** `@ResilienceContract(maxLatency, maxAttempts, maxConcurrency, sideEffects)` states what a method expects of its policies. It is checked at compile time with the values the processor knows (as written, and the built-in defaults), and again when an instance is created with its effective configuration, as time budgets are ([R4C-REG-010](errors.md#r4c-reg-010)): settings that govern failure handling are often never checked until a failure runs them (PCheck). `@TimeBudget` stays as its short form for `maxLatency`. **`maxLatency`** bounds how long the caller waits for the call to return or fail, as a time budget does: not the fallback's own time, a timer firing a few ticks late, or synchronous code that ignores the timeout's interrupt. Work that keeps running after a timeout cancels it (an asynchronous stage that ignores the cancel, the request already sent to the service) is outside the bound, and a bulkhead inside the timeout no longer counts it. **`maxAttempts`** counts the attempts the method's own retry or hedge can start, with the [counting rule](#example): an attempt is left out only when the rules stop it from starting in every scenario they allow. Retries in a client library, a proxy or the service behind are not seen; counting them needs evidence the plan does not have, such as a declaration from the team or traces. **`maxConcurrency`** is met only by a bulkhead or an adaptive limit no larger, and bounds one instance in one process, not the fleet: a bulkhead shared by `name` bounds its methods together, and N replicas admit up to N times the limit. Breaking a clause fails the build or the creation of the instance: the team asked for it | Tests: three attempts with a 500 ms deadline break `maxAttempts = 2` through an early failure, though the time fits; a named `config` that raises the attempts fails when the instance is created |
+| R2-CONTRACT-1 | **The contract.** `@ResilienceContract(maxLatency, maxAttempts, maxConcurrency, sideEffects)` states what a method expects of its policies, with the units and exclusions of [what a contract counts](#contract-semantics). It is checked at compile time with the values the processor knows (as written, and the built-in defaults), and again when an instance is created with its effective configuration, as time budgets are ([R4C-REG-010](errors.md#r4c-reg-010)): settings that govern failure handling are often never checked until a failure runs them (PCheck). `@TimeBudget` stays as its short form for `maxLatency`. **`maxLatency`** bounds the caller's wait, not the work that goes on after a timeout cancels it. **`maxAttempts`** counts the attempts the method's own retry or hedge can start; retries in a client library, a proxy or the service behind are not seen, and counting them needs evidence the plan does not have, such as a declaration from the team or traces. **`maxConcurrency`** counts the attempts in flight in one instance, not in the fleet: N replicas admit up to N times the limit. A clause that cannot be proved fails, and breaking one fails the build or the creation of the instance: the team asked for it | The [worked cases](#contract-cases) are tests, among them: three attempts with a 500 ms deadline break `maxAttempts = 2` through an early failure, though the time fits; a bulkhead outside a hedge breaks `maxConcurrency`; a named `config` that raises the attempts fails when the instance is created |
 | R2-CONTRACT-2 | **Side effects.** `sideEffects` is `NONE`, `IDEMPOTENT`, `NON_IDEMPOTENT` or, by default, `UNKNOWN`, like protobuf's `idempotency_level`. A retry or a hedge on a `NON_IDEMPOTENT` method fails the build; a retry on a method whose contract leaves it `UNKNOWN` gets a note (R2-COMPILER-2). A hedge already declares its method idempotent | A hedge on a `NON_IDEMPOTENT` method fails; a retry on an `UNKNOWN` one passes with a note |
+| R2-CONTRACT-3 | **Contracts on a `Pipeline`**, with the semantics of R2-CONTRACT-1. A `Pipeline` is built at run time and never seen by the processor, so its clauses can only be checked when it is built; this is a task of its own, and until it is done a `Pipeline` has no contract | A `Pipeline` and the generated code with the same layers give the same result on every [worked case](#contract-cases) |
 
 ## 2.0: the plan as the product :id=line-2
 

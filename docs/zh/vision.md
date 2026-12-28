@@ -68,6 +68,82 @@ quotePrice: @ResilienceContract(maxAttempts = 2), but 3 attempts can start:
 
 **贯穿各个系列。** 现在（1.4.0）还没有尝试次数的条款：`@TimeBudget("500ms")` 只会因时间而让这项变更失败，因为没有截止时间时，三次尝试可能需要 3 × 200 ms + 50 ms + 50 ms = 700 ms（[R4C-BUD-001](errors.md#r4c-bud-001)）。一旦截止时间在 500 ms 处截断，时间就够用了，只有 `maxAttempts` 能看到第三次尝试。在 2.0 中，计划默认写出，其中包含每个条款的余量，因此审查者能看到一项改动让操作离其上限近了多少；嵌套的情况由 R3-ANALYSIS-4 在运行时报告。
 
+## 契约计算什么 :id=contract-semantics
+
+契约的两种实现在同一个方法上必须给出相同的答案。因此每个条款都写明它计算的单位以及哪些不在其内，而检查无法证明的条款会失败：它从不默认通过。R2-CONTRACT-1 实现这些语义；其诊断信息的措辞和错误码在它的 pull request 中确定。
+
+### 单位 :id=contract-units
+
+| 单位 | 是什么 | 上限 |
+|---|---|---|
+| 逻辑调用 | 调用方对受保护方法的一次调用，直到它返回或失败，包括回退 | — |
+| 尝试 | 一次穿过重试或对冲之内各层的过程。即使其中某一层拒绝了它，它也算作已经开始。既没有重试也没有对冲的方法，每次逻辑调用进行一次尝试 | `maxAttempts` |
+| 委托调用 | 到达方法的尝试：没有任何层拒绝它 | —（至多 `maxAttempts`） |
+| 进行中的尝试 | 仍被舱壁或自适应限流计入的委托调用：从拿到其槽位开始，直到方法返回、其 stage 完成或其流结束，或者直到它被取消 | `maxConcurrency` |
+| 调用方的等待 | 从调用开始到逻辑调用返回或失败的时间，不包括回退自身的时间 | `maxLatency` |
+
+每个条款只限定一个单位，不限定其他任何东西：
+
+- **`maxLatency`** 限定调用方的等待，与时间预算相同。不在其内的有：回退自身的时间；晚触发几个 tick 的定时器；忽略超时中断的同步代码；异步方法在返回其 stage 之前花费的时间，这段时间没有任何超时覆盖（[超时](policies/timeout.md#async-the-future-fails)）；以及超时取消之后仍在运行的工作。它不限定一个请求的端到端延迟，后者包括背后服务的工作。
+- **`maxAttempts`** 限定一次逻辑调用可以开始的尝试，采用[计数规则](#example)。被拒绝的尝试也计入，因为它已经开始，所以一次调用的委托调用从不多于 `maxAttempts`，但可能更少。
+- **`maxConcurrency`** 限定一个实例中进行中的尝试。只有已启用、并且计算尝试的舱壁或自适应限流才能满足它：位于对冲之内的，或者在没有对冲的方法上位于任何位置的，因为重试的各次尝试从不重叠。位于对冲之外的舱壁或自适应限流计算的是逻辑调用，而每个逻辑调用都可能让对冲的全部尝试同时进行，因此它限定的是其限值乘以对冲的 `maxAttempts`。不在该条款之内的有：超时放弃的工作（位于超时之内的舱壁在超时取消尝试时释放其槽位）、其他实例和副本，以及背后服务的并发。按 `name` 共享的舱壁或自适应限流把其各个方法合在一起限定，因此只要其限值不更大，就满足每个方法的条款。
+- **`sideEffects`** 由团队声明，从不推断：处理器不读取方法体。计划按声明原样打印它，与检查计算出的值分开。
+
+### 对冲与舱壁 :id=contract-hedge
+
+同一个数字会因顺序不同而构成两种不同的上限：
+
+<!-- not-compiled: the contract is planned, not built -->
+```java
+@ResilienceContract(maxConcurrency = 5)
+@Hedge(maxAttempts = 3, delay = "50ms")
+@Bulkhead(maxConcurrent = 5)
+CompletableFuture<Quote> quote(String sku);
+```
+
+- *在默认顺序下*，舱壁位于对冲之内，计算的是尝试：最多 5 次尝试同时进行，条款成立。
+- *使用 `@PolicyOrder({BULKHEAD, HEDGE})` 时*，舱壁计算的是逻辑调用。五个调用，每个最多有三次重叠的尝试（当对冲预算允许时），最多会让 15 次尝试同时进行。条款不成立，诊断信息会指出顺序：`quote: maxConcurrency = 5, but 15 attempts can be in flight: the bulkhead (5) is outside the hedge (3 attempts)`。
+
+想要限制调用方而不是尝试的团队不写 `maxConcurrency`；计划无论如何都会显示这两个数字。
+
+### 被禁用的策略、配置和顺序 :id=contract-inputs
+
+- **被禁用的策略什么也不限制。** `enabled = false` 的舱壁或自适应限流会接纳每个调用，被禁用的超时不限定任何时间，因此它们都不能满足条款。如果是在注解中写出的，构建会失败。被禁用的重试或对冲进行一次尝试，`maxAttempts` 也按一次计算。
+- **配置。** 在编译时，检查使用写出的值和内置的默认值。配置仍然可以改变的策略（具名 `config`、配置键、未写出的 `enabled`）会在计划中标记为在创建实例时再次检查，其编译时的结果不算作对某次部署已经证明。创建实例时，实际生效的配置按同样的规则决定：当某个舱壁正是满足 `maxConcurrency` 的那一个时，`defaults.bulkhead.enabled=false` 会让 `Resilient.of` 或 `Resilient.create` 失败。[锁定](guides/configuration.md)的注解值是最终的。
+- **共享的名称。** 按 `name` 共享的策略用它创建后所拥有的配置来检查，这份配置对其所有方法都是同一份（[R4C-REG-008](errors.md#r4c-reg-008)）。
+- **顺序。** 检查读取实际生效的顺序，包括 `@PolicyOrder`：也就是生成的代码所运行的顺序。
+- **矛盾。** 同一个方法上的 `@TimeBudget` 和 `maxLatency` 是写了两次的同一个条款，无论其值如何，构建都会失败。类型上的契约与其方法上的契约逐条款合并，优先级与策略属性相同：接口、接口方法、类、类方法。
+
+### 支持的方法 :id=contract-support
+
+| 方法 | `maxLatency` | `maxAttempts` | `maxConcurrency` | `sideEffects` |
+|---|---|---|---|---|
+| 同步 | 是 | 是 | 是，在方法运行期间 | 是 |
+| `CompletionStage`、`CompletableFuture` | 是，不包括返回 stage 所花的时间 | 是 | 是，直到 stage 完成或被取消 | 是 |
+| `Mono` | 是，来自其各次尝试的超时：那里不能使用 `total`（[R4C-ASY-005](errors.md#r4c-asy-005)） | 是 | 是，直到它完成或被取消 | 是 |
+| `Flux` | 否：构建失败 | 是：重试发起的订阅 | 是，直到流结束或被取消 | 是 |
+| `Pipeline` | 暂不支持：R2-CONTRACT-3 | | | |
+
+[`Flux`](guides/reactor.md#flux) 的 `@Timeout` 限定的是没有元素的时间，因此一个持续发出元素的流可以无休止地运行，也没有任何策略限定整个流。`maxLatency` 在那里无法证明，会被拒绝，就像如今 `Flux` 上的时间预算一样（[R4C-BUD-003](errors.md#r4c-bud-003)），直到[截止时间](guides/deadlines.md)能够限定整个流。
+
+### 条款无法证明时 :id=contract-unproved
+
+只有当检查根据计划证明了一个条款时，它才成立；未知或没有上限的值不能证明它。缺少舱壁或自适应限流、它被禁用、方法的形式不支持该条款：每一种情况都会失败，诊断信息说明为什么无法证明该条款，而不只是说明它失败了。只有在创建实例时才知道的值会在那时检查，计划会说明这一点。团队没有写出的条款不检查。
+
+### 演算实例 :id=contract-cases
+
+每个实例都是 R2-CONTRACT-1 的一个验收测试，也是本文档每种语言中的一个示例：
+
+| 实例 | 结果 |
+|---|---|
+| 三次尝试的对冲，默认顺序下容量为 5 的舱壁，`maxConcurrency = 5` | 成立：5 次尝试同时进行 |
+| 同上，使用 `@PolicyOrder({BULKHEAD, HEDGE})` | 编译时失败：15 次尝试同时进行 |
+| `enabled = false` 的容量为 5 的舱壁，`maxConcurrency = 5` | 编译时失败：没有并发限制 |
+| 被 `defaults.bulkhead.enabled=false` 禁用的容量为 5 的舱壁，`maxConcurrency = 5` | 创建实例时失败 |
+| 500 ms 截止时间下的三次尝试，`maxAttempts = 2` | 因一次早期失败而不成立（[上文](#example)） |
+| 带 `@Timeout("5s")` 的 `Flux`，`maxLatency = "10s"` | 编译时失败：没有任何东西限定整个流 |
+| 带 `@Timeout("200ms")` 和回退的 `CompletableFuture` 方法，`maxLatency = "300ms"` | 成立；计划注明不计入回退自身的时间和返回 stage 所花的时间 |
+
 ## 规则 :id=rules
 
 - **真正的主版本，由条件而不是日期启动。** 2.0 是[兼容性](reference/compatibility.md)意义上的主版本：它可以打破 1.x 所保持的内容。任何破坏性变更都会在其工作开始之前列在下面对应版本的小节中，并附带迁移指南。只有满足[其条件](#gate-2)时主版本才会开始，而且没有需要它的破坏性变更就不会发布主版本：2.0 之后的工作在 2.x 的次版本中发布，只有当其中某一项需要破坏性变更时才会有 3.0。
@@ -98,8 +174,9 @@ quotePrice: @ResilienceContract(maxAttempts = 2), but 3 attempts can start:
 | R2-POLICY-2 | `Pipeline` 可以接受一个顺序，就像 `@PolicyOrder` | 在任何顺序下 `Pipeline` 与生成的代码行为一致 |
 | R2-COMPILER-1 | 每个编译错误都说明如何修正，或链接到错误参考中对应的小节 | 有测试检查每一个错误码 |
 | R2-COMPILER-2 | **提示。** 对于项目没有要求强制执行的发现，处理器以提示而不是错误的形式报告；目前它只报告错误。一个选项（名称在其 pull request 中确定）会把提示变成错误 | 有测试展示一条让构建通过的提示，以及该选项让构建失败 |
-| R2-CONTRACT-1 | **契约。** `@ResilienceContract(maxLatency, maxAttempts, maxConcurrency, sideEffects)` 声明一个方法对其策略的期望。它在编译时用处理器所知道的值（写出的值和内置的默认值）检查，并在创建实例时用实际生效的配置再检查一次，与时间预算相同（[R4C-REG-010](errors.md#r4c-reg-010)）：控制故障处理的设置往往直到某次故障执行它们时才被检查（PCheck）。`@TimeBudget` 保留为其 `maxLatency` 的简写。**`maxLatency`** 限定调用方等待调用返回或失败的时间，与时间预算相同：不包括回退自身的时间、晚触发几个 tick 的定时器，或忽略超时中断的同步代码。超时取消之后仍在运行的工作（忽略取消的异步阶段、已经发给服务的请求）不在这个上限之内，位于超时之内的舱壁也不再计入它。**`maxAttempts`** 计算方法自身的重试或对冲可以开始的尝试，采用[计数规则](#example)：只有当规则在其允许的每一种场景中都阻止某次尝试开始时，这次尝试才不计入。客户端库、代理或背后服务中的重试是看不到的；计算它们需要计划所没有的证据，例如团队的声明或 trace。**`maxConcurrency`** 只有不大于它的舱壁或自适应限流才能满足，它限定的是一个进程中的一个实例，而不是整个集群：按 `name` 共享的舱壁会把其各个方法合在一起限定，而 N 个副本最多可以接纳 N 倍的限值。违反任一条款都会让构建或实例的创建失败：这是团队要求的 | 测试：在 500 ms 的截止时间下，三次尝试通过一次早期失败违反 `maxAttempts = 2`，尽管时间够用；提高尝试次数的具名 `config` 在创建实例时失败 |
+| R2-CONTRACT-1 | **契约。** `@ResilienceContract(maxLatency, maxAttempts, maxConcurrency, sideEffects)` 声明一个方法对其策略的期望，其单位和排除项见[契约计算什么](#contract-semantics)。它在编译时用处理器所知道的值（写出的值和内置的默认值）检查，并在创建实例时用实际生效的配置再检查一次，与时间预算相同（[R4C-REG-010](errors.md#r4c-reg-010)）：控制故障处理的设置往往直到某次故障执行它们时才被检查（PCheck）。`@TimeBudget` 保留为其 `maxLatency` 的简写。**`maxLatency`** 限定调用方的等待，而不是超时取消之后仍在进行的工作。**`maxAttempts`** 计算方法自身的重试或对冲可以开始的尝试；客户端库、代理或背后服务中的重试是看不到的，计算它们需要计划所没有的证据，例如团队的声明或 trace。**`maxConcurrency`** 计算一个实例中进行中的尝试，而不是整个集群中的：N 个副本最多可以接纳 N 倍的限值。无法证明的条款会失败，违反任一条款都会让构建或实例的创建失败：这是团队要求的 | [演算实例](#contract-cases)都是测试，其中包括：在 500 ms 的截止时间下，三次尝试通过一次早期失败违反 `maxAttempts = 2`，尽管时间够用；位于对冲之外的舱壁违反 `maxConcurrency`；提高尝试次数的具名 `config` 在创建实例时失败 |
 | R2-CONTRACT-2 | **副作用。** `sideEffects` 取值为 `NONE`、`IDEMPOTENT`、`NON_IDEMPOTENT`，默认为 `UNKNOWN`，与 protobuf 的 `idempotency_level` 相同。在 `NON_IDEMPOTENT` 方法上使用重试或对冲会让构建失败；在契约中保持 `UNKNOWN` 的方法上使用重试会得到一条提示（R2-COMPILER-2）。对冲本身已经声明其方法是幂等的 | `NON_IDEMPOTENT` 方法上的对冲会失败；`UNKNOWN` 方法上的重试在给出提示后通过 |
+| R2-CONTRACT-3 | **`Pipeline` 上的契约**，采用 R2-CONTRACT-1 的语义。`Pipeline` 在运行时构建，处理器从来看不到它，因此其条款只能在构建它时检查；这是一项单独的任务，在完成之前 `Pipeline` 没有契约 | 一个 `Pipeline` 与具有相同各层的生成代码，在每个[演算实例](#contract-cases)上给出相同的结果 |
 
 ## 2.0：计划即产品 :id=line-2
 
