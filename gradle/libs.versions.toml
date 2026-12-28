@@ -25,17 +25,17 @@ micrometer-context-propagation = "1.2.1"
 slf4j = "2.0.20"
 # test-only (examples): the Retrofit and Vert.x sections of docs/en/guides/http-calls.md.
 retrofit = "3.0.0"
-vertx = "5.2.3"
+vertx = "5.2.4"
 # The opentelemetry module compiles against the oldest supported OpenTelemetry API (opentelemetryMinimum: never bump it
 # with the rest, .github/dependabot.yml ignores the artifacts that use it; 1.62.0 is the oldest that Spring Boot 4.1,
 # Quarkus 3.40 and Micronaut 5.2 ship) and minimumOpenTelemetryTest runs its tests on that API and SDK. Every other test
 # gets OpenTelemetry through the opentelemetry-bom entry (opentelemetry, the latest).
-opentelemetry = "1.68.0"
+opentelemetry = "1.69.0"
 opentelemetryMinimum = "1.62.0"
 # Test-only, in examples: the Prometheus exporter of docs/en/guides/opentelemetry.md (published only as -alpha).
-opentelemetry-prometheus = "1.68.0-alpha"
+opentelemetry-prometheus = "1.69.0-alpha"
 # Test-only, in examples: the OTLP protocol classes that decode what the OTLP exporter sends (published only as -alpha).
-opentelemetry-proto = "1.11.1-alpha"
+opentelemetry-proto = "1.12.0-alpha"
 # The spring module's tests run on springBoot, through Boot's BOM. The oldest supported Spring Boot, which its main
 # code compiles against, and the Spring Boot 3.5 versions of the spring-boot3 module are in
 # gradle/pinned-versions.gradle, out of Dependabot's reach.
@@ -51,7 +51,7 @@ jacksonAnnotations = "2.23"
 # never bump it with the rest, .github/dependabot.yml ignores the artifacts that use it); its tests run on the
 # Micronaut platform BOM (micronautPlatform), which manages every Micronaut module. The oldest platform BOM, and the
 # Micronaut 4.10 versions of the micronaut4 module, are in gradle/pinned-versions.gradle, out of Dependabot's reach.
-micronautPlatform = "5.2.9"
+micronautPlatform = "5.2.10"
 micronautMinimum = "5.2.0"
 # The quarkus extension's tests (quarkus:it) run on quarkus, the Quarkus Gradle plugin and BOM, the latest release at
 # least two weeks old. The oldest supported Quarkus (quarkusMinimum), which the extension compiles against and
@@ -78,14 +78,14 @@ springCloudOpenfeign = "5.1.0"
 
 # Test-only, in processor: the Eclipse compiler (ECJ), which runs annotation processors in Eclipse and in IntelliJ
 # when it is set to compile with Eclipse. EclipseCompilerTest compiles with it and with javac and compares.
-ecj = "3.46.100"
+ecj = "3.47.0"
 # Test-only, in processor: LombokProcessorTest runs Lombok's processor next to ours, in both orders.
 lombok = "1.18.48"
 
 # The documentation site's pre-renderer (the unpublished site module).
 commonmark = "0.33.0"
 # Test-only, in site: runs the landing page's COMPOSE (docs/_media/r4c.js) against the processor, without Node.
-rhino = "1.9.2"
+rhino = "1.9.3"
 
 [libraries]
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
@@ -257,4 +257,4 @@ quarkus = { id = "io.quarkus", version.ref = "quarkus" }
 # it needs Gradle on Java 25). native:spring-boot3's Spring Boot 3.5 plugin (spring-boot3) is in
 # gradle/pinned-versions.gradle.
 spring-boot = { id = "org.springframework.boot", version.ref = "springBoot" }
-graalvm-native = { id = "org.graalvm.buildtools.native", version = "1.1.20" }
+graalvm-native = { id = "org.graalvm.buildtools.native", version = "1.1.21" }
