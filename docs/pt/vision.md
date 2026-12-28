@@ -113,6 +113,120 @@ pelo tempo, já que sem um deadline as três tentativas podem levar 3 × 200 ms 
 terceira tentativa. No 2.0 o plano é escrito por padrão com a margem de cada cláusula, então quem revisa vê quanto uma
 mudança aproxima a operação dos seus limites; o caso aninhado é informado em tempo de execução pelo R3-ANALYSIS-4.
 
+## O que um contrato conta :id=contract-semantics
+
+Duas implementações do contrato devem dar a mesma resposta sobre o mesmo método. Por isso cada cláusula nomeia a unidade
+que conta e o que fica fora dela, e uma cláusula que a verificação não consegue provar falha: nunca passa por padrão. O
+R2-CONTRACT-1 implementa esta semântica; a redação dos seus diagnósticos e os seus códigos de erro são decididos no seu
+pull request.
+
+### As unidades :id=contract-units
+
+| Unidade | O que é | Limitada por |
+|---|---|---|
+| Chamada lógica | Uma chamada do método protegido pelo seu chamador, até que retorne ou falhe, incluindo o fallback | — |
+| Tentativa | Uma passagem pelas camadas dentro do retry ou do hedge. Conta como começada mesmo quando uma camada dentro dela a rejeita. Um método sem nenhum dos dois faz uma tentativa por chamada lógica | `maxAttempts` |
+| Invocação do delegado | Uma tentativa que chega ao método: nenhuma camada a rejeitou | — (no máximo `maxAttempts`) |
+| Tentativa em voo | Uma invocação do delegado que um bulkhead ou um adaptive limit ainda conta: desde que toma o seu slot até que o método retorne, o seu estágio complete ou o seu stream termine, ou até que seja cancelada | `maxConcurrency` |
+| Espera do chamador | O tempo desde a chamada até que a chamada lógica retorne ou falhe, sem o tempo do próprio fallback | `maxLatency` |
+
+Cada cláusula limita uma unidade, e nada mais:
+
+- **`maxLatency`** limita a espera do chamador, como faz um orçamento de tempo. Fora dela: o tempo do próprio fallback;
+  um timer que dispara alguns ticks atrasado; código síncrono que ignora a interrupção do timeout; o tempo que um
+  método assíncrono leva antes de retornar o seu estágio, que nenhum timeout cobre
+  ([timeout](policies/timeout.md#async-the-future-fails)); e o trabalho que continua rodando depois que um timeout o
+  cancelou. Não limita a latência de ponta a ponta de uma requisição, que inclui o trabalho do serviço por trás.
+- **`maxAttempts`** limita as tentativas que uma chamada lógica pode começar, com a [regra de contagem](#example). Uma
+  tentativa rejeitada conta, já que foi começada, então as invocações do delegado de uma chamada nunca são mais que
+  `maxAttempts`, embora possam ser menos.
+- **`maxConcurrency`** limita as tentativas em voo numa instância. Só a cumpre um bulkhead ou um adaptive limit
+  habilitado que conte tentativas: um dentro do hedge, ou um em qualquer lugar num método sem hedge, já que as
+  tentativas de um retry nunca se sobrepõem. Um limitador fora de um hedge conta chamadas lógicas, cada uma das quais
+  pode ter todas as tentativas do hedge em voo, então limita o seu limite vezes o `maxAttempts` do hedge. Fora da
+  cláusula: o trabalho que um timeout abandonou (um bulkhead dentro do timeout libera o seu slot quando o timeout
+  cancela a tentativa), outras instâncias e réplicas, e a concorrência do serviço por trás. Um limitador compartilhado
+  por `name` limita os seus métodos em conjunto, então cumpre a cláusula de cada método quando o seu limite não é
+  maior.
+- **`sideEffects`** é declarado pelo time, nunca inferido: o processador não lê corpos de métodos. O plano o imprime
+  como declarado, separado dos valores que a verificação calculou.
+
+### Um hedge e um bulkhead :id=contract-hedge
+
+O mesmo número faz dois limites diferentes, dependendo da ordem:
+
+<!-- not-compiled: the contract is planned, not built -->
+```java
+@ResilienceContract(maxConcurrency = 5)
+@Hedge(maxAttempts = 3, delay = "50ms")
+@Bulkhead(maxConcurrent = 5)
+CompletableFuture<Quote> quote(String sku);
+```
+
+- *Na ordem padrão* o bulkhead fica dentro do hedge e conta tentativas: no máximo 5 estão em voo, e a cláusula se
+  cumpre.
+- *Com `@PolicyOrder({BULKHEAD, HEDGE})`* o bulkhead conta chamadas lógicas. Cinco chamadas, cada uma com até três
+  tentativas sobrepostas (quando o orçamento do hedge as permite), põem até 15 tentativas em voo. A cláusula falha, e o
+  diagnóstico nomeia a ordem: `quote: maxConcurrency = 5, but 15 attempts can be in flight: the bulkhead (5) is
+  outside the hedge (3 attempts)`.
+
+Um time que quer limitar chamadores em vez de tentativas não escreve `maxConcurrency`; o plano mostra os dois números
+de qualquer forma.
+
+### Policies desabilitadas, configuração e ordem :id=contract-inputs
+
+- **Uma policy desabilitada não limita nada.** Um bulkhead ou um adaptive limit com `enabled = false` admite toda
+  chamada, e um timeout desabilitado não limita tempo nenhum, então nenhum deles cumpre uma cláusula. Escrito numa
+  anotação, o build falha. Um retry ou um hedge desabilitado faz uma tentativa, que `maxAttempts` conta como tal.
+- **Configuração.** Na compilação, a verificação usa os valores escritos e os padrões embutidos. Uma policy que a
+  configuração ainda pode mudar (um `config` com nome, chaves de configuração, `enabled` não escrito) é marcada no
+  plano como verificada de novo na criação da instância, e o seu resultado na compilação não conta como provado para
+  um deployment. Na criação da instância, a configuração efetiva decide pelas mesmas regras:
+  `defaults.bulkhead.enabled=false` faz `Resilient.of` ou `Resilient.create` falhar quando esse bulkhead era o que
+  cumpria `maxConcurrency`. Um valor de anotação [travado](guides/configuration.md) é definitivo.
+- **Nomes compartilhados.** Uma policy compartilhada por `name` é verificada com a configuração que tem uma vez criada,
+  que é uma só para todos os seus métodos ([R4C-REG-008](errors.md#r4c-reg-008)).
+- **Ordem.** A verificação lê a ordem efetiva, incluindo `@PolicyOrder`: a que o código gerado executa.
+- **Contradições.** `@TimeBudget` e `maxLatency` no mesmo método são a mesma cláusula escrita duas vezes, e o build
+  falha, quaisquer que sejam os seus valores. Um contrato num tipo e um no seu método se combinam cláusula por
+  cláusula, com a precedência dos atributos de policy: interface, método da interface, classe, método da classe.
+
+### Métodos suportados :id=contract-support
+
+| Método | `maxLatency` | `maxAttempts` | `maxConcurrency` | `sideEffects` |
+|---|---|---|---|---|
+| Síncrono | Sim | Sim | Sim, enquanto o método roda | Sim |
+| `CompletionStage`, `CompletableFuture` | Sim, sem o tempo que leva para retornar o estágio | Sim | Sim, até que o estágio complete ou seja cancelado | Sim |
+| `Mono` | Sim, pelos timeouts das suas tentativas: `total` não está disponível ali ([R4C-ASY-005](errors.md#r4c-asy-005)) | Sim | Sim, até que complete ou seja cancelado | Sim |
+| `Flux` | Não: o build falha | Sim: as subscrições que o retry faz | Sim, até que o stream termine ou seja cancelado | Sim |
+| `Pipeline` | Ainda não: R2-CONTRACT-3 | | | |
+
+O `@Timeout` de um [`Flux`](guides/reactor.md#flux) limita o tempo sem um elemento, então um stream que continua
+emitindo pode rodar sem fim, e nenhuma policy limita o stream inteiro. `maxLatency` não pode ser provado ali e é
+recusado, como hoje um orçamento de tempo num `Flux` é ([R4C-BUD-003](errors.md#r4c-bud-003)), até que um
+[deadline](guides/deadlines.md) possa limitar um stream inteiro.
+
+### Quando uma cláusula não pode ser provada :id=contract-unproved
+
+Uma cláusula só se cumpre quando a verificação a prova a partir do plano; um valor desconhecido ou ilimitado não a
+prova. Um limitador ausente, um desabilitado, uma cláusula que a forma do método não suporta: cada um falha com um
+diagnóstico que diz por que a cláusula não pôde ser provada, não só que falhou. Um valor conhecido só na criação da
+instância é verificado então, e o plano o diz. Uma cláusula que o time não escreve não é verificada.
+
+### Casos resolvidos :id=contract-cases
+
+Cada caso é um teste de aceitação do R2-CONTRACT-1, e um exemplo em cada idioma desta documentação:
+
+| Caso | Resultado |
+|---|---|
+| Hedge de três tentativas, bulkhead de 5 na ordem padrão, `maxConcurrency = 5` | Se cumpre: 5 tentativas em voo |
+| O mesmo com `@PolicyOrder({BULKHEAD, HEDGE})` | Falha na compilação: 15 tentativas em voo |
+| Bulkhead de 5 com `enabled = false`, `maxConcurrency = 5` | Falha na compilação: nenhum limitador |
+| Bulkhead de 5 que `defaults.bulkhead.enabled=false` desabilita, `maxConcurrency = 5` | Falha na criação da instância |
+| Três tentativas sob um deadline de 500 ms, `maxAttempts = 2` | Falha por uma falha precoce ([acima](#example)) |
+| `Flux` com `@Timeout("5s")`, `maxLatency = "10s"` | Falha na compilação: nada limita o stream inteiro |
+| Método `CompletableFuture` com `@Timeout("200ms")` e um fallback, `maxLatency = "300ms"` | Se cumpre; o plano nota que o tempo do próprio fallback e o tempo que leva para retornar o estágio não são contados |
+
 ## As regras :id=rules
 
 - **Versões major de verdade, iniciadas por condições e não por data.** O 2.0 é uma major no sentido da
@@ -165,8 +279,9 @@ coluna *Sai* do 2.0 e a introdução da 2.x dizem quando.
 | R2-POLICY-2 | `Pipeline` aceita uma ordem, como `@PolicyOrder` | `Pipeline` e o código gerado se comportam igual em qualquer ordem |
 | R2-COMPILER-1 | Cada erro de compilação diz como corrigi-lo, ou aponta para sua seção na referência de erros | Um teste verifica cada código |
 | R2-COMPILER-2 | **Notas.** O processador informa como nota, não como erro, um achado que o projeto não pediu para impor; hoje ele só informa erros. Uma opção, com o nome que seu pull request decidir, transforma as notas em erros | Um teste mostra uma nota com a qual o build passa, e a opção fazendo-o falhar |
-| R2-CONTRACT-1 | **O contrato.** `@ResilienceContract(maxLatency, maxAttempts, maxConcurrency, sideEffects)` diz o que um método espera das suas policies. É verificado na compilação com os valores que o processador conhece (os escritos e os padrões embutidos), e de novo na criação de uma instância com a sua configuração efetiva, como os orçamentos de tempo ([R4C-REG-010](errors.md#r4c-reg-010)): as configurações que governam o tratamento de falhas muitas vezes nunca são verificadas até que uma falha as execute (PCheck). `@TimeBudget` fica como sua forma curta para `maxLatency`. **`maxLatency`** limita quanto tempo o chamador espera que a chamada retorne ou falhe, como faz um orçamento de tempo: não o tempo do próprio fallback, um timer que dispara alguns ticks atrasado, nem código síncrono que ignora a interrupção do timeout. O trabalho que continua rodando depois que um timeout o cancela (um estágio assíncrono que ignora o cancelamento, a requisição já enviada ao serviço) fica fora do limite, e um bulkhead dentro do timeout deixa de contá-lo. **`maxAttempts`** conta as tentativas que o retry ou o hedge do próprio método pode começar, com a [regra de contagem](#example): uma tentativa só fica de fora quando as regras a impedem de começar em todos os cenários que elas permitem. Retries numa biblioteca cliente, num proxy ou no serviço por trás não são vistos; contá-los exige evidência que o plano não tem, como uma declaração do time ou traces. **`maxConcurrency`** só é cumprido por um bulkhead ou um adaptive limit que não seja maior, e limita uma instância num processo, não a frota: um bulkhead compartilhado por `name` limita os seus métodos em conjunto, e N réplicas admitem até N vezes o limite. Quebrar uma cláusula faz falhar o build ou a criação da instância: o time pediu isso | Testes: três tentativas com um deadline de 500 ms quebram `maxAttempts = 2` por uma falha precoce, embora o tempo caiba; um `config` com nome que sobe as tentativas falha na criação da instância |
+| R2-CONTRACT-1 | **O contrato.** `@ResilienceContract(maxLatency, maxAttempts, maxConcurrency, sideEffects)` diz o que um método espera das suas policies, com as unidades e exclusões de [o que um contrato conta](#contract-semantics). É verificado na compilação com os valores que o processador conhece (os escritos e os padrões embutidos), e de novo na criação de uma instância com a sua configuração efetiva, como os orçamentos de tempo ([R4C-REG-010](errors.md#r4c-reg-010)): as configurações que governam o tratamento de falhas muitas vezes nunca são verificadas até que uma falha as execute (PCheck). `@TimeBudget` fica como sua forma curta para `maxLatency`. **`maxLatency`** limita a espera do chamador, não o trabalho que continua depois que um timeout o cancela. **`maxAttempts`** conta as tentativas que o retry ou o hedge do próprio método pode começar; retries numa biblioteca cliente, num proxy ou no serviço por trás não são vistos, e contá-los exige evidência que o plano não tem, como uma declaração do time ou traces. **`maxConcurrency`** conta as tentativas em voo numa instância, não na frota: N réplicas admitem até N vezes o limite. Uma cláusula que não pode ser provada falha, e quebrar uma faz falhar o build ou a criação da instância: o time pediu isso | Os [casos resolvidos](#contract-cases) são testes, entre eles: três tentativas com um deadline de 500 ms quebram `maxAttempts = 2` por uma falha precoce, embora o tempo caiba; um bulkhead fora de um hedge quebra `maxConcurrency`; um `config` com nome que sobe as tentativas falha na criação da instância |
 | R2-CONTRACT-2 | **Efeitos colaterais.** `sideEffects` é `NONE`, `IDEMPOTENT`, `NON_IDEMPOTENT` ou, por padrão, `UNKNOWN`, como o `idempotency_level` do protobuf. Um retry ou um hedge num método `NON_IDEMPOTENT` faz o build falhar; um retry num método cujo contrato o deixa `UNKNOWN` recebe uma nota (R2-COMPILER-2). Um hedge já declara o seu método idempotente | Um hedge num método `NON_IDEMPOTENT` falha; um retry num `UNKNOWN` passa com uma nota |
+| R2-CONTRACT-3 | **Contratos num `Pipeline`**, com a semântica do R2-CONTRACT-1. Um `Pipeline` é construído em tempo de execução e o processador nunca o vê, então as suas cláusulas só podem ser verificadas quando ele é construído; esta é uma tarefa própria, e até que seja feita um `Pipeline` não tem contrato | Um `Pipeline` e o código gerado com as mesmas camadas dão o mesmo resultado em cada [caso resolvido](#contract-cases) |
 
 ## 2.0: o plano como produto :id=line-2
 
