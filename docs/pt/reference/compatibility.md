@@ -60,4 +60,4 @@ Adicionar é compatível, então uma versão minor pode fazer qualquer uma das c
 - **Atributos de anotação** podem ser adicionados, sempre com um valor padrão.
 - **Snapshots** podem ganhar novos componentes e o JSON dos endpoints novas chaves. Como com os eventos, um record de snapshot mantém seu construtor anterior. Ignore as chaves que você não conhece.
 - **Métricas**, códigos de erro e chaves de configuração podem ser adicionados.
-- **O manifesto** pode ganhar novos campos. Ignore os campos que você não conhece.
+- **O manifesto** pode ganhar novos campos, entre eles a prévia do plano compilado ([visão](../vision.md#plan-format)); os campos marcados como prévia podem mudar entre versões minor. Ignore os campos que você não conhece.

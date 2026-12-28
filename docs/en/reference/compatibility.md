@@ -60,4 +60,4 @@ Adding is compatible, so a minor version may do any of the following. Write code
 - **Annotation attributes** may be added, always with a default value.
 - **Snapshots** may get new components and the endpoints' JSON new keys. As with events, a snapshot record keeps its previous constructor. Ignore keys you do not know.
 - **Metrics**, error codes and configuration keys may be added.
-- **The manifest** may get new fields. Ignore fields you do not know.
+- **The manifest** may get new fields, among them the preview of the compiled plan ([vision](../vision.md#plan-format)); fields marked as a preview may change between minor versions. Ignore fields you do not know.

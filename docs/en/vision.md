@@ -221,6 +221,103 @@ Each case is an acceptance test of R2-CONTRACT-1, and an example in every langua
 | `Flux` with `@Timeout("5s")`, `maxLatency = "10s"` | Fails at compile time: nothing bounds the whole stream |
 | `CompletableFuture` method with `@Timeout("200ms")` and a fallback, `maxLatency = "300ms"` | Holds; the plan notes that the fallback's own time and the time taken to return the stage are not counted |
 
+## What a plan check proves :id=plan-semantics
+
+A plan check (R2-PLAN-2) is worth something only when the same code gives the same plan on every build, and when
+incomplete input cannot pass for a proof. These are the rules R2-PLAN-1 to R2-PLAN-3 implement; field names are
+decided in their pull requests.
+
+### Three kinds of values :id=plan-values
+
+| Kind | Where | What it is |
+|---|---|---|
+| Declared | The compiled plan, `attributes` | The attributes as written, once merged with the type's and the bundles'. Defaults are left out, as in the manifest today ([design](design.md#manifest)) |
+| Computed | The compiled plan, `worstCase` and later fields | What the processor derives by arithmetic from the declared values and the built-in defaults: the worst case, the attempts, the margin of each clause |
+| Resolved | The resolved plan (R2-PLAN-3), at run time | The values an instance has once its configuration is resolved. Never in the compiled plan |
+
+A computed value can be reproduced from the plan alone. Each plan names its **ruleset**: a number that identifies the
+table of built-in defaults and the arithmetic that produced its computed values, published in this documentation for
+every ruleset. It changes only when a default or the arithmetic changes, never with each release, so an upgrade that
+changes neither rewrites no plan. One that does changes the ruleset line and the computed values it affects, and the
+check reports those changes as coming from the ruleset, apart from changes in the code. Each policy also lists the
+names of the attributes it took from the defaults, without their values, so that a reader sees which numbers the
+code did not choose.
+
+### The preview in 1.x and format 2 :id=plan-format
+
+Until 2.0 the compiled plan is the manifest that `-Ar4c.manifest=true` writes, with new fields: `format` stays `1`, as
+[compatibility](reference/compatibility.md#beyond-java) promises, and a reader written for 1.4.0 ignores the fields it
+does not know. Fields still marked as a preview may change between minor versions; the format's page says which, and a field enters
+`contract/manifest.txt`, which forbids changing it, when it leaves the preview. In
+2.0 the plan is written by default and `format` becomes `2`, only for what cannot be added: the default and the
+removal or renaming of fields. The migration guide lists each one, for example:
+
+```text
+// format 1 (1.x, with the preview fields)
+{ "format": 1, "ruleset": 1, "type": "com.acme.QuoteClient", "methods": [ … ] }
+// format 2 (2.0): written by default; renamed or removed fields are listed in the migration guide
+{ "format": 2, "ruleset": 1, "type": "com.acme.QuoteClient", "methods": [ … ] }
+```
+
+A plan check reads both formats, so a baseline committed in 1.x can be compared with a 2.0 build.
+
+### Identity, order and discovery :id=plan-identity
+
+- **Identity.** A plan is identified by its module and its type's binary name; a method by its name and erased
+  parameter types, as `method` is today (`charge(java.lang.String,long)`), so overloads stay apart. The module is
+  given by the build (the Gradle project path or the Maven `groupId:artifactId`), since the processor does not know
+  it.
+- **Order.** Files are compared by identity, never by position: a method moved within its type is not a change. Inside
+  a file, the order stays as in format 1, and the same input always writes the same bytes, on javac and on ECJ.
+- **Discovery.** The check never lists a class path. Its inputs are explicit: the directory of the committed baseline
+  and the class output directories of the modules the build names. In each class output, every generated
+  `$Resilient` class must have its plan and every plan its generated class, so a stale plan is found whether the build
+  was clean or incremental, and whether Gradle's `Sync` or Maven's `copy-resources`, which keeps the files of removed
+  types, copied it.
+- **Dependencies.** A library's plans are inputs only when the build names that library. Its plan says which ruleset
+  produced it, so libraries compiled by different 1.x processors can be checked together.
+
+### Outcomes :id=plan-outcomes
+
+A check reports what it compared and what it could not compare. Only a complete comparison with no change passes:
+
+| Input | Outcome |
+|---|---|
+| Same plans, clean or incremental build | Passes |
+| A changed declared value | Fails, naming the change: "`search`: `Retry.maxAttempts` 3 → 5; worst case 3.6s → 7.2s" |
+| A changed ruleset | Fails, naming the ruleset and each computed value it changed, apart from code changes |
+| A removed type or method | Fails, naming it, until the baseline drops it |
+| A generated class without its plan, or a plan without its class | Fails: the plan is missing or stale |
+| One type in two modules | Fails: the plan is duplicated |
+| A `format` the check does not know | Fails, naming the format and the version of the check needed |
+| A value that is unbounded or unknown (`worstCase` `null`) | Compared as a value; it never counts as meeting a clause ([contracts](#contract-unproved)) |
+| A class generated before 1.4.0, which has no plan | Not covered: listed, and it fails the check unless the project lists it as accepted |
+| No plan at all | Fails: an empty input proves nothing |
+
+Coverage is reported apart from changes: how many protected types had a plan, and which did not.
+
+### Checking a deployment :id=plan-deployment
+
+A deployment's resolved plans are computed in a test, without starting the application: the check reads the
+deployment's configuration files and an environment given to it explicitly, never the machine's own, and creates each
+instance over a stub implementation, as `Resilient.of` already allows. Only keys of resilience4cata are read, and none
+of them holds a secret, so the check needs no production credentials; a file that does hold them should not be
+given to it. A committed resolved plan holds the resolved values and the key each came from, never the file's other
+keys, its location on disk or values of the environment that are not keys of resilience4cata. The endpoints of
+R2-PLAN-3 follow the same rule.
+
+### Worked cases :id=plan-cases
+
+Each case is an acceptance test of R2-PLAN-1 or R2-PLAN-2, and an example in every language of this documentation:
+
+| Case | Result |
+|---|---|
+| Two builds of the same code, one clean and one incremental | Same bytes; the check passes |
+| An upgrade that changes a built-in default | The ruleset changes, and the check names the computed values it changed |
+| A protected type deleted, with Maven's `copy-resources` | The stale plan is found; the check fails |
+| Two modules, each with its own protected types | Each plan is identified by its module; one change is reported once, in its module |
+| A deployment's `instances.search.retry.maxAttempts=5` against `maxAttempts = 3` in a contract | The deployment's resolved plan breaks the clause; the check fails in CI before the instance would fail at startup |
+
 ## The rules :id=rules
 
 - **Real major versions, started by conditions, not by a date.** 2.0 is a major in the sense of
@@ -285,8 +382,8 @@ configuration is resolved, which only exists at run time.
 
 | ID | Task | Ships | Done when |
 |---|---|---|---|
-| R2-PLAN-1 | **The compiled plan**, written for every protected type: the effective order, the values as written, the worst case, the contract and the margin of each clause, each policy's key (its kind and its registry key), and whether configuration can still change each policy (a named `config`, configuration keys). No defaults: a default that changes would rewrite every plan on an upgrade ([design](design.md#manifest)). Its format is documented so that queueing models and simulators, which study what the plan does not, can read it | 1.x opt-in, 2.0 default | The plan's format is documented and checked by a contract test |
-| R2-PLAN-2 | **A plan check** for any build: a `testkit` assertion compares a project's plans with a committed baseline and names each change ("`search`: worst case 3.6s → 7.2s"). A project can also run it in CI on the resolved plans of a deployment's configuration (R2-PLAN-3), so that a change to those properties is reviewed like a change to the code: configuration changes cause failures that tests with the default configuration miss (ctest). It sees only the configurations CI gives it; the check when an instance is created covers the rest. How it finds the plans is decided in its pull request, since listing resources on a class path is not portable | 1.x opt-in, on the current manifest | A policy change in the code, or in a deployment configuration that CI checks, fails the check until the baseline is updated in the same pull request |
+| R2-PLAN-1 | **The compiled plan**, written for every protected type: the effective order, the values as written, the worst case, the contract and the margin of each clause, each policy's key (its kind and its registry key), and whether configuration can still change each policy (a named `config`, configuration keys). No defaults: a default that changes would rewrite every plan on an upgrade ([design](design.md#manifest)); the plan names its ruleset instead, so its computed values can be reproduced ([three kinds of values](#plan-values)). Its format is documented so that queueing models and simulators, which study what the plan does not, can read it | 1.x opt-in, 2.0 default | The plan's format is documented and checked by a contract test |
+| R2-PLAN-2 | **A plan check** for any build: a `testkit` assertion compares a project's plans with a committed baseline and names each change ("`search`: worst case 3.6s → 7.2s"). A project can also run it in CI on the resolved plans of a deployment's configuration (R2-PLAN-3), so that a change to those properties is reviewed like a change to the code: configuration changes cause failures that tests with the default configuration miss (ctest). It sees only the configurations CI gives it; the check when an instance is created covers the rest. It never lists a class path: its inputs are explicit, and incomplete input fails ([what a plan check proves](#plan-semantics)) | 1.x opt-in, on the current manifest | A policy change in the code, or in a deployment configuration that CI checks, fails the check until the baseline is updated in the same pull request |
 | R2-PLAN-3 | **The resolved plan**: the values an instance has once created, from its snapshot, readable from the registry and the endpoints, next to the compiled plan | 1.x opt-in | A test shows a configured value that differs from the annotation in both plans |
 | R2-METRICS-4 | Every metric's `name` tag is a registry key found in the plan, joined by kind and key | 1.x | A test joins the metrics of a running example to its plan |
 
