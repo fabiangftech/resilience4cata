@@ -423,6 +423,85 @@ documentação:
 | Um trace perde o span de uma chamada aninhada | Essa chamada original é informada como desconhecida, e a contagem de chamadas vistas cai em um |
 | Um teste com um `ManualClock` e um stub que falha duas vezes | A asserção vê exatamente três tentativas e os seus tempos, e falha se o plano permite duas |
 
+## O que um replay prova :id=replay-semantics
+
+Um conjunto finito de cenários não consegue provar um limite sozinho: os momentos das falhas, o jitter e os hedges
+sobrepostos são contínuos, e os dois piores casos (a espera mais longa e o maior número de tentativas) vêm de caminhos
+diferentes. Esta seção diz o que o R3-SIM-1 afirma, como a sua busca é limitada, e o que nunca afirma. Complementa a
+aritmética dos orçamentos de tempo ([design](design.md#time-budgets)) em vez de repeti-la.
+
+### Três ferramentas, três afirmações :id=replay-claims
+
+| Ferramenta | O que mostra | O que não mostra |
+|---|---|---|
+| O limite aritmético | Um limite superior para toda execução do modelo suportado: `WorstCase` na compilação e quando uma instância é criada | Que alguma execução o atinge: o limite pode ser folgado, por exemplo o teto `maxDuration` de um retry mais uma tentativa |
+| Uma testemunha | Uma execução concreta, construída de forma determinística e reproduzida sobre o código gerado com um `ManualClock`, que atinge um valor | Que o limite é justo, quando a testemunha fica abaixo dele; qualquer coisa sobre as execuções que não reproduziu |
+| A análise exaustiva | Toda execução de um modelo abstrato finito, abaixo | Qualquer coisa fora desse modelo: outros tempos, outras policies, trabalho que não coopera |
+
+### O modelo :id=replay-model
+
+Cada tentativa termina num resultado de um conjunto finito, num extremo do tempo que pode levar:
+
+- **Sucesso**, ou **uma falha não repetida**: o caminho termina.
+- **Uma falha repetida**, o mais cedo possível (na hora) ou o mais tarde possível (logo antes do seu timeout).
+- **Um timeout**, no seu valor ou onde o deadline o corta.
+- **Uma rejeição** por uma camada interna (breaker, bulkhead, rate limiter, adaptive limit, um deadline já passado),
+  que não leva tempo e conta como tentativa.
+
+Cada espera leva o seu valor mais curto ou o mais longo depois do jitter. Uma tentativa cuja espera termina sem tempo
+restante no deadline não começa, como mostra o [guia de deadlines](guides/deadlines.md); a igualdade conta como sem
+tempo restante. As camadas são lidas na ordem efetiva, `@PolicyOrder` incluído, então um timeout em volta do retry e um
+por tentativa dão modelos diferentes. Uma policy cuja decisão depende do histórico (a janela de um breaker, o orçamento
+de um hedge, um adaptive limit) é modelada pela admissão que alonga o caminho: admite, ou rejeita na hora onde uma
+rejeição é repetida. As tentativas de um hedge começam nos seus atrasos, ou antes depois de uma falha listada em
+`hedgeOn`.
+
+Fora do modelo, como para o contrato: o tempo do próprio fallback, o atraso do timer, código síncrono que ignora a
+interrupção, o tempo que um método assíncrono leva para retornar o seu estágio, e o trabalho que continua depois de um
+cancelamento.
+
+Os extremos bastam para os dois piores casos de um retry com timeouts e um deadline: a espera mais longa vem das falhas
+mais tardias e das esperas mais longas, e o maior número de tentativas das falhas mais precoces e das esperas mais
+curtas. As duas testemunhas são, portanto, construídas diretamente; a análise exaustiva serve para verificar o próprio
+modelo, e para combinações em que o comprimento de um caminho não é monótono nos seus tempos.
+
+### Busca limitada :id=replay-search
+
+Quatro resultados que continuam e duas esperas dão oito escolhas por tentativa repetida, então um retry de N tentativas
+tem 8^(N−1) prefixos: 64 para três tentativas, cerca de 134 milhões para dez. Uma busca é, portanto, limitada:
+
+- **Limites** de estados, tentativas e tempo simulado, declarados no relatório.
+- **Poda** só onde é correta: um prefixo que passou do deadline termina; prefixos que chegam ao mesmo estado (número da
+  tentativa, tempo usado, tempo restante) são unidos.
+- **Determinismo:** os resultados são testados numa ordem fixa, e qualquer escolha aleatória vem de uma semente que o
+  relatório imprime, então uma execução pode ser reproduzida.
+- **Três resultados:** *completa*, todo estado do modelo finito foi visitado; *truncada*, um limite foi atingido, com o
+  que foi visitado e qual limite a parou, e nunca é informada como completa; *contraexemplo*, uma execução além do
+  limite ou do contrato, com o seu trace.
+
+### O que um teste estabelece :id=replay-oracle
+
+- **Nenhuma execução reproduzida passa do limite aritmético.** O código gerado, sobre um `ManualClock`, é o oráculo;
+  uma falha imprime o trace e o primeiro passo em que diverge da linha do tempo do plano. Os orçamentos de tempo já
+  testam isso sobre retries e timeouts aleatórios.
+- **Cada pior caso tem a sua própria testemunha.** Para o [exemplo](#example), uma vez que as suas tentativas sobem para
+  três (um timeout de 200 ms cada, esperas de 50 ms, `total = "500ms"`):
+
+```text
+longest wait     attempt 1 times out at 200ms, wait 50ms
+                 attempt 2 times out at 450ms, wait 50ms
+                 500ms: no time left, attempt 3 does not start              -> 500ms, 2 attempts
+most attempts    attempt 1 fails at once, wait 50ms
+                 attempt 2 fails at once, wait 50ms
+                 attempt 3 starts at 100ms                                  -> 3 attempts
+```
+
+- **Um contraexemplo faz o teste falhar.** Um código gerado que começasse uma quarta tentativa, ou segurasse o chamador
+  por 520 ms, falharia com o seu trace e o passo em que saiu do plano.
+
+Fora de escopo, como no resto desta página: carga, tempos de rede, previsões de como um algoritmo se comporta, e
+garantias para uma frota.
+
 ## As regras :id=rules
 
 - **Versões major de verdade, iniciadas por condições e não por data.** O 2.0 é uma major no sentido da
@@ -594,9 +673,9 @@ build falhar; sem contrato, a verificação é uma nota.
 | R3-ADAPT-2 | **Modo sombra.** Um adaptive limit calcula o seu limite e o informa sem aplicá-lo: "teria baixado o limite para 60" é um evento e uma métrica, enquanto as chamadas seguem com a policy ativa. Um limite sombra nunca vê o efeito das suas próprias decisões, então mostra quando e em que direção o controlador agiria, não o limite em que se estabilizaria | Um time vê o que um controlador faria antes que ele rejeite uma chamada; decisões avaliadas sem o seu feedback podem diferir muito das mesmas decisões em produção (Lécuyer et al.) | Um teste mostra o limite sombra caindo sob carga sem que nenhuma chamada seja rejeitada |
 | R3-ADAPT-3 | **Replay.** O `testkit` executa um algoritmo de limite sobre uma série gravada de observações por janela (latência média e mínima, vazão, chamadas em andamento, quedas), com um `ManualClock`, e lista cada decisão e se ela ficou dentro do contrato. Reexecutar o algoritmo gravado verifica que ele é determinístico. Comparar outro só vale até a primeira janela em que a sua decisão difere da gravada, já que uma decisão diferente teria mudado as observações seguintes; o replay nomeia essa janela. Gravar custa um evento por janela, opt-in. O que uma mudança faria com a latência, e as decisões depois dessa janela, ainda precisam de um teste controlado | A avaliação guiada por traces supõe que o algoritmo não muda o trace, e fica enviesada quando muda (CausalSim); esquemas que pareciam melhores em simulação não superaram uma base simples quando implantados (Puffer) | Um replay do algoritmo gravado reproduz as suas decisões uma a uma; um replay de outro nomeia a primeira janela em que divergem |
 | R3-ADAPT-4 | **Algoritmos próprios de um time.** Uma interface pública para algoritmos de limite (`ResilienceAlgorithm`; o nome é decidido no seu pull request), `@Experimental`, chamada uma vez por janela e nunca numa chamada. A biblioteca continua limitando o seu resultado entre `minLimit` e o teto, e mantém o último limite bom quando o algoritmo lança uma exceção ou perde a sua janela, então um time pode testar um PID ou outro controlador sem que a biblioteca o prometa | O concurrency-limits da Netflix expõe seus algoritmos por meio de uma interface `Limit`; controladores aprendidos não podem ser totalmente validados offline, então seus limites são impostos em tempo de execução (SOL) | Um algoritmo escrito num teste roda em modo sombra e num replay, um resultado acima do teto é limitado, e um que lança uma exceção mantém o último limite bom |
-| R3-SIM-1 | **O pior caso, reproduzido.** O `testkit` roda o código gerado de um tipo contra uma implementação que falha, escrita pelo teste, com um `ManualClock`, e lista a linha do tempo: cada tentativa, espera e corte. Ele enumera os resultados de cada tentativa (uma falha repetida, precoce ou tardia, uma falha não repetida, um timeout, uma rejeição) e suas combinações, como faz a injeção de falhas no nível de serviço (Filibuster), e informa os dois piores casos: a espera mais longa e o maior número de tentativas. Não simula carga nem quedas, que dependem de um tráfego que o plano não tem | Falhas metaestáveis dependem da carga, do número de clientes e de ciclos entre serviços, e acontecem sem nenhum bug no código (Isaacs et al.) | A linha do tempo bate com os piores casos do plano, por teste: para o exemplo acima, 500 ms e três tentativas |
+| R3-SIM-1 | **O pior caso, reproduzido.** O `testkit` roda o código gerado de um tipo contra uma implementação que falha, escrita pelo teste, com um `ManualClock`, e lista a linha do tempo: cada tentativa, espera e corte. Constrói uma testemunha para cada pior caso, a espera mais longa e o maior número de tentativas, a partir do [modelo](#replay-model) de resultados e esperas, como faz a injeção de falhas no nível de serviço (Filibuster), e pode buscar nesse modelo finito dentro de limites declarados, informando uma execução como completa, truncada ou um contraexemplo ([o que um replay prova](#replay-semantics)). Uma testemunha mostra que um valor é atingido; só o limite aritmético cobre toda execução. Não simula carga nem quedas, que dependem de um tráfego que o plano não tem | Falhas metaestáveis dependem da carga, do número de clientes e de ciclos entre serviços, e acontecem sem nenhum bug no código (Isaacs et al.) | Para o exemplo acima, duas testemunhas separadas: 500 ms com duas tentativas, e três tentativas; nenhuma execução reproduzida passa do limite aritmético; uma busca que atinge o seu limite se informa como truncada |
 | R3-TRACE-1 | **Rastreabilidade.** Para uma operação de `examples`: a policy declarada, o que o compilador verificou, o plano, o código gerado, o teste e as métricas, ligados pela sua chave no registro | — | Um teste cruza os seis passos |
-| R3-TRACE-2 | **Conformidade.** Uma asserção do `testkit` de que as tentativas e a latência observadas ficam dentro do que o plano permite; em produção, a mesma comparação sobre métricas e traces encontra amplificação que nenhum orçamento limita. As métricas dão totais, que não conseguem provar um máximo nem um percentil; um limite por chamada original exige as suas tentativas correlacionadas, como no R3-ANALYSIS-4, e só um teste ou um trace completo pode mostrá-lo ([conformidade por chamada](#telemetry-conformance)) | O que os chamadores observam pode diferir do que os health checks informam (gray failure) | Um limite ultrapassado faz o teste falhar com os números do plano |
+| R3-TRACE-2 | **Conformidade.** Uma asserção do `testkit` de que as tentativas e a latência observadas ficam dentro do que o plano permite; em produção, a mesma comparação sobre métricas e traces encontra amplificação que nenhum orçamento limita. As métricas dão totais, que não conseguem provar um máximo nem um percentil; um limite por chamada original exige as suas tentativas correlacionadas, como no R3-ANALYSIS-4, e só um teste ou um trace completo pode mostrá-lo ([conformidade por chamada](#telemetry-conformance)) | O que os chamadores observam pode diferir do que os health checks informam (gray failure) | Um limite ultrapassado faz o teste falhar com os números do plano e o primeiro passo que saiu do plano; um teste que viu só algumas chamadas diz quantas |
 
 O que o 3.0 quebraria: nada planejado. O trabalho acima sai em versões minor 2.x, e o 3.0 só é feito se alguma delas
 precisar de uma quebra.
