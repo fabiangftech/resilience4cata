@@ -502,16 +502,67 @@ What 2.0 keeps, by decision:
 
 ### When 2.0 starts :id=gate-2
 
-2.0 makes the compiled plan the default once its opt-in has been used. The owner reviews these signals about six months
-after 1.4.0 (mid-2027); until most are met, the plan stays an opt-in in 1.x:
+The owner reviews the state of the plan about six months after 1.4.0 (mid-2027). That is a review, not a release
+date: 2.0.0 is published when its gates are met, and never because a date has come. Three steps have their own
+prerequisites:
 
-- Three or more organisations outside the project run resilience4cata in a pilot or in production.
-- Ten or more issues or discussions opened by people other than the owner, some about plans or analysis.
-- A second person with merge or release rights.
-- Projects that use the plan check (R2-PLAN-2), counted from issues or code search.
-- At least one reported bug or incident that the plan or its analysis would have caught, in one of the classes the
-  studies below count: a missing or misused timeout, an uncapped retry, a retry of an operation that is not safe to
-  repeat, settings that contradict each other, or a fallback that fails with what it protects.
+| Step | What it allows | Prerequisites |
+|---|---|---|
+| Preview work in 1.x | New fields of the manifest, `@Experimental` APIs, opt-in checks | The semantics on this page, and the task's design approved in its pull request |
+| Changing the default, on a 2.0 branch | Writing the plan by default, format 2 | Every technical gate below |
+| Releasing 2.0.0 | Publishing the major | The technical gates, and the plan check's adoption or a recorded decision of the owner ([below](#gate-2-decision)) |
+
+**Technical gates.** All must pass:
+
+- **Format migration.** A plan check reads formats 1 and 2, a test compares a baseline committed in 1.x with a 2.0
+  build, and the migration guide lists every field that changes ([plan format](#plan-format)).
+- **The opt-in was used.** The plan's fields have shipped in a released 1.x minor and left the preview.
+- **Reproducible checks.** The [worked cases](#plan-cases) of the plan check pass: a clean and an incremental build
+  write the same bytes, on javac and on ECJ.
+- **No regression with features off.** With the plan written by default, the generated code and the allocation gate
+  are unchanged, and the JMH numbers of the policies, with one and four threads, are measured before and after on ARM
+  and on x86 (the x86 comparison still open in [plan-1.0](plan-1.0.md#after-10)). Tests of failures and cancellations
+  under an open-loop load, on both machines, behave as before. These are evidence of quality, not targets: no
+  multiplier against another library is a gate.
+
+**Adoption.** One signal is required, the others inform the review:
+
+- *Required:* at least three projects outside this repository use the plan check (R2-PLAN-2), seen in public code or
+  reported by their team with permission to count them. A private pilot may stay anonymous ("a payments team"),
+  only with its consent.
+- *Informative:* organisations that run resilience4cata in a pilot or in production; people other than the owner who
+  open issues or discussions, counted by author, not by issue, with bots and automated issues left out; a second
+  person with merge or release rights; a reported bug or incident that the plan or its analysis would have caught, in
+  one of the classes the studies below count (a missing or misused timeout, an uncapped retry, a retry of an
+  operation that is not safe to repeat, settings that contradict each other, a fallback that fails with what it
+  protects).
+
+#### The decision :id=gate-2-decision
+
+The decision is written in a GitHub issue opened for the review, with the evidence seen for
+each gate and signal. Without the technical gates, 2.0 does not start. With them and without the required adoption,
+the owner decides: release, with the reasons written in that issue, or defer, with the plan staying opt-in in 1.x and
+the next review set there. 1.x keeps getting compatible features in the meantime; its [support](reference/support.md)
+is unchanged.
+
+### In what order :id=delivery-order
+
+Each step needs the ones before it. Work outside this path ships in compatible minors when its own evidence justifies
+it.
+
+| Step | Tasks | Needs |
+|---|---|---|
+| 1. Finish 1.4.0 | The tasks marked done in [1.x](#line-1) | — |
+| 2. Semantics and notes | [Contracts](#contract-semantics), [plan checks](#plan-semantics) and [telemetry](#telemetry-semantics), written; notes, R2-COMPILER-2 | 1 |
+| 3. Opt-in contract and compiled plan | R2-CONTRACT-1, R2-CONTRACT-2 (its notes need R2-COMPILER-2), R2-PLAN-1 | 2 |
+| 4. A baseline check in CI | R2-PLAN-2 on compiled plans | R2-PLAN-1 |
+| 5. Deployment checks | R2-PLAN-3, R2-PLAN-2 on resolved plans, R2-METRICS-4 | 4 |
+| 6. Observed conformance | R3-ANALYSIS-4, R3-TRACE-2, with their [prerequisites](#telemetry-conformance) | 5 |
+| 7. The plan by default | 2.0, format 2 | The [gates](#gate-2) |
+
+Adaptation and replay (R3-ADAPT-1 to R3-ADAPT-4), derived values (R3-DERIVE-1) and simulation (R3-SIM-1) come after
+step 4 in 2.x minors, each when its own evidence justifies it, and never hold back 2.0. Contracts on a `Pipeline`
+(R2-CONTRACT-3) follow step 3.
 
 ## 2.x: reasoning about the system :id=line-3
 

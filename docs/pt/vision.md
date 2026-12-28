@@ -512,16 +512,67 @@ O que o 2.0 mantém, por decisão:
 
 ### Quando o 2.0 começa :id=gate-2
 
-O 2.0 torna o plano compilado o padrão depois que seu opt-in foi usado. O dono revisa estes sinais cerca de seis meses
-depois da 1.4.0 (meados de 2027); enquanto a maioria não for cumprida, o plano continua opt-in na 1.x:
+O dono revisa o estado do plano cerca de seis meses depois da 1.4.0 (meados de 2027). Isso é uma revisão, não uma data
+de release: o 2.0.0 é publicado quando as suas condições são cumpridas, e nunca porque uma data chegou. Três passos têm
+os seus próprios pré-requisitos:
 
-- Três ou mais organizações de fora do projeto usam o resilience4cata num piloto ou em produção.
-- Dez ou mais issues ou discussões abertas por pessoas que não o dono, algumas sobre planos ou análise.
-- Uma segunda pessoa com permissão de merge ou de release.
-- Projetos que usam a verificação do plano (R2-PLAN-2), contados por issues ou busca de código.
-- Pelo menos um bug ou incidente informado que o plano ou sua análise teriam detectado, numa das classes que os
-  estudos abaixo contam: um timeout ausente ou mal usado, um retry sem limite, um retry de uma operação que não é
-  seguro repetir, configurações que se contradizem, ou um fallback que falha junto com o que protege.
+| Passo | O que permite | Pré-requisitos |
+|---|---|---|
+| Trabalho de prévia na 1.x | Campos novos do manifesto, APIs `@Experimental`, verificações opt-in | A semântica desta página, e o design da tarefa aprovado no seu pull request |
+| Mudar o padrão, num branch do 2.0 | Escrever o plano por padrão, formato 2 | Todas as condições técnicas abaixo |
+| Lançar o 2.0.0 | Publicar a major | As condições técnicas, e a adoção da verificação do plano ou uma decisão registrada do dono ([abaixo](#gate-2-decision)) |
+
+**Condições técnicas.** Todas precisam passar:
+
+- **Migração do formato.** Uma verificação do plano lê os formatos 1 e 2, um teste compara uma base guardada no
+  repositório na 1.x com um build do 2.0, e o guia de migração lista cada campo que muda
+  ([formato do plano](#plan-format)).
+- **O opt-in foi usado.** Os campos do plano saíram numa versão minor 1.x lançada e deixaram a prévia.
+- **Verificações reproduzíveis.** Os [casos resolvidos](#plan-cases) da verificação do plano passam: um build limpo e
+  um incremental escrevem os mesmos bytes, no javac e no ECJ.
+- **Sem regressão com as funcionalidades desligadas.** Com o plano escrito por padrão, o código gerado e o gate de
+  alocação não mudam, e os números de JMH das policies, com uma e quatro threads, são medidos antes e depois em ARM e
+  em x86 (a comparação em x86 ainda aberta no [plan-1.0](plan-1.0.md#after-10)). Os testes de falhas e cancelamentos
+  sob uma carga open-loop, nas duas máquinas, se comportam como antes. Isso é evidência de qualidade, não metas:
+  nenhum multiplicador contra outra biblioteca é uma condição.
+
+**Adoção.** Um sinal é obrigatório, os outros informam a revisão:
+
+- *Obrigatório:* pelo menos três projetos de fora deste repositório usam a verificação do plano (R2-PLAN-2), vistos em
+  código público ou informados pelo seu time com permissão para contá-los. Um piloto privado pode ficar anônimo ("um
+  time de pagamentos"), só com o seu consentimento.
+- *Informativos:* organizações que usam o resilience4cata num piloto ou em produção; pessoas que não o dono que abrem
+  issues ou discussões, contadas por autor, não por issue, deixando de fora bots e issues automáticas; uma segunda
+  pessoa com permissão de merge ou de release; um bug ou incidente informado que o plano ou sua análise teriam
+  detectado, numa das classes que os estudos abaixo contam (um timeout ausente ou mal usado, um retry sem limite, um
+  retry de uma operação que não é seguro repetir, configurações que se contradizem, um fallback que falha junto com o
+  que protege).
+
+#### A decisão :id=gate-2-decision
+
+A decisão é escrita numa issue do GitHub aberta para a revisão, com a evidência vista para cada condição e cada sinal.
+Sem as condições técnicas, o 2.0 não começa. Com elas e sem a adoção obrigatória, o dono decide: lançar, com os motivos
+escritos nessa issue, ou adiar, com o plano continuando opt-in na 1.x e a próxima revisão marcada ali. Enquanto isso, a
+1.x continua recebendo funcionalidades compatíveis; o seu [suporte](reference/support.md) não muda.
+
+### Em que ordem :id=delivery-order
+
+Cada passo precisa dos anteriores. O trabalho fora deste caminho sai em versões minor compatíveis quando a sua própria
+evidência o justifica.
+
+| Passo | Tarefas | Precisa de |
+|---|---|---|
+| 1. Terminar a 1.4.0 | As tarefas marcadas como feitas na [1.x](#line-1) | — |
+| 2. Semântica e notas | [Contratos](#contract-semantics), [verificações do plano](#plan-semantics) e [telemetria](#telemetry-semantics), escritos; notas, R2-COMPILER-2 | 1 |
+| 3. Contrato opt-in e plano compilado | R2-CONTRACT-1, R2-CONTRACT-2 (as suas notas precisam do R2-COMPILER-2), R2-PLAN-1 | 2 |
+| 4. Uma verificação da base no CI | R2-PLAN-2 sobre planos compilados | R2-PLAN-1 |
+| 5. Verificações de deployment | R2-PLAN-3, R2-PLAN-2 sobre planos resolvidos, R2-METRICS-4 | 4 |
+| 6. Conformidade observada | R3-ANALYSIS-4, R3-TRACE-2, com os seus [pré-requisitos](#telemetry-conformance) | 5 |
+| 7. O plano por padrão | 2.0, formato 2 | As [condições](#gate-2) |
+
+A adaptação e o replay (R3-ADAPT-1 ao R3-ADAPT-4), os valores derivados (R3-DERIVE-1) e a simulação (R3-SIM-1) vêm
+depois do passo 4 em versões minor 2.x, cada um quando a sua própria evidência o justifica, e nunca seguram o 2.0. Os
+contratos num `Pipeline` (R2-CONTRACT-3) vêm depois do passo 3.
 
 ## 2.x: raciocinar sobre o sistema :id=line-3
 

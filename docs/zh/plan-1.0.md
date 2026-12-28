@@ -195,14 +195,14 @@
 
 增量性的，因此不阻碍冻结。大致按价值排序。标有 *（要求在 1.0 之前）* 的项目是某位评审者希望在发布之前完成的：由所有者决定是否提前。
 
-- 在 x86（`c7i`）上运行与 Resilience4j 的对比，并与 Graviton 的结果一起发布；在 x86 上每个原子操作都是完整的内存屏障，而 `nanoTime` 很便宜，因此针对 ARM 调优的选择排名可能不同。*（要求在 1.0 之前）*
+- 在 x86（`c7i`）上运行与 Resilience4j 的对比，并与 Graviton 的结果一起发布；在 x86 上每个原子操作都是完整的内存屏障，而 `nanoTime` 很便宜，因此针对 ARM 调优的选择排名可能不同。*（要求在 1.0 之前）*它也是 2.0 一项技术条件的证据（[迈向 2.0 和 3.0](vision.md#gate-2)）。
 - ~~在 ARM runner（`ubuntu-24.04-arm` 或 Graviton）上定期以 default 模式运行 jcstress。~~ 已在 1.0 之前完成：`stress` 在每次推送到 main 之后和每晚在 x86 和 ARM 上以 quick 模式运行，`stress-default` 每周在 x86 和 ARM 上以 default 模式运行。随后在两种机器上重跑了变异体（`stress-mutants`，手动，quick 和 default 模式）：ARM 没有捕获到任何 x86 漏掉的东西。对照组和两个 store-buffering 变异体在两种机器上都被捕获；只削弱某个排序的五个变异体在两种机器上都存活，在 Apple M1 上也是如此。这五个中有两个（舱壁隔离信号量的重新检查、等待者计数）无论如何都会被紧挨在它们之前的一个原子读-改-写所排序；`TimeoutPolicy` 中的三个超出了这些机器会做的重排序范围，即使加上了为它们编写的测试（`TimeoutStress.TickSeesWholeCall`）也是如此。*（要求在 1.0 之前）*
 - ~~为有竞争的限流器和舱壁隔离做百分位基准测试（`SampleTime`）。~~ 已在 1.0 之前完成（[百分位](benchmarks.md#percentiles)）：四个线程使一个限流器饱和时，0.1 到 1 % 的调用会 park 并等待 110 µs 或更久（p99.9；Resilience4j 为 910 µs）；舱壁隔离没有 park 造成的尾部。剩下的：一次开环运行（按固定速率调用，延迟从计划的开始时间算起）。*（要求在 1.0 之前）*
 - ~~当注解类没有生成的类时，在 Spring、Micronaut 和 Quarkus 中明确失败。~~ 已在 1.0 之前完成：见第 4 阶段。
 - 可选的成功和延迟指标，添加之前先测量（每次调用的共享写入），以便与 Resilience4j 的仪表板对等：[路线图，第 1 阶段](roadmap.md#call-metrics)。*（要求在 1.0 之前）*
 - ~~支持 Spring Boot 3，或给出有文档的理由和迁移路径。~~ 已在 1.3.0 完成：`resilience4cata-spring-boot3`，即 Spring Boot 3.5 上的同一个自动配置（[Spring Boot 3](guides/spring.md#spring-boot-3)）。*（要求在 1.0 之前）*
 - 项目健康：第二位拥有发布权限的维护者、一份安全策略（`SECURITY.md`）和一份支持策略。*（要求在 1.0 之前）*
-  - **结果：**（#286）在 1.4.0 中，更新了 `SECURITY.md` 并新增[支持策略](reference/support.md)：修复只发布到 1.x 的最新 minor 版本，2.0.0 发布后 12 个月内提供安全修复，问题和缺陷尽力回复、没有固定期限。仍缺少第二位维护者。
+  - **结果：**（#286）在 1.4.0 中，更新了 `SECURITY.md` 并新增[支持策略](reference/support.md)：修复只发布到 1.x 的最新 minor 版本，2.0.0 发布后 12 个月内提供安全修复，问题和缺陷尽力回复、没有固定期限。仍缺少第二位维护者；对 2.0 而言，这是检查所权衡的一个信号，而不是条件（[迈向 2.0 和 3.0](vision.md#gate-2)）。
 - API 评审者列出的增量性 API 缺口：
   - `Ticker.onAdvance` 无法取消注册。
   - 事件只携带 `nanoTime`，没有挂钟时间。
