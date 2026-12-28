@@ -96,9 +96,10 @@ quita ninguno.
   ([R4C-REG-010](errors.md#r4c-reg-010)).
 
 **En producción**, Micrometer y OpenTelemetry informan lo que ocurre; los dashboards y las alertas sobre ellos, en
-Grafana o similares, son del equipo. Los intentos con su número (R2-METRICS-2) muestran si alguna vez empezó un tercer
-intento, y la duración de las llamadas lógicas muestra cuánto se acerca la espera del llamador a `maxLatency`. Informan
-lo observado, no lo que el plan permite.
+Grafana o similares, son del equipo. Los intentos con su número (R2-METRICS-2) muestran si alguna vez terminó un tercer
+intento, y la duración de las llamadas lógicas da su espera media. Informan sumas de lo observado, no lo que el plan
+permite: no pueden decir cuánto esperó la llamada más lenta, ni si una llamada rompió una cláusula
+([qué puede mostrar la telemetría](#telemetry-semantics)).
 
 **Reintentos anidados.** Un llamador con su propio retry de tres intentos llama a `quotePrice()` una vez por intento.
 Si cada uno de sus intentos llega a `quotePrice()` una vez, `quotePrice()` mantiene sus dos intentos, ninguna librería
@@ -331,6 +332,104 @@ Cada caso es un test de aceptación de R2-PLAN-1 o R2-PLAN-2, y un ejemplo en ca
 | Dos módulos, cada uno con sus propios tipos protegidos | Cada plan se identifica por su módulo; un cambio se informa una vez, en su módulo |
 | `instances.search.retry.maxAttempts=5` en un despliegue frente a `maxAttempts = 3` en un contrato | El plan resuelto del despliegue rompe la cláusula; la comprobación falla en CI antes de que la instancia fallara al arrancar |
 
+## Qué puede mostrar la telemetría :id=telemetry-semantics
+
+Las métricas le dicen a un equipo cómo se comporta una política a lo largo del tiempo; no demuestran que cada llamada
+cumplió su contrato. Esta sección dice qué une una métrica a un plan, qué cuenta cada counter existente y qué solo
+pueden mostrar un test o una traza completa. No prescribe ninguna métrica, etiqueta ni API de trazas nueva: eso se
+decide en los pull requests de R2-METRICS-4, R3-ANALYSIS-4 y R3-TRACE-2.
+
+### Tres identidades :id=telemetry-identity
+
+| Identidad | Qué nombra | Dónde se encuentra |
+|---|---|---|
+| Método | Un método protegido: el nombre binario de su tipo y su firma borrada, como lo identifica el [plan](#plan-identity) | El plan. También es el id de instancia de una política sin `name` ([observabilidad](guides/observability.md)) |
+| Instancia de política | Una política en un registro: su tipo y su id de instancia, el `name` que se le dio o el id derivado de su método | El plan, la etiqueta `name` de las métricas, los eventos y los snapshots |
+| Despliegue | El servicio, la réplica y el registro en que corre una instancia | No en las etiquetas de la librería: lo añade el exportador, como el resource de OpenTelemetry o los labels `job` e `instance` de Prometheus |
+
+Una métrica se une a un plan a través de la instancia de política: su tipo y su etiqueta `name`. La unión es de uno a
+muchos. Una política sin `name` pertenece a un método, así que sus métricas pertenecen a ese método. Un `name`
+compartido por varios métodos es una sola instancia, y sus métricas son la suma de sus llamadas:
+
+<!-- not-compiled: an illustration of a shared name -->
+```java
+@Retry(name = "catalog", maxAttempts = 3)
+List<Item> search(String query);
+
+@Retry(name = "catalog", maxAttempts = 3)
+List<Item> suggest(String prefix);
+```
+
+`r4c.retry.attempts{name="catalog", attempt="3"}` cuenta los terceros intentos de los dos métodos. La unión lleva a
+ambos, y ninguna métrica dice cuál hizo un intento dado: un equipo que quiere ver cada método por separado le da a
+cada uno su propio `name`. No se añade para esto ninguna etiqueta con el método, ni ninguna con un id de llamada o de
+traza, que crecería sin cota. El mismo `name` en dos servicios, o en dos registros, solo se distingue por los labels
+del despliegue, que pone el exportador del equipo.
+
+### Qué cuentan los counters :id=telemetry-units
+
+En las unidades de un [contrato](#contract-units), las métricas de 1.4.0 cuentan:
+
+| Unidad | Métrica | Qué queda fuera |
+|---|---|---|
+| Llamada lógica, terminada | `r4c.retry.calls`, `r4c.circuitbreaker.calls`, `r4c.timeout.calls`, con `recordCalls` | Las llamadas canceladas; un timeout desactivado no cuenta nada |
+| Llamada lógica, rechazada por una capa | `r4c.calls.rejected`, con la capa como `kind` | — |
+| Intento, terminado | `r4c.retry.attempts`, por `attempt` (`1`, `2`, `3`, `4+`) y `outcome`, con `recordAttempts` | Los intentos asíncronos cancelados; los intentos de un hedge hasta 1.5 |
+| Intento rechazado dentro del retry | `r4c.retry.attempts{outcome="rejected"}`: lo rechazó una capa interna o un deadline vencido, así que no se llamó al método | — |
+| Invocación del delegado | Los intentos con `outcome` `success` o `failure` | Los intentos cancelados |
+| Intento en vuelo | `r4c.bulkhead.concurrent.calls` y `r4c.adaptivelimit.concurrent.calls`, gauges leídos en cada scrape | Lo que pasa entre dos scrapes: el pico no se ve |
+| Espera del llamador | Los counters `.duration`, con `recordLatency`: una suma de segundos | Cualquier llamada concreta: una suma da una media, no un máximo ni un percentil |
+
+Ausente no es cero. Una instancia cuya clave está desactivada no exporta ninguna serie, y una serie que no existe no
+demuestra nada. El código generado más antiguo aporta menos: un retry síncrono generado antes de 1.4.0 cuenta sus
+fallos pero no sus éxitos, ni ningún intento ([diseño](design.md#call-metrics-generated)); los retries asíncronos,
+`Mono`, `Flux` y `Pipeline` lo cuentan todo con cualquier código generado. Una comprobación que lee métricas informa
+esa instancia como sin cubrir, nunca como aprobada. Estas métricas se quedan como están: lo que falta se añade a su
+lado.
+
+### Conformidad por llamada :id=telemetry-conformance
+
+Dos preguntas necesitan dos herramientas:
+
+- **La monitorización** pregunta cómo se comporta una política a lo largo del tiempo: tasas, medias, con qué frecuencia
+  termina un tercer intento. Las sumas y los conteos la responden, y cuestan poco. Nunca demuestran que cada llamada se
+  quedó dentro de una cláusula: una suma de duraciones oculta su máximo, y un conteo de intentos oculta qué llamada los
+  hizo.
+- **La conformidad** pregunta si una llamada rompió su contrato. Solo la responde un registro completo de esa llamada:
+  cada intento, su resultado y su tiempo, unidos a su llamada lógica y a la llamada original que está por encima. Un
+  registro completo puede mostrar un incumplimiento. No puede certificar las llamadas que no registró: las trazas
+  muestreadas y el contexto que falta dejan llamadas sin ver, y una comprobación informa cuántas vio, aparte de lo que
+  encontró.
+
+Lo que necesita la conformidad por llamada, antes de que R3-ANALYSIS-4 y R3-TRACE-2 puedan prometerla:
+
+- **El contexto llega a la llamada anidada.** El contexto en proceso de los deadlines ya llega a los intentos
+  asíncronos; cada tipo de método (síncrono, asíncrono, `Mono`, `Flux`, `Pipeline`) está soportado solo cuando un test
+  lo muestra, y una llamada a la que no llega el contexto se cuenta como no vista, nunca como una llamada sin
+  anidamiento.
+- **El muestreo se declara.** Una traza muestreada, o un span que falta, hace desconocida esa llamada, nunca conforme.
+- **Su coste es opcional.** Contar por llamada original lee y lleva estado en cada llamada, así que está desactivado
+  por defecto y se mide, antes y después, como cualquier cambio en el camino caliente.
+- **Un proceso.** El contexto no cruza la red; la topología entre servicios viene de las trazas o de un mesh, nunca
+  solo de los archivos del plan.
+
+Un test determinista puede afirmar la conformidad exacta, porque registra cada llamada: `testkit` ejecuta el código
+generado sobre un stub con un `ManualClock`, así que se conocen cada intento, cada espera y cada corte, como en
+R3-SIM-1.
+
+### Casos resueltos :id=telemetry-cases
+
+Cada caso es un test de aceptación de R2-METRICS-4, R3-ANALYSIS-4 o R3-TRACE-2, y un ejemplo en cada idioma de esta
+documentación:
+
+| Caso | Qué se puede mostrar |
+|---|---|
+| `search` y `suggest` comparten el retry `catalog` | Las métricas se unen a los dos métodos; ninguna métrica atribuye un intento a uno de ellos |
+| Un breaker interno rechaza el segundo intento del retry | Cuenta como intento `2` `rejected`: empezado, sin ninguna llamada al método |
+| Un llamador cancela una llamada asíncrona durante su segundo intento | No se cuentan ni la llamada ni ese intento; el primer intento sí |
+| Una traza pierde el span de una llamada anidada | Esa llamada original se informa como desconocida, y el conteo de llamadas vistas baja en una |
+| Un test con un `ManualClock` y un stub que falla dos veces | La aserción ve exactamente tres intentos y sus tiempos, y falla si el plan permite dos |
+
 ## Las reglas :id=rules
 
 - **Versiones mayores reales, que empiezan por condiciones y no por fecha.** 2.0 es una mayor en el sentido de la
@@ -401,7 +500,7 @@ configuración, que solo existe en ejecución.
 | R2-PLAN-1 | **El plan compilado**, escrito para cada tipo protegido: el orden efectivo, los valores escritos, el peor caso, el contrato y el margen de cada cláusula, la clave de cada política (su tipo y su clave en el registro) y si la configuración todavía puede cambiar cada política (un `config` con nombre, claves de configuración). Sin valores por defecto: un default que cambia reescribiría todos los planes al actualizar ([diseño](design.md#manifest)); en su lugar el plan nombra su conjunto de reglas, para que sus valores calculados se puedan reproducir ([tres tipos de valores](#plan-values)). Su formato está documentado para que lo puedan leer los modelos de colas y los simuladores, que estudian lo que el plan no ve | 1.x opt-in, 2.0 por defecto | El formato del plan está documentado y lo comprueba un test de contrato |
 | R2-PLAN-2 | **Una comprobación del plan** para cualquier build: una aserción de `testkit` compara los planes de un proyecto con una base guardada en el repositorio y nombra cada cambio ("`search`: peor caso 3.6s → 7.2s"). Un proyecto también puede ejecutarla en CI sobre los planes resueltos de la configuración de un despliegue (R2-PLAN-3), para que un cambio en esas propiedades se revise como un cambio en el código: los cambios de configuración causan fallos que los tests con la configuración por defecto no ven (ctest). Solo ve las configuraciones que le da el CI; la comprobación al crear una instancia cubre el resto. Nunca lista un class path: sus entradas son explícitas, y una entrada incompleta falla ([qué demuestra una comprobación del plan](#plan-semantics)) | 1.x opt-in, sobre el manifiesto actual | Un cambio de política en el código, o en una configuración de despliegue que el CI comprueba, hace fallar la comprobación hasta que la base se actualiza en el mismo pull request |
 | R2-PLAN-3 | **El plan resuelto**: los valores que tiene una instancia una vez creada, sacados de su snapshot, legibles desde el registro y los endpoints, junto al plan compilado | 1.x opt-in | Un test muestra en ambos planes un valor configurado que difiere de la anotación |
-| R2-METRICS-4 | La etiqueta `name` de cada métrica es una clave del registro que está en el plan, unida por tipo y clave | 1.x | Un test une las métricas de un ejemplo en ejecución con su plan |
+| R2-METRICS-4 | La etiqueta `name` de cada métrica es una clave del registro que está en el plan, unida por tipo y clave. La unión es de uno a muchos: una clave compartida por `name` lleva a cada método que la usa ([tres identidades](#telemetry-identity)) | 1.x | Un test une las métricas de un ejemplo en ejecución con su plan, incluidos dos métodos que comparten un retry |
 
 Lo que 2.0 rompe, el único cambio incompatible con 1.x:
 
@@ -448,7 +547,7 @@ hace fallar el build; sin contrato, la comprobación es una nota.
 | R3-ANALYSIS-5 | **Presupuestos.** Un retry o un hedge sin presupuesto de carga se informa, antes que la falta de jitter: el backoff reparte los reintentos pero no limita su carga | Los bugs de reintentos se reparten casi por igual entre si reintentar, cuándo y cómo; los topes y las esperas ausentes son un tercio de ellos, y la mayoría de lo que encuentran los checkers de WASABI (Stoica et al.). El backoff detuvo la mayoría de los círculos viciosos reproducidos, pero no una vez alcanzado su tope (Qian et al.), y no reduce la carga cuando los clientes son muchos e independientes (Brooker); gRPC limita los reintentos con tokens | Un retry sin presupuesto recibe una nota; uno con presupuesto, no |
 | R3-ANALYSIS-1 | **Tiempo.** Cada llamada remota tiene un timeout; un timeout por intento cabe dentro del límite de toda la operación; cuando un límite externo corta lo que podrían tardar las políticas internas, el build lo dice, con la suma y el corte. Los ajustes que deben ser coherentes forman un catálogo, cada uno con un ID, un test y un código de error: la ventana de un breaker al menos el doble del timeout por intento, como comprueba el handler estándar de resiliencia HTTP de .NET; un retraso de hedge más corto que el timeout por intento; una espera de bulkhead o de rate limiter más corta que el timeout que la rodea; un umbral de llamada lenta del breaker no más largo que el timeout | El 78 % de los bugs de timeout estudiados en sistemas cloud son timeouts ausentes o mal usados (Dai et al.). Las dependencias entre ajustes son comunes y rara vez están documentadas (cDep); el 48 % de los fallos parciales estudiados deja una función atascada (Lou et al.) | El ejemplo de arriba informa 700 ms posibles y un corte en 500 ms, y cada regla del catálogo tiene un ejemplo que falla |
 | R3-ANALYSIS-3 | **Semántica.** El plan dice qué observa cada política según su lugar: un breaker que registra cada intento o toda la operación, un fallback que oculta un rechazo. Un fallback que llama a la misma dependencia que el método que protege se informa cuando su destino está declarado, porque el procesador no puede leer cuerpos de métodos | La mayoría de los fallos catastróficos vienen de errores no fatales mal manejados (Yuan et al.); los fallbacks al mismo servidor y los timeouts mal configurados en llamadas anidadas están entre los bugs que reproduce la inyección de fallos a nivel de servicio (Filibuster) | Los valores cambian con `@PolicyOrder` |
-| R3-ANALYSIS-4 | **Entre métodos, en ejecución.** Con los deadlines de 1.4.0, una llamada protegida hecha dentro de otra se ve cuando ocurre: el contexto en proceso lleva la llamada externa, así que su profundidad y los intentos que multiplica se informan como métrica, y cada intento se puede contar contra la llamada original. El plan también se puede exportar como grafo de llamadas para herramientas que ven la red y el mesh, que el plan no ve | Los reintentos en capas entre servicios son el caso más caro de arriba; el procesador no puede ver qué método llama a cuál | Un ejemplo con dos tipos protegidos informa un retry anidado en ejecución, con los intentos de una llamada original |
+| R3-ANALYSIS-4 | **Entre métodos, en ejecución.** Con los deadlines de 1.4.0, una llamada protegida hecha dentro de otra se ve cuando ocurre: el contexto en proceso lleva la llamada externa, así que su profundidad y los intentos que multiplica se informan como métrica, y cada intento se puede contar contra la llamada original. Sus requisitos previos están en [conformidad por llamada](#telemetry-conformance): el contexto debe llegar a la llamada anidada, síncrona, asíncrona y Reactor, y contar es opcional, con un coste medido. Ve llamadas dentro de un proceso; los archivos del plan por sí solos no dan ninguna topología entre servicios, pero el plan se puede exportar como grafo de llamadas para herramientas que ven la red y el mesh | Los reintentos en capas entre servicios son el caso más caro de arriba; el procesador no puede ver qué método llama a cuál | Un ejemplo con dos tipos protegidos informa un retry anidado en ejecución, con los intentos de una llamada original |
 | R3-DERIVE-1 | **Valores derivados.** Con un contrato, un valor no escrito que se sigue de él por aritmética se deriva y se imprime en el plan como si estuviera escrito: con `maxLatency = "300ms"`, dos intentos con una espera de 50 ms dan a un `@Timeout` sin valor (300 − 50) / 2 = 125 ms cada uno. Un timeout derivado viene con una nota de que debe quedar por encima de la latencia de cola medida del servicio: más intentos con el mismo `maxLatency` lo acortan, y un timeout corto empieza antes la amplificación (Huang et al.). Un valor que necesita datos, como el retraso de un hedge a partir de la latencia o los intentos a partir de un objetivo de disponibilidad, no se deriva | Los buenos timeouts salen de percentiles medidos, como el p99.9 del servicio (Brooker), que un compilador no ve; la aritmética sí la puede hacer | El plan muestra un valor derivado con su nota, y un cambio del contrato lo cambia |
 | R3-ADAPT-1 | **Adaptación dentro del contrato.** En ejecución, una política se mueve solo dentro de lo que el plan permite: salta un intento que no puede terminar antes del deadline (más estricto que el deadline de 1.4.0, que empieza un intento mientras quede algo de tiempo, R2-POLICY-1), deja de reintentar cuando se agota su presupuesto, y un adaptive limit se mueve entre su `minLimit` y su techo, el `maxConcurrency` del contrato o, sin él, su propio `maxLimit`, con los algoritmos que ya tiene (Gradient2, con su promedio exponencial, y AIMD). Cada decisión es un evento y una métrica. Un límite acota una instancia: muchas instancias en sus límites todavía pueden sobrecargar el servicio de detrás, lo que solo acota el control de admisión en ese servicio (Breakwater), y no se promete que los límites guiados por la latencia sean justos entre instancias (Arun et al.) | gRPC acota todos los intentos con el deadline de la llamada; gRPC, Finagle y los SDK de AWS limitan los reintentos con tokens. AWS no recomienda su modo de reintento adaptativo como valor por defecto general, y los breakers pueden oscilar (Brooker) | Tests con un `ManualClock`: un adaptive limit nunca supera su techo, y un intento saltado no cuenta como llamada |
 | R3-ADAPT-2 | **Modo sombra.** Un adaptive limit calcula su límite y lo informa sin aplicarlo: «habría bajado el límite a 60» es un evento y una métrica, mientras las llamadas siguen con la política activa. Un límite sombra nunca ve el efecto de sus propias decisiones, así que muestra cuándo y en qué dirección actuaría el controlador, no el límite en el que se asentaría | Un equipo ve qué haría un controlador antes de que rechace una llamada; las decisiones evaluadas sin su realimentación pueden diferir mucho de las mismas decisiones desplegadas (Lécuyer et al.) | Un test muestra el límite sombra bajando bajo carga sin que se rechace ninguna llamada |
@@ -456,7 +555,7 @@ hace fallar el build; sin contrato, la comprobación es una nota.
 | R3-ADAPT-4 | **Algoritmos propios de un equipo.** Una interfaz pública para algoritmos de límite (`ResilienceAlgorithm`; el nombre se decide en su pull request), `@Experimental`, llamada una vez por ventana y nunca en una llamada. La librería sigue acotando su resultado entre `minLimit` y el techo, y mantiene el último límite bueno cuando el algoritmo lanza una excepción o no llega a su ventana, así que un equipo puede probar un PID u otro controlador sin que la librería lo prometa | concurrency-limits de Netflix expone sus algoritmos mediante una interfaz `Limit`; los controladores aprendidos no se pueden validar del todo fuera de línea, así que sus límites se aplican en ejecución (SOL) | Un algoritmo escrito en un test corre en modo sombra y en un replay, un resultado por encima del techo se acota, y uno que lanza una excepción mantiene el último límite bueno |
 | R3-SIM-1 | **El peor caso, reproducido.** `testkit` ejecuta el código generado de un tipo contra una implementación que falla, escrita por el test, con un `ManualClock`, y lista la línea de tiempo: cada intento, espera y corte. Enumera los resultados de cada intento (un fallo reintentado, temprano o tardío, un fallo no reintentado, un timeout, un rechazo) y sus combinaciones, como hace la inyección de fallos a nivel de servicio (Filibuster), e informa ambos peores casos: la espera más larga y la mayor cantidad de intentos. No simula carga ni caídas, que dependen de un tráfico que el plan no tiene | Los fallos metaestables dependen de la carga, del número de clientes y de ciclos entre servicios, y ocurren sin ningún bug en el código (Isaacs et al.) | La línea de tiempo coincide con los peores casos del plan, por test: para el ejemplo de arriba, 500 ms y tres intentos |
 | R3-TRACE-1 | **Trazabilidad.** Para una operación de `examples`: la política declarada, lo que comprobó el compilador, el plan, el código generado, el test y las métricas, unidos por su clave en el registro | — | Un test cruza los seis pasos |
-| R3-TRACE-2 | **Conformidad.** Una aserción de `testkit` de que los intentos y la latencia observados quedan dentro de lo que el plan permite; en producción, la misma comparación sobre métricas y trazas encuentra amplificación que ningún presupuesto limita. Las métricas dan totales y distribuciones; una cota por llamada original necesita sus intentos correlacionados, como en R3-ANALYSIS-4 | Lo que observan los llamadores puede diferir de lo que informan los health checks (gray failure) | Un límite superado hace fallar el test con los números del plan |
+| R3-TRACE-2 | **Conformidad.** Una aserción de `testkit` de que los intentos y la latencia observados quedan dentro de lo que el plan permite; en producción, la misma comparación sobre métricas y trazas encuentra amplificación que ningún presupuesto limita. Las métricas dan totales, que no pueden demostrar un máximo ni un percentil; una cota por llamada original necesita sus intentos correlacionados, como en R3-ANALYSIS-4, y solo un test o una traza completa pueden mostrarla ([conformidad por llamada](#telemetry-conformance)) | Lo que observan los llamadores puede diferir de lo que informan los health checks (gray failure) | Un límite superado hace fallar el test con los números del plan |
 
 Lo que 3.0 rompería: nada planeado. El trabajo de arriba sale en versiones menores 2.x, y 3.0 solo se hace si alguna de
 ellas necesita una ruptura.
