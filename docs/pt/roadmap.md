@@ -136,8 +136,9 @@ aproveitam isso.
 Hoje um método protegido que chama outro lhe dá todo o seu próprio orçamento.
 
 - **O quê:** uma chamada com orçamento inicia um deadline, e uma chamada protegida dentro dela recebe só o que resta:
-  um retry não começa uma tentativa que não pode terminar a tempo, e um timeout usa o menor entre o seu valor e o
-  tempo que resta.
+  um retry não começa mais nenhuma tentativa quando não resta tempo depois da sua espera, e um timeout usa o menor
+  entre o seu valor e o tempo que resta, então o deadline corta uma tentativa que começou com menos tempo do que
+  precisa. Não em `Mono` e `Flux`.
 - **Como:** transportado como o [contexto para inícios assíncronos](#context), então as tentativas assíncronas o
   mantêm. Lê o relógio nas chamadas que têm deadline, então precisa ser medido no hot path antes e depois, e não custa
   nada sem um.

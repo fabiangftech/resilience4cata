@@ -695,7 +695,7 @@ public class QuoteController {
 }
 ```
 
-在截止时间之内，`@Timeout` 最多等待剩余的时间，`@Retry` 不会开始会被截止时间切断的尝试（它以 `r4c.retry.gave.up` 上的 `reason=deadline` 放弃），而开始时已没有剩余时间的调用会以 `DeadlineExceededException` 失败，不会到达方法。异步重试在 action 返回之后才开始的尝试仍保留截止时间。时间从 action 开始时算起，而不是从请求到达时算起。`DeadlineExceededException` 是一种 `CallRejectedException`，[上面](#feature-rejections)的处理器会回答 503；一个更近的处理器回答 504：
+在截止时间之内，`@Timeout` 最多等待剩余的时间，`@Retry` 在其延迟之后已无剩余时间时不再开始尝试（它以 `r4c.retry.gave.up` 上的 `reason=deadline` 放弃），而开始时已没有剩余时间的调用会以 `DeadlineExceededException` 失败，不会到达方法。异步重试在 action 返回之后才开始的尝试仍保留截止时间。时间从 action 开始时算起，而不是从请求到达时算起。`DeadlineExceededException` 是一种 `CallRejectedException`，[上面](#feature-rejections)的处理器会回答 503；一个更近的处理器回答 504：
 
 <!-- snippet: micronaut-request-deadline-status -->
 ```java

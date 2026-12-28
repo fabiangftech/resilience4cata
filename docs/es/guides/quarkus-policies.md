@@ -607,11 +607,11 @@ public class QuoteResource {
 }
 ```
 
-Dentro del deadline, un `@Timeout` espera como mucho el tiempo que queda, un `@Retry` no empieza un intento que el
-deadline cortaría (se rinde con `reason=deadline` en `r4c.retry.gave.up`), y una llamada que empieza sin tiempo falla
-con `DeadlineExceededException` sin llegar al método. Los intentos que un retry asíncrono empieza más tarde, cuando el
-método del recurso ya ha vuelto, conservan el deadline. El tiempo cuenta desde que empieza el método, no desde que
-llegó la petición. `DeadlineExceededException` es una `CallRejectedException`, que los mappers de
+Dentro del deadline, un `@Timeout` espera como mucho el tiempo que queda, un `@Retry` no empieza un intento si, pasada
+su espera, no queda tiempo (se rinde con `reason=deadline` en `r4c.retry.gave.up`), y una llamada que empieza sin tiempo
+falla con `DeadlineExceededException` sin llegar al método. Los intentos que un retry asíncrono empieza más tarde,
+cuando el método del recurso ya ha vuelto, conservan el deadline. El tiempo cuenta desde que empieza el método, no desde
+que llegó la petición. `DeadlineExceededException` es una `CallRejectedException`, que los mappers de
 [arriba](#feature-rejections) responden con 503; un mapper más específico responde 504:
 
 <!-- snippet: quarkus-request-deadline-status -->

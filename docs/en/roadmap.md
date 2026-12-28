@@ -131,7 +131,9 @@ configures each policy apart, at run time, so it cannot add them up. These items
 A protected method that calls another one gives it the whole of its own budget today.
 
 - **What:** a call with a budget starts a deadline, and a protected call inside it gets only what is left: a retry
-  does not start an attempt that cannot finish in time, and a timeout takes the smaller of its value and the time left.
+  starts no further attempt when no time is left once its delay has passed, and a timeout takes the smaller of its
+  value and the time left, so the deadline cuts an attempt that started with less time than it needs. Not on `Mono`
+  and `Flux`.
 - **How:** carried like the [context for asynchronous starts](#context), so asynchronous attempts keep it. It reads the
   clock on calls that have a deadline, so it must be measured on the hot path before and after, and costs nothing
   without one.

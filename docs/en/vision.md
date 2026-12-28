@@ -40,15 +40,15 @@ values it knows and again by each instance with the values it runs with.
 
 ## One operation, one pull request :id=example
 
-What the contract adds, on one method. None of this compiles yet: it needs the contract (R2-CONTRACT-1) and the
-deadlines planned for 1.4.0 (R2-POLICY-1), whose syntax is decided in their pull requests.
+What the contract adds, on one method. The retry and the timeout, with its [`total`](policies/timeout.md#total) for
+the whole operation (R2-POLICY-1), compile since 1.4.0; the contract (R2-CONTRACT-1) is planned, and its syntax is
+decided in its pull request.
 
-<!-- not-compiled: the contract and the deadline are planned, not built -->
+<!-- not-compiled: the contract is planned, not built -->
 ```java
 @ResilienceContract(maxLatency = "500ms", maxAttempts = 2, sideEffects = IDEMPOTENT)
 @Retry(maxAttempts = 2, delay = "50ms", backoff = FIXED)
-@Timeout("200ms")                     // per attempt
-// and a deadline of 500 ms for the whole operation (R2-POLICY-1)
+@Timeout(value = "200ms", total = "500ms")   // 200 ms per attempt, 500 ms for the whole operation
 Quote quotePrice(String sku);
 ```
 
@@ -63,8 +63,9 @@ Quote quotePrice(String sku);
   the third attempt would start at 500 ms, with nothing left, so it does not start, and the caller waits at most
   500 ms. `maxLatency` still holds.
 - *Attempts.* If the first two attempts fail in 10 ms each, the third starts at 10 + 50 + 10 + 50 = 120 ms, with
-  380 ms of the deadline left, more than its 200 ms timeout. The deadline allows three attempts, so `maxAttempts = 2`
-  fails.
+  380 ms of the deadline left. The retry starts an attempt while time is left after its wait, so the deadline allows
+  three attempts, and `maxAttempts = 2` fails. A stricter rule, which starts no attempt that cannot finish in time, is
+  proposed for later (R3-ADAPT-1); it would not change this case, since 380 ms is more than the 200 ms timeout.
 
 **The diagnosis** names the scenario, not only the sum (its wording is decided in R2-CONTRACT-1's pull request):
 
@@ -72,7 +73,7 @@ Quote quotePrice(String sku);
 quotePrice: @ResilienceContract(maxAttempts = 2), but 3 attempts can start:
     attempt 1 fails after 10ms, wait 50ms
     attempt 2 fails after 10ms, wait 50ms
-    attempt 3 starts at 120ms, with 380ms of the 500ms deadline left (it needs 200ms)
+    attempt 3 starts at 120ms, with 380ms of the 500ms deadline left
   An early failure leaves room for a third attempt: the deadline cuts only the slow sequence (700ms).
 ```
 
@@ -104,10 +105,10 @@ six. Checking the amplification per original call needs each attempt joined to t
 in-process context of the deadlines carries the outer call into the nested one (R3-ANALYSIS-4), and a trace puts every
 attempt under the span of its logical call, so the attempts can be counted per root.
 
-**Through the lines.** Today (1.4.0) there is no attempts clause: `@TimeBudget("500ms")` fails the change only by its
-time, since without a deadline the three attempts can take 3 × 200 ms + 50 ms + 50 ms = 700 ms
-([R4C-BUD-001](errors.md#r4c-bud-001)). Once the deadline cuts at 500 ms, the time fits and only `maxAttempts` sees
-the third attempt. In 2.0 the plan is written by default with the margin of each clause, so a reviewer sees how close
+**Through the lines.** Today (1.4.0) there is no attempts clause. Without `total`, `@TimeBudget("500ms")` fails the
+change only by its time, since the three attempts can take 3 × 200 ms + 50 ms + 50 ms = 700 ms
+([R4C-BUD-001](errors.md#r4c-bud-001)). With `total = "500ms"` the worst case is capped at 500 ms, the time fits, and
+nothing sees the third attempt: only `maxAttempts` will. In 2.0 the plan is written by default with the margin of each clause, so a reviewer sees how close
 a change brings the operation to its limits; the nested case is reported at run time by R3-ANALYSIS-4.
 
 ## What a contract counts :id=contract-semantics
@@ -354,21 +355,23 @@ Each case is an acceptance test of R2-PLAN-1 or R2-PLAN-2, and an example in eve
 
 Done: the eight policies, sync, async and Reactor ([policies](policies/README.md)); their semantics pinned by tests
 (what an attempt is, what is retried, a timeout per attempt or around the retry, what is cancelled, what a breaker
-records); bundles and `@PolicyOrder` (1.3.0); time budgets and the manifest (1.4.0).
+records); bundles and `@PolicyOrder` (1.3.0); time budgets, the manifest, deadlines and the tasks marked done below
+(1.4.0). *Done for 1.4.0* means merged on `main` and shipped in 1.4.0, planned for 1 January 2027; until that
+release is on Maven Central, it is only in snapshots.
 
 What is left for 1.x, compatible with it. The tasks of the sections below also ship here first, as opt-ins: the
 *Ships* column of 2.0 and the introduction of 2.x say when.
 
 | ID | Task | Done when |
 |---|---|---|
-| R1-TEST-1 | The docs say what the tests prove: cancelling an async call reaches the delegate (`design.md`), the timeout's layer number and the timeout around the whole retry (`policies/timeout.md`) | The pages match the tests, in every language |
-| R1-TEST-2 | One test runs the same failing operation with the breaker inside and outside the retry | It records three failures inside, one outside |
-| R2-METRICS-1 | The acceptance test in both metrics modules: an operation fails twice and succeeds on the third attempt | One logical call, three attempts and a success can be read from the metrics |
-| R2-METRICS-2 | Attempts are a metric of their own, added beside the existing metrics: the duration of each attempt with its number, apart from the logical call, as Polly reports them (OpenTelemetry has no convention for this beyond HTTP's `http.request.resend_count`). Sync retries generated before this task report no attempts. Async, Mono/Flux and Pipeline do | The acceptance test reads three attempts without a formula; no metric changes |
-| R2-METRICS-3 | The metrics contract lists every transition and every reason a retry or a hedge gives up | `contract/metrics.txt` has them |
-| R2-POLICY-1 | A timeout per attempt and a bound on the whole operation on one method, through the [deadlines](roadmap.md#deadlines) planned for 1.4.0; an attempt that cannot finish before the deadline does not start. `@Retry(maxDuration = …)` bounds the operation today, but decides before each wait and never stops an attempt it has started; its pull request says how the two relate | Tests with a `ManualClock`, and the time budget's worst case knows it |
-| R2-POLICY-2 | `Pipeline` takes an order, like `@PolicyOrder` | `Pipeline` and generated code behave the same in every order |
-| R2-COMPILER-1 | Every compile error says how to fix it, or links to its section of the error reference | A test checks every code |
+| R1-TEST-1 | **Done for 1.4.0** (#284). The docs say what the tests prove: cancelling an async call reaches the delegate (`design.md`), the timeout's layer number and the timeout around the whole retry (`policies/timeout.md`) | The pages match the tests, in every language |
+| R1-TEST-2 | **Done for 1.4.0** (#282). One test runs the same failing operation with the breaker inside and outside the retry | It records three failures inside, one outside |
+| R2-METRICS-1 | **Done for 1.4.0** (#282). The acceptance test in both metrics modules: an operation fails twice and succeeds on the third attempt | One logical call, three attempts and a success can be read from the metrics |
+| R2-METRICS-2 | **Done for 1.4.0** (#298). Attempts are a metric of their own, added beside the existing metrics: the duration of each attempt with its number, apart from the logical call, as Polly reports them (OpenTelemetry has no convention for this beyond HTTP's `http.request.resend_count`). Sync retries generated before this task report no attempts. Async, Mono/Flux and Pipeline do. Done for the retry's attempts; the hedge's attempts are left for 1.5 ([design](design.md#attempt-metrics)) | The acceptance test reads three attempts without a formula; no metric changes |
+| R2-METRICS-3 | **Done for 1.4.0** (#283). The metrics contract lists every transition and every reason a retry or a hedge gives up | `contract/metrics.txt` has them |
+| R2-POLICY-1 | **Done for 1.4.0** (#294). A timeout per attempt and a bound on the whole operation on one method: `@Timeout(value, total)`, built on the [deadlines](guides/deadlines.md). Inside the deadline a timeout waits the smaller of its value and the time left, and the retry starts a further attempt while time is left once its delay has passed, even less than a whole attempt needs: the deadline then cuts that attempt. A rule that starts no attempt unless it can finish in time is not 1.4.0's; it is proposed under R3-ADAPT-1. `@Retry(maxDuration = …)` still bounds the operation without cutting an attempt it has started ([timeout](policies/timeout.md#total)). Not on `Mono` and `Flux` ([R4C-ASY-005](errors.md#r4c-asy-005)) | Tests with a `ManualClock`, and the time budget's worst case knows it |
+| R2-POLICY-2 | **Done for 1.4.0** (#292). `Pipeline` takes an order, like `@PolicyOrder` | `Pipeline` and generated code behave the same in every order |
+| R2-COMPILER-1 | **Done for 1.4.0** (#285). Every compile error says how to fix it, or links to its section of the error reference | A test checks every code |
 | R2-COMPILER-2 | **Notes.** The processor reports a finding the project did not ask to enforce as a note, not as an error; today it reports only errors. An option, named in its pull request, turns notes into errors | A test shows a note that leaves the build passing, and the option making it fail |
 | R2-CONTRACT-1 | **The contract.** `@ResilienceContract(maxLatency, maxAttempts, maxConcurrency, sideEffects)` states what a method expects of its policies, with the units and exclusions of [what a contract counts](#contract-semantics). It is checked at compile time with the values the processor knows (as written, and the built-in defaults), and again when an instance is created with its effective configuration, as time budgets are ([R4C-REG-010](errors.md#r4c-reg-010)): settings that govern failure handling are often never checked until a failure runs them (PCheck). `@TimeBudget` stays as its short form for `maxLatency`. **`maxLatency`** bounds the caller's wait, not the work that goes on after a timeout cancels it. **`maxAttempts`** counts the attempts the method's own retry or hedge can start; retries in a client library, a proxy or the service behind are not seen, and counting them needs evidence the plan does not have, such as a declaration from the team or traces. **`maxConcurrency`** counts the attempts in flight in one instance, not in the fleet: N replicas admit up to N times the limit. A clause that cannot be proved fails, and breaking one fails the build or the creation of the instance: the team asked for it | The [worked cases](#contract-cases) are tests, among them: three attempts with a 500 ms deadline break `maxAttempts = 2` through an early failure, though the time fits; a bulkhead outside a hedge breaks `maxConcurrency`; a named `config` that raises the attempts fails when the instance is created |
 | R2-CONTRACT-2 | **Side effects.** `sideEffects` is `NONE`, `IDEMPOTENT`, `NON_IDEMPOTENT` or, by default, `UNKNOWN`, like protobuf's `idempotency_level`. A retry or a hedge on a `NON_IDEMPOTENT` method fails the build; a retry on a method whose contract leaves it `UNKNOWN` gets a note (R2-COMPILER-2). A hedge already declares its method idempotent | A hedge on a `NON_IDEMPOTENT` method fails; a retry on an `UNKNOWN` one passes with a note |
@@ -432,7 +435,7 @@ note.
 | R3-ANALYSIS-3 | **Semantics.** The plan says what each policy observes given its place: a breaker that records each attempt or the whole operation, a fallback that hides a rejection. A fallback that calls the same dependency as the method it protects is reported when its target is declared, since the processor cannot read method bodies | Most catastrophic failures come from mishandled non-fatal errors (Yuan et al.); fallbacks to the same server and misconfigured timeouts on nested calls are among the bugs that service-level fault injection reproduces (Filibuster) | The values change with `@PolicyOrder` |
 | R3-ANALYSIS-4 | **Across methods, at run time.** With the deadlines of 1.4.0, a protected call made inside another one is seen when it happens: the in-process context carries the outer call, so its depth and the attempts it multiplies are reported as a metric, and each attempt can be counted against the original call. The plan can also be exported as a call graph for tools that see the network and the mesh, which the plan does not | Retries layered across services are the costliest case above; the processor cannot see which method calls which | An example with two protected types reports a nested retry at run time, with the attempts of one original call |
 | R3-DERIVE-1 | **Derived values.** With a contract, a value left unwritten that follows from it by arithmetic is derived and printed in the plan as if written: under `maxLatency = "300ms"`, two attempts with one wait of 50 ms give a `@Timeout` with no value (300 − 50) / 2 = 125 ms each. A derived timeout comes with a note that it must stay above the service's measured tail latency: more attempts under the same `maxLatency` shorten it, and a short timeout starts the amplification sooner (Huang et al.). A value that needs data, such as a hedge delay from the latency or attempts from an availability target, is not derived | Good timeouts come from measured percentiles, such as the service's p99.9 (Brooker), which a compiler does not see; arithmetic it can do | The plan shows a derived value with its note, and a change to the contract changes it |
-| R3-ADAPT-1 | **Adaptation within the contract.** At run time a policy moves only inside what the plan allows: it skips an attempt that cannot finish before the deadline, stops retrying when its budget is spent, and an adaptive limit moves between its `minLimit` and its ceiling, the contract's `maxConcurrency` or, without one, its own `maxLimit`, with the algorithms it already has (Gradient2, with its exponential average, and AIMD). Each decision is an event and a metric. A limit bounds one instance: many instances at their limits can still overload the service behind, which only admission control at that service bounds (Breakwater), and limits driven by latency are not promised to be fair between instances (Arun et al.) | gRPC bounds all attempts by the call deadline; gRPC, Finagle and the AWS SDKs throttle retries with tokens. AWS does not recommend its adaptive retry mode as a general default, and breakers can oscillate (Brooker) | Tests with a `ManualClock`: an adaptive limit never exceeds its ceiling, and a skipped attempt is not counted as a call |
+| R3-ADAPT-1 | **Adaptation within the contract.** At run time a policy moves only inside what the plan allows: it skips an attempt that cannot finish before the deadline (stricter than 1.4.0's deadline, which starts an attempt while any time is left, R2-POLICY-1), stops retrying when its budget is spent, and an adaptive limit moves between its `minLimit` and its ceiling, the contract's `maxConcurrency` or, without one, its own `maxLimit`, with the algorithms it already has (Gradient2, with its exponential average, and AIMD). Each decision is an event and a metric. A limit bounds one instance: many instances at their limits can still overload the service behind, which only admission control at that service bounds (Breakwater), and limits driven by latency are not promised to be fair between instances (Arun et al.) | gRPC bounds all attempts by the call deadline; gRPC, Finagle and the AWS SDKs throttle retries with tokens. AWS does not recommend its adaptive retry mode as a general default, and breakers can oscillate (Brooker) | Tests with a `ManualClock`: an adaptive limit never exceeds its ceiling, and a skipped attempt is not counted as a call |
 | R3-ADAPT-2 | **Shadow mode.** An adaptive limit computes its limit and reports it without enforcing it: "would have lowered the limit to 60" is an event and a metric, while the calls keep the active policy. A shadow limit never sees the effect of its own decisions, so it shows when and in which direction the controller would act, not the limit it would settle at | A team sees what a controller would do before it rejects a call; decisions evaluated without their feedback can differ widely from the same decisions deployed (Lécuyer et al.) | A test shows the shadow limit falling under load while no call is rejected |
 | R3-ADAPT-3 | **Replay.** `testkit` plays a limit algorithm over a recorded series of window observations (average and minimum latency, throughput, calls in flight, drops), with a `ManualClock`, and lists each decision and whether it stayed within the contract. Replaying the recorded algorithm checks that it is deterministic. Comparing another one is valid only up to the first window where its decision differs from the recorded one, since a different decision would have changed the observations that follow; the replay names that window. Recording takes one event per window, opt-in. What a change would do to latency, and the decisions after that window, still need a controlled test | Trace-driven evaluation assumes the algorithm does not change the trace, and is biased when it does (CausalSim); schemes that looked better in simulation did not beat a simple baseline when deployed (Puffer) | A replay of the recorded algorithm reproduces its decisions one by one; a replay of another one names the first window where they diverge |
 | R3-ADAPT-4 | **Algorithms of a team's own.** A public interface for limit algorithms (`ResilienceAlgorithm`; the name is decided in its pull request), `@Experimental`, called once per window and never on a call. The library still clamps its result between `minLimit` and the ceiling, and keeps the last good limit when the algorithm throws or misses its window, so a team can try a PID or another controller without the library promising it | Netflix's concurrency-limits exposes its algorithms through a `Limit` interface; learned controllers cannot be fully vetted offline, so their limits are enforced at run time (SOL) | An algorithm written in a test runs in shadow mode and in a replay, a result above the ceiling is clamped, and one that throws keeps the last good limit |

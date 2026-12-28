@@ -604,7 +604,7 @@ public class QuoteResource {
 }
 ```
 
-Inside the deadline, a `@Timeout` waits at most the time left, a `@Retry` starts no attempt the deadline would cut (it
+Inside the deadline, a `@Timeout` waits at most the time left, a `@Retry` starts no attempt once no time is left after its delay (it
 gives up with `reason=deadline` on `r4c.retry.gave.up`), and a call that starts with no time left fails with
 `DeadlineExceededException` without reaching the method. The attempts an asynchronous retry starts later, after the
 resource method has returned, keep the deadline. The time counts from when the method starts, not from when the

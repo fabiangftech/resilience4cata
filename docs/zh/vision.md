@@ -23,14 +23,13 @@ resilience4cata 起初是一个不用代理的弹性库：注解处理器写出�
 
 ## 一个操作，一个 pull request :id=example
 
-契约在一个方法上能带来什么。这些目前都还不能编译：它需要契约（R2-CONTRACT-1）和计划在 1.4.0 中实现的截止时间（R2-POLICY-1），其语法在各自的 pull request 中确定。
+契约在一个方法上能带来什么。重试和超时，连同限定整个操作的 [`total`](policies/timeout.md#total)（R2-POLICY-1），从 1.4.0 起即可编译；契约（R2-CONTRACT-1）尚在计划中，其语法在它的 pull request 中确定。
 
-<!-- not-compiled: the contract and the deadline are planned, not built -->
+<!-- not-compiled: the contract is planned, not built -->
 ```java
 @ResilienceContract(maxLatency = "500ms", maxAttempts = 2, sideEffects = IDEMPOTENT)
 @Retry(maxAttempts = 2, delay = "50ms", backoff = FIXED)
-@Timeout("200ms")                     // per attempt
-// and a deadline of 500 ms for the whole operation (R2-POLICY-1)
+@Timeout(value = "200ms", total = "500ms")   // 200 ms per attempt, 500 ms for the whole operation
 Quote quotePrice(String sku);
 ```
 
@@ -42,7 +41,7 @@ Quote quotePrice(String sku);
 **一个 pull request 把尝试次数提高到三次。** 截止时间仍然限定耗时，但不限定尝试次数。
 
 - *耗时。* 用满每个超时的序列需要 200 + 50 + 200 + 50 + 200 = 700 ms。截止时间会截断它：第三次尝试本应在 500 ms 时开始，此时已没有剩余时间，因此不会开始，调用方最多等待 500 ms。`maxLatency` 仍然成立。
-- *尝试次数。* 如果前两次尝试各在 10 ms 内失败，第三次尝试在 10 + 50 + 10 + 50 = 120 ms 时开始，此时截止时间还剩 380 ms，多于它 200 ms 的超时。截止时间允许三次尝试，因此 `maxAttempts = 2` 不成立。
+- *尝试次数。* 如果前两次尝试各在 10 ms 内失败，第三次尝试在 10 + 50 + 10 + 50 = 120 ms 时开始，此时截止时间还剩 380 ms。只要在等待之后还有剩余时间，重试就会开始一次尝试，因此截止时间允许三次尝试，`maxAttempts = 2` 不成立。一条更严格的规则，即不开始无法按时完成的尝试，被提议留待以后实现（R3-ADAPT-1）；它不会改变这个例子，因为 380 ms 多于 200 ms 的超时。
 
 **诊断信息**指出具体场景，而不只是总和（其措辞在 R2-CONTRACT-1 的 pull request 中确定）：
 
@@ -50,7 +49,7 @@ Quote quotePrice(String sku);
 quotePrice: @ResilienceContract(maxAttempts = 2), but 3 attempts can start:
     attempt 1 fails after 10ms, wait 50ms
     attempt 2 fails after 10ms, wait 50ms
-    attempt 3 starts at 120ms, with 380ms of the 500ms deadline left (it needs 200ms)
+    attempt 3 starts at 120ms, with 380ms of the 500ms deadline left
   An early failure leaves room for a third attempt: the deadline cuts only the slow sequence (700ms).
 ```
 
@@ -66,7 +65,7 @@ quotePrice: @ResilienceContract(maxAttempts = 2), but 3 attempts can start:
 
 **嵌套的重试。** 一个自带三次尝试重试的调用方，每次尝试调用 `quotePrice()` 一次。如果它的每次尝试都只到达 `quotePrice()` 一次，`quotePrice()` 保持其两次尝试，没有任何客户端库、代理或远程服务自行重试，也没有外层截止时间截断它们，那么调用方的一次调用最多可以向服务发出 3 × 2 = 6 次调用：这是这些条件下的上限，而不是测量值。指标是聚合值：`quotePrice()` 的尝试次数除以调用方的逻辑调用次数得到的是平均值，无法说明某一次原始调用是否达到了六次。要按原始调用检查放大，需要把每次尝试与引起它的调用关联起来：截止时间的进程内上下文把外层调用带入嵌套调用中（R3-ANALYSIS-4），而一条 trace 会把每次尝试放在其逻辑调用的 span 之下，因此可以按根调用计算尝试次数。
 
-**贯穿各个系列。** 现在（1.4.0）还没有尝试次数的条款：`@TimeBudget("500ms")` 只会因时间而让这项变更失败，因为没有截止时间时，三次尝试可能需要 3 × 200 ms + 50 ms + 50 ms = 700 ms（[R4C-BUD-001](errors.md#r4c-bud-001)）。一旦截止时间在 500 ms 处截断，时间就够用了，只有 `maxAttempts` 能看到第三次尝试。在 2.0 中，计划默认写出，其中包含每个条款的余量，因此审查者能看到一项改动让操作离其上限近了多少；嵌套的情况由 R3-ANALYSIS-4 在运行时报告。
+**贯穿各个系列。** 现在（1.4.0）还没有尝试次数的条款。没有 `total` 时，`@TimeBudget("500ms")` 只会因时间而让这项变更失败，因为三次尝试可能需要 3 × 200 ms + 50 ms + 50 ms = 700 ms（[R4C-BUD-001](errors.md#r4c-bud-001)）。有了 `total = "500ms"`，最坏情况被限定在 500 ms，时间就够用了，也就没有任何检查能看到第三次尝试：只有 `maxAttempts` 将来能看到。在 2.0 中，计划默认写出，其中包含每个条款的余量，因此审查者能看到一项改动让操作离其上限近了多少；嵌套的情况由 R3-ANALYSIS-4 在运行时报告。
 
 ## 契约计算什么 :id=contract-semantics
 
@@ -228,20 +227,20 @@ CompletableFuture<Quote> quote(String sku);
 
 ## 1.x：执行引擎 :id=line-1
 
-已完成：八种策略，同步、异步和 Reactor（[策略](policies/README.md)）；由测试固定的语义（什么是一次尝试、什么会被重试、每次尝试的超时或包住整个重试的超时、什么会被取消、断路器记录什么）；组合注解和 `@PolicyOrder`（1.3.0）；时间预算和清单（1.4.0）。
+已完成：八种策略，同步、异步和 Reactor（[策略](policies/README.md)）；由测试固定的语义（什么是一次尝试、什么会被重试、每次尝试的超时或包住整个重试的超时、什么会被取消、断路器记录什么）；组合注解和 `@PolicyOrder`（1.3.0）；时间预算、清单、截止时间以及下面标记为已完成的任务（1.4.0）。*已在 1.4.0 完成*表示已合并到 `main` 并随 1.4.0 发布，该版本计划于 2027 年 1 月 1 日发布；在该版本发布到 Maven Central 之前，它只存在于快照版本中。
 
 1.x 剩下的工作，与其兼容。下面各节的任务也会先在这里以主动开启的方式发布：2.0 的*发布*一列和 2.x 的引言说明了何时发布。
 
 | ID | 任务 | 完成标准 |
 |---|---|---|
-| R1-TEST-1 | 文档写明测试所证明的内容：取消一个异步调用会传到被委托的调用（`design.md`），超时所在的层号，以及包住整个重试的超时（`policies/timeout.md`） | 各语言的页面都与测试一致 |
-| R1-TEST-2 | 一个测试在断路器位于重试之内和之外时运行同一个失败的操作 | 在内时记录三次失败，在外时记录一次 |
-| R2-METRICS-1 | 两个指标模块中的验收测试：一个操作失败两次，第三次尝试成功 | 能从指标中读出一次逻辑调用、三次尝试和一次成功 |
-| R2-METRICS-2 | 尝试次数成为单独的指标，作为新指标与现有指标并存：每次尝试的耗时及其序号，与逻辑调用分开，与 Polly 的报告方式相同（除 HTTP 的 `http.request.resend_count` 之外，OpenTelemetry 对此没有约定）。在此任务发布之前生成的同步重试不报告尝试次数。异步、Mono/Flux 和 Pipeline 会报告 | 验收测试无需公式即可读出三次尝试；现有指标不变 |
-| R2-METRICS-3 | 指标契约列出每一种状态转换，以及重试或对冲放弃的每一种原因 | `contract/metrics.txt` 包含它们 |
-| R2-POLICY-1 | 在同一个方法上同时设置每次尝试的超时和整个操作的上限，通过计划在 1.4.0 中实现的[截止时间](roadmap.md#deadlines)；无法在截止时间之前完成的尝试不会开始。`@Retry(maxDuration = …)` 如今已经可以限定整个操作，但它在每次等待之前做决定，从不停止已经开始的尝试；两者的关系在其 pull request 中说明 | 有使用 `ManualClock` 的测试，并且时间预算的最坏情况能识别它 |
-| R2-POLICY-2 | `Pipeline` 可以接受一个顺序，就像 `@PolicyOrder` | 在任何顺序下 `Pipeline` 与生成的代码行为一致 |
-| R2-COMPILER-1 | 每个编译错误都说明如何修正，或链接到错误参考中对应的小节 | 有测试检查每一个错误码 |
+| R1-TEST-1 | **已在 1.4.0 完成**（#284）。文档写明测试所证明的内容：取消一个异步调用会传到被委托的调用（`design.md`），超时所在的层号，以及包住整个重试的超时（`policies/timeout.md`） | 各语言的页面都与测试一致 |
+| R1-TEST-2 | **已在 1.4.0 完成**（#282）。一个测试在断路器位于重试之内和之外时运行同一个失败的操作 | 在内时记录三次失败，在外时记录一次 |
+| R2-METRICS-1 | **已在 1.4.0 完成**（#282）。两个指标模块中的验收测试：一个操作失败两次，第三次尝试成功 | 能从指标中读出一次逻辑调用、三次尝试和一次成功 |
+| R2-METRICS-2 | **已在 1.4.0 完成**（#298）。尝试次数成为单独的指标，作为新指标与现有指标并存：每次尝试的耗时及其序号，与逻辑调用分开，与 Polly 的报告方式相同（除 HTTP 的 `http.request.resend_count` 之外，OpenTelemetry 对此没有约定）。在此任务发布之前生成的同步重试不报告尝试次数。异步、Mono/Flux 和 Pipeline 会报告。已为重试的尝试完成；对冲的尝试留待 1.5（[设计](design.md#attempt-metrics)） | 验收测试无需公式即可读出三次尝试；现有指标不变 |
+| R2-METRICS-3 | **已在 1.4.0 完成**（#283）。指标契约列出每一种状态转换，以及重试或对冲放弃的每一种原因 | `contract/metrics.txt` 包含它们 |
+| R2-POLICY-1 | **已在 1.4.0 完成**（#294）。在同一个方法上同时设置每次尝试的超时和整个操作的上限：`@Timeout(value, total)`，建立在[截止时间](guides/deadlines.md)之上。在截止时间之内，超时等待其自身值与剩余时间中较小的那个；只要延迟过去之后还有剩余时间，重试就会开始新的尝试，即使剩余时间少于一次完整尝试所需：此时截止时间会切断这次尝试。只有能按时完成才开始尝试的规则不属于 1.4.0；它在 R3-ADAPT-1 中提出。`@Retry(maxDuration = …)` 仍然限定整个操作，但不切断已经开始的尝试（[超时](policies/timeout.md#total)）。不能用于 `Mono` 和 `Flux`（[R4C-ASY-005](errors.md#r4c-asy-005)） | 有使用 `ManualClock` 的测试，并且时间预算的最坏情况能识别它 |
+| R2-POLICY-2 | **已在 1.4.0 完成**（#292）。`Pipeline` 可以接受一个顺序，就像 `@PolicyOrder` | 在任何顺序下 `Pipeline` 与生成的代码行为一致 |
+| R2-COMPILER-1 | **已在 1.4.0 完成**（#285）。每个编译错误都说明如何修正，或链接到错误参考中对应的小节 | 有测试检查每一个错误码 |
 | R2-COMPILER-2 | **提示。** 对于项目没有要求强制执行的发现，处理器以提示而不是错误的形式报告；目前它只报告错误。一个选项（名称在其 pull request 中确定）会把提示变成错误 | 有测试展示一条让构建通过的提示，以及该选项让构建失败 |
 | R2-CONTRACT-1 | **契约。** `@ResilienceContract(maxLatency, maxAttempts, maxConcurrency, sideEffects)` 声明一个方法对其策略的期望，其单位和排除项见[契约计算什么](#contract-semantics)。它在编译时用处理器所知道的值（写出的值和内置的默认值）检查，并在创建实例时用实际生效的配置再检查一次，与时间预算相同（[R4C-REG-010](errors.md#r4c-reg-010)）：控制故障处理的设置往往直到某次故障执行它们时才被检查（PCheck）。`@TimeBudget` 保留为其 `maxLatency` 的简写。**`maxLatency`** 限定调用方的等待，而不是超时取消之后仍在进行的工作。**`maxAttempts`** 计算方法自身的重试或对冲可以开始的尝试；客户端库、代理或背后服务中的重试是看不到的，计算它们需要计划所没有的证据，例如团队的声明或 trace。**`maxConcurrency`** 计算一个实例中进行中的尝试，而不是整个集群中的：N 个副本最多可以接纳 N 倍的限值。无法证明的条款会失败，违反任一条款都会让构建或实例的创建失败：这是团队要求的 | [演算实例](#contract-cases)都是测试，其中包括：在 500 ms 的截止时间下，三次尝试通过一次早期失败违反 `maxAttempts = 2`，尽管时间够用；位于对冲之外的舱壁违反 `maxConcurrency`；提高尝试次数的具名 `config` 在创建实例时失败 |
 | R2-CONTRACT-2 | **副作用。** `sideEffects` 取值为 `NONE`、`IDEMPOTENT`、`NON_IDEMPOTENT`，默认为 `UNKNOWN`，与 protobuf 的 `idempotency_level` 相同。在 `NON_IDEMPOTENT` 方法上使用重试或对冲会让构建失败；在契约中保持 `UNKNOWN` 的方法上使用重试会得到一条提示（R2-COMPILER-2）。对冲本身已经声明其方法是幂等的 | `NON_IDEMPOTENT` 方法上的对冲会失败；`UNKNOWN` 方法上的重试在给出提示后通过 |
@@ -290,7 +289,7 @@ CompletableFuture<Quote> quote(String sku);
 | R3-ANALYSIS-3 | **语义。** 计划说明每个策略根据其位置观察到什么：断路器记录每次尝试还是整个操作，回退是否掩盖了拒绝。当回退的目标被声明时，调用与其所保护的方法相同依赖的回退会被报告，因为处理器无法读取方法体 | 大多数灾难性故障来自对非致命错误的错误处理（Yuan et al.）；回退到同一服务器以及嵌套调用上配置错误的超时，都属于服务级故障注入能够复现的 bug（Filibuster） | 这些值随 `@PolicyOrder` 变化 |
 | R3-ANALYSIS-4 | **跨方法，在运行时。** 借助 1.4.0 的截止时间，在另一个受保护调用内部发起的受保护调用会在发生时被看到：进程内上下文携带外层调用，因此其嵌套深度和它所放大的尝试次数以指标形式报告，并且每次尝试都可以对照原始调用计数。计划还可以导出为调用图，供能看到网络和服务网格的工具使用，而这些是计划看不到的 | 跨服务的多层重试是上面代价最高的情况；处理器无法看到哪个方法调用了哪个 | 一个包含两个受保护类型的示例在运行时报告嵌套的重试，以及一次原始调用的尝试次数 |
 | R3-DERIVE-1 | **推导出的值。** 有契约时，一个未写出、但能由契约通过算术得出的值会被推导出来，并像写出的值一样打印在计划中：在 `maxLatency = "300ms"` 下，两次尝试加一次 50 ms 的等待，会让一个没有值的 `@Timeout` 得到每次 (300 − 50) / 2 = 125 ms。推导出的超时会附带一条提示，说明它必须高于服务实测的尾部延迟：在同一个 `maxLatency` 下增加尝试次数会缩短它，而较短的超时会让放大更早开始（Huang et al.）。需要数据的值不会被推导，例如由延迟得出的对冲延迟，或由可用性目标得出的尝试次数 | 好的超时来自实测的百分位数，例如服务的 p99.9（Brooker），编译器看不到这些；算术它可以做 | 计划显示一个推导出的值及其提示，修改契约会改变它 |
-| R3-ADAPT-1 | **契约内的自适应。** 在运行时，策略只在计划允许的范围内变化：跳过无法在截止时间之前完成的尝试，在预算用尽时停止重试；自适应限流用它已有的算法（带指数平均的 Gradient2，以及 AIMD）在其 `minLimit` 与其上限之间变化，上限是契约的 `maxConcurrency`，没有契约时则是它自己的 `maxLimit`。每个决定都是一个事件和一项指标。一个限值只约束一个实例：许多实例同时处于其限值时，仍可能让背后的服务过载，只有该服务自身的准入控制才能限制这一点（Breakwater），而由延迟驱动的限值不保证在实例之间公平（Arun et al.） | gRPC 用调用的截止时间约束所有尝试；gRPC、Finagle 和 AWS SDK 用令牌限制重试。AWS 不建议把其自适应重试模式作为通用默认值，而断路器可能振荡（Brooker） | 使用 `ManualClock` 的测试：自适应限流从不超过其上限，被跳过的尝试不计为一次调用 |
+| R3-ADAPT-1 | **契约内的自适应。** 在运行时，策略只在计划允许的范围内变化：跳过无法在截止时间之前完成的尝试（比 1.4.0 的截止时间更严格，后者只要还有剩余时间就开始尝试，R2-POLICY-1），在预算用尽时停止重试；自适应限流用它已有的算法（带指数平均的 Gradient2，以及 AIMD）在其 `minLimit` 与其上限之间变化，上限是契约的 `maxConcurrency`，没有契约时则是它自己的 `maxLimit`。每个决定都是一个事件和一项指标。一个限值只约束一个实例：许多实例同时处于其限值时，仍可能让背后的服务过载，只有该服务自身的准入控制才能限制这一点（Breakwater），而由延迟驱动的限值不保证在实例之间公平（Arun et al.） | gRPC 用调用的截止时间约束所有尝试；gRPC、Finagle 和 AWS SDK 用令牌限制重试。AWS 不建议把其自适应重试模式作为通用默认值，而断路器可能振荡（Brooker） | 使用 `ManualClock` 的测试：自适应限流从不超过其上限，被跳过的尝试不计为一次调用 |
 | R3-ADAPT-2 | **影子模式。** 自适应限流计算其上限并报告它，但不执行：“本会把上限降到 60”是一个事件和一项指标，而调用继续使用当前生效的策略。影子限值永远看不到自己决定的效果，因此它显示的是控制器何时、朝哪个方向采取行动，而不是它最终会稳定在的限值 | 团队可以在控制器拒绝任何调用之前看到它会做什么；在没有反馈的情况下评估的决定，可能与实际部署的相同决定相差很大（Lécuyer et al.） | 有测试展示影子上限在负载下下降，而没有调用被拒绝 |
 | R3-ADAPT-3 | **重放。** `testkit` 用 `ManualClock` 让一个限流算法在录制下来的按窗口观测序列（平均和最小延迟、吞吐量、进行中的调用、丢弃）上运行，并列出每个决定以及它是否停留在契约之内。重放录制时所用的算法可以检查它是否是确定性的。比较另一个算法只在其决定第一次与录制的决定不同的那个窗口之前有效，因为不同的决定本会改变之后的观测；重放会指出这个窗口。录制需要每个窗口一个事件，主动开启。一项改动会对延迟产生什么影响，以及那个窗口之后的决定，仍然需要受控的测试 | 基于轨迹的评估假设算法不会改变轨迹，当它改变轨迹时评估就有偏差（CausalSim）；在模拟中看起来更好的方案，在部署后并没有胜过一个简单的基线（Puffer） | 重放录制时所用的算法会逐一复现其决定；重放另一个算法会指出两者第一次出现分歧的窗口 |
 | R3-ADAPT-4 | **团队自己的算法。** 一个公开的限流算法接口（`ResilienceAlgorithm`；名称在其 pull request 中确定），标记为 `@Experimental`，每个窗口调用一次，从不在调用中执行。库仍会把它的结果限制在 `minLimit` 与上限之间，并在算法抛出异常或错过其窗口时保留最后一个正常的限值，因此团队可以试用 PID 或其他控制器，而库不对其作出承诺 | Netflix 的 concurrency-limits 通过 `Limit` 接口提供其算法；学习得到的控制器无法完全离线审查，因此它们的限值在运行时强制执行（SOL） | 测试中编写的算法可以在影子模式和重放中运行，超过上限的结果会被限制，抛出异常的算法会保留最后一个正常的限值 |
@@ -300,66 +299,58 @@ CompletableFuture<Quote> quote(String sku);
 
 3.0 会打破的内容：没有计划。上面的工作在 2.x 的次版本中发布，只有当其中某一项需要破坏性变更时才会发布 3.0。
 
-## Fuera de alcance :id=out-of-scope
+## 范围之外 :id=out-of-scope
 
-- Dashboards y alertas.
-- Cambiar la configuración en ejecución ([no planeado](roadmap.md#not-planned)).
-- Proxies, agentes, tejido de bytecode o reflexión.
-- Leer cuerpos de métodos o construir un grafo de llamadas al compilar.
-- Simular carga o caídas: las herramientas de caos y de pruebas de carga lo hacen con tráfico real.
-- Políticas sintetizadas a partir de objetivos, como uno de disponibilidad: cuando los fallos están correlacionados, los
-  reintentos añaden carga y no disponibilidad, y los buenos valores necesitan la latencia, la tasa de error y la
-  capacidad del servicio de detrás. Los números propios de un equipo van en [bundles](guides/bundles.md).
-- Una adaptación que añade trabajo o se ajusta sola hacia un objetivo, como la probabilidad estimada de que un intento
-  salga bien.
-- Elegir un conjunto de políticas en ejecución: las capas están compiladas, y la configuración solo cambia sus valores.
-- Controladores PID o predictivos por modelo incorporados. El control por realimentación de un límite de concurrencia
-  está publicado (Diao et al., Hellerstein et al.), pero cada diseño depende de un modelo identificado para un sistema,
-  y sus garantías valen cerca de ese modelo; la librería no tiene ninguno, y por eso controladores de sobrecarga como el
-  de SEDA eligieron AIMD (Welsh y Culler). Un equipo puede conectar el suyo (R3-ADAPT-4).
-- Un solver de restricciones: las cláusulas del contrato se comprueban con aritmética.
-- Modelos de colas, Monte Carlo y simulación de un sistema. Son la herramienta para los fallos metaestables (Isaacs et
-  al.), pero sus resultados dependen de tasas y distribuciones que la librería no tiene. El formato documentado del plan
-  es su entrada (R2-PLAN-1); R3-SIM-1 enumera el peor caso de una llamada.
+- 仪表盘和告警。
+- 在运行时更改配置（[不在计划中](roadmap.md#not-planned)）。
+- 代理、agent、字节码织入或反射。
+- 在编译时读取方法体或构建调用图。
+- 模拟负载或故障：混沌工具和负载测试工具用真实流量来做这件事。
+- 根据目标（例如可用性目标）合成的策略：当故障相互关联时，重试只会增加负载而不会增加可用性，而好的取值需要背后服务的延迟、错误率和容量。团队自己的数字放在[组合注解](guides/bundles.md)中。
+- 会增加工作量，或朝某个目标（例如一次尝试成功的估计概率）自行调整的自适应。
+- 在运行时选择一组策略：各层是编译出来的，配置只改变它们的值。
+- 内置的 PID 或模型预测控制器。对并发限值的反馈控制已有公开研究（Diao et al.、Hellerstein et al.），但每种设计都依赖为某一个系统辨识出的模型，其保证只在该模型附近成立；本库没有这样的模型，这也是 SEDA 等过载控制器选择 AIMD 的原因（Welsh 和 Culler）。团队可以接入自己的控制器（R3-ADAPT-4）。
+- 约束求解器：契约的条款用算术检查。
+- 排队模型、蒙特卡洛方法和对系统的模拟。它们是研究亚稳态故障的工具（Isaacs et al.），但其结果取决于本库所没有的速率和分布。计划的文档化格式是它们的输入（R2-PLAN-1）；R3-SIM-1 枚举一次调用的最坏情况。
 
-## Fuentes :id=sources
+## 来源 :id=sources
 
-Industria:
+业界：
 
 - Google, *Site Reliability Engineering*, "Addressing Cascading Failures":
   https://sre.google/sre-book/addressing-cascading-failures/
 - M. Brooker, "Timeouts, retries and backoff with jitter", Amazon Builders' Library:
   https://builder.aws.com/content/3EumjoZascWd1oZiEgL8ORlv3qE/timeouts-retries-and-backoff-with-jitter
-- M. Brooker, "Fixing retries with token buckets and circuit breakers" y "What is backoff for?":
-  https://brooker.co.za/blog/2022/02/28/retries.html y https://brooker.co.za/blog/2022/08/11/backoff.html
-- gRPC A6, reintentos del cliente y su limitación: https://github.com/grpc/proposal/blob/master/A6-client-retries.md
-- La telemetría de Polly y el handler de resiliencia HTTP de .NET:
-  https://www.pollydocs.org/advanced/telemetry.html y https://learn.microsoft.com/en-us/dotnet/core/resilience/http-resilience
-- Las comprobaciones del handler estándar de resiliencia HTTP de .NET, en su código:
+- M. Brooker, "Fixing retries with token buckets and circuit breakers" 和 "What is backoff for?":
+  https://brooker.co.za/blog/2022/02/28/retries.html 和 https://brooker.co.za/blog/2022/08/11/backoff.html
+- gRPC A6，客户端重试及重试限流：https://github.com/grpc/proposal/blob/master/A6-client-retries.md
+- Polly 的遥测，以及 .NET 的 HTTP 弹性处理器：https://www.pollydocs.org/advanced/telemetry.html
+  和 https://learn.microsoft.com/en-us/dotnet/core/resilience/http-resilience
+- .NET 标准 HTTP 弹性处理器在其源码中的检查：
   https://source.dot.net/Microsoft.Extensions.Http.Resilience/Resilience/Internal/Validators/HttpStandardResilienceOptionsCustomValidator.cs.html
-- protobuf, `MethodOptions.idempotency_level`:
+- protobuf，`MethodOptions.idempotency_level`：
   https://protobuf.dev/reference/java/api-docs/com/google/protobuf/DescriptorProtos.MethodOptions.IdempotencyLevel.html
-- Los modos de reintento de los SDK de AWS, y cuándo no se recomienda el modo adaptativo:
-  https://docs.aws.amazon.com/sdkref/latest/guide/feature-retry-behavior.html y
+- AWS SDK 的重试模式，以及何时不建议使用自适应模式：
+  https://docs.aws.amazon.com/sdkref/latest/guide/feature-retry-behavior.html 和
   https://docs.aws.amazon.com/general/latest/gr/api-retries.html
-- concurrency-limits de Netflix, Gradient2, AIMD y la interfaz `Limit`: https://github.com/Netflix/concurrency-limits
-- Finagle, presupuestos de reintentos y timeouts: https://twitter.github.io/finagle/guide/Clients.html
-- Convenciones semánticas HTTP de OpenTelemetry (`http.request.resend_count`):
+- Netflix concurrency-limits、Gradient2、AIMD 和 `Limit` 接口：https://github.com/Netflix/concurrency-limits
+- Finagle，重试预算和超时：https://twitter.github.io/finagle/guide/Clients.html
+- OpenTelemetry HTTP 语义约定（`http.request.resend_count`）：
   https://opentelemetry.io/docs/specs/semconv/http/http-spans/
 
-Investigación:
+研究：
 
 - L. Huang et al., "Metastable Failures in the Wild", OSDI 2022:
   https://www.usenix.org/conference/osdi22/presentation/huang-lexiang
 - R. Isaacs, P. Alvaro et al., "Analyzing Metastable Failures", HotOS 2025:
   https://doi.org/10.1145/3713082.3730380
-- B. Stoica et al., "If At First You Don't Succeed, Try, Try, Again…?" (WASABI), SOSP 2024: https://doi.org/10.1145/3694715.3695971 y
+- B. Stoica et al., "If At First You Don't Succeed, Try, Try, Again…?" (WASABI), SOSP 2024: https://doi.org/10.1145/3694715.3695971 和
   https://github.com/bastoica/wasabi
 - Y. Qian, W. Fan, L. Tan, Y. Zhang, "Vicious Cycles in Distributed Software Systems", ASE 2023:
   https://www.cs.purdue.edu/homes/lintan/publications/vc-ase23.pdf
 - T. Dai, J. He, X. Gu, S. Lu, "Understanding Real-World Timeout Problems in Cloud Server Systems", IC2E 2018:
   https://tingdai.github.io/files/understanding_IC2E18.pdf
-- J. He, T. Dai, X. Gu, TFix+, bugs de timeout corregidos con un análisis drill-down: https://arxiv.org/abs/2110.04101
+- J. He, T. Dai, X. Gu, TFix+，通过逐层深入分析修复的超时缺陷：https://arxiv.org/abs/2110.04101
 - C. Lou, P. Huang, S. Smith, "Understanding, Detecting and Localizing Partial Failures in Large System Software",
   NSDI 2020: https://www.usenix.org/conference/nsdi20/presentation/lou
 - P. Huang et al., "Gray Failure: The Achilles' Heel of Cloud-Scale Systems", HotOS 2017:

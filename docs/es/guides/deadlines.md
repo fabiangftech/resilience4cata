@@ -1,6 +1,6 @@
 # Deadlines
 
-Un método protegido que llama a otro le da todo su propio presupuesto: un retry empieza un intento que no puede terminar a tiempo, y un timeout espera su valor completo cuando quien llamó ya se rindió. Un `Deadline` es un momento que respeta toda llamada protegida hecha dentro de él, así que una llamada anidada recibe solo el tiempo que queda.
+Un método protegido que llama a otro le da todo su propio presupuesto: un retry empieza un intento cuando a quien llama no le queda tiempo para él, y un timeout espera su valor completo cuando quien llamó ya se rindió. Un `Deadline` es un momento que respeta toda llamada protegida hecha dentro de él, así que una llamada anidada recibe solo el tiempo que queda.
 
 *Desde 1.4.0.*
 

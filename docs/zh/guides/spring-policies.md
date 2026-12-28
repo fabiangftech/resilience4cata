@@ -558,7 +558,7 @@ public class RequestDeadlineFilter extends OncePerRequestFilter {
 }
 ```
 
-`call` 会原样放行受检异常，但 `doFilter` 抛出两种，所以 `call` 声明的是它们的共同父类型 `Exception`：第一个 `catch` 把它们原样重新抛出。在截止时间之内，`@Timeout` 最多等待剩余的时间，`@Retry` 不会开始会被截止时间切断的尝试（它以 `r4c.retry.gave.up` 上的 `reason=deadline` 放弃），而开始时已没有剩余时间的调用会以 `DeadlineExceededException` 失败，不会到达方法。这个异常是一种 `CallRejectedException`，[上面](#feature-rejections)的 advice 会回答 503；一个更具体的处理器会像超时那样回答 504：
+`call` 会原样放行受检异常，但 `doFilter` 抛出两种，所以 `call` 声明的是它们的共同父类型 `Exception`：第一个 `catch` 把它们原样重新抛出。在截止时间之内，`@Timeout` 最多等待剩余的时间，`@Retry` 在其延迟之后已无剩余时间时不再开始尝试（它以 `r4c.retry.gave.up` 上的 `reason=deadline` 放弃），而开始时已没有剩余时间的调用会以 `DeadlineExceededException` 失败，不会到达方法。这个异常是一种 `CallRejectedException`，[上面](#feature-rejections)的 advice 会回答 503；一个更具体的处理器会像超时那样回答 504：
 
 <!-- snippet: spring-request-deadline-status -->
 ```java
