@@ -430,6 +430,85 @@ documentación:
 | Una traza pierde el span de una llamada anidada | Esa llamada original se informa como desconocida, y el conteo de llamadas vistas baja en una |
 | Un test con un `ManualClock` y un stub que falla dos veces | La aserción ve exactamente tres intentos y sus tiempos, y falla si el plan permite dos |
 
+## Qué demuestra un replay :id=replay-semantics
+
+Un conjunto finito de escenarios no puede demostrar una cota por sí solo: los tiempos de los fallos, el jitter y los
+hedges que se solapan son continuos, y los dos peores casos (la espera más larga y la mayor cantidad de intentos) vienen
+de caminos distintos. Esta sección dice qué afirma R3-SIM-1, cómo se acota su búsqueda y qué no afirma nunca.
+Complementa la aritmética de los presupuestos de tiempo ([diseño](design.md#time-budgets)) en vez de repetirla.
+
+### Tres herramientas, tres afirmaciones :id=replay-claims
+
+| Herramienta | Qué muestra | Qué no muestra |
+|---|---|---|
+| La cota aritmética | Una cota superior de toda ejecución del modelo soportado: `WorstCase` al compilar y al crear una instancia | Que alguna ejecución la alcance: la cota puede ser holgada, por ejemplo el tope `maxDuration` de un retry más un intento |
+| Un testigo | Una ejecución concreta, construida de forma determinista y reproducida sobre el código generado con un `ManualClock`, que alcanza un valor | Que la cota sea ajustada, cuando el testigo queda por debajo; nada sobre las ejecuciones que no reprodujo |
+| El análisis exhaustivo | Toda ejecución de un modelo abstracto finito, el de abajo | Nada fuera de ese modelo: otros tiempos, otras políticas, trabajo que no coopera |
+
+### El modelo :id=replay-model
+
+Cada intento termina en un resultado de un conjunto finito, en un extremo del tiempo que puede tardar:
+
+- **Un éxito**, o **un fallo que no se reintenta**: el camino termina.
+- **Un fallo reintentado**, lo antes posible (enseguida) o lo más tarde posible (justo antes de su timeout).
+- **Un timeout**, en su valor o donde lo corta el deadline.
+- **Un rechazo** de una capa interna (breaker, bulkhead, rate limiter, adaptive limit, un deadline vencido), que no
+  tarda nada y cuenta como intento.
+
+Cada espera toma su valor más corto o el más largo después del jitter. Un intento cuya espera termina sin tiempo
+restante en el deadline no empieza, como muestra la [guía de deadlines](guides/deadlines.md); la igualdad cuenta como
+sin tiempo restante. Las capas se leen en el orden efectivo, `@PolicyOrder` incluido, así que un timeout alrededor del
+retry y uno por intento dan modelos distintos. Una política cuya decisión depende del historial (la ventana de un
+breaker, el presupuesto de un hedge, un adaptive limit) se modela con la admisión que alarga el camino: admite, o
+rechaza enseguida donde un rechazo se reintenta. Los intentos de un hedge empiezan en sus retrasos, o antes tras un
+fallo listado en `hedgeOn`.
+
+Fuera del modelo, como en el contrato: el tiempo propio del fallback, el retraso del temporizador, el código síncrono
+que ignora la interrupción, el tiempo que tarda un método asíncrono en devolver su stage y el trabajo que sigue
+después de una cancelación.
+
+Los extremos bastan para los dos peores casos de un retry con timeouts y un deadline: la espera más larga viene de los
+fallos más tardíos y las esperas más largas, y la mayor cantidad de intentos de los fallos más tempranos y las esperas
+más cortas. Por eso los dos testigos se construyen directamente; el análisis exhaustivo sirve para comprobar el propio
+modelo, y para las combinaciones en que la longitud de un camino no es monótona en sus tiempos.
+
+### Búsqueda acotada :id=replay-search
+
+Cuatro resultados que continúan y dos esperas dan ocho opciones por intento reintentado, así que un retry de N intentos
+tiene 8^(N−1) prefijos: 64 para tres intentos, unos 134 millones para diez. Por eso una búsqueda se acota:
+
+- **Límites** de estados, intentos y tiempo simulado, indicados en el informe.
+- **Poda** solo donde es correcta: un prefijo que ha pasado el deadline termina; los prefijos que llegan al mismo
+  estado (número de intento, tiempo usado, tiempo restante) se fusionan.
+- **Determinismo:** los resultados se prueban en un orden fijo, y cualquier elección aleatoria sale de una semilla que
+  el informe imprime, así que una ejecución se puede reproducir.
+- **Tres resultados:** *completa*, se visitó cada estado del modelo finito; *truncada*, se alcanzó un límite, con lo
+  que se visitó y qué límite la detuvo, y nunca se informa como completa; *contraejemplo*, una ejecución más allá de
+  la cota o del contrato, con su traza.
+
+### Qué establece un test :id=replay-oracle
+
+- **Ninguna ejecución reproducida supera la cota aritmética.** El código generado, sobre un `ManualClock`, es el
+  oráculo; un fallo imprime la traza y el primer paso en que se aparta de la línea de tiempo del plan. Los
+  presupuestos de tiempo ya lo comprueban sobre retries y timeouts aleatorios.
+- **Cada peor caso tiene su propio testigo.** Para el [ejemplo](#example) una vez que sus intentos suben a tres (un
+  timeout de 200 ms cada uno, esperas de 50 ms, `total = "500ms"`):
+
+```text
+longest wait     attempt 1 times out at 200ms, wait 50ms
+                 attempt 2 times out at 450ms, wait 50ms
+                 500ms: no time left, attempt 3 does not start              -> 500ms, 2 attempts
+most attempts    attempt 1 fails at once, wait 50ms
+                 attempt 2 fails at once, wait 50ms
+                 attempt 3 starts at 100ms                                  -> 3 attempts
+```
+
+- **Un contraejemplo hace fallar el test.** Un código generado que empezara un cuarto intento, o retuviera al llamador
+  520 ms, fallaría con su traza y el paso en que se salió del plan.
+
+Fuera de alcance, como en el resto de esta página: la carga, los tiempos de red, las predicciones de cómo rinde un
+algoritmo y las garantías para una flota.
+
 ## Las reglas :id=rules
 
 - **Versiones mayores reales, que empiezan por condiciones y no por fecha.** 2.0 es una mayor en el sentido de la
@@ -605,9 +684,9 @@ hace fallar el build; sin contrato, la comprobación es una nota.
 | R3-ADAPT-2 | **Modo sombra.** Un adaptive limit calcula su límite y lo informa sin aplicarlo: «habría bajado el límite a 60» es un evento y una métrica, mientras las llamadas siguen con la política activa. Un límite sombra nunca ve el efecto de sus propias decisiones, así que muestra cuándo y en qué dirección actuaría el controlador, no el límite en el que se asentaría | Un equipo ve qué haría un controlador antes de que rechace una llamada; las decisiones evaluadas sin su realimentación pueden diferir mucho de las mismas decisiones desplegadas (Lécuyer et al.) | Un test muestra el límite sombra bajando bajo carga sin que se rechace ninguna llamada |
 | R3-ADAPT-3 | **Replay.** `testkit` ejecuta un algoritmo de límite sobre una serie grabada de observaciones por ventana (latencia media y mínima, throughput, llamadas en curso, caídas), con un `ManualClock`, y lista cada decisión y si se quedó dentro del contrato. Hacer replay del algoritmo grabado comprueba que es determinista. Comparar otro solo es válido hasta la primera ventana en que su decisión difiere de la grabada, porque una decisión distinta habría cambiado las observaciones siguientes; el replay nombra esa ventana. Grabar cuesta un evento por ventana, opt-in. Qué haría un cambio con la latencia, y las decisiones después de esa ventana, siguen necesitando una prueba controlada | La evaluación guiada por trazas supone que el algoritmo no cambia la traza, y está sesgada cuando lo hace (CausalSim); esquemas que parecían mejores en simulación no superaron a una base simple al desplegarse (Puffer) | Un replay del algoritmo grabado reproduce sus decisiones una por una; un replay de otro nombra la primera ventana en que divergen |
 | R3-ADAPT-4 | **Algoritmos propios de un equipo.** Una interfaz pública para algoritmos de límite (`ResilienceAlgorithm`; el nombre se decide en su pull request), `@Experimental`, llamada una vez por ventana y nunca en una llamada. La librería sigue acotando su resultado entre `minLimit` y el techo, y mantiene el último límite bueno cuando el algoritmo lanza una excepción o no llega a su ventana, así que un equipo puede probar un PID u otro controlador sin que la librería lo prometa | concurrency-limits de Netflix expone sus algoritmos mediante una interfaz `Limit`; los controladores aprendidos no se pueden validar del todo fuera de línea, así que sus límites se aplican en ejecución (SOL) | Un algoritmo escrito en un test corre en modo sombra y en un replay, un resultado por encima del techo se acota, y uno que lanza una excepción mantiene el último límite bueno |
-| R3-SIM-1 | **El peor caso, reproducido.** `testkit` ejecuta el código generado de un tipo contra una implementación que falla, escrita por el test, con un `ManualClock`, y lista la línea de tiempo: cada intento, espera y corte. Enumera los resultados de cada intento (un fallo reintentado, temprano o tardío, un fallo no reintentado, un timeout, un rechazo) y sus combinaciones, como hace la inyección de fallos a nivel de servicio (Filibuster), e informa ambos peores casos: la espera más larga y la mayor cantidad de intentos. No simula carga ni caídas, que dependen de un tráfico que el plan no tiene | Los fallos metaestables dependen de la carga, del número de clientes y de ciclos entre servicios, y ocurren sin ningún bug en el código (Isaacs et al.) | La línea de tiempo coincide con los peores casos del plan, por test: para el ejemplo de arriba, 500 ms y tres intentos |
+| R3-SIM-1 | **El peor caso, reproducido.** `testkit` ejecuta el código generado de un tipo contra una implementación que falla, escrita por el test, con un `ManualClock`, y lista la línea de tiempo: cada intento, espera y corte. Construye un testigo para cada peor caso, la espera más larga y la mayor cantidad de intentos, a partir del [modelo](#replay-model) de resultados y esperas, como hace la inyección de fallos a nivel de servicio (Filibuster), y puede recorrer ese modelo finito dentro de límites indicados, informando una ejecución como completa, truncada o un contraejemplo ([qué demuestra un replay](#replay-semantics)). Un testigo muestra que se alcanza un valor; solo la cota aritmética cubre toda ejecución. No simula carga ni caídas, que dependen de un tráfico que el plan no tiene | Los fallos metaestables dependen de la carga, del número de clientes y de ciclos entre servicios, y ocurren sin ningún bug en el código (Isaacs et al.) | Para el ejemplo de arriba, dos testigos separados: 500 ms con dos intentos, y tres intentos; ninguna ejecución reproducida supera la cota aritmética; una búsqueda que alcanza su límite se informa como truncada |
 | R3-TRACE-1 | **Trazabilidad.** Para una operación de `examples`: la política declarada, lo que comprobó el compilador, el plan, el código generado, el test y las métricas, unidos por su clave en el registro | — | Un test cruza los seis pasos |
-| R3-TRACE-2 | **Conformidad.** Una aserción de `testkit` de que los intentos y la latencia observados quedan dentro de lo que el plan permite; en producción, la misma comparación sobre métricas y trazas encuentra amplificación que ningún presupuesto limita. Las métricas dan totales, que no pueden demostrar un máximo ni un percentil; una cota por llamada original necesita sus intentos correlacionados, como en R3-ANALYSIS-4, y solo un test o una traza completa pueden mostrarla ([conformidad por llamada](#telemetry-conformance)) | Lo que observan los llamadores puede diferir de lo que informan los health checks (gray failure) | Un límite superado hace fallar el test con los números del plan |
+| R3-TRACE-2 | **Conformidad.** Una aserción de `testkit` de que los intentos y la latencia observados quedan dentro de lo que el plan permite; en producción, la misma comparación sobre métricas y trazas encuentra amplificación que ningún presupuesto limita. Las métricas dan totales, que no pueden demostrar un máximo ni un percentil; una cota por llamada original necesita sus intentos correlacionados, como en R3-ANALYSIS-4, y solo un test o una traza completa pueden mostrarla ([conformidad por llamada](#telemetry-conformance)) | Lo que observan los llamadores puede diferir de lo que informan los health checks (gray failure) | Un límite superado hace fallar el test con los números del plan y el primer paso que se salió del plan; un test que vio solo algunas llamadas dice cuántas |
 
 Lo que 3.0 rompería: nada planeado. El trabajo de arriba sale en versiones menores 2.x, y 3.0 solo se hace si alguna de
 ellas necesita una ruptura.

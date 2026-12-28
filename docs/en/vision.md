@@ -413,6 +413,83 @@ documentation:
 | A trace loses the span of one nested call | That original call is reported as unknown, and the count of calls seen drops by one |
 | A test with a `ManualClock` and a stub that fails twice | The assertion sees exactly three attempts and their times, and fails if the plan allows two |
 
+## What a replay proves :id=replay-semantics
+
+A finite set of scenarios cannot prove a bound by itself: failure times, jitter and overlapping hedges are continuous,
+and the two worst cases (the longest wait and the most attempts) come from different paths. This section says what
+R3-SIM-1 claims, how its search is bounded, and what it never claims. It complements the arithmetic of time budgets
+([design](design.md#time-budgets)) rather than repeating it.
+
+### Three tools, three claims :id=replay-claims
+
+| Tool | What it shows | What it does not show |
+|---|---|---|
+| The arithmetic bound | An upper bound on every execution of the supported model: `WorstCase` at compile time and when an instance is created | That some execution reaches it: the bound may be loose, for example a retry's `maxDuration` cap plus one attempt |
+| A witness | One concrete execution, built deterministically and played over the generated code with a `ManualClock`, that reaches a value | That the bound is tight, when the witness stays below it; anything about the executions it did not play |
+| Exhaustive analysis | Every execution of a finite abstract model, below | Anything outside that model: other timings, other policies, non-cooperative work |
+
+### The model :id=replay-model
+
+Each attempt ends in one outcome from a finite set, at a boundary of the time it may take:
+
+- **Success**, or **a failure that is not retried**: the path ends.
+- **A retried failure**, at the earliest (at once) or at the latest (just before its timeout).
+- **A timeout**, at its value or where the deadline cuts it.
+- **A rejection** by an inner layer (breaker, bulkhead, rate limiter, adaptive limit, a passed deadline), which takes
+  no time and counts as an attempt.
+
+Each wait takes its shortest or its longest value after jitter. An attempt whose wait ends with no time left on the
+deadline does not start, as the [deadline guide](guides/deadlines.md) shows; equality counts as no time left. The
+layers are read in the effective order, `@PolicyOrder` included, so a timeout around the retry and one per attempt
+give different models. A policy whose decision depends on history (a breaker's window, a hedge budget, an adaptive
+limit) is modelled by the admission that lengthens the path: it admits, or rejects at once where a rejection is
+retried. A hedge's attempts start at their delays, or earlier after a failure listed in `hedgeOn`.
+
+Outside the model, as for the contract: the fallback's own time, the timer's lateness, synchronous code that ignores
+the interrupt, the time an asynchronous method takes to return its stage, and work that goes on after a cancel.
+
+Boundaries are enough for the two worst cases of a retry under timeouts and a deadline: the longest wait comes from the
+latest failures and the longest waits, and the most attempts from the earliest failures and the shortest waits. Both
+witnesses are therefore built directly; exhaustive analysis is for checking the model itself, and for combinations
+where a path's length is not monotone in its times.
+
+### Bounded search :id=replay-search
+
+Four continuing outcomes and two waits give eight choices per retried attempt, so a retry of N attempts has 8^(N−1)
+prefixes: 64 for three attempts, about 134 million for ten. A search is therefore bounded:
+
+- **Limits** on states, attempts and simulated time, stated in the report.
+- **Pruning** only where it is sound: a prefix that has passed the deadline ends; prefixes that reach the same state
+  (attempt number, time used, time left) are merged.
+- **Determinism:** outcomes are tried in a fixed order, and any random choice comes from a seed the report prints,
+  so a run can be replayed.
+- **Three results:** *complete*, every state of the finite model was visited; *truncated*, a limit was reached, with
+  what was visited and which limit stopped it, and it is never reported as complete; *counterexample*, an execution
+  beyond the bound or the contract, with its trace.
+
+### What a test establishes :id=replay-oracle
+
+- **No played execution exceeds the arithmetic bound.** The generated code, on a `ManualClock`, is the oracle; a
+  failure prints the trace and the first step where it diverges from the plan's timeline. The time budgets already
+  test this over random retries and timeouts.
+- **Each worst case has its own witness.** For the [example](#example) once its attempts are raised to three (a 200 ms
+  timeout each, waits of 50 ms, `total = "500ms"`):
+
+```text
+longest wait     attempt 1 times out at 200ms, wait 50ms
+                 attempt 2 times out at 450ms, wait 50ms
+                 500ms: no time left, attempt 3 does not start              -> 500ms, 2 attempts
+most attempts    attempt 1 fails at once, wait 50ms
+                 attempt 2 fails at once, wait 50ms
+                 attempt 3 starts at 100ms                                  -> 3 attempts
+```
+
+- **A counterexample fails the test.** Generated code that started a fourth attempt, or kept the caller 520 ms, would
+  fail with its trace and the step where it left the plan.
+
+Out of scope, as on the rest of this page: load, network timing, predictions of how an algorithm performs, and
+guarantees for a fleet.
+
 ## The rules :id=rules
 
 - **Real major versions, started by conditions, not by a date.** 2.0 is a major in the sense of
@@ -584,9 +661,9 @@ note.
 | R3-ADAPT-2 | **Shadow mode.** An adaptive limit computes its limit and reports it without enforcing it: "would have lowered the limit to 60" is an event and a metric, while the calls keep the active policy. A shadow limit never sees the effect of its own decisions, so it shows when and in which direction the controller would act, not the limit it would settle at | A team sees what a controller would do before it rejects a call; decisions evaluated without their feedback can differ widely from the same decisions deployed (Lécuyer et al.) | A test shows the shadow limit falling under load while no call is rejected |
 | R3-ADAPT-3 | **Replay.** `testkit` plays a limit algorithm over a recorded series of window observations (average and minimum latency, throughput, calls in flight, drops), with a `ManualClock`, and lists each decision and whether it stayed within the contract. Replaying the recorded algorithm checks that it is deterministic. Comparing another one is valid only up to the first window where its decision differs from the recorded one, since a different decision would have changed the observations that follow; the replay names that window. Recording takes one event per window, opt-in. What a change would do to latency, and the decisions after that window, still need a controlled test | Trace-driven evaluation assumes the algorithm does not change the trace, and is biased when it does (CausalSim); schemes that looked better in simulation did not beat a simple baseline when deployed (Puffer) | A replay of the recorded algorithm reproduces its decisions one by one; a replay of another one names the first window where they diverge |
 | R3-ADAPT-4 | **Algorithms of a team's own.** A public interface for limit algorithms (`ResilienceAlgorithm`; the name is decided in its pull request), `@Experimental`, called once per window and never on a call. The library still clamps its result between `minLimit` and the ceiling, and keeps the last good limit when the algorithm throws or misses its window, so a team can try a PID or another controller without the library promising it | Netflix's concurrency-limits exposes its algorithms through a `Limit` interface; learned controllers cannot be fully vetted offline, so their limits are enforced at run time (SOL) | An algorithm written in a test runs in shadow mode and in a replay, a result above the ceiling is clamped, and one that throws keeps the last good limit |
-| R3-SIM-1 | **Worst case, played.** `testkit` runs the generated code of a type against a failing implementation the test writes, with a `ManualClock`, and lists the timeline: each attempt, wait and cut. It enumerates the outcomes of each attempt (a retried failure, early or late, a failure not retried, a timeout, a rejection) and their combinations, as service-level fault injection does (Filibuster), and reports both worst cases: the longest wait and the most attempts. It does not simulate load or outages, which depend on traffic the plan does not have | Metastable failures depend on load, the number of clients and cycles between services, and happen with no bug in the code (Isaacs et al.) | The timeline matches the plan's worst cases, by test: for the example above, 500 ms and three attempts |
+| R3-SIM-1 | **Worst case, played.** `testkit` runs the generated code of a type against a failing implementation the test writes, with a `ManualClock`, and lists the timeline: each attempt, wait and cut. It builds a witness for each worst case, the longest wait and the most attempts, from the [model](#replay-model) of outcomes and waits, as service-level fault injection does (Filibuster), and can search that finite model within stated limits, reporting a run as complete, truncated or a counterexample ([what a replay proves](#replay-semantics)). A witness shows a value is reached; only the arithmetic bound covers every execution. It does not simulate load or outages, which depend on traffic the plan does not have | Metastable failures depend on load, the number of clients and cycles between services, and happen with no bug in the code (Isaacs et al.) | For the example above, two separate witnesses: 500 ms with two attempts, and three attempts; no played execution exceeds the arithmetic bound; a search that reaches its limit reports itself truncated |
 | R3-TRACE-1 | **Traceability.** For one operation of `examples`: the declared policy, what the compiler checked, the plan, the generated code, the test and the metrics, joined by its registry key | — | One test crosses the six steps |
-| R3-TRACE-2 | **Conformance.** A `testkit` assertion that observed attempts and latency stay within what the plan allows; in production, the same comparison over metrics and traces finds amplification that no budget bounds. Metrics give totals, which cannot prove a maximum or a percentile; a bound per original call needs its attempts correlated, as in R3-ANALYSIS-4, and only a test or a complete trace can show it ([per-call conformance](#telemetry-conformance)) | What callers observe can differ from what health checks report (gray failure) | A bound exceeded fails the test with the plan's numbers |
+| R3-TRACE-2 | **Conformance.** A `testkit` assertion that observed attempts and latency stay within what the plan allows; in production, the same comparison over metrics and traces finds amplification that no budget bounds. Metrics give totals, which cannot prove a maximum or a percentile; a bound per original call needs its attempts correlated, as in R3-ANALYSIS-4, and only a test or a complete trace can show it ([per-call conformance](#telemetry-conformance)) | What callers observe can differ from what health checks report (gray failure) | A bound exceeded fails the test with the plan's numbers and the first step that left the plan; a test that saw only some calls says how many |
 
 What 3.0 would break: nothing planned. The work above ships in 2.x minor versions, and 3.0 is made only if one of them
 needs a break.
