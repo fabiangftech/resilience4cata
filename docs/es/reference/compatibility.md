@@ -60,4 +60,4 @@ Añadir es compatible, así que una versión menor puede hacer cualquiera de est
 - **Atributos de anotaciones** nuevos, siempre con valor por defecto.
 - **Snapshots** con componentes nuevos, y claves nuevas en el JSON de los endpoints. Como con los eventos, un record de snapshot conserva su constructor anterior. Ignora las claves que no conozcas.
 - **Métricas**, códigos de error y claves de configuración nuevos.
-- **El manifiesto** con campos nuevos. Ignora los campos que no conozcas.
+- **El manifiesto** con campos nuevos, entre ellos la vista previa del plan compilado ([visión](../vision.md#plan-format)); los campos marcados como vista previa pueden cambiar entre versiones menores. Ignora los campos que no conozcas.

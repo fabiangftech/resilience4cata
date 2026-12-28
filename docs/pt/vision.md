@@ -227,6 +227,105 @@ Cada caso é um teste de aceitação do R2-CONTRACT-1, e um exemplo em cada idio
 | `Flux` com `@Timeout("5s")`, `maxLatency = "10s"` | Falha na compilação: nada limita o stream inteiro |
 | Método `CompletableFuture` com `@Timeout("200ms")` e um fallback, `maxLatency = "300ms"` | Se cumpre; o plano nota que o tempo do próprio fallback e o tempo que leva para retornar o estágio não são contados |
 
+## O que uma verificação do plano prova :id=plan-semantics
+
+Uma verificação do plano (R2-PLAN-2) só vale algo quando o mesmo código dá o mesmo plano em todo build, e quando uma
+entrada incompleta não pode passar por prova. Estas são as regras que o R2-PLAN-1 ao R2-PLAN-3 implementam; os nomes
+dos campos são decididos nos seus pull requests.
+
+### Três tipos de valores :id=plan-values
+
+| Tipo | Onde | O que é |
+|---|---|---|
+| Declarado | O plano compilado, `attributes` | Os atributos escritos, já combinados com os do tipo e os dos bundles. Os valores padrão ficam de fora, como no manifesto hoje ([design](design.md#manifest)) |
+| Calculado | O plano compilado, `worstCase` e campos posteriores | O que o processador deriva por aritmética dos valores declarados e dos padrões embutidos: o pior caso, as tentativas, a margem de cada cláusula |
+| Resolvido | O plano resolvido (R2-PLAN-3), em tempo de execução | Os valores que uma instância tem uma vez resolvida a sua configuração. Nunca no plano compilado |
+
+Um valor calculado pode ser reproduzido só a partir do plano. Cada plano nomeia o seu **ruleset**: um número que
+identifica a tabela de padrões embutidos e a aritmética que produziu os seus valores calculados, publicado nesta
+documentação para cada ruleset. Ele só muda quando muda um padrão ou a aritmética, nunca a cada versão, então uma
+atualização que não muda nenhum dos dois não reescreve nenhum plano. Uma que muda altera a linha do ruleset e os valores
+calculados que ele afeta, e a verificação informa essas mudanças como vindas do ruleset, separadas das mudanças no
+código. Cada policy também lista os nomes dos atributos que tomou dos padrões, sem os seus valores, para que quem lê
+veja quais números o código não escolheu.
+
+### A prévia no 1.x e o formato 2 :id=plan-format
+
+Até o 2.0 o plano compilado é o manifesto que `-Ar4c.manifest=true` escreve, com campos novos: `format` continua `1`,
+como [compatibilidade](reference/compatibility.md#beyond-java) promete, e um leitor escrito para a 1.4.0 ignora os
+campos que não conhece. Os campos ainda marcados como prévia podem mudar entre versões minor; a página do formato diz
+quais, e um campo entra em `contract/manifest.txt`, que proíbe mudá-lo, quando sai da prévia. No 2.0 o plano é escrito
+por padrão e `format` passa a `2`, só pelo que não pode ser adicionado: o padrão e a remoção ou renomeação de campos. O
+guia de migração lista cada um, por exemplo:
+
+```text
+// format 1 (1.x, with the preview fields)
+{ "format": 1, "ruleset": 1, "type": "com.acme.QuoteClient", "methods": [ … ] }
+// format 2 (2.0): written by default; renamed or removed fields are listed in the migration guide
+{ "format": 2, "ruleset": 1, "type": "com.acme.QuoteClient", "methods": [ … ] }
+```
+
+Uma verificação do plano lê os dois formatos, então uma base guardada no repositório no 1.x pode ser comparada com um
+build do 2.0.
+
+### Identidade, ordem e descoberta :id=plan-identity
+
+- **Identidade.** Um plano é identificado pelo seu módulo e pelo nome binário do seu tipo; um método pelo seu nome e
+  pelos tipos apagados dos seus parâmetros, como `method` é hoje (`charge(java.lang.String,long)`), então as
+  sobrecargas ficam separadas. O módulo é dado pelo build (o caminho do projeto Gradle ou o `groupId:artifactId` do
+  Maven), já que o processador não o conhece.
+- **Ordem.** Os arquivos são comparados por identidade, nunca por posição: um método movido dentro do seu tipo não é
+  uma mudança. Dentro de um arquivo, a ordem continua como no formato 1, e a mesma entrada sempre escreve os mesmos
+  bytes, no javac e no ECJ.
+- **Descoberta.** A verificação nunca lista um class path. As suas entradas são explícitas: o diretório da base guardada
+  no repositório e os diretórios de saída de classes dos módulos que o build nomeia. Em cada saída de classes, toda
+  classe `$Resilient` gerada deve ter o seu plano e todo plano a sua classe gerada, então um plano obsoleto é
+  encontrado seja o build limpo ou incremental, e seja o `Sync` do Gradle ou o `copy-resources` do Maven, que mantém os
+  arquivos dos tipos removidos, quem o copiou.
+- **Dependências.** Os planos de uma biblioteca só são entradas quando o build nomeia essa biblioteca. O seu plano diz
+  qual ruleset o produziu, então bibliotecas compiladas por processadores 1.x diferentes podem ser verificadas juntas.
+
+### Resultados :id=plan-outcomes
+
+Uma verificação informa o que comparou e o que não pôde comparar. Só uma comparação completa sem nenhuma mudança passa:
+
+| Entrada | Resultado |
+|---|---|
+| Os mesmos planos, build limpo ou incremental | Passa |
+| Um valor declarado mudado | Falha, nomeando a mudança: "`search`: `Retry.maxAttempts` 3 → 5; pior caso 3.6s → 7.2s" |
+| Um ruleset mudado | Falha, nomeando o ruleset e cada valor calculado que ele mudou, separados das mudanças no código |
+| Um tipo ou método removido | Falha, nomeando-o, até que a base o retire |
+| Uma classe gerada sem o seu plano, ou um plano sem a sua classe | Falha: o plano falta ou está obsoleto |
+| Um tipo em dois módulos | Falha: o plano está duplicado |
+| Um `format` que a verificação não conhece | Falha, nomeando o formato e a versão da verificação necessária |
+| Um valor ilimitado ou desconhecido (`worstCase` `null`) | Comparado como um valor; nunca conta como cumprindo uma cláusula ([contratos](#contract-unproved)) |
+| Uma classe gerada antes da 1.4.0, que não tem plano | Não coberta: listada, e faz a verificação falhar a menos que o projeto a liste como aceita |
+| Nenhum plano | Falha: uma entrada vazia não prova nada |
+
+A cobertura é informada separada das mudanças: quantos tipos protegidos tinham um plano, e quais não.
+
+### Verificar um deployment :id=plan-deployment
+
+Os planos resolvidos de um deployment são calculados num teste, sem iniciar a aplicação: a verificação lê os arquivos
+de configuração do deployment e um ambiente dado a ela explicitamente, nunca o da própria máquina, e cria cada
+instância sobre uma implementação stub, como `Resilient.of` já permite. Só chaves do resilience4cata são lidas, e
+nenhuma delas guarda um segredo, então a verificação não precisa de credenciais de produção; um arquivo que as guarde
+não deve ser dado a ela. Um plano resolvido guardado no repositório contém os valores resolvidos e a chave de onde veio
+cada um, nunca as outras chaves do arquivo, a sua localização no disco ou valores do ambiente que não são chaves do
+resilience4cata. Os endpoints do R2-PLAN-3 seguem a mesma regra.
+
+### Casos resolvidos :id=plan-cases
+
+Cada caso é um teste de aceitação do R2-PLAN-1 ou do R2-PLAN-2, e um exemplo em cada idioma desta documentação:
+
+| Caso | Resultado |
+|---|---|
+| Dois builds do mesmo código, um limpo e um incremental | Os mesmos bytes; a verificação passa |
+| Uma atualização que muda um padrão embutido | O ruleset muda, e a verificação nomeia os valores calculados que ele mudou |
+| Um tipo protegido apagado, com o `copy-resources` do Maven | O plano obsoleto é encontrado; a verificação falha |
+| Dois módulos, cada um com os seus próprios tipos protegidos | Cada plano é identificado pelo seu módulo; uma mudança é informada uma vez, no seu módulo |
+| `instances.search.retry.maxAttempts=5` de um deployment contra `maxAttempts = 3` num contrato | O plano resolvido do deployment quebra a cláusula; a verificação falha no CI antes que a instância falhasse na inicialização |
+
 ## As regras :id=rules
 
 - **Versões major de verdade, iniciadas por condições e não por data.** O 2.0 é uma major no sentido da
@@ -291,8 +390,8 @@ que só existe em tempo de execução.
 
 | ID | Tarefa | Sai | Feita quando |
 |---|---|---|---|
-| R2-PLAN-1 | **O plano compilado**, escrito para cada tipo protegido: a ordem efetiva, os valores escritos, o pior caso, o contrato e a margem de cada cláusula, a chave de cada policy (seu tipo e sua chave no registro) e se a configuração ainda pode mudar cada policy (um `config` com nome, chaves de configuração). Sem valores padrão: um padrão que muda reescreveria todos os planos numa atualização ([design](design.md#manifest)). Seu formato é documentado para que modelos de filas e simuladores, que estudam o que o plano não estuda, possam lê-lo | 1.x opt-in, 2.0 padrão | O formato do plano é documentado e verificado por um teste de contrato |
-| R2-PLAN-2 | **Uma verificação do plano** para qualquer build: uma asserção do `testkit` compara os planos de um projeto com uma base guardada no repositório e nomeia cada mudança ("`search`: pior caso 3.6s → 7.2s"). Um projeto também pode rodá-la no CI sobre os planos resolvidos da configuração de um deployment (R2-PLAN-3), para que uma mudança nessas propriedades seja revisada como uma mudança no código: mudanças de configuração causam falhas que os testes com a configuração padrão não pegam (ctest). Ela só vê as configurações que o CI lhe dá; a verificação na criação de uma instância cobre o resto. Como ela encontra os planos é decidido no seu pull request, já que listar recursos num class path não é portável | 1.x opt-in, sobre o manifesto atual | Uma mudança de policy no código, ou na configuração de um deployment que o CI verifica, faz a verificação falhar até que a base seja atualizada no mesmo pull request |
+| R2-PLAN-1 | **O plano compilado**, escrito para cada tipo protegido: a ordem efetiva, os valores escritos, o pior caso, o contrato e a margem de cada cláusula, a chave de cada policy (seu tipo e sua chave no registro) e se a configuração ainda pode mudar cada policy (um `config` com nome, chaves de configuração). Sem valores padrão: um padrão que muda reescreveria todos os planos numa atualização ([design](design.md#manifest)); em vez disso o plano nomeia o seu ruleset, para que os seus valores calculados possam ser reproduzidos ([três tipos de valores](#plan-values)). Seu formato é documentado para que modelos de filas e simuladores, que estudam o que o plano não estuda, possam lê-lo | 1.x opt-in, 2.0 padrão | O formato do plano é documentado e verificado por um teste de contrato |
+| R2-PLAN-2 | **Uma verificação do plano** para qualquer build: uma asserção do `testkit` compara os planos de um projeto com uma base guardada no repositório e nomeia cada mudança ("`search`: pior caso 3.6s → 7.2s"). Um projeto também pode rodá-la no CI sobre os planos resolvidos da configuração de um deployment (R2-PLAN-3), para que uma mudança nessas propriedades seja revisada como uma mudança no código: mudanças de configuração causam falhas que os testes com a configuração padrão não pegam (ctest). Ela só vê as configurações que o CI lhe dá; a verificação na criação de uma instância cobre o resto. Ela nunca lista um class path: as suas entradas são explícitas, e uma entrada incompleta falha ([o que uma verificação do plano prova](#plan-semantics)) | 1.x opt-in, sobre o manifesto atual | Uma mudança de policy no código, ou na configuração de um deployment que o CI verifica, faz a verificação falhar até que a base seja atualizada no mesmo pull request |
 | R2-PLAN-3 | **O plano resolvido**: os valores que uma instância tem depois de criada, tirados do seu snapshot, legíveis pelo registro e pelos endpoints, ao lado do plano compilado | 1.x opt-in | Um teste mostra nos dois planos um valor configurado diferente da anotação |
 | R2-METRICS-4 | A tag `name` de cada métrica é uma chave do registro que está no plano, ligada por tipo e chave | 1.x | Um teste junta as métricas de um exemplo em execução ao seu plano |
 
