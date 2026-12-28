@@ -755,8 +755,8 @@ public class QuoteController {
 }
 ```
 
-Dentro do prazo, um `@Timeout` espera no máximo o tempo que resta, um `@Retry` não começa uma tentativa que o prazo
-cortaria (desiste com `reason=deadline` em `r4c.retry.gave.up`), e uma chamada que começa sem tempo falha com
+Dentro do prazo, um `@Timeout` espera no máximo o tempo que resta, um `@Retry` não começa nenhuma tentativa quando não resta tempo depois da sua espera
+(desiste com `reason=deadline` em `r4c.retry.gave.up`), e uma chamada que começa sem tempo falha com
 `DeadlineExceededException` sem chegar ao método. As tentativas que um retry assíncrono começa depois, quando a ação já
 retornou, mantêm o prazo. O tempo conta a partir do início da ação, não da chegada da requisição.
 `DeadlineExceededException` é uma `CallRejectedException`, que os handlers [acima](#feature-rejections) respondem com

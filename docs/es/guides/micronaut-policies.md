@@ -757,12 +757,12 @@ public class QuoteController {
 }
 ```
 
-Dentro del deadline, un `@Timeout` espera como mucho el tiempo que queda, un `@Retry` no empieza un intento que el
-deadline cortaría (se rinde con `reason=deadline` en `r4c.retry.gave.up`), y una llamada que empieza sin tiempo falla
-con `DeadlineExceededException` sin llegar al método. Los intentos que un retry asíncrono empieza más tarde, cuando la
-acción ya ha vuelto, conservan el deadline. El tiempo cuenta desde que empieza la acción, no desde que llegó la
-petición. `DeadlineExceededException` es una `CallRejectedException`, que los handlers de [arriba](#feature-rejections)
-responden con 503; un handler más cercano responde 504:
+Dentro del deadline, un `@Timeout` espera como mucho el tiempo que queda, un `@Retry` no empieza un intento si, pasada
+su espera, no queda tiempo (se rinde con `reason=deadline` en `r4c.retry.gave.up`), y una llamada que empieza sin tiempo
+falla con `DeadlineExceededException` sin llegar al método. Los intentos que un retry asíncrono empieza más tarde,
+cuando la acción ya ha vuelto, conservan el deadline. El tiempo cuenta desde que empieza la acción, no desde que llegó
+la petición. `DeadlineExceededException` es una `CallRejectedException`, que los handlers de
+[arriba](#feature-rejections) responden con 503; un handler más cercano responde 504:
 
 <!-- snippet: micronaut-request-deadline-status -->
 ```java

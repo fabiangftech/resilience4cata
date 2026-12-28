@@ -624,8 +624,8 @@ public class RequestDeadlineFilter extends OncePerRequestFilter {
 
 `call` deixa passar uma exceção verificada sem mudança, mas `doFilter` lança duas, então `call` declara o supertipo
 comum delas, `Exception`: o primeiro `catch` as relança como estão. Dentro do prazo, um `@Timeout` espera no máximo o
-tempo que resta, um `@Retry` não começa uma tentativa que o prazo cortaria (desiste com `reason=deadline` em
-`r4c.retry.gave.up`), e uma chamada que começa sem tempo falha com `DeadlineExceededException` sem chegar ao método.
+tempo que resta, um `@Retry` não começa nenhuma tentativa quando não resta tempo depois da sua espera (desiste com
+`reason=deadline` em `r4c.retry.gave.up`), e uma chamada que começa sem tempo falha com `DeadlineExceededException` sem chegar ao método.
 Essa exceção é uma `CallRejectedException`, que o advice [acima](#feature-rejections) responde com 503; um handler
 mais específico responde 504, como para um timeout:
 

@@ -138,8 +138,9 @@ aprovechan eso.
 Hoy un método protegido que llama a otro le da todo su propio presupuesto.
 
 - **Qué:** una llamada con presupuesto inicia un deadline, y una llamada protegida dentro de ella recibe solo lo que
-  queda: un reintento no empieza un intento que no puede terminar a tiempo, y un timeout toma el menor entre su valor
-  y el tiempo que queda.
+  queda: un reintento no empieza otro intento si, pasada su espera, no queda tiempo, y un timeout toma el menor entre
+  su valor y el tiempo que queda, así que el deadline corta un intento que empezó con menos tiempo del que necesita.
+  No en `Mono` y `Flux`.
 - **Cómo:** se transporta como el [contexto de los inicios asíncronos](#context), así que los intentos asíncronos lo
   conservan. Lee el reloj en las llamadas que tienen deadline, así que hay que medirlo en la ruta crítica antes y
   después, y no cuesta nada sin uno.

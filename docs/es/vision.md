@@ -41,15 +41,15 @@ comprueba con los valores que conoce y otra vez cada instancia con los valores c
 
 ## Una operación, un pull request :id=example
 
-Lo que añade el contrato, en un método. Nada de esto compila todavía: necesita el contrato (R2-CONTRACT-1) y los
-deadlines planificados para 1.4.0 (R2-POLICY-1), cuya sintaxis se decide en sus pull requests.
+Lo que añade el contrato, en un método. El retry y el timeout, con su [`total`](policies/timeout.md#total) para toda
+la operación (R2-POLICY-1), compilan desde 1.4.0; el contrato (R2-CONTRACT-1) está planificado, y su sintaxis se
+decide en su pull request.
 
-<!-- not-compiled: the contract and the deadline are planned, not built -->
+<!-- not-compiled: the contract is planned, not built -->
 ```java
 @ResilienceContract(maxLatency = "500ms", maxAttempts = 2, sideEffects = IDEMPOTENT)
 @Retry(maxAttempts = 2, delay = "50ms", backoff = FIXED)
-@Timeout("200ms")                     // per attempt
-// and a deadline of 500 ms for the whole operation (R2-POLICY-1)
+@Timeout(value = "200ms", total = "500ms")   // 200 ms per attempt, 500 ms for the whole operation
 Quote quotePrice(String sku);
 ```
 
@@ -65,8 +65,10 @@ comprueban por separado.
   corta: el tercer intento empezaría en 500 ms, sin tiempo restante, así que no empieza, y el llamador espera como
   mucho 500 ms. `maxLatency` se sigue cumpliendo.
 - *Intentos.* Si los dos primeros intentos fallan en 10 ms cada uno, el tercero empieza en 10 + 50 + 10 + 50 = 120 ms,
-  con 380 ms del deadline por delante, más que su timeout de 200 ms. El deadline permite tres intentos, así que
-  `maxAttempts = 2` falla.
+  con 380 ms del deadline por delante. El retry empieza un intento mientras queda tiempo tras su espera, así que el
+  deadline permite tres intentos, y `maxAttempts = 2` falla. Una regla más estricta, que no empieza ningún intento que
+  no pueda terminar a tiempo, se propone para más adelante (R3-ADAPT-1); no cambiaría este caso, ya que 380 ms es más
+  que el timeout de 200 ms.
 
 **El diagnóstico** nombra el escenario, no solo la suma (su redacción se decide en el pull request de R2-CONTRACT-1):
 
@@ -74,7 +76,7 @@ comprueban por separado.
 quotePrice: @ResilienceContract(maxAttempts = 2), but 3 attempts can start:
     attempt 1 fails after 10ms, wait 50ms
     attempt 2 fails after 10ms, wait 50ms
-    attempt 3 starts at 120ms, with 380ms of the 500ms deadline left (it needs 200ms)
+    attempt 3 starts at 120ms, with 380ms of the 500ms deadline left
   An early failure leaves room for a third attempt: the deadline cuts only the slow sequence (700ms).
 ```
 
@@ -108,10 +110,10 @@ a la llamada que lo causó: el contexto en proceso de los deadlines lleva la lla
 (R3-ANALYSIS-4), y una traza pone cada intento bajo el span de su llamada lógica, así que los intentos se pueden contar
 por raíz.
 
-**A través de las líneas.** Hoy (1.4.0) no hay cláusula de intentos: `@TimeBudget("500ms")` hace fallar el cambio solo
-por su tiempo, ya que sin deadline los tres intentos pueden tardar 3 × 200 ms + 50 ms + 50 ms = 700 ms
-([R4C-BUD-001](errors.md#r4c-bud-001)). Una vez que el deadline corta en 500 ms, el tiempo cabe y solo `maxAttempts`
-ve el tercer intento. En 2.0 el plan se escribe por defecto con el margen de cada cláusula, así que quien revisa ve
+**A través de las líneas.** Hoy (1.4.0) no hay cláusula de intentos. Sin `total`, `@TimeBudget("500ms")` hace fallar
+el cambio solo por su tiempo, ya que los tres intentos pueden tardar 3 × 200 ms + 50 ms + 50 ms = 700 ms
+([R4C-BUD-001](errors.md#r4c-bud-001)). Con `total = "500ms"` el peor caso queda acotado en 500 ms, el tiempo cabe, y
+nada ve el tercer intento: solo `maxAttempts` lo verá. En 2.0 el plan se escribe por defecto con el margen de cada cláusula, así que quien revisa ve
 cuánto acerca un cambio la operación a sus límites; el caso anidado lo informa en ejecución R3-ANALYSIS-4.
 
 ## Qué cuenta un contrato :id=contract-semantics
@@ -366,21 +368,23 @@ Cada caso es un test de aceptación de R2-PLAN-1 o R2-PLAN-2, y un ejemplo en ca
 
 Hecho: las ocho políticas, sync, async y Reactor ([políticas](policies/README.md)); su semántica fijada por tests (qué
 es un intento, qué se reintenta, un timeout por intento o alrededor del retry, qué se cancela, qué registra un
-breaker); bundles y `@PolicyOrder` (1.3.0); presupuestos de tiempo y el manifiesto (1.4.0).
+breaker); bundles y `@PolicyOrder` (1.3.0); presupuestos de tiempo, el manifiesto, los deadlines y las tareas marcadas
+como hechas abajo (1.4.0). *Hecho para 1.4.0* significa fusionado en `main` y publicado en 1.4.0, prevista para el 1
+de enero de 2027; hasta que esa versión esté en Maven Central, solo está en los snapshots.
 
 Lo que queda para 1.x, compatible con ella. Las tareas de las secciones de abajo también salen aquí primero, como
 opt-in: la columna *Sale* de 2.0 y la introducción de 2.x dicen cuándo.
 
 | ID | Tarea | Hecho cuando |
 |---|---|---|
-| R1-TEST-1 | La documentación dice lo que prueban los tests: cancelar una llamada async llega al delegado (`design.md`), el número de capa del timeout y el timeout alrededor de todo el retry (`policies/timeout.md`) | Las páginas coinciden con los tests, en todos los idiomas |
-| R1-TEST-2 | Un test ejecuta la misma operación fallida con el breaker dentro y fuera del retry | Registra tres fallos dentro, uno fuera |
-| R2-METRICS-1 | El test de aceptación en los dos módulos de métricas: una operación falla dos veces y tiene éxito al tercer intento | Una llamada lógica, tres intentos y un éxito se leen en las métricas |
-| R2-METRICS-2 | Los intentos son una métrica propia, añadida junto a las métricas existentes: la duración de cada intento con su número, aparte de la llamada lógica, como los informa Polly (OpenTelemetry no tiene una convención para esto más allá de `http.request.resend_count` en HTTP). Los retries síncronos generados antes de esta tarea no informan intentos. Los asíncronos, Mono/Flux y Pipeline sí | El test de aceptación lee tres intentos sin fórmula; ninguna métrica cambia |
-| R2-METRICS-3 | El contrato de métricas lista cada transición y cada razón por la que un retry o un hedge se rinde | `contract/metrics.txt` las tiene |
-| R2-POLICY-1 | Un timeout por intento y un límite a toda la operación en un mismo método, mediante los [deadlines](roadmap.md#deadlines) planificados para 1.4.0; un intento que no puede terminar antes del deadline no empieza. `@Retry(maxDuration = …)` acota hoy la operación, pero decide antes de cada espera y nunca detiene un intento ya empezado; su pull request dice cómo se relacionan ambos | Tests con un `ManualClock`, y el peor caso del presupuesto de tiempo lo conoce |
-| R2-POLICY-2 | `Pipeline` acepta un orden, como `@PolicyOrder` | `Pipeline` y el código generado se comportan igual en cualquier orden |
-| R2-COMPILER-1 | Cada error de compilación dice cómo corregirlo, o enlaza a su sección de la referencia de errores | Un test comprueba cada código |
+| R1-TEST-1 | **Hecho para 1.4.0** (#284). La documentación dice lo que prueban los tests: cancelar una llamada async llega al delegado (`design.md`), el número de capa del timeout y el timeout alrededor de todo el retry (`policies/timeout.md`) | Las páginas coinciden con los tests, en todos los idiomas |
+| R1-TEST-2 | **Hecho para 1.4.0** (#282). Un test ejecuta la misma operación fallida con el breaker dentro y fuera del retry | Registra tres fallos dentro, uno fuera |
+| R2-METRICS-1 | **Hecho para 1.4.0** (#282). El test de aceptación en los dos módulos de métricas: una operación falla dos veces y tiene éxito al tercer intento | Una llamada lógica, tres intentos y un éxito se leen en las métricas |
+| R2-METRICS-2 | **Hecho para 1.4.0** (#298). Los intentos son una métrica propia, añadida junto a las métricas existentes: la duración de cada intento con su número, aparte de la llamada lógica, como los informa Polly (OpenTelemetry no tiene una convención para esto más allá de `http.request.resend_count` en HTTP). Los retries síncronos generados antes de esta tarea no informan intentos. Los asíncronos, Mono/Flux y Pipeline sí. Hecho para los intentos del retry; los intentos del hedge quedan para 1.5 ([diseño](design.md#attempt-metrics)) | El test de aceptación lee tres intentos sin fórmula; ninguna métrica cambia |
+| R2-METRICS-3 | **Hecho para 1.4.0** (#283). El contrato de métricas lista cada transición y cada razón por la que un retry o un hedge se rinde | `contract/metrics.txt` las tiene |
+| R2-POLICY-1 | **Hecho para 1.4.0** (#294). Un timeout por intento y un límite a toda la operación en un mismo método: `@Timeout(value, total)`, construido sobre los [deadlines](guides/deadlines.md). Dentro del deadline un timeout espera el menor entre su valor y el tiempo que queda, y el retry empieza otro intento mientras quede tiempo una vez pasada su espera, aunque sea menos del que necesita un intento entero: el deadline corta entonces ese intento. Una regla que no empieza ningún intento salvo que pueda terminar a tiempo no es de 1.4.0; se propone en R3-ADAPT-1. `@Retry(maxDuration = …)` sigue acotando la operación sin cortar un intento ya empezado ([timeout](policies/timeout.md#total)). No en `Mono` y `Flux` ([R4C-ASY-005](errors.md#r4c-asy-005)) | Tests con un `ManualClock`, y el peor caso del presupuesto de tiempo lo conoce |
+| R2-POLICY-2 | **Hecho para 1.4.0** (#292). `Pipeline` acepta un orden, como `@PolicyOrder` | `Pipeline` y el código generado se comportan igual en cualquier orden |
+| R2-COMPILER-1 | **Hecho para 1.4.0** (#285). Cada error de compilación dice cómo corregirlo, o enlaza a su sección de la referencia de errores | Un test comprueba cada código |
 | R2-COMPILER-2 | **Notas.** El procesador informa como nota, no como error, un hallazgo que el proyecto no pidió hacer cumplir; hoy solo informa errores. Una opción, con el nombre que decida su pull request, convierte las notas en errores | Un test muestra una nota con la que el build pasa, y la opción haciéndolo fallar |
 | R2-CONTRACT-1 | **El contrato.** `@ResilienceContract(maxLatency, maxAttempts, maxConcurrency, sideEffects)` dice lo que un método espera de sus políticas, con las unidades y exclusiones de [qué cuenta un contrato](#contract-semantics). Se comprueba al compilar con los valores que conoce el procesador (los escritos y los valores por defecto incorporados), y otra vez al crear una instancia con su configuración efectiva, como los presupuestos de tiempo ([R4C-REG-010](errors.md#r4c-reg-010)): los ajustes que gobiernan el manejo de fallos a menudo no se comprueban hasta que un fallo los ejecuta (PCheck). `@TimeBudget` queda como su forma corta para `maxLatency`. **`maxLatency`** acota la espera del llamador, no el trabajo que sigue después de que un timeout lo cancele. **`maxAttempts`** cuenta los intentos que pueden empezar el retry o el hedge del propio método; los reintentos en una librería cliente, un proxy o el servicio de detrás no se ven, y contarlos necesita evidencia que el plan no tiene, como una declaración del equipo o trazas. **`maxConcurrency`** cuenta los intentos en vuelo en una instancia, no en la flota: N réplicas admiten hasta N veces el límite. Una cláusula que no se puede demostrar falla, y romper una hace fallar el build o la creación de la instancia: el equipo lo pidió | Los [casos resueltos](#contract-cases) son tests, entre ellos: tres intentos con un deadline de 500 ms rompen `maxAttempts = 2` por un fallo temprano, aunque el tiempo alcance; un bulkhead fuera de un hedge rompe `maxConcurrency`; un `config` con nombre que sube los intentos falla al crear la instancia |
 | R2-CONTRACT-2 | **Efectos secundarios.** `sideEffects` es `NONE`, `IDEMPOTENT`, `NON_IDEMPOTENT` o, por defecto, `UNKNOWN`, como `idempotency_level` de protobuf. Un retry o un hedge sobre un método `NON_IDEMPOTENT` hace fallar el build; un retry sobre un método cuyo contrato lo deja en `UNKNOWN` recibe una nota (R2-COMPILER-2). Un hedge ya declara idempotente a su método | Un hedge sobre un método `NON_IDEMPOTENT` falla; un retry sobre uno `UNKNOWN` pasa con una nota |
@@ -446,7 +450,7 @@ hace fallar el build; sin contrato, la comprobación es una nota.
 | R3-ANALYSIS-3 | **Semántica.** El plan dice qué observa cada política según su lugar: un breaker que registra cada intento o toda la operación, un fallback que oculta un rechazo. Un fallback que llama a la misma dependencia que el método que protege se informa cuando su destino está declarado, porque el procesador no puede leer cuerpos de métodos | La mayoría de los fallos catastróficos vienen de errores no fatales mal manejados (Yuan et al.); los fallbacks al mismo servidor y los timeouts mal configurados en llamadas anidadas están entre los bugs que reproduce la inyección de fallos a nivel de servicio (Filibuster) | Los valores cambian con `@PolicyOrder` |
 | R3-ANALYSIS-4 | **Entre métodos, en ejecución.** Con los deadlines de 1.4.0, una llamada protegida hecha dentro de otra se ve cuando ocurre: el contexto en proceso lleva la llamada externa, así que su profundidad y los intentos que multiplica se informan como métrica, y cada intento se puede contar contra la llamada original. El plan también se puede exportar como grafo de llamadas para herramientas que ven la red y el mesh, que el plan no ve | Los reintentos en capas entre servicios son el caso más caro de arriba; el procesador no puede ver qué método llama a cuál | Un ejemplo con dos tipos protegidos informa un retry anidado en ejecución, con los intentos de una llamada original |
 | R3-DERIVE-1 | **Valores derivados.** Con un contrato, un valor no escrito que se sigue de él por aritmética se deriva y se imprime en el plan como si estuviera escrito: con `maxLatency = "300ms"`, dos intentos con una espera de 50 ms dan a un `@Timeout` sin valor (300 − 50) / 2 = 125 ms cada uno. Un timeout derivado viene con una nota de que debe quedar por encima de la latencia de cola medida del servicio: más intentos con el mismo `maxLatency` lo acortan, y un timeout corto empieza antes la amplificación (Huang et al.). Un valor que necesita datos, como el retraso de un hedge a partir de la latencia o los intentos a partir de un objetivo de disponibilidad, no se deriva | Los buenos timeouts salen de percentiles medidos, como el p99.9 del servicio (Brooker), que un compilador no ve; la aritmética sí la puede hacer | El plan muestra un valor derivado con su nota, y un cambio del contrato lo cambia |
-| R3-ADAPT-1 | **Adaptación dentro del contrato.** En ejecución, una política se mueve solo dentro de lo que el plan permite: salta un intento que no puede terminar antes del deadline, deja de reintentar cuando se agota su presupuesto, y un adaptive limit se mueve entre su `minLimit` y su techo, el `maxConcurrency` del contrato o, sin él, su propio `maxLimit`, con los algoritmos que ya tiene (Gradient2, con su promedio exponencial, y AIMD). Cada decisión es un evento y una métrica. Un límite acota una instancia: muchas instancias en sus límites todavía pueden sobrecargar el servicio de detrás, lo que solo acota el control de admisión en ese servicio (Breakwater), y no se promete que los límites guiados por la latencia sean justos entre instancias (Arun et al.) | gRPC acota todos los intentos con el deadline de la llamada; gRPC, Finagle y los SDK de AWS limitan los reintentos con tokens. AWS no recomienda su modo de reintento adaptativo como valor por defecto general, y los breakers pueden oscilar (Brooker) | Tests con un `ManualClock`: un adaptive limit nunca supera su techo, y un intento saltado no cuenta como llamada |
+| R3-ADAPT-1 | **Adaptación dentro del contrato.** En ejecución, una política se mueve solo dentro de lo que el plan permite: salta un intento que no puede terminar antes del deadline (más estricto que el deadline de 1.4.0, que empieza un intento mientras quede algo de tiempo, R2-POLICY-1), deja de reintentar cuando se agota su presupuesto, y un adaptive limit se mueve entre su `minLimit` y su techo, el `maxConcurrency` del contrato o, sin él, su propio `maxLimit`, con los algoritmos que ya tiene (Gradient2, con su promedio exponencial, y AIMD). Cada decisión es un evento y una métrica. Un límite acota una instancia: muchas instancias en sus límites todavía pueden sobrecargar el servicio de detrás, lo que solo acota el control de admisión en ese servicio (Breakwater), y no se promete que los límites guiados por la latencia sean justos entre instancias (Arun et al.) | gRPC acota todos los intentos con el deadline de la llamada; gRPC, Finagle y los SDK de AWS limitan los reintentos con tokens. AWS no recomienda su modo de reintento adaptativo como valor por defecto general, y los breakers pueden oscilar (Brooker) | Tests con un `ManualClock`: un adaptive limit nunca supera su techo, y un intento saltado no cuenta como llamada |
 | R3-ADAPT-2 | **Modo sombra.** Un adaptive limit calcula su límite y lo informa sin aplicarlo: «habría bajado el límite a 60» es un evento y una métrica, mientras las llamadas siguen con la política activa. Un límite sombra nunca ve el efecto de sus propias decisiones, así que muestra cuándo y en qué dirección actuaría el controlador, no el límite en el que se asentaría | Un equipo ve qué haría un controlador antes de que rechace una llamada; las decisiones evaluadas sin su realimentación pueden diferir mucho de las mismas decisiones desplegadas (Lécuyer et al.) | Un test muestra el límite sombra bajando bajo carga sin que se rechace ninguna llamada |
 | R3-ADAPT-3 | **Replay.** `testkit` ejecuta un algoritmo de límite sobre una serie grabada de observaciones por ventana (latencia media y mínima, throughput, llamadas en curso, caídas), con un `ManualClock`, y lista cada decisión y si se quedó dentro del contrato. Hacer replay del algoritmo grabado comprueba que es determinista. Comparar otro solo es válido hasta la primera ventana en que su decisión difiere de la grabada, porque una decisión distinta habría cambiado las observaciones siguientes; el replay nombra esa ventana. Grabar cuesta un evento por ventana, opt-in. Qué haría un cambio con la latencia, y las decisiones después de esa ventana, siguen necesitando una prueba controlada | La evaluación guiada por trazas supone que el algoritmo no cambia la traza, y está sesgada cuando lo hace (CausalSim); esquemas que parecían mejores en simulación no superaron a una base simple al desplegarse (Puffer) | Un replay del algoritmo grabado reproduce sus decisiones una por una; un replay de otro nombra la primera ventana en que divergen |
 | R3-ADAPT-4 | **Algoritmos propios de un equipo.** Una interfaz pública para algoritmos de límite (`ResilienceAlgorithm`; el nombre se decide en su pull request), `@Experimental`, llamada una vez por ventana y nunca en una llamada. La librería sigue acotando su resultado entre `minLimit` y el techo, y mantiene el último límite bueno cuando el algoritmo lanza una excepción o no llega a su ventana, así que un equipo puede probar un PID u otro controlador sin que la librería lo prometa | concurrency-limits de Netflix expone sus algoritmos mediante una interfaz `Limit`; los controladores aprendidos no se pueden validar del todo fuera de línea, así que sus límites se aplican en ejecución (SOL) | Un algoritmo escrito en un test corre en modo sombra y en un replay, un resultado por encima del techo se acota, y uno que lanza una excepción mantiene el último límite bueno |

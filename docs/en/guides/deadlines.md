@@ -1,6 +1,6 @@
 # Deadlines
 
-A protected method that calls another one gives it the whole of its own budget: a retry starts an attempt that cannot finish in time, and a timeout waits its full value while the caller has already given up. A `Deadline` is a point in time that every protected call made inside it respects, so a nested call gets only the time that is left.
+A protected method that calls another one gives it the whole of its own budget: a retry starts an attempt when the caller has no time left for it, and a timeout waits its full value while the caller has already given up. A `Deadline` is a point in time that every protected call made inside it respects, so a nested call gets only the time that is left.
 
 *Since 1.4.0.*
 
