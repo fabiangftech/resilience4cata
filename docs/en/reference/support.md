@@ -26,8 +26,10 @@ There is no date for 2.0.0. When there is one, the [changelog](../changelog.md) 
   `resilience4cata-micronaut`, which needs Java 25 like Micronaut 5.
 - **Tested on every change:** Java 21 and 25 on Linux, and GraalVM native images of plain Java, Spring Boot and
   Micronaut applications.
-- **Tested weekly:** the latest Java release and the next one's early-access build, and Windows. **Before each
-  release:** macOS. A failure on an early-access build is reported, not fixed in a hurry: the build may still change.
+- **Tested weekly:** the latest Java release and the next one's early-access build, and Windows. A failure on an
+  early-access build is reported, not fixed in a hurry: the build may still change.
+- **macOS is not tested on a schedule**, nor before a release: the library is meant to run on Linux in production.
+  The weekly run can include macOS when started by hand.
 - A bug that only shows on a newer Java release is a bug like any other, fixed in the latest minor.
 
 ## Frameworks :id=frameworks
