@@ -19,7 +19,8 @@
 
 - **Java 21 或更高版本**，编译和运行都需要。所有模块都用 `--release 21` 构建，只有 `resilience4cata-micronaut` 例外，它和 Micronaut 5 一样需要 Java 25。
 - **每次改动都会测试：** Linux 上的 Java 21 和 25，以及纯 Java、Spring Boot 和 Micronaut 应用的 GraalVM 原生镜像。
-- **每周测试：** 最新的 Java 版本、下一个版本的抢先体验（early-access）构建，以及 Windows。**每次发布前：** macOS。抢先体验构建上的失败会被报告，但不会仓促修复：该构建仍可能变化。
+- **每周测试：** 最新的 Java 版本、下一个版本的抢先体验（early-access）构建，以及 Windows。抢先体验构建上的失败会被报告，但不会仓促修复：该构建仍可能变化。
+- **macOS 不做定期测试**，发布前也不测试：本库面向生产环境中的 Linux。手动启动每周运行时可以包含 macOS。
 - 只在更新的 Java 版本上出现的缺陷，和其他缺陷一样，会在最新 minor 版本中修复。
 
 ## 框架 :id=frameworks

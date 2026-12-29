@@ -26,9 +26,10 @@ las métricas y los códigos de error siguen siendo compatibles, y el CI compara
   `resilience4cata-micronaut`, que necesita Java 25 como Micronaut 5.
 - **Probado en cada cambio:** Java 21 y 25 en Linux, e imágenes nativas de GraalVM de aplicaciones Java puras,
   Spring Boot y Micronaut.
-- **Probado cada semana:** la última versión de Java y la versión early-access de la siguiente, y Windows. **Antes de
-  cada versión:** macOS. Una falla en una versión early-access se reporta, no se corrige con apuro: esa versión
-  todavía puede cambiar.
+- **Probado cada semana:** la última versión de Java y la versión early-access de la siguiente, y Windows. Una falla en una
+  versión early-access se reporta, no se corrige con apuro: esa versión todavía puede cambiar.
+- **macOS no se prueba de forma periódica**, ni antes de una versión: la librería está pensada para correr en Linux
+  en producción. La ejecución semanal puede incluir macOS cuando se lanza a mano.
 - Un bug que solo aparece en una versión más nueva de Java es un bug como cualquier otro, y se corrige en la última
   minor.
 
