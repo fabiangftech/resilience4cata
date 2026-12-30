@@ -118,7 +118,7 @@ Reactor 的 `Mono` 和 `Flux` 支持，需要 `resilience4cata-reactor`：每个
 | 纯 Java 的 YAML 文件 | 以后 | `config` 模块读取属性文件；Spring Boot、Micronaut 和 Quarkus 已经读取它们自己的 YAML。将作为单独的模块，使 `core` 保持无依赖 |
 | 可配置的执行顺序（`@PolicyOrder`） | 已在 0.10.0 完成 | 注解，以及带 `order(...)` 的 `Pipeline`（[改变顺序](policies/README.md#changing-the-order)） |
 | `locked` 属性（外部配置无法覆盖的注解值） | 已在 0.7.0 完成 | 注解上的 `locked = true`，`Pipeline.Builder.locked()`（[锁定实例](guides/configuration.md#locking-an-instance)） |
-| `@Cached`、Mutiny 和 RxJava、Kotlin 协程、故障注入、截止时间传播 | 以后 | |
+| `@Cached`、Mutiny 和 RxJava、Kotlin 协程、故障注入 | 以后 | |
 
 在故障注入功能出现之前，请在测试中用受保护接口或类的桩来制造失败，并用 [testkit](guides/testing.md) 的 `ManualClock` 驱动延迟和超时。
 

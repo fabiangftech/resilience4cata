@@ -118,7 +118,7 @@ Planificado, no prometido; los nombres y el alcance pueden cambiar:
 | Archivos YAML para Java puro | más adelante | el módulo `config` lee archivos properties; Spring Boot, Micronaut y Quarkus ya leen su propio YAML. Un módulo separado, para que `core` siga sin dependencias |
 | Orden de ejecución configurable (`@PolicyOrder`) | hecho en 0.10.0 | anotaciones, y un `Pipeline` con `order(...)` ([Cambiar el orden](policies/README.md#changing-the-order)) |
 | Atributo `locked` (valores de la anotación que la configuración externa no puede sobrescribir) | hecho en 0.7.0 | `locked = true` en la anotación, `Pipeline.Builder.locked()` ([Bloquear una instancia](guides/configuration.md#bloquear-una-instancia)) |
-| `@Cached`, Mutiny y RxJava, corrutinas de Kotlin, inyección de fallos, propagación de deadlines | más adelante | |
+| `@Cached`, Mutiny y RxJava, corrutinas de Kotlin, inyección de fallos | más adelante | |
 
 Mientras no haya inyección de fallos, provoca los fallos en las pruebas con un stub de la interfaz o la clase protegida, y controla esperas y timeouts con el `ManualClock` de [testkit](guides/testing.md).
 
