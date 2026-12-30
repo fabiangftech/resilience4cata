@@ -8,6 +8,7 @@ import dev.resilience4cata.CallTimeoutException;
 import dev.resilience4cata.ContextPropagator;
 import dev.resilience4cata.Deadline;
 import dev.resilience4cata.DeadlineExceededException;
+import dev.resilience4cata.HedgeConfig;
 import dev.resilience4cata.RateLimitExceededException;
 import dev.resilience4cata.RateLimiterConfig;
 import dev.resilience4cata.RetryConfig;
@@ -255,6 +256,49 @@ class DeadlinePoliciesTest {
         CallContext.around(context, () -> { }).run();
 
         assertThat(inside.get()).isSameAs(caller);
+        assertThat(Deadline.current()).isNull();
+    }
+
+    /** A policy's {@code executeAsync} with a fallback fused into it, as generated code calls it. */
+    @FunctionalInterface
+    private interface FusedFallback {
+        CompletableFuture<String> execute(AsyncCall<String> call, FallbackPolicy fallback, Recovery<String> recovery);
+    }
+
+    @Test
+    void theFallbackOfAnAsyncRetryRunsWithTheCallersDeadline() {
+        RetryPolicy retry = new RetryPolicy("r", RetryConfig.builder().maxAttempts(1).build(), PolicyEnvironment.DEFAULT);
+
+        assertFallbackSeesTheCallersDeadline((call, fallback, recovery) -> retry.executeAsync(call, fallback, recovery));
+    }
+
+    @Test
+    void theFallbackOfAHedgeRunsWithTheCallersDeadline() {
+        HedgePolicy hedge = new HedgePolicy("h", HedgeConfig.builder().delay(Duration.ofMinutes(5))
+                .abortOn(List.of(IllegalStateException.class)).build(), PolicyEnvironment.DEFAULT);
+        HedgePolicy disabled = new HedgePolicy("d", HedgeConfig.builder().enabled(false).build(),
+                PolicyEnvironment.DEFAULT);
+
+        assertFallbackSeesTheCallersDeadline((call, fallback, recovery) -> hedge.executeAsync(call, fallback, recovery));
+        assertFallbackSeesTheCallersDeadline((call, fallback, recovery) -> disabled.executeAsync(call, fallback, recovery));
+    }
+
+    /** The attempt fails on a thread that has another call's deadline, as an HTTP client's I/O thread may. */
+    private static void assertFallbackSeesTheCallersDeadline(FusedFallback policy) {
+        CompletableFuture<String> attempt = new CompletableFuture<>();
+        AtomicReference<Deadline> seen = new AtomicReference<>();
+        FallbackPolicy fallback = new FallbackPolicy("f", List.of(Throwable.class), List.of());
+        Deadline caller = Deadline.after(Duration.ofMinutes(5));
+
+        CompletableFuture<String> result = caller.call(() -> policy.execute(() -> attempt, fallback, (failure, attempts) -> {
+            seen.set(Deadline.current());
+            return CompletableFuture.completedFuture("fallback");
+        }));
+        Deadline.after(Duration.ofMinutes(1))
+                .run(() -> attempt.completeExceptionally(new IllegalStateException("failed")));
+
+        assertThat(result).isCompletedWithValue("fallback");
+        assertThat(seen.get()).isSameAs(caller);
         assertThat(Deadline.current()).isNull();
     }
 }

@@ -884,7 +884,7 @@ public final class RetryPolicy implements dev.resilience4cata.RetryHandle {
 
         private void giveUp(Throwable cause, int attempts) {
             if (fallback != null && recovery != null) {
-                fallback.recoverOrFail(cause, attempts, recovery, result);
+                fallback.recover(CallContext.deadline(context), cause, attempts, recovery, result);
             } else {
                 result.fail(cause);
             }
