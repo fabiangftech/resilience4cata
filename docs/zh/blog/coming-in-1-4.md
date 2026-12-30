@@ -6,7 +6,7 @@ resilience4cata 1.4.0 将于 2027 年 1 月 1 日发布。这是 1.0 以来最�
 
 ## 不主动开启就什么都不变 :id=nothing-changes-unless-you-ask
 
-所有新功能默认关闭。1.3.0 的 API、生成的代码和配置都保持原样，任何 1.x 处理器生成的代码都能继续在 1.4.0 上运行。升级就是改一个版本号。构建中有一处变化：处理器现在依赖 `resilience4cata-core`，用于时间预算的计算。Gradle 和 Maven 会自动把它放到处理器路径上，应用的类路径不变。
+所有新功能默认关闭，只有 12 月 11 日加入的一个例外：Micronaut 以及使用 OpenTelemetry 的 Quarkus 现在会自动把调用方的上下文带入异步重试、对冲和等待（[如何关闭](../guides/async.md#context-frameworks)）。1.3.0 的 API、生成的代码和配置都保持原样，任何 1.x 处理器生成的代码都能继续在 1.4.0 上运行。升级就是改一个版本号。构建中有一处变化：处理器现在依赖 `resilience4cata-core`，用于时间预算的计算。Gradle 和 Maven 会自动把它放到处理器路径上，应用的类路径不变。
 
 ## 跟随异步调用的上下文 :id=context-that-follows-asynchronous-calls
 

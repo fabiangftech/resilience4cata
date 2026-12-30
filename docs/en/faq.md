@@ -118,7 +118,7 @@ Planned, not promised; names and scope can change:
 | YAML files for plain Java | later | the `config` module reads properties files; Spring Boot, Micronaut and Quarkus already read their own YAML. A separate module, so `core` stays dependency-free |
 | Configurable execution order (`@PolicyOrder`) | done in 0.10.0 | annotations, and a `Pipeline` with `order(...)` ([Changing the order](policies/README.md#changing-the-order)) |
 | `locked` attribute (annotation values that external configuration cannot override) | done in 0.7.0 | `locked = true` on the annotation, `Pipeline.Builder.locked()` ([Locking an instance](guides/configuration.md#locking-an-instance)) |
-| `@Cached`, Mutiny and RxJava, Kotlin coroutines, fault injection, deadline propagation | later | |
+| `@Cached`, Mutiny and RxJava, Kotlin coroutines, fault injection | later | |
 
 Until fault injection exists, make failures happen in tests with a stub of the protected interface or class, and drive delays and timeouts with [testkit](guides/testing.md)'s `ManualClock`.
 

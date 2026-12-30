@@ -6,7 +6,7 @@ O resilience4cata 1.4.0 sai em 1º de janeiro de 2027. É a maior versão desde 
 
 ## Nada muda se você não pedir :id=nothing-changes-unless-you-ask
 
-Todas as funcionalidades novas vêm desligadas. A API, o código gerado e a configuração da 1.3.0 continuam como estão, e o código gerado por qualquer processador 1.x continua rodando na 1.4.0. Atualizar é trocar um número de versão. Uma coisa muda no build: o processador agora depende de `resilience4cata-core`, para a aritmética dos orçamentos de tempo. Gradle e Maven o levam sozinhos para o path do processador, e o class path da aplicação não muda.
+Todas as funcionalidades novas vêm desligadas, com uma exceção acrescentada em 11 de dezembro: o Micronaut, e o Quarkus com OpenTelemetry, agora levam por conta própria o contexto de quem chama para os retries, hedges e esperas assíncronos ([como desligar](../guides/async.md#context-frameworks)). A API, o código gerado e a configuração da 1.3.0 continuam como estão, e o código gerado por qualquer processador 1.x continua rodando na 1.4.0. Atualizar é trocar um número de versão. Uma coisa muda no build: o processador agora depende de `resilience4cata-core`, para a aritmética dos orçamentos de tempo. Gradle e Maven o levam sozinhos para o path do processador, e o class path da aplicação não muda.
 
 ## Contexto que acompanha as chamadas assíncronas :id=context-that-follows-asynchronous-calls
 

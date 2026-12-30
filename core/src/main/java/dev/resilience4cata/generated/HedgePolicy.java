@@ -193,13 +193,14 @@ public final class HedgePolicy implements dev.resilience4cata.HedgeHandle {
     /** The hedge is disabled: one attempt, and the fallback if it fails. */
     private static <T> CompletableFuture<T> once(AsyncCall<T> call, @Nullable FallbackPolicy fallback,
             @Nullable Recovery<T> recovery) {
+        Deadlines.Expiry caller = Deadlines.current();
         CompletionStage<T> stage = AsyncSupport.call(call);
         LinkedFuture<T> result = new LinkedFuture<>(stage);
         stage.whenComplete((value, failure) -> {
             if (failure == null) {
                 result.complete(value);
             } else if (fallback != null && recovery != null) {
-                fallback.recoverOrFail(AsyncSupport.unwrap(failure), 1, recovery, result);
+                fallback.recover(caller, AsyncSupport.unwrap(failure), 1, recovery, result);
             } else {
                 result.fail(AsyncSupport.unwrap(failure));
             }
@@ -514,7 +515,7 @@ public final class HedgePolicy implements dev.resilience4cata.HedgeHandle {
             FallbackPolicy fallbackPolicy = fallback;
             Recovery<T> recoveryCall = recovery;
             if (fallbackPolicy != null && recoveryCall != null) {
-                fallbackPolicy.recoverOrFail(cause, attempts, recoveryCall, result);
+                fallbackPolicy.recover(CallContext.deadline(context), cause, attempts, recoveryCall, result);
             } else {
                 result.fail(cause);
             }

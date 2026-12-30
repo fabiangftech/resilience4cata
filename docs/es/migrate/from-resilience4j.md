@@ -9,7 +9,6 @@ resilience4cata cubre ocho políticas (retry, hedge, circuit breaker, rate limit
 - CDI fuera de Quarkus, o AspectJ (resilience4cata se integra con Spring Boot 4 y 3.5, Micronaut 5 y 4, y Quarkus: [más abajo](#spring-boot));
 - operadores de RxJava o de corrutinas de Kotlin (resilience4cata admite `CompletionStage`, `CompletableFuture` y, con `resilience4cata-reactor`, el `Mono` y el `Flux` de Reactor: [más abajo](#reactor));
 - un bulkhead con pool de threads o una caché;
-- endpoints que listen los eventos recientes;
 - cambiar la configuración de una política en tiempo de ejecución (resilience4cata resuelve la configuración una sola vez, por diseño);
 - una versión de Java anterior a la 21.
 

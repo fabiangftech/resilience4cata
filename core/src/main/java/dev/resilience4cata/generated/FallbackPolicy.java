@@ -232,7 +232,7 @@ public final class FallbackPolicy {
             if (failure == null) {
                 result.complete(value);
             } else {
-                recover(null, AsyncSupport.unwrap(failure), recovery, result);
+                recover(null, AsyncSupport.unwrap(failure), 1, recovery, result);
             }
         });
         return result;
@@ -247,19 +247,22 @@ public final class FallbackPolicy {
             if (failure == null) {
                 result.complete(value);
             } else {
-                recover(caller, AsyncSupport.unwrap(failure), recovery, result);
+                recover(caller, AsyncSupport.unwrap(failure), 1, recovery, result);
             }
         });
         return result;
     }
 
-    /** Recovers a failure with the caller's deadline, {@code caller}, as the current one. */
-    private <T> void recover(Deadlines.@Nullable Expiry caller, Throwable failure, Recovery<T> recovery,
+    /**
+     * Recovers a failure with the caller's deadline, {@code caller}, as the current one: the failure may have
+     * completed on a thread that has none, or another call's (an HTTP client's I/O thread).
+     */
+    <T> void recover(Deadlines.@Nullable Expiry caller, Throwable failure, int attempts, Recovery<T> recovery,
             LinkedFuture<T> result) {
         if (Deadlines.current() == caller) {
-            recoverOrFail(failure, 1, recovery, result);
+            recoverOrFail(failure, attempts, recovery, result);
         } else {
-            recoverWithin(caller, failure, recovery, result);
+            recoverWithin(caller, failure, attempts, recovery, result);
         }
     }
 
@@ -268,11 +271,11 @@ public final class FallbackPolicy {
      * timeout's {@code total} inside the fallback, carried to the thread that ended the call. The fallback runs
      * outside the total, as a synchronous one does.
      */
-    private <T> void recoverWithin(Deadlines.@Nullable Expiry caller, Throwable failure, Recovery<T> recovery,
-            LinkedFuture<T> result) {
+    private <T> void recoverWithin(Deadlines.@Nullable Expiry caller, Throwable failure, int attempts,
+            Recovery<T> recovery, LinkedFuture<T> result) {
         Deadlines.Expiry inside = Deadlines.install(caller);
         try {
-            recoverOrFail(failure, 1, recovery, result);
+            recoverOrFail(failure, attempts, recovery, result);
         } finally {
             Deadlines.restore(inside);
         }

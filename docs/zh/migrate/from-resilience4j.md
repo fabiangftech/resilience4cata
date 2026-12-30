@@ -9,7 +9,6 @@ resilience4cata 为纯 Java 21+ 提供八种策略（重试、对冲请求、熔
 - Quarkus 之外的 CDI，或 AspectJ（resilience4cata 与 Spring Boot 4 和 3.5、Micronaut 5 和 4 以及 Quarkus 集成：见[下文](#spring-boot)）；
 - RxJava 或 Kotlin 协程操作符（resilience4cata 支持 `CompletionStage`、`CompletableFuture`，以及借助 `resilience4cata-reactor` 支持 Reactor 的 `Mono` 和 `Flux`：见[下文](#reactor)）；
 - 线程池舱壁隔离或缓存；
-- 列出最近事件的端点；
 - 在运行时修改策略的配置（resilience4cata 在设计上只解析一次配置）；
 - 21 之前的 Java 版本。
 
