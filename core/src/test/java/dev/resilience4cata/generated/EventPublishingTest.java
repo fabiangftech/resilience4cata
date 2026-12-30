@@ -8,6 +8,7 @@ import dev.resilience4cata.BulkheadConfig;
 import dev.resilience4cata.CallTimeoutException;
 import dev.resilience4cata.CircuitBreakerConfig;
 import dev.resilience4cata.CircuitBreakerState;
+import dev.resilience4cata.Deadline;
 import dev.resilience4cata.AdaptiveLimitFullException;
 import dev.resilience4cata.RateLimiterConfig;
 import dev.resilience4cata.RetryConfig;
@@ -30,6 +31,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.AfterEach;
@@ -311,6 +314,32 @@ class EventPublishingTest {
         assertThat(late).isCompletedExceptionally();
         assertThat(completed).isCompletedWithValue("ok");
         assertThat(events).containsExactly(new TimeoutEvent.TimedOut("t", now.get(), Duration.ofMillis(100)));
+    }
+
+    @Test
+    void aTimeoutCutByADeadlinePublishesTheTimeTheCallHad() throws Exception {
+        LinkedBlockingQueue<ResilienceEvent> published = new LinkedBlockingQueue<>(); // an async one comes after the failure
+        TimeoutPolicy timeout = new TimeoutPolicy("t", TimeoutConfig.builder().timeout(Duration.ofSeconds(30)).build(),
+                environment(new EventDispatcher.Subscription(TimeoutEvent.class, null,
+                        (EventListener<ResilienceEvent>) published::add)));
+
+        assertThatThrownBy(() -> Deadline.after(Duration.ofMillis(20)).run(() -> {
+            TimeoutPolicy.Scope scope = timeout.enter();
+            try {
+                new CountDownLatch(1).await();
+            } catch (InterruptedException interrupted) {
+                timeout.failed(scope, interrupted);
+            }
+        })).isInstanceOf(CallTimeoutException.class);
+        assertCutBelow30Seconds(published.poll(20, TimeUnit.SECONDS));
+
+        Deadline.after(Duration.ofMillis(20)).run(() -> timeout.executeAsync(CompletableFuture::new));
+        assertCutBelow30Seconds(published.poll(20, TimeUnit.SECONDS));
+    }
+
+    private static void assertCutBelow30Seconds(ResilienceEvent event) {
+        assertThat(event).isInstanceOf(TimeoutEvent.TimedOut.class);
+        assertThat(((TimeoutEvent.TimedOut) event).timeout()).isLessThan(Duration.ofSeconds(30));
     }
 
     // Bulkhead

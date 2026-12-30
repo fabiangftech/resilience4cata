@@ -372,8 +372,9 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
         STATE.setRelease(scope, call | IDLE);
         scope.owner.pop();
         count(CallCounters.TIMEOUT_TIMED_OUT, scope.begin);
-        publishTimedOut();
-        throw timedOut(limit, failure);
+        CallTimeoutException timeout = timedOut(limit, failure);
+        publishTimedOut(timeout.timeout());
+        throw timeout;
     }
 
     /** The exception for a call that had {@code limitNanos}: less than the timeout when a deadline cut it. */
@@ -398,11 +399,14 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
         }
     }
 
-    /** Publishes {@link TimeoutEvent.TimedOut} if someone listens; reads the clock only then. */
-    private void publishTimedOut() {
+    /**
+     * Publishes {@link TimeoutEvent.TimedOut} if someone listens; reads the clock only then. {@code timeout} is what
+     * the exception says: the time the call had.
+     */
+    private void publishTimedOut(Duration timeout) {
         EventSink<TimeoutEvent.TimedOut> sink = timedOut;
         if (sink != null) {
-            sink.publish(new TimeoutEvent.TimedOut(id, ticker.getAsLong(), config.timeout()));
+            sink.publish(new TimeoutEvent.TimedOut(id, ticker.getAsLong(), timeout));
         }
     }
 
@@ -719,7 +723,8 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
                 recheckIn(remaining);
             } else if (result.fail(new CallTimeoutException(policy.id, policy.config.timeout(), null))) {
                 policy.count(CallCounters.TIMEOUT_TIMED_OUT, started());
-                policy.publishTimedOut(); // only when the timeout won against the stage's completion
+                // only when the timeout won against the stage's completion
+                policy.publishTimedOut(policy.config.timeout());
                 CompletionStage<T> attempt = stage;
                 if (attempt != null) {
                     LinkedFuture.cancelInner(attempt);
@@ -821,7 +826,7 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
         void expire(CallTimeoutException timeout) {
             if (result.fail(timeout)) {
                 policy.count(CallCounters.TIMEOUT_TIMED_OUT, started());
-                policy.publishTimedOut(); // only when the timeout won against the stage's completion
+                policy.publishTimedOut(timeout.timeout()); // only when the timeout won against the stage's completion
                 LinkedFuture.cancelInner(stage);
             }
         }
