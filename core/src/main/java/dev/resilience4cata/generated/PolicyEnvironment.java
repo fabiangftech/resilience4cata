@@ -107,6 +107,21 @@ public final class PolicyEnvironment {
         return CallContext.capture(propagator);
     }
 
+    /**
+     * The propagators' part of {@link #capture()}, for a policy that starts its first attempt before it needs the
+     * context: taken before that attempt, which may change the caller's thread-locals, and so that a
+     * {@code capture()} that throws ends the call with nothing started. {@code null} without a propagator: such a
+     * call pays one null check. {@link #captured} completes it.
+     */
+    @Nullable Object captureBeforeAttempt() {
+        return propagator == null ? null : CallContext.captureWithoutDeadline(propagator);
+    }
+
+    /** The whole context, once the first attempt has started: {@link #captureBeforeAttempt}'s, with the deadline. */
+    @Nullable Object captured(@Nullable Object before) {
+        return before == null ? CallContext.capture(null) : CallContext.withDeadline(before);
+    }
+
     /** {@link #capture()} without the deadline, which {@link CallContext#withDeadline} adds later. */
     @Nullable Object captureWithoutDeadline() {
         return CallContext.captureWithoutDeadline(propagator);

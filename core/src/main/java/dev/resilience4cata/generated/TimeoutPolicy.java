@@ -517,10 +517,12 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
     // java:S2589: time != null always holds there (checked above); kept so the nullable local is visibly non-null.
     @SuppressWarnings("java:S2589")
     private <T extends @Nullable Object> CompletableFuture<T> executeUnbounded(AsyncCall<T> call) {
-        long started = begin();
-        CompletionStage<T> stage = AsyncSupport.call(call);
         TimeoutTimer.Lane deadlines = lane;
         Ticker time = manual;
+        // Not for a disabled timeout, which starts nothing later.
+        @Nullable Object before = deadlines == null && time == null ? null : environment.captureBeforeAttempt();
+        long started = begin();
+        CompletionStage<T> stage = AsyncSupport.call(call);
         if (deadlines == null && time == null) {
             LinkedFuture<T> result = new LinkedFuture<>(stage);
             AsyncSupport.relay(stage, result);
@@ -542,7 +544,7 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
             }
         }
         Expiry<T> expiry = latency ? new CountedExpiry<>(this, stage, started) : new Expiry<>(this, stage);
-        expiry.context = environment.capture(); // the fallback and the caller's stages may run where it fires
+        expiry.context = environment.captured(before); // the fallback and the caller's stages may run where it fires
         if (deadlines != null) {
             deadlines.timer.schedule(expiry, deadlines);
         } else if (time != null) {
@@ -574,6 +576,7 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
         } catch (DeadlineExceededException passed) {
             return CompletableFuture.failedFuture(passed);
         }
+        @Nullable Object before = environment.captureBeforeAttempt();
         long started = begin();
         CompletionStage<T> stage = AsyncSupport.call(call);
         Class<?> type = stage.getClass();
@@ -590,7 +593,7 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
             }
         }
         Expiry<T> expiry = latency ? new CountedExpiry<>(this, stage, started) : new Expiry<>(this, stage);
-        expiry.context = environment.capture();
+        expiry.context = environment.captured(before);
         Future<?> task = environment.later(limit, expiry.context, () -> {
             if (expiry.tryMove(TimerEntry.NEW, TimerEntry.FIRED)) {
                 expiry.expire(timedOut(limit, null));
@@ -626,6 +629,7 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
         if (deadlines == null && time == null) {
             return executeAsync(call);
         }
+        @Nullable Object before = environment.captureBeforeAttempt();
         long started = ticker.getAsLong();
         Idle<T> idle = latency ? new CountedIdle<>(this, started) : new Idle<>(this, started);
         elements.listen(idle, true);
@@ -644,7 +648,7 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
             }
         }
         idle.stage = stage;
-        idle.context = environment.capture();
+        idle.context = environment.captured(before);
         if (deadlines != null) {
             deadlines.timer.schedule(idle, deadlines);
         } else if (time != null) {
