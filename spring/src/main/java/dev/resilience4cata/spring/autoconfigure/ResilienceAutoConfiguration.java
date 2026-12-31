@@ -18,11 +18,11 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.ResolvableType;
 import org.springframework.core.env.ConfigurableEnvironment;
@@ -97,7 +97,7 @@ public final class ResilienceAutoConfiguration {
      * @return the history
      */
     @Bean
-    @ConditionalOnExpression("${resilience4cata.spring.events.buffer-size:0} != 0")
+    @Conditional(OnEventHistoryCondition.class)
     @ConditionalOnMissingBean
     EventHistory resilienceEventHistory(ResilienceEventsProperties events, ObjectProvider<Ticker> ticker) {
         if (events.bufferSize() < 0) {

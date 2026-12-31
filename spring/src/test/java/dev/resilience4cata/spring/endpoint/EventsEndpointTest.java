@@ -9,14 +9,19 @@ import dev.resilience4cata.annotation.Retry;
 import dev.resilience4cata.event.EventHistory;
 import dev.resilience4cata.spring.ResilienceEventsEndpoint;
 import dev.resilience4cata.spring.Runners;
+import dev.resilience4cata.spring.autoconfigure.ResilienceAutoConfiguration;
 import java.net.http.HttpResponse;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -120,6 +125,35 @@ class EventsEndpointTest {
             assertThatThrownBy(application::run).hasStackTraceContaining(
                     "[R4C-SPR-007] Invalid value -1 for resilience4cata.spring.events.buffer-size. Use 0 (no history,"
                             + " the default) or the number of events to keep per instance.");
+        }
+    }
+
+    /** The property's text: what is no number fails the startup with the property's name, blank included. */
+    @Nested
+    class SizeText {
+
+        private final ApplicationContextRunner runner = new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(ResilienceAutoConfiguration.class));
+
+        @ParameterizedTest
+        @ValueSource(strings = {"0", " 0 ", "00", "${EVENTS_NOT_SET:0}"})
+        void zeroIsNoHistory(String size) {
+            runner.withPropertyValues("resilience4cata.spring.events.buffer-size=" + size)
+                    .run(context -> assertThat(context).hasNotFailed().doesNotHaveBean(EventHistory.class));
+        }
+
+        @Test
+        void spacesAroundTheNumberAreLeftOut() {
+            runner.withPropertyValues("resilience4cata.spring.events.buffer-size= 5 ").run(context ->
+                    assertThat(context.getBean(EventHistory.class).capacity()).isEqualTo(5));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"", "${EVENTS_NOT_SET:}", "abc", "1_000", "5 events"})
+        void whatIsNoNumberFailsWithTheNameOfTheProperty(String size) {
+            runner.withPropertyValues("resilience4cata.spring.events.buffer-size=" + size)
+                    .run(context -> assertThat(context).getFailure()
+                            .hasStackTraceContaining("resilience4cata.spring.events.buffer-size"));
         }
     }
 
