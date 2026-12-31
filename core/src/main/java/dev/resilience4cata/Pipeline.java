@@ -10,6 +10,7 @@ import dev.resilience4cata.generated.FallbackPolicy;
 import dev.resilience4cata.generated.HedgePolicy;
 import dev.resilience4cata.generated.RateLimiterPolicy;
 import dev.resilience4cata.generated.Recovery;
+import dev.resilience4cata.generated.RefusedValue;
 import dev.resilience4cata.generated.RetryPolicy;
 import dev.resilience4cata.generated.StreamAttempt;
 import dev.resilience4cata.generated.StreamCall;
@@ -1150,7 +1151,7 @@ public final class Pipeline<T extends @Nullable Object> {
      * before the caller's callbacks run.
      */
     private static final class Relay<T extends @Nullable Object> extends CompletableFuture<T>
-            implements BiConsumer<T, @Nullable Throwable> {
+            implements BiConsumer<T, @Nullable Throwable>, RefusedValue {
         private final CompletionStage<T> stage;
         private volatile boolean cancelling;
 
@@ -1159,12 +1160,20 @@ public final class Pipeline<T extends @Nullable Object> {
         }
 
         @Override
+        public void refused(Object value) {
+            RefusedValue.giveBack(stage, value);
+        }
+
+        @Override
         public void accept(T value, @Nullable Throwable failure) {
             if (cancelling) {
+                RefusedValue.giveBack(stage, value);
                 return; // the cancel completes this future
             }
             if (failure == null) {
-                super.complete(value);
+                if (!super.complete(value)) {
+                    RefusedValue.giveBack(stage, value);
+                }
             } else {
                 super.completeExceptionally(failure);
             }

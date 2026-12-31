@@ -39,6 +39,7 @@ What someone migrating from Resilience4j misses first, and more for the circuit 
 
 - **The class loader of a retry's or a hedge's next attempt.** When an attempt's stage failed on another thread (an HTTP client's, say), the next attempt of an async retry, or the hedge that failure started, ran with that thread's context class loader instead of the caller's, which [async methods](guides/async.md) promises. The context is now captured when the call starts.
 - **The rate limiter under contention, slower since 1.1.0.** A fix in 1.1.0 (the state read before the clock, so that a wait is never judged with an older time) put the clock read where four threads raced for the permit: a free permit cost 513 ns instead of 184 ns, an async one 1208 ns instead of 275 ns, with scattered measurements. The clock is read first again, and again before a wait or a rejection, so the 1.1.0 fix holds; a rejection now reads the clock twice, 34 → 68 ns ([benchmarks](benchmarks.md#rate-limiter-clock-first)).
+- **A `Mono`'s value that arrives as its call ends.** When a timeout, a winning hedge or the subscriber's cancel ended the call at the very moment an attempt answered, the value was neither emitted nor handed to Reactor's discard hook, so a resource it held (a buffer, a connection) could leak. It now goes to the hook (`doOnDiscard`), as a value that arrives later already did.
 
 ## [1.3.0] - 2026-12-03 :id=v1-3-0
 

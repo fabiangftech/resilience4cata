@@ -672,7 +672,7 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
      * the rest of the time is waited again (a re-check), else the call times out.
      */
     private static class Idle<T> extends TimerEntry
-            implements BiConsumer<T, Throwable>, LinkedFuture.OnCancel, ElementListener {
+            implements BiConsumer<T, Throwable>, LinkedFuture.OnCancel, RefusedValue, ElementListener {
 
         private static final VarHandle LAST;
         private static final VarHandle PENDING;
@@ -769,6 +769,12 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
             return 0L;
         }
 
+        /** The value came after the timeout or the cancel. */
+        @Override
+        public void refused(Object value) {
+            RefusedValue.giveBack(stage, value);
+        }
+
         /** The caller cancelled the call's future: no deadline is needed any more, nor is the stage. */
         @Override
         public void cancelled() {
@@ -800,7 +806,7 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
      * link of the call's future, so that cancelling the future cancels the deadline and then the stage.
      */
     private static class Expiry<T> extends TimerEntry
-            implements BiConsumer<T, Throwable>, LinkedFuture.OnCancel {
+            implements BiConsumer<T, Throwable>, LinkedFuture.OnCancel, RefusedValue {
         private final TimeoutPolicy policy;
         private final CompletionStage<T> stage;
         final LinkedFuture<T> result;
@@ -836,6 +842,12 @@ public final class TimeoutPolicy implements dev.resilience4cata.TimeoutHandle {
         public void accept(@Nullable T value, @Nullable Throwable failure) {
             cancel();
             policy.completed(result, value, failure, started());
+        }
+
+        /** The value came after the timeout or the cancel. */
+        @Override
+        public void refused(Object value) {
+            RefusedValue.giveBack(stage, value);
         }
 
         /** The caller cancelled the call's future: the deadline is no longer needed, nor is the stage. */

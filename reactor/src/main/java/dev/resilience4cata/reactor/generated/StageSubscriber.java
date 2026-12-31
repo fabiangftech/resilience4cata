@@ -1,5 +1,6 @@
 package dev.resilience4cata.reactor.generated;
 
+import dev.resilience4cata.generated.RefusedValue;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.util.concurrent.CancellationException;
@@ -23,7 +24,7 @@ import reactor.util.context.Context;
  *
  * @param <T> the value type
  */
-final class StageSubscriber<T> extends CompletableFuture<T> implements CoreSubscriber<T> {
+final class StageSubscriber<T> extends CompletableFuture<T> implements CoreSubscriber<T>, RefusedValue {
 
     private static final VarHandle UPSTREAM;
 
@@ -54,8 +55,16 @@ final class StageSubscriber<T> extends CompletableFuture<T> implements CoreSubsc
     @SuppressWarnings({"unused", "java:S3077"}) // S3077: swapped atomically; accessed through UPSTREAM
     private volatile @Nullable Subscription upstream;
 
+    /** The subscribing thread; {@code null} once the {@code Mono} completed on it, inside {@code subscribe}. */
+    private @Nullable Thread subscribing = Thread.currentThread();
+
     StageSubscriber(Context context) {
         this.context = context;
+    }
+
+    /** Whether the {@code Mono} completed inside {@code subscribe}. Read by the subscribing thread. */
+    boolean completedInline() {
+        return subscribing == null;
     }
 
     @Override
@@ -75,8 +84,20 @@ final class StageSubscriber<T> extends CompletableFuture<T> implements CoreSubsc
 
     @Override
     public void onNext(T value) {
+        arrived();
         if (!super.complete(value)) {
             // Cancelled, or a value after the first: give the value to the discard hook (it may hold a buffer).
+            Operators.onDiscard(value, context);
+        }
+    }
+
+    /**
+     * The value was accepted here, and the call ended without it (a timeout, another hedge attempt or a cancel at the
+     * same moment): it goes to the discard hook, as one after the cancel does.
+     */
+    @Override
+    public void refused(Object value) {
+        if (!isCompletedExceptionally() && getNow(null) == value) {
             Operators.onDiscard(value, context);
         }
     }
@@ -96,7 +117,14 @@ final class StageSubscriber<T> extends CompletableFuture<T> implements CoreSubsc
 
     @Override
     public void onComplete() {
+        arrived();
         super.complete(null);
+    }
+
+    private void arrived() {
+        if (subscribing == Thread.currentThread()) {
+            subscribing = null;
+        }
     }
 
     /**

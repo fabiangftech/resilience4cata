@@ -307,7 +307,7 @@ public final class HedgePolicy implements dev.resilience4cata.HedgeHandle {
      * the link of its future.
      */
     static final class HedgeCall<T> extends TimerEntry
-            implements BiConsumer<T, Throwable>, LinkedFuture.OnCancel, CallContext.Bound {
+            implements BiConsumer<T, Throwable>, LinkedFuture.OnCancel, RefusedValue, CallContext.Bound {
         private final HedgePolicy policy;
         private final AsyncCall<T> call;
         private final @Nullable FallbackPolicy fallback;
@@ -358,7 +358,7 @@ public final class HedgePolicy implements dev.resilience4cata.HedgeHandle {
         /** Attempt 1 completed. */
         @Override
         public void accept(@Nullable T value, @Nullable Throwable failure) {
-            completed(0, value, failure);
+            completed(0, first, value, failure);
         }
 
         /** The first delay passed (production timer); runs on a new virtual thread. */
@@ -386,6 +386,18 @@ public final class HedgePolicy implements dev.resilience4cata.HedgeHandle {
             }
         }
 
+        /** The winner's value came after the caller's cancel: it goes to every attempt, and its own takes it. */
+        @Override
+        public void refused(Object value) {
+            RefusedValue.giveBack(first, value);
+            Object[] slots = (Object[]) STAGES.getAcquire(this);
+            if (slots != null) {
+                for (int i = 1; i < slots.length; i++) {
+                    RefusedValue.giveBack(SLOT.getAcquire(slots, i), value);
+                }
+            }
+        }
+
         /** The caller cancelled the call's future: settle, and cancel the delay and every attempt. */
         @Override
         public void cancelled() {
@@ -401,19 +413,20 @@ public final class HedgePolicy implements dev.resilience4cata.HedgeHandle {
             }
         }
 
-        void completed(int index, @Nullable T value, @Nullable Throwable failure) {
+        void completed(int index, CompletionStage<T> stage, @Nullable T value, @Nullable Throwable failure) {
             if (failure == null) {
-                succeeded(index, value);
+                succeeded(index, stage, value);
             } else {
                 failed(index, AsyncSupport.unwrap(failure));
             }
         }
 
-        private void succeeded(int index, @Nullable T value) {
+        private void succeeded(int index, CompletionStage<T> stage, @Nullable T value) {
             int seen = (int) PROGRESS.getAcquire(this);
             while (true) {
                 if ((seen & SETTLED) != 0) {
-                    return; // another attempt won, or the call ended: a late success is dropped
+                    RefusedValue.giveBack(stage, value); // another attempt won, or the call ended: a late success
+                    return;
                 }
                 int witness = (int) PROGRESS.compareAndExchange(this, seen, seen | SETTLED);
                 if (witness == seen) {
@@ -597,6 +610,7 @@ public final class HedgePolicy implements dev.resilience4cata.HedgeHandle {
             CompletionStage<T> stage = AsyncSupport.call(call);
             if (SLOT.compareAndExchange(slots, index, (Object) null, (Object) stage) != null) {
                 hedge.cancelAttempt(stage); // the call settled while this attempt was starting
+                stage.whenComplete((value, failure) -> RefusedValue.giveBack(stage, value));
                 return;
             }
             int launched = index + 1;
@@ -605,7 +619,7 @@ public final class HedgePolicy implements dev.resilience4cata.HedgeHandle {
             } else {
                 replaceTimer(null, launched); // no further delay: an older one is stale
             }
-            stage.whenComplete(new Attempt<>(this, index));
+            stage.whenComplete(new Attempt<>(this, index, stage));
         }
 
         /** Arms a delay that starts the attempt after {@code launched}, unless another starts it first. */
@@ -701,15 +715,17 @@ public final class HedgePolicy implements dev.resilience4cata.HedgeHandle {
     private static final class Attempt<T> implements BiConsumer<T, Throwable> {
         private final HedgeCall<T> call;
         private final int index;
+        private final CompletionStage<T> stage;
 
-        Attempt(HedgeCall<T> call, int index) {
+        Attempt(HedgeCall<T> call, int index, CompletionStage<T> stage) {
             this.call = call;
             this.index = index;
+            this.stage = stage;
         }
 
         @Override
         public void accept(@Nullable T value, @Nullable Throwable failure) {
-            call.completed(index, value, failure);
+            call.completed(index, stage, value, failure);
         }
     }
 

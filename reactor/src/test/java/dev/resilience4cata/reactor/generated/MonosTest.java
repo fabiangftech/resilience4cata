@@ -27,9 +27,12 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
+import org.reactivestreams.Subscription;
 import reactor.core.Disposable;
 import reactor.core.publisher.Mono;
 import reactor.core.publisher.Sinks;
@@ -256,6 +259,113 @@ class MonosTest {
             throw new IllegalStateException("could not start");
         });
         StepVerifier.create(mono).expectErrorMessage("could not start").verify(VERIFY);
+    }
+
+    // ---- a value that arrives as its call ends: the result or the discard hook, never lost
+
+    /** A {@code Mono} whose value was on its way when the cancel came, so it emits it then. */
+    private static Mono<Object> answersWhenCancelled(Object value) {
+        AtomicInteger cancels = new AtomicInteger();
+        return Mono.from(subscriber -> subscriber.onSubscribe(new Subscription() {
+            @Override
+            public void request(long n) {
+                // answers when cancelled
+            }
+
+            @Override
+            public void cancel() {
+                if (cancels.getAndIncrement() == 0) { // Mono.from cancels again after the value
+                    subscriber.onNext(value);
+                    subscriber.onComplete();
+                }
+            }
+        }));
+    }
+
+    @Test
+    void aValueThatArrivesWithTheTimeoutIsDiscarded() {
+        TimeoutPolicy timeout = timeout("discard-timeout", Duration.ofMillis(100));
+        BulkheadPolicy bulkhead = Policies.bulkhead(registry, "discard-timeout", "", "", b -> b.maxConcurrent(1), false);
+        Object value = new Object();
+        List<Object> discarded = new CopyOnWriteArrayList<>();
+        List<Throwable> failures = new CopyOnWriteArrayList<>();
+        Monos.defer(context -> timeout.executeAsync(() -> bulkhead.executeAsync(
+                        () -> Monos.stage(answersWhenCancelled(value), context))))
+                .doOnDiscard(Object.class, discarded::add).subscribe(v -> { }, failures::add);
+        clock.advance(Duration.ofMillis(100));
+        assertThat(failures).singleElement().isInstanceOf(CallTimeoutException.class);
+        assertThat(discarded).containsExactly(value);
+    }
+
+    @Test
+    void aValueThatArrivesWithTheCallersCancelIsDiscarded() {
+        RetryPolicy retry = retry("discard-cancel", 2);
+        TimeoutPolicy timeout = timeout("discard-cancel", Duration.ofMillis(100));
+        Object value = new Object();
+        List<Object> discarded = new CopyOnWriteArrayList<>();
+        Monos.defer(context -> retry.executeAsync(() -> timeout.executeAsync(
+                        () -> Monos.stage(answersWhenCancelled(value), context))))
+                .doOnDiscard(Object.class, discarded::add).subscribe().dispose();
+        assertThat(discarded).containsExactly(value);
+    }
+
+    @Test
+    void theValueOfALosingHedgeIsDiscardedAndTheWinnersIsNot() {
+        HedgePolicy hedge = Policies.hedge(registry, "discard-hedge", "", "",
+                h -> h.delay(Duration.ofMillis(10)).maxAttempts(2).budgetPercent(0), false);
+        Object loser = new Object();
+        Object winner = new Object();
+        List<Object> discarded = new CopyOnWriteArrayList<>();
+        List<Object> results = new CopyOnWriteArrayList<>();
+        Sinks.One<Object> second = Sinks.one();
+        AtomicInteger attempts = new AtomicInteger();
+        Monos.defer(context -> hedge.executeAsync(() -> Monos.stage(
+                        attempts.incrementAndGet() == 1 ? answersWhenCancelled(loser) : second.asMono(), context)))
+                .doOnDiscard(Object.class, discarded::add).subscribe(results::add);
+        clock.advance(Duration.ofMillis(10));
+        second.tryEmitValue(winner);
+        assertThat(results).containsExactly(winner);
+        assertThat(discarded).containsExactly(loser);
+    }
+
+    /** Not on the manual clock: later attempts must run on the library's threads, as in an application. */
+    @Test
+    void aBlockingHedgeThatAnswersAfterAnotherWonIsDiscarded() throws Exception {
+        HedgePolicy hedge = Policies.hedge(ResilienceRegistry.builder().build(), "blocking-hedge", "", "",
+                h -> h.delay(Duration.ofMillis(1)).maxAttempts(2).budgetPercent(0), false);
+        Object winner = new Object();
+        Object loser = new Object();
+        Sinks.One<Object> first = Sinks.one();
+        LinkedBlockingQueue<Object> discarded = new LinkedBlockingQueue<>();
+        List<Object> results = new CopyOnWriteArrayList<>();
+        AtomicInteger attempts = new AtomicInteger();
+        Monos.defer(context -> hedge.executeAsync(() -> Monos.stage(attempts.incrementAndGet() == 1 ? first.asMono()
+                        : Mono.fromCallable(() -> {
+                            first.tryEmitValue(winner); // attempt 1 answers while this one blocks
+                            return loser;
+                        }), context)))
+                .doOnDiscard(Object.class, discarded::add).subscribe(results::add);
+        assertThat(discarded.poll(20, TimeUnit.SECONDS)).isSameAs(loser);
+        assertThat(results).containsExactly(winner);
+        assertThat(discarded).isEmpty();
+    }
+
+    @Test
+    void aBlockingRetryThatAnswersAfterTheCallersCancelIsDiscarded() throws Exception {
+        RetryPolicy retry = Policies.retry(ResilienceRegistry.builder().build(), "blocking-retry", "", "",
+                r -> r.maxAttempts(2).delay(Duration.ofMillis(1)), false);
+        Object value = new Object();
+        LinkedBlockingQueue<Object> discarded = new LinkedBlockingQueue<>();
+        CompletableFuture<Disposable> call = new CompletableFuture<>();
+        AtomicInteger attempts = new AtomicInteger();
+        call.complete(Monos.defer(context -> retry.executeAsync(() -> Monos.stage(attempts.incrementAndGet() == 1
+                        ? Mono.error(new IOException("first")) : Mono.fromCallable(() -> {
+                            call.join().dispose(); // the caller gives up while this attempt blocks
+                            return value;
+                        }), context)))
+                .doOnDiscard(Object.class, discarded::add).subscribe());
+        assertThat(discarded.poll(20, TimeUnit.SECONDS)).isSameAs(value);
+        assertThat(discarded).isEmpty();
     }
 
     @Test

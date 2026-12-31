@@ -92,4 +92,9 @@ final class Threads {
         thread.setContextClassLoader(CallContext.loader(context));
         thread.start();
     }
+
+    /** Whether {@link #startVirtual} started {@code thread}: by its name, which is all a virtual thread carries. */
+    static boolean ownVirtual(Thread thread) {
+        return thread.isVirtual() && thread.getName().startsWith("resilience4cata-");
+    }
 }
