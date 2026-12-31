@@ -19,7 +19,7 @@ import org.jspecify.annotations.Nullable;
  * allocates the same objects and bytes as before.
  *
  * <p>{@link #cancel} (and {@link #completeExceptionally} with a {@link CancellationException}) first
- * swaps the link for a {@code CANCELLED} mark, then cancels what it held, and only then completes this
+ * swaps the link for a {@link Cancelled} mark, then cancels what it held, and only then completes this
  * future. So when the inner stage ends because of the cancel, the policy's callback, which runs on the
  * cancelling thread, already sees {@link #cancelling()} and can release what it holds without
  * recording a failure; and when the user's own callbacks on this future run, the inner layers have
@@ -34,7 +34,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @param <T> the result type
  */
-final class LinkedFuture<T> extends CompletableFuture<T> {
+final class LinkedFuture<T> extends CompletableFuture<T> implements RefusedValue {
 
     /** A policy's own reaction to a cancel, linked instead of a future. */
     interface OnCancel {
@@ -42,7 +42,17 @@ final class LinkedFuture<T> extends CompletableFuture<T> {
         void cancelled();
     }
 
-    private static final Object CANCELLED = new Object();
+    /**
+     * The mark in {@link #inner} once a cancel started. It keeps what was linked, which a value that arrives too late
+     * goes back to ({@link #refused}); allocated only by a cancel.
+     */
+    private static final class Cancelled {
+        volatile @Nullable Object last;
+
+        Cancelled(@Nullable Object last) {
+            this.last = last;
+        }
+    }
 
     /**
      * A link that cancels nothing: a policy links it to claim the next step (for example, starting a delayed
@@ -99,7 +109,7 @@ final class LinkedFuture<T> extends CompletableFuture<T> {
             return !cancelling();
         }
         Object current = INNER.getOpaque(this);
-        while (current != CANCELLED) {
+        while (!(current instanceof Cancelled cancelled)) {
             // Release: whoever swaps the mark in later and cancels next must see next fully built.
             Object witness = INNER.compareAndExchangeRelease(this, current, next);
             if (witness == current) {
@@ -107,11 +117,12 @@ final class LinkedFuture<T> extends CompletableFuture<T> {
             }
             current = witness;
         }
+        cancelled.last = next; // its value, if it is there already, comes back through here
         cancelInner(next);
         return false;
     }
 
-    /** What is linked now (the {@code CANCELLED} mark once a cancel started); for {@link #replace}. */
+    /** What is linked now (the {@link Cancelled} mark once a cancel started); for {@link #replace}. */
     @Nullable Object linked() {
         return INNER.getOpaque(this);
     }
@@ -127,9 +138,9 @@ final class LinkedFuture<T> extends CompletableFuture<T> {
         if (next == null) {
             return !cancelling();
         }
-        Object witness = expected == CANCELLED ? CANCELLED
+        Object witness = expected instanceof Cancelled ? expected
                 : INNER.compareAndExchangeRelease(this, expected, next);
-        if (witness == CANCELLED) {
+        if (witness instanceof Cancelled) {
             cancelInner(next);
             return false;
         }
@@ -138,7 +149,7 @@ final class LinkedFuture<T> extends CompletableFuture<T> {
 
     /** Whether a cancel of this future has started; once true, stays true. */
     boolean cancelling() {
-        return INNER.getOpaque(this) == CANCELLED;
+        return INNER.getOpaque(this) instanceof Cancelled;
     }
 
     /** Completes this future with a failure of the call (a policy's own completion, never a downward cancel). */
@@ -169,11 +180,38 @@ final class LinkedFuture<T> extends CompletableFuture<T> {
     }
 
     private void cancelDownward() {
-        // Acquire: what was linked (with release) is cancelled below, so its fields must be visible.
-        Object current = INNER.getAndSetAcquire(this, CANCELLED);
-        if (current != CANCELLED && current != null) {
-            cancelInner(current);
+        // Acquire: what was linked (with release) is cancelled below, so its fields must be visible. Release: the mark's.
+        Object current = INNER.getAcquire(this);
+        while (!(current instanceof Cancelled)) {
+            Object witness = INNER.compareAndExchange(this, current, new Cancelled(current));
+            if (witness == current) {
+                if (current != null) {
+                    cancelInner(current);
+                }
+                return;
+            }
+            current = witness;
         }
+    }
+
+    /** Completes the call; a value that comes after its end goes back to the attempt it came from. */
+    @Override
+    public boolean complete(T value) {
+        return super.complete(value) || late(value);
+    }
+
+    /** Cold: out of {@link #complete}, which runs once per layer and call. */
+    private boolean late(@Nullable T value) {
+        if (value != null) {
+            refused(value);
+        }
+        return false;
+    }
+
+    @Override
+    public void refused(Object value) {
+        Object linked = INNER.getAcquire(this);
+        RefusedValue.giveBack(linked instanceof Cancelled cancelled ? cancelled.last : linked, value);
     }
 
     /**

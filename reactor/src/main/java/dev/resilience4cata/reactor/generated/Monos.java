@@ -1,5 +1,6 @@
 package dev.resilience4cata.reactor.generated;
 
+import dev.resilience4cata.generated.RefusedValue;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -69,9 +70,11 @@ public final class Monos {
         StageSubscriber<T> subscriber = new StageSubscriber<>(
                 context instanceof Context full ? full : Context.of(context));
         mono.subscribe(subscriber);
-        if (subscriber.isDone() && !subscriber.isCompletedExceptionally()) {
+        if (subscriber.completedInline() && !subscriber.isCompletedExceptionally() && !RefusedValue.onLaterAttempt()) {
             // Completed during subscribe (Mono.just, a cached value): a plain completed future lets the policies
-            // take their already-complete shortcut (no timeout timer, no hedge).
+            // take their already-complete shortcut (no timeout timer, no hedge). Not where the call may have ended
+            // meanwhile (another thread completed it, or this is a later attempt): only the subscriber takes its value
+            // back.
             return CompletableFuture.completedFuture(subscriber.getNow(null));
         }
         return subscriber;
