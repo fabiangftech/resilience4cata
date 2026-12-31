@@ -12,7 +12,8 @@ public sealed interface TimeoutEvent extends ResilienceEvent {
      *
      * @param id the timeout's id
      * @param nanoTime when the timeout was detected
-     * @param timeout the configured timeout
+     * @param timeout the time the call had: the configured timeout, or what was left of its {@code Deadline} if that
+     *     was less (since 1.4.0)
      */
     record TimedOut(String id, long nanoTime, Duration timeout) implements TimeoutEvent {
     }

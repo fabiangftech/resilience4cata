@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import dev.resilience4cata.BulkheadConfig;
 import dev.resilience4cata.CallTimeoutException;
 import dev.resilience4cata.ContextPropagator;
+import dev.resilience4cata.Deadline;
 import dev.resilience4cata.HedgeConfig;
 import dev.resilience4cata.Pipeline;
 import dev.resilience4cata.RateLimiterConfig;
@@ -304,6 +305,74 @@ class ContextPropagationTest {
             return seen();
         })).isSameAs(failure);
         assertThat(attempts).hasValue(0);
+    }
+
+    @Test
+    void aCaptureThatThrowsStartsNoAttemptOfAHedgeOrATimeoutEither() {
+        IllegalStateException failure = new IllegalStateException("capture");
+        PolicyEnvironment environment = PolicyEnvironment.DEFAULT.withPropagators(List.of(() -> {
+            throw failure;
+        }));
+        HedgePolicy hedge = new HedgePolicy("h", HedgeConfig.builder().build(), environment);
+        TimeoutPolicy timeout = new TimeoutPolicy("t", TimeoutConfig.builder().build(), environment);
+        AtomicInteger attempts = new AtomicInteger();
+        AsyncCall<String> call = () -> {
+            attempts.incrementAndGet();
+            return new CompletableFuture<>();
+        };
+
+        assertThatThrownBy(() -> hedge.executeAsync(call)).isSameAs(failure);
+        assertThatThrownBy(() -> timeout.executeAsync(call)).isSameAs(failure);
+        assertThat(attempts).as("no attempt runs on, unwatched, after the caller got the failure").hasValue(0);
+    }
+
+    @Test
+    void aHedgeRunsWithTheCallersContextNotWithWhatTheFirstAttemptLeftOnItsThread() throws Exception {
+        HedgePolicy hedge = new HedgePolicy("h", HedgeConfig.builder().maxAttempts(2).delay(Duration.ofMillis(1))
+                .build(), PolicyEnvironment.DEFAULT.withPropagators(List.of(new Trace())));
+        AtomicInteger attempts = new AtomicInteger();
+        TRACE.set("request-1");
+
+        CompletableFuture<String> result = hedge.executeAsync(() -> {
+            if (attempts.incrementAndGet() == 1) {
+                TRACE.set("left by attempt 1");
+                return new CompletableFuture<>();
+            }
+            return seen();
+        });
+        TRACE.remove();
+
+        assertThat(result.get(5, TimeUnit.SECONDS)).isEqualTo("request-1");
+    }
+
+    @Test
+    void theStagesOfATimedOutCallSeeTheCallersContextNotWhatTheMethodLeftOnItsThread() throws Exception {
+        TimeoutPolicy timeout = new TimeoutPolicy("t", TimeoutConfig.builder().timeout(Duration.ofMillis(10)).build(),
+                PolicyEnvironment.DEFAULT.withPropagators(List.of(new Trace())));
+        TRACE.set("request-1");
+
+        CompletableFuture<String> result = timeout.executeAsync(() -> {
+            TRACE.set("left by the method");
+            return new CompletableFuture<String>();
+        }).handle((value, timedOut) -> TRACE.get());
+        TRACE.remove();
+
+        assertThat(result.get(5, TimeUnit.SECONDS)).isEqualTo("request-1");
+    }
+
+    @Test
+    void aTimeoutInsideADeadlineAlsoCapturesBeforeTheMethodRuns() throws Exception {
+        TimeoutPolicy timeout = new TimeoutPolicy("t", TimeoutConfig.builder().timeout(Duration.ofSeconds(30)).build(),
+                PolicyEnvironment.DEFAULT.withPropagators(List.of(new Trace())));
+        TRACE.set("request-1");
+
+        CompletableFuture<String> result = Deadline.after(Duration.ofMillis(10)).call(() -> timeout.executeAsync(() -> {
+            TRACE.set("left by the method");
+            return new CompletableFuture<String>();
+        }).handle((value, timedOut) -> TRACE.get()));
+        TRACE.remove();
+
+        assertThat(result.get(5, TimeUnit.SECONDS)).isEqualTo("request-1");
     }
 
     @Test

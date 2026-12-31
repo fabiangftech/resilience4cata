@@ -178,6 +178,7 @@ public final class HedgePolicy implements dev.resilience4cata.HedgeHandle {
         if (hedgeBudget != null) {
             hedgeBudget.onCall();
         }
+        @Nullable Object before = environment.captureBeforeAttempt();
         CompletionStage<T> stage = AsyncSupport.call(call);
         // Exact classes only, as in TimeoutPolicy: a first attempt that already succeeded needs no hedge.
         Class<?> type = stage.getClass();
@@ -185,7 +186,7 @@ public final class HedgePolicy implements dev.resilience4cata.HedgeHandle {
                 && ((CompletableFuture<T>) stage).state() == Future.State.SUCCESS) {
             return CompletableFuture.completedFuture(((CompletableFuture<T>) stage).resultNow());
         }
-        HedgeCall<T> hedge = new HedgeCall<>(this, call, fallback, recovery, stage);
+        HedgeCall<T> hedge = new HedgeCall<>(this, call, fallback, recovery, stage, before);
         hedge.start();
         return hedge.result;
     }
@@ -324,16 +325,16 @@ public final class HedgePolicy implements dev.resilience4cata.HedgeHandle {
         private volatile @Nullable Object timer;
 
         HedgeCall(HedgePolicy policy, AsyncCall<T> call, @Nullable FallbackPolicy fallback,
-                @Nullable Recovery<T> recovery, CompletionStage<T> first) {
+                @Nullable Recovery<T> recovery, CompletionStage<T> first, @Nullable Object before) {
             this.policy = policy;
             this.call = call;
             this.fallback = fallback;
             this.recovery = recovery;
             this.first = first;
             this.result = new LinkedFuture<>(this);
-            // Captured on the caller's thread, for every attempt this call starts later: a failed attempt's
-            // callback may run on another request's thread (CallContext).
-            this.context = policy.environment.capture();
+            // Captured on the caller's thread, before attempt 1, for every attempt this call starts later: a failed
+            // attempt's callback may run on another request's thread (CallContext).
+            this.context = policy.environment.captured(before);
         }
 
         /** Arms the first delay (or starts every attempt, for {@code delay = 0}), then watches attempt 1. */
@@ -783,7 +784,7 @@ public final class HedgePolicy implements dev.resilience4cata.HedgeHandle {
 
     /** Test seam: a call started as {@link #executeAsync} would, without the fast path. */
     <T> HedgeCall<T> startForTest(AsyncCall<T> call, CompletionStage<T> first) {
-        HedgeCall<T> hedge = new HedgeCall<>(this, call, null, null, first);
+        HedgeCall<T> hedge = new HedgeCall<>(this, call, null, null, first, environment.captureBeforeAttempt());
         hedge.start();
         return hedge;
     }
