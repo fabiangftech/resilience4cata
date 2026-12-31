@@ -12,7 +12,7 @@
 - **Testing:** a `testkit` with a manual clock, so retries, timeouts and open breakers are tested without sleeping.
 - **Frameworks:** works on its own, and integrates with Spring Boot 4 and 3.5, Micronaut 5 and 4.10, and Quarkus 3.40+ and 4, including GraalVM native images.
 
-Status: **1.3.0** on Maven Central, stable since 1.0.0: within 1.x the API, the generated code and the configuration stay compatible, and the build checks it on every change ([compatibility](docs/en/reference/compatibility.md)). 1.4.0 is in progress ([changelog](docs/en/changelog.md#unreleased), [roadmap](docs/en/roadmap.md)). Docs: **[resilience4cata.dev](https://resilience4cata.dev)**, in English, [Spanish](https://resilience4cata.dev/es/), [Portuguese](https://resilience4cata.dev/pt/) and [Chinese](https://resilience4cata.dev/zh/).
+Status: **1.3.0** on Maven Central, stable since 1.0.0: within 1.x the API, the generated code and the configuration stay compatible, and the build checks it on every change ([compatibility](docs/en/reference/compatibility.md)). 1.4.0 is in progress ([changelog](docs/en/changelog.md#v1-4-0), [roadmap](docs/en/roadmap.md)). Docs: **[resilience4cata.dev](https://resilience4cata.dev)**, in English, [Spanish](https://resilience4cata.dev/es/), [Portuguese](https://resilience4cata.dev/pt/) and [Chinese](https://resilience4cata.dev/zh/).
 
 ## Install
 

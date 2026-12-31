@@ -118,8 +118,8 @@ ResilienceRegistry registry = ResilienceRegistry.builder()
 
 ## 1.4.0 之后 :id=after-140
 
-*12 月 21 日更新：*原计划在 1.5.0 推出的[跨调用的截止时间](../guides/deadlines.md)也进入了 1.4.0，同时还有整个调用的上限 `@Timeout(total = "3s")`、每个重试的尝试计数，以及 `Pipeline` 的策略顺序。有了截止时间，在另一个受保护调用内部发起的受保护调用只能得到剩余的时间：重试不会开始一次来不及完成的尝试，超时会取其自身值与剩余时间中较小的那个。详见[变更日志](../changelog.md#unreleased)。
+*12 月 21 日更新：*原计划在 1.5.0 推出的[跨调用的截止时间](../guides/deadlines.md)也进入了 1.4.0，同时还有整个调用的上限 `@Timeout(total = "3s")`、每个重试的尝试计数，以及 `Pipeline` 的策略顺序。有了截止时间，在另一个受保护调用内部发起的受保护调用只能得到剩余的时间：重试不会开始一次来不及完成的尝试，超时会取其自身值与剩余时间中较小的那个。详见[变更日志](../changelog.md#v1-4-0)。
 
 ## 在 1 月 1 日之前 :id=until-1-january
 
-以上内容都已在 `main` 上，有文档，并在 Java 21 和 25、GraalVM 原生镜像以及 Spring Boot、Micronaut 和 Quarkus 中通过了测试。如果其中某项功能正是你在等的，或者它有不适合你应用的地方，请在 GitHub 上提交 [issue](https://github.com/fabiangftech/resilience4cata/issues) 或发起[讨论](https://github.com/fabiangftech/resilience4cata/discussions)。在发布之前还来得及修改。完整列表见[变更日志](../changelog.md#unreleased)。
+以上内容都已在 `main` 上，有文档，并在 Java 21 和 25、GraalVM 原生镜像以及 Spring Boot、Micronaut 和 Quarkus 中通过了测试。如果其中某项功能正是你在等的，或者它有不适合你应用的地方，请在 GitHub 上提交 [issue](https://github.com/fabiangftech/resilience4cata/issues) 或发起[讨论](https://github.com/fabiangftech/resilience4cata/discussions)。在发布之前还来得及修改。完整列表见[变更日志](../changelog.md#v1-4-0)。
