@@ -8,7 +8,6 @@ import dev.resilience4cata.BulkheadConfig;
 import dev.resilience4cata.CallTimeoutException;
 import dev.resilience4cata.CircuitBreakerConfig;
 import dev.resilience4cata.CircuitBreakerState;
-import dev.resilience4cata.Deadline;
 import dev.resilience4cata.AdaptiveLimitFullException;
 import dev.resilience4cata.RateLimiterConfig;
 import dev.resilience4cata.RetryConfig;
@@ -24,6 +23,7 @@ import dev.resilience4cata.event.RateLimiterEvent;
 import dev.resilience4cata.event.ResilienceEvent;
 import dev.resilience4cata.event.RetryEvent;
 import dev.resilience4cata.event.TimeoutEvent;
+import dev.resilience4cata.internal.Deadlines;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Duration;
@@ -323,23 +323,26 @@ class EventPublishingTest {
                 environment(new EventDispatcher.Subscription(TimeoutEvent.class, null,
                         (EventListener<ResilienceEvent>) published::add)));
 
-        assertThatThrownBy(() -> Deadline.after(Duration.ofMillis(20)).run(() -> {
-            TimeoutPolicy.Scope scope = timeout.enter();
-            try {
-                new CountDownLatch(1).await();
-            } catch (InterruptedException interrupted) {
-                timeout.failed(scope, interrupted);
-            }
-        })).isInstanceOf(CallTimeoutException.class);
-        assertCutBelow30Seconds(published.poll(20, TimeUnit.SECONDS));
+        // The deadline reads the test's clock, which stands still: a pause here cannot use it up before a call starts.
+        Deadlines.Expiry caller = Deadlines.install(new Deadlines.Expiry(now::get,
+                now.get() + Duration.ofMillis(20).toNanos(), "deadline"));
+        try {
+            assertThatThrownBy(() -> {
+                TimeoutPolicy.Scope scope = timeout.enter();
+                try {
+                    new CountDownLatch(1).await();
+                } catch (InterruptedException interrupted) {
+                    timeout.failed(scope, interrupted);
+                }
+            }).isInstanceOf(CallTimeoutException.class);
+            TimeoutEvent.TimedOut expected = new TimeoutEvent.TimedOut("t", now.get(), Duration.ofMillis(20));
+            assertThat(published.poll(20, TimeUnit.SECONDS)).isEqualTo(expected);
 
-        Deadline.after(Duration.ofMillis(20)).run(() -> timeout.executeAsync(CompletableFuture::new));
-        assertCutBelow30Seconds(published.poll(20, TimeUnit.SECONDS));
-    }
-
-    private static void assertCutBelow30Seconds(ResilienceEvent event) {
-        assertThat(event).isInstanceOf(TimeoutEvent.TimedOut.class);
-        assertThat(((TimeoutEvent.TimedOut) event).timeout()).isLessThan(Duration.ofSeconds(30));
+            timeout.executeAsync(CompletableFuture::new);
+            assertThat(published.poll(20, TimeUnit.SECONDS)).isEqualTo(expected);
+        } finally {
+            Deadlines.restore(caller);
+        }
     }
 
     // Bulkhead

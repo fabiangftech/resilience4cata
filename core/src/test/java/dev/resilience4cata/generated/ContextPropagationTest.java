@@ -75,6 +75,9 @@ class ContextPropagationTest {
     }
 
     private final Trace trace = new Trace();
+    /** Long enough for a slow machine to attach the caller's stage before the timeout: it runs on this thread otherwise. */
+    private static final Duration BEFORE_THE_TIMEOUT = Duration.ofMillis(250);
+
     private final PolicyEnvironment environment = PolicyEnvironment.DEFAULT.withPropagators(List.of(trace));
     private final Thread.UncaughtExceptionHandler handler = Thread.getDefaultUncaughtExceptionHandler();
     private final LinkedBlockingQueue<Throwable> uncaught = new LinkedBlockingQueue<>();
@@ -347,7 +350,7 @@ class ContextPropagationTest {
 
     @Test
     void theStagesOfATimedOutCallSeeTheCallersContextNotWhatTheMethodLeftOnItsThread() throws Exception {
-        TimeoutPolicy timeout = new TimeoutPolicy("t", TimeoutConfig.builder().timeout(Duration.ofMillis(10)).build(),
+        TimeoutPolicy timeout = new TimeoutPolicy("t", TimeoutConfig.builder().timeout(BEFORE_THE_TIMEOUT).build(),
                 PolicyEnvironment.DEFAULT.withPropagators(List.of(new Trace())));
         TRACE.set("request-1");
 
@@ -366,7 +369,7 @@ class ContextPropagationTest {
                 PolicyEnvironment.DEFAULT.withPropagators(List.of(new Trace())));
         TRACE.set("request-1");
 
-        CompletableFuture<String> result = Deadline.after(Duration.ofMillis(10)).call(() -> timeout.executeAsync(() -> {
+        CompletableFuture<String> result = Deadline.after(BEFORE_THE_TIMEOUT).call(() -> timeout.executeAsync(() -> {
             TRACE.set("left by the method");
             return new CompletableFuture<String>();
         }).handle((value, timedOut) -> TRACE.get()));
