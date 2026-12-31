@@ -19,11 +19,8 @@ import jakarta.inject.Singleton;
  */
 @Factory
 @Requires(property = MicronautSettings.PREFIX + ".context-propagation.enabled", notEquals = "false")
-// The spellings Micronaut converts to its SCOPED_VALUE mode (lower or upper case, with a hyphen or an underscore).
-@Requires(property = "micronaut.propagation", notEquals = "scoped-value")
-@Requires(property = "micronaut.propagation", notEquals = "scoped_value")
-@Requires(property = "micronaut.propagation", notEquals = "SCOPED_VALUE")
-@Requires(property = "micronaut.propagation", notEquals = "SCOPED-VALUE")
+// Every spelling Micronaut converts to its SCOPED_VALUE mode, such as scoped-value, SCOPED_VALUE or scopedValue.
+@Requires(property = "micronaut.propagation", defaultValue = "thread-local", pattern = "(?i)(?!scoped[-_.]?value$).*")
 final class PropagatedContextBinding {
 
     @Singleton

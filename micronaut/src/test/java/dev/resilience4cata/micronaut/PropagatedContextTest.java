@@ -50,13 +50,22 @@ class PropagatedContextTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"scoped-value", "scoped_value", "SCOPED_VALUE", "SCOPED-VALUE"})
+    @ValueSource(strings = {"scoped-value", "scoped_value", "SCOPED_VALUE", "SCOPED-VALUE", "scopedValue", "ScopedValue",
+            "Scoped-Value", "scoped.value"})
     void withScopedValuePropagationThereIsNoPropagator(String mode) {
         try (ApplicationContext context = ApplicationContext.run(Map.of("micronaut.propagation", mode))) {
             assertThat(context.getBeansOfType(ContextPropagator.class)).as(mode).isEmpty();
         } finally {
             // Micronaut 5 sets the mode JVM-wide when a context starts: put the default back for the other tests.
             ApplicationContext.run(Map.of("micronaut.propagation", "thread-local")).close();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"thread-local", "threadLocal", "THREAD_LOCAL"})
+    void withThreadLocalPropagationSetThePropagatorStays(String mode) {
+        try (ApplicationContext context = ApplicationContext.run(Map.of("micronaut.propagation", mode))) {
+            assertThat(context.getBeansOfType(ContextPropagator.class)).as(mode).hasSize(1);
         }
     }
 
