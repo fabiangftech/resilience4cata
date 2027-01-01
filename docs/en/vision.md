@@ -628,7 +628,7 @@ it.
 
 | Step | Tasks | Needs |
 |---|---|---|
-| 1. Finish 1.4.0 | The tasks marked done in [1.x](#line-1) | — |
+| 1. Finish 1.4.0 | **Done** (1 January 2027). The tasks marked done in [1.x](#line-1) | — |
 | 2. Semantics and notes | [Contracts](#contract-semantics), [plan checks](#plan-semantics) and [telemetry](#telemetry-semantics), written; notes, R2-COMPILER-2 | 1 |
 | 3. Opt-in contract and compiled plan | R2-CONTRACT-1, R2-CONTRACT-2 (its notes need R2-COMPILER-2), R2-PLAN-1 | 2 |
 | 4. A baseline check in CI | R2-PLAN-2 on compiled plans | R2-PLAN-1 |

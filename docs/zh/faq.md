@@ -94,13 +94,13 @@ Reactor 的 `Mono` 和 `Flux` 支持，需要 `resilience4cata-reactor`：每个
 
 ### 它有多快？ :id=performance
 
-在 AWS Graviton3 上，第一次尝试即成功的重试每次调用耗时 1.4 ns，熔断器 1.9 ns，分配 0 字节，而 Resilience4j 2.4.0 分别为 22.9 ns 和 89.9 ns（[在候选版本上测得](benchmarks.md#release-candidate)）。熔断器的 1.9 ns 在其窗口中没有失败时成立；当每 10 次调用失败 1 次且有四个线程时，为 278 ns 对 940 ns（[真实的失败率](benchmarks.md#failure-rates)）。有竞争的路径在两个库中都要花费数百纳秒，而且这些都是仅在 ARM 上测得的平均值。在受保护调用不离开进程的 HTTP 服务中，四个框架里使用 resilience4cata 时每个请求的 CPU 都与不带弹性的同一服务相差在两次运行之间的噪声范围内，而 Resilience4j 多花 54% 到 103%，并且在 Spring Boot 中只撑住每秒 30 000 个请求，其他服务都达到了负载生成器的上限 46 000（[廉价的受保护调用](benchmarks.md#http-cheap-call)）。在 2 ms 下游之后，resilience4cata 每个请求的 CPU 比 Resilience4j 的 Spring Boot 集成少 26% 到 40%，后者的 `@TimeLimiter` 把每次调用放在单独的 future 上运行；使用 Resilience4j 的核心 API 时，每次调用的差距在两次运行之间的噪声范围内（[HTTP 负载测试](benchmarks.md#http-load-test)）。参见[性能](performance.md)。
+在 AWS Graviton3 上，第一次尝试即成功的重试每次调用耗时 1.3 ns，熔断器 1.9 ns，分配 0 字节，而 Resilience4j 2.4.0 分别为 22.9 ns 和 90.5 ns（[在 1.4.0 的代码上测得](benchmarks.md#release-1-4)）。熔断器的 1.9 ns 在其窗口中没有失败时成立；当每 10 次调用失败 1 次且有四个线程时，在同一次运行中为 239 ns 对 881 ns（方法见[真实的失败率](benchmarks.md#failure-rates)）。有竞争的路径在两个库中都要花费数百纳秒，而且这些都是仅在 ARM 上测得的平均值。在受保护调用不离开进程的 HTTP 服务中，四个框架里使用 resilience4cata 时每个请求的 CPU 都与不带弹性的同一服务相差在两次运行之间的噪声范围内，而 Resilience4j 多花 54% 到 103%，并且在 Spring Boot 中只撑住每秒 30 000 个请求，其他服务都达到了负载生成器的上限 46 000（[廉价的受保护调用](benchmarks.md#http-cheap-call)）。在 2 ms 下游之后，resilience4cata 每个请求的 CPU 比 Resilience4j 的 Spring Boot 集成少 26% 到 40%，后者的 `@TimeLimiter` 把每次调用放在单独的 future 上运行；使用 Resilience4j 的核心 API 时，每次调用的差距在两次运行之间的噪声范围内（[HTTP 负载测试](benchmarks.md#http-load-test)）。参见[性能](performance.md)。
 
 ## 项目 :id=project
 
 ### 它可以用于生产环境吗？ :id=production
 
-每个策略都有单元测试和端到端测试，无锁策略还有并发测试（jcstress，在 x86 和 ARM 上），内存分配在 CI 中设有门禁，每周还有一次两小时的浸泡测试 (soak test) 在负载下运行所有策略，以及每周一次在一个 Spring Boot、一个 Micronaut 和一个 Quarkus 应用中各运行一小时的浸泡测试。从 1.0.0 候选版本起 API 已冻结：除非对某个候选版本的反馈迫使做出更改，否则 1.0.0 将按原样发布它，而[更新日志](changelog.md)会列出任何此类更改。1.0.0 将保持兼容的内容见[兼容性](reference/compatibility.md)。
+每个策略都有单元测试和端到端测试，无锁策略还有并发测试（jcstress，在 x86 和 ARM 上），内存分配在 CI 中设有门禁，每周还有一次两小时的浸泡测试 (soak test) 在负载下运行所有策略，以及每周一次在一个 Spring Boot、一个 Micronaut 和一个 Quarkus 应用中各运行一小时的浸泡测试。API 自 1.0.0 起稳定：在 1.x 内，API、生成的代码和配置保持兼容，并且构建会在每次更改时检查这一点。具体保持哪些内容见[兼容性](reference/compatibility.md)，每个版本的变化见[更新日志](changelog.md)。
 
 ### 哪些功能还不支持？ :id=not-supported
 

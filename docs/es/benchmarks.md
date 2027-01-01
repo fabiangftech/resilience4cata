@@ -866,7 +866,9 @@ Todos los benchmarks, ejecutados con `infra/bench.sh v1.3.0 1a27ffe` en 19 máqu
 |---|---:|---:|---:|
 | Retry, el primer intento funciona | 1 | **1.3 ns**, 0 B | 22.9 ns, 0 B |
 | Retry, falla una vez (Resilience4j sin su `sleep(0)`) | 1 | **6.7 ns**, 0 B | 62.7 ns, 16 B |
+| Circuit breaker, todas las llamadas funcionan (`SYNCHRONIZED`) | 1 | **1.9 ns**, 0 B | 90.5 ns, 0 B |
 | Circuit breaker, todas las llamadas funcionan (`SYNCHRONIZED`) | 4 | **1.9 ns**, 0 B | 840.9 ns, 2 B |
+| Circuit breaker, falla una llamada de cada diez (`SYNCHRONIZED`) | 4 | **238.5 ns**, 0 B | 881.2 ns, 2 B |
 | Circuit breaker, abierto | 1 | **2.2 ns**, 0 B | 299.2 ns, 568 B |
 | Bulkhead, lleno | 1 | **2.3 ns**, 0 B | 136.4 ns, 416 B |
 | Timeout síncrono (Resilience4j: `TimeLimiter` + executor) | 1 | **22.6 ns**, 0 B | 8463.1 ns, 176 B |

@@ -641,7 +641,7 @@ evidência o justifica.
 
 | Passo | Tarefas | Precisa de |
 |---|---|---|
-| 1. Terminar a 1.4.0 | As tarefas marcadas como feitas na [1.x](#line-1) | — |
+| 1. Terminar a 1.4.0 | **Feito** (1º de janeiro de 2027). As tarefas marcadas como feitas na [1.x](#line-1) | — |
 | 2. Semântica e notas | [Contratos](#contract-semantics), [verificações do plano](#plan-semantics) e [telemetria](#telemetry-semantics), escritos; notas, R2-COMPILER-2 | 1 |
 | 3. Contrato opt-in e plano compilado | R2-CONTRACT-1, R2-CONTRACT-2 (as suas notas precisam do R2-COMPILER-2), R2-PLAN-1 | 2 |
 | 4. Uma verificação da base no CI | R2-PLAN-2 sobre planos compilados | R2-PLAN-1 |
