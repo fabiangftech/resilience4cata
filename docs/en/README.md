@@ -211,7 +211,7 @@ at CheckoutService.pay</pre>
   <div class="wrap bench">
     <div class="bench-meta">
       <h2 class="h2" id="bench-h">Measured, every time</h2>
-      <p class="lead">Every number on this site comes from a JMH run in the repository, against Resilience4j with equivalent settings. Where we don’t win, the full results say so.</p>
+      <p class="lead">Every number in this chart comes from a JMH run in the repository, against Resilience4j with equivalent settings. Where we don’t win, the full results say so.</p>
       <dl>
         <dt>Machine</dt><dd>AWS c7g.4xlarge, 16 Graviton3 cores</dd>
         <dt>JMH</dt><dd>6 forks × 5 × 1 s, <code>-prof gc</code></dd>
@@ -220,6 +220,7 @@ at CheckoutService.pay</pre>
         <dt>Date</dt><dd>2026-12-10</dd>
       </dl>
       <p class="bench-score"><b>142 of 142</b> comparisons won in the <a href="/en/benchmarks?id=release-1-4-final">full run before the release of 1.4.0</a>, which also lists what got slower than in 1.3.0.</p>
+      <p class="bench-score"><b>26 to 40 % less CPU</b> per request than Resilience4j’s Spring Boot annotations, in an <a href="/en/benchmarks?id=http-load-test">HTTP load test</a> on ARM, with a timeout on the call and a downstream that answers in 2 ms. With Resilience4j’s core API the gap stays within run-to-run noise.</p>
       <a href="/en/benchmarks?id=landing-threads">Methods, all results and fairness notes</a>
     </div>
     <figure class="r4c-chart">
@@ -237,7 +238,7 @@ at CheckoutService.pay</pre>
           <li><h3>Bulkhead with free slots<small>one bulkhead shared by all threads</small></h3><span class="bars" role="img" aria-label="Bulkhead with free slots: resilience4cata 17.3 ns with 1 thread and 1 051 ns with 16; Resilience4j 20.1 ns and 6 365 ns."><span class="bar r4c"><i style="width:60.4%"></i><b>1 051 ns</b></span><span class="bar r4j"><i style="width:76.1%"></i><b>6 365 ns</b></span></span><span class="ratio">6.1× faster with 16 threads</span></li>
         </ul>
       </div>
-      <p class="axis-note">Time per call on a logarithmic scale; lower is better. Means measured on ARM (Graviton3) only. The breaker plot is the case where every call succeeds; once calls fail the gap narrows (3.4× with four threads when one call in ten fails), see <a href="/en/performance">Performance</a>. With a protected call that never leaves the process, resilience4cata stayed within noise of a service without resilience, while Resilience4j cost 54 to 103 % more CPU per request (<a href="/en/benchmarks?id=http-cheap-call">cheap protected call</a>); behind a 2 ms downstream, resilience4cata used 26 to 40 % less CPU per request than Resilience4j's Spring Boot integration, and with Resilience4j's core API the gap stays within run-to-run noise (<a href="/en/benchmarks?id=http-load-test">HTTP load test</a>).</p>
+      <p class="axis-note">Time per call on a logarithmic scale; lower is better. Means measured on ARM (Graviton3) only. The breaker plot is the case where every call succeeds; once calls fail the gap narrows (3.4× with four threads when one call in ten fails), see <a href="/en/performance">Performance</a>. With a protected call that never leaves the process, resilience4cata stayed within noise of a service without resilience, while Resilience4j cost 54 to 103 % more CPU per request (<a href="/en/benchmarks?id=http-cheap-call">cheap protected call</a>).</p>
       <details><summary>Show as a table</summary>
         <div class="tablewrap"><table>
           <thead><tr><th>Scenario</th><th class="num">Threads</th><th class="num">resilience4cata</th><th class="num">Resilience4j</th><th class="num">Ratio</th></tr></thead>

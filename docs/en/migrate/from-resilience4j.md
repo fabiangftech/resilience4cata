@@ -16,6 +16,11 @@ The [roadmap](../roadmap.md) says, for each of these and for the smaller differe
 
 **Consider migrating** if per-call overhead and allocation matter to you (see [Performance](../performance.md)), if you want misconfiguration caught at compile time, or if you prefer plain annotations and generated code you can read over AOP proxies.
 
+With Spring Boot, the overhead shows in the CPU of the whole service. Behind a downstream that answers in 2 ms, a service with resilience4cata used 26 to 40 % less CPU per request than the same service with Resilience4j's annotations; in Micronaut, 17 to 27 % less. With Resilience4j's core API, in plain Java and in Quarkus, the gap stays within run-to-run noise. When the protected call never leaves the process, Resilience4j cost 54 to 103 % more CPU per request than no resilience at all, in every framework ([the cheap protected call](../benchmarks.md#http-cheap-call)).
+
+> [!MEASURED]
+> AWS Graviton3 (ARM only), JDK 21, Spring Boot 4.2.0 and Micronaut 4.10.24, Resilience4j 2.4.0, a retry, a circuit breaker, a timeout and a bulkhead on the call, 2 000 requests per second, two runs. A service without a timeout was not measured. From [HTTP load test](../benchmarks.md#http-load-test); the likely cause is in the [Spring Boot guide](../guides/spring.md#cost).
+
 ## The mental model :id=mental-model
 
 | | Resilience4j | resilience4cata |

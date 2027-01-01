@@ -211,7 +211,7 @@ at CheckoutService.pay</pre>
   <div class="wrap bench">
     <div class="bench-meta">
       <h2 class="h2" id="bench-h">每个数字都经过测量</h2>
-      <p class="lead">本站的每个数字都来自仓库中的一次 JMH 运行，与配置等价的 Resilience4j 对比。我们没有胜出的地方，完整结果中都有说明。</p>
+      <p class="lead">图中的每个数字都来自仓库中的一次 JMH 运行，与配置等价的 Resilience4j 对比。我们没有胜出的地方，完整结果中都有说明。</p>
       <dl>
         <dt>机器</dt><dd>AWS c7g.4xlarge，16 个 Graviton3 核心</dd>
         <dt>JMH</dt><dd>6 forks × 5 × 1 s, <code>-prof gc</code></dd>
@@ -220,6 +220,7 @@ at CheckoutService.pay</pre>
         <dt>日期</dt><dd>2026-12-10</dd>
       </dl>
       <p class="bench-score">在 <a href="/zh/benchmarks?id=release-1-4-final">1.4.0 发布前的完整运行</a>中，<b>142 项全部胜出</b>；其中也列出了比 1.3.0 更慢的部分。</p>
+      <p class="bench-score">在 ARM 上的 <a href="/zh/benchmarks?id=http-load-test">HTTP 负载测试</a>中，调用带有超时策略、下游在 2 ms 内响应时，每个请求的 <b>CPU 比 Resilience4j 的 Spring Boot 注解少 26% 到 40%</b>。使用 Resilience4j 的核心 API 时，差距在两次运行之间的噪声范围内。</p>
       <a href="/zh/benchmarks?id=landing-threads">方法、全部结果和公平性说明</a>
     </div>
     <figure class="r4c-chart">
@@ -237,7 +238,7 @@ at CheckoutService.pay</pre>
           <li><h3>有空闲槽位的舱壁隔离<small>所有线程共享一个舱壁</small></h3><span class="bars" role="img" aria-label="有空闲槽位的舱壁隔离：resilience4cata 单线程 17.3 ns，16 线程 1 051 ns；Resilience4j 分别为 20.1 ns 和 6 365 ns。"><span class="bar r4c"><i style="width:60.4%"></i><b>1 051 ns</b></span><span class="bar r4j"><i style="width:76.1%"></i><b>6 365 ns</b></span></span><span class="ratio">16 个线程时快 6.1 倍</span></li>
         </ul>
       </div>
-      <p class="axis-note">每次调用的耗时，对数刻度；越低越好。平均值仅在 ARM (Graviton3) 上测得。熔断器这张图是每次调用都成功的情形；一旦有调用失败，差距会缩小（四个线程、每 10 次调用失败 1 次时为 3.4×），参见<a href="/zh/performance">性能</a>。当受保护的调用不离开进程时，resilience4cata 与不带弹性的服务相差在噪声范围内，而 Resilience4j 每个请求多花 54% 到 103% 的 CPU（<a href="/zh/benchmarks?id=http-cheap-call">廉价的受保护调用</a>）；在 2 ms 下游之后，resilience4cata 每个请求的 CPU 比 Resilience4j 的 Spring Boot 集成少 26% 到 40%，使用 Resilience4j 的核心 API 时差距在两次运行之间的噪声范围内（<a href="/zh/benchmarks?id=http-load-test">HTTP 负载测试</a>）。</p>
+      <p class="axis-note">每次调用的耗时，对数刻度；越低越好。平均值仅在 ARM (Graviton3) 上测得。熔断器这张图是每次调用都成功的情形；一旦有调用失败，差距会缩小（四个线程、每 10 次调用失败 1 次时为 3.4×），参见<a href="/zh/performance">性能</a>。当受保护的调用不离开进程时，resilience4cata 与不带弹性的服务相差在噪声范围内，而 Resilience4j 每个请求多花 54% 到 103% 的 CPU（<a href="/zh/benchmarks?id=http-cheap-call">廉价的受保护调用</a>）。</p>
       <details><summary>以表格显示</summary>
         <div class="tablewrap"><table>
           <thead><tr><th>场景</th><th class="num">线程数</th><th class="num">resilience4cata</th><th class="num">Resilience4j</th><th class="num">比值</th></tr></thead>
