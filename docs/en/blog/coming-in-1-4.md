@@ -118,8 +118,8 @@ With four threads, a free permit of the rate limiter cost 513 ns before the fix 
 
 ## After 1.4.0
 
-*Update, 21 December:* [deadlines across calls](../guides/deadlines.md), first planned for 1.5.0, are in 1.4.0 too, with a bound on the whole call, `@Timeout(total = "3s")`, attempt counts per retry and a policy order for `Pipeline`. With a deadline, a protected call made inside another one gets only the time that is left: a retry does not start an attempt that cannot finish in time, and a timeout takes the smaller of its value and the time left. See the [changelog](../changelog.md#unreleased).
+*Update, 21 December:* [deadlines across calls](../guides/deadlines.md), first planned for 1.5.0, are in 1.4.0 too, with a bound on the whole call, `@Timeout(total = "3s")`, attempt counts per retry and a policy order for `Pipeline`. With a deadline, a protected call made inside another one gets only the time that is left: a retry does not start an attempt that cannot finish in time, and a timeout takes the smaller of its value and the time left. See the [changelog](../changelog.md#v1-4-0).
 
 ## Until 1 January
 
-Everything above is on `main`, documented, and tested on Java 21 and 25, in GraalVM native images, and in Spring Boot, Micronaut and Quarkus. If one of these features is what you were waiting for, or something in it does not fit your application, open an [issue](https://github.com/fabiangftech/resilience4cata/issues) or a [discussion](https://github.com/fabiangftech/resilience4cata/discussions) on GitHub. There is still time to fix it before the release. The full list is in the [changelog](../changelog.md#unreleased).
+Everything above is on `main`, documented, and tested on Java 21 and 25, in GraalVM native images, and in Spring Boot, Micronaut and Quarkus. If one of these features is what you were waiting for, or something in it does not fit your application, open an [issue](https://github.com/fabiangftech/resilience4cata/issues) or a [discussion](https://github.com/fabiangftech/resilience4cata/discussions) on GitHub. There is still time to fix it before the release. The full list is in the [changelog](../changelog.md#v1-4-0).
