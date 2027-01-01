@@ -5,7 +5,7 @@
 > **Fase 1, solo investigación.** Sin código de producción. Este documento compara las formas en que una librería Java 21+ independiente (sin Spring, sin Quarkus, sin CDI) puede convertir `@CircuitBreaker`, `@Retry` y anotaciones similares en comportamiento en ejecución. Termina con una recomendación priorizada y un boceto de la API que vería el usuario.
 >
 > **Cómo leer la evidencia:**
-> - **[V] Verificado**: contrastado con una fuente primaria durante esta investigación (con enlace), o medido por nosotros (ver [§3](#3-mediciones-propias-jmh)).
+> - **[V] Verificado**: contrastado con una fuente primaria durante esta investigación (con enlace), o medido por nosotros (ver [§3](#_3-mediciones-propias-jmh)).
 > - **[I] Inferido**: viene del criterio de ingeniería o de conocimiento previo y no se volvió a contrastar con una fuente para este documento. Debe tratarse como una hipótesis a confirmar en la fase 2.
 >
 > Versión en inglés: [`docs/en/research/02-annotation-mechanisms.md`](../../en/research/02-annotation-mechanisms.md).
@@ -77,7 +77,7 @@ El coste por llamada lo decide el paso 3: cómo se produce el código envolvente
 | Estilo | Forma generada | Ventajas | Inconvenientes |
 |---|---|---|---|
 | **Envoltorio delegador** | `final class Foo$Resilient implements Foo { final Foo delegate; ... }` | Funciona con **interfaces**. Envuelve *cualquier* instancia, incluidas las que vienen de otro contenedor DI, de una factoría de terceros o de un doble de test. Nunca intercepta autollamadas, lo cual es predecible. | Un dispatch de interfaz extra hacia el delegado. Solo se pueden decorar métodos de la interfaz. |
-| **Subclase** | `final class Foo$Resilient extends Foo { ... super.call() ... }` | Funciona con **clases concretas**. Medida como ligeramente más rápida que la delegación ([§3](#3-mediciones-propias-jmh)). Puede interceptar la autoinvocación si queremos. | La clase no puede ser `final`, y los métodos no pueden ser `final`, `private` ni `static`. Hay que replicar cada constructor. El *usuario* tiene que crear la subclase en vez de `new Foo(...)`. |
+| **Subclase** | `final class Foo$Resilient extends Foo { ... super.call() ... }` | Funciona con **clases concretas**. Medida como ligeramente más rápida que la delegación ([§3](#_3-mediciones-propias-jmh)). Puede interceptar la autoinvocación si queremos. | La clase no puede ser `final`, y los métodos no pueden ser `final`, `private` ni `static`. Hay que replicar cada constructor. El *usuario* tiene que crear la subclase en vez de `new Foo(...)`. |
 
 **Límites duros de APT [I, semántica estándar de Java]:**
 - No puede modificar la propia clase anotada; APT solo puede *añadir* archivos. Por eso no puede decorar métodos `private`, `final` o `static`, ni clases final cuando genera una subclase.
@@ -96,7 +96,7 @@ El coste por llamada lo decide el paso 3: cómo se produce el código envolvente
 
 | Criterio | Valoración |
 |---|---|
-| Overhead por llamada | **El mejor.** Es código Java normal: un call site monomórfico por método generado, así que el JIT puede inlinear la política y el método del usuario. El tipo de retorno se conoce estáticamente, así que no hay boxing ni `Object[]`. Medido en 2,4–2,6 ns frente a 1,2 ns de una llamada directa ([§3](#3-mediciones-propias-jmh)). **[V]** |
+| Overhead por llamada | **El mejor.** Es código Java normal: un call site monomórfico por método generado, así que el JIT puede inlinear la política y el método del usuario. El tipo de retorno se conoce estáticamente, así que no hay boxing ni `Object[]`. Medido en 2,4–2,6 ns frente a 1,2 ns de una llamada directa ([§3](#_3-mediciones-propias-jmh)). **[V]** |
 | Arranque | **El mejor.** Cargar la primera instancia costó unos 0,37 ms en nuestra prueba, que es solo carga de clases. **[V]** |
 | native-image | **Nativo.** Ni proxies ni bytecode en runtime. Como mucho necesita un constructor reflexivo, y podemos generar esos metadatos. **[I]** |
 | Depurabilidad | **La mejor.** El código generado queda en `build/generated/sources/annotationProcessor`, así que el usuario puede abrirlo y depurarlo paso a paso. Los frames se ven como `PaymentClient$Resilient.charge(PaymentClient$Resilient.java:41)`. **[I]** |
@@ -132,7 +132,7 @@ El coste por llamada lo decide el paso 3: cómo se produce el código envolvente
 
 **ByteBuddy.**
 - Genera bytecode real en runtime, como subclases o implementaciones de interfaz. `Advice` *copia* el código del advice dentro del método generado, mientras que `MethodDelegation` emite una llamada directa a un interceptor. **[V]** (comportamiento confirmado por el diseño y los resultados de nuestro benchmark)
-- Por llamada es **excelente**, igual o algo más rápido que nuestras variantes de código generado en nuestra prueba (2,0 ns en mono, unos 1,5 ns por llamada en poly4). Parte de esa ventaja viene del propio benchmark: nuestras variantes ByteBuddy leen el guard de un campo `static final` (plegado como constante) y las de código generado leen un campo de instancia. Ver [§3](#3-mediciones-propias-jmh). **[V, medido + I para la explicación]**
+- Por llamada es **excelente**, igual o algo más rápido que nuestras variantes de código generado en nuestra prueba (2,0 ns en mono, unos 1,5 ns por llamada en poly4). Parte de esa ventaja viene del propio benchmark: nuestras variantes ByteBuddy leen el guard de un campo `static final` (plegado como constante) y las de código generado leen un campo de instancia. Ver [§3](#_3-mediciones-propias-jmh). **[V, medido + I para la explicación]**
 - **El arranque es caro:** unos **200 ms** para crear la primera instancia en una JVM nueva, la mayor parte en cargar e inicializar el propio ByteBuddy. **[V, medido]**
 - **Peso de la dependencia:** `byte-buddy-1.18.3.jar` pesa **9,2 MB** **[V, archivo local]**. Se puede hacer shading, pero es mucho para meterlo en el classpath de cada usuario.
 - **Seguimiento del JDK:** Byte Buddy publica una tabla de versión mínima por cada versión de class-file de Java. Desde 1.17.0 usa la Class-File API para seguir los JDK nuevos salvo que aparezcan nuevas características del formato de clase. **[V]** ([README de raphw/byte-buddy](https://github.com/raphw/byte-buddy))
@@ -371,7 +371,7 @@ final class PaymentClient$Resilient implements PaymentClient {
 
 1. ¿Interceptamos la **autoinvocación** en el estilo subclase, como hace Micronaut por defecto? Es más potente, pero sorprende a quien viene de Spring/Resilience4j.
 2. ¿Los fallbacks deben vivir en la interfaz (métodos `default`) o en una clase `@FallbackFor` aparte?
-3. ¿Pueden las políticas ser `static final` cuando la config se conoce entera en compilación? El punto 3 de [§3](#3-mediciones-propias-jmh) sugiere una ganancia medible.
+3. ¿Pueden las políticas ser `static final` cuando la config se conoce entera en compilación? El punto 3 de [§3](#_3-mediciones-propias-jmh) sugiere una ganancia medible.
 4. ¿Cómo soportamos configuración recargable en caliente sin una lectura volatile en cada llamada? (Coordinar con el agente de concurrencia.)
 5. ¿Cómo añadimos soporte para otros tipos de retorno: tipos reactivos, `Future`, tipos del usuario? Lo ideal sería una SPI que el procesador resuelva **en compilación**.
 6. ¿Deben ser `annotations` y `core` módulos separados? Quien use el procesador necesita las anotaciones en el classpath de compilación, y el código generado necesita core en runtime.

@@ -6,7 +6,7 @@ This page is the working plan: each task says what to change, where, and how to 
 
 ## Status
 
-- Versions on Maven Central: 0.13.0, the release candidates 1.0.0-RC1, 1.0.0-RC2, 1.0.0-RC3 and 1.0.0-RC4, 1.0.0, 1.1.0, 1.1.1 and 1.2.0. `main` is 1.3.0-SNAPSHOT.
+- Versions on Maven Central: 0.13.0, the release candidates 1.0.0-RC1, 1.0.0-RC2, 1.0.0-RC3 and 1.0.0-RC4, 1.0.0, 1.1.0, 1.1.1, 1.2.0, 1.3.0 and 1.4.0. `main` is 1.5.0-SNAPSHOT.
 - The performance plan from the AWS runs is done (pull requests #53–#59, see [benchmarks](benchmarks.md)).
 - Javadoc titles carry the artifact name (#60); javadoc.io was synced for all 11 modules.
 - Phases 1 to 3 are done (#62 to #65).

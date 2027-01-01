@@ -5,7 +5,7 @@
 > **第 1 阶段，仅研究。** 没有生产代码。本文比较一个独立的（不用 Spring、不用 Quarkus、不用 CDI）Java 21+ 库可以用哪些方式把 `@CircuitBreaker`、`@Retry` 等注解变成运行中的行为。最后给出一份按优先级排序的建议，以及面向用户的 API 草图。
 >
 > **如何解读证据：**
-> - **[V] 已验证**：在本研究中对照一手来源核实过（附链接），或由我们自己测量（见 [§3](#3-our-own-measurements-jmh)）。
+> - **[V] 已验证**：在本研究中对照一手来源核实过（附链接），或由我们自己测量（见 [§3](#_3-our-own-measurements-jmh)）。
 > - **[I] 推断**：来自工程判断或既有知识，本文未再对照来源复核。请将其视为待第 2 阶段确认的假设。
 >
 > 西班牙语版本：[`docs/es/research/02-annotation-mechanisms.md`](../../es/research/02-annotation-mechanisms.md)。
@@ -77,7 +77,7 @@
 | 风格 | 生成的形态 | 优点 | 缺点 |
 |---|---|---|---|
 | **委托包装器** | `final class Foo$Resilient implements Foo { final Foo delegate; ... }` | 适用于**接口**。可以包装*任何*实例，包括来自其他 DI 容器、第三方工厂或测试替身的实例。从不拦截自调用，行为可预测。 | 多一次对委托对象的接口分派。只能装饰接口方法。 |
-| **子类** | `final class Foo$Resilient extends Foo { ... super.call() ... }` | 适用于**具体类**。测得比委托略快（[§3](#3-our-own-measurements-jmh)）。如果需要，可以拦截自调用。 | 类不能是 `final`，方法不能是 `final`、`private` 或 `static`。每个构造函数都必须镜像一份。*用户*必须创建这个子类，而不是 `new Foo(...)`。 |
+| **子类** | `final class Foo$Resilient extends Foo { ... super.call() ... }` | 适用于**具体类**。测得比委托略快（[§3](#_3-our-own-measurements-jmh)）。如果需要，可以拦截自调用。 | 类不能是 `final`，方法不能是 `final`、`private` 或 `static`。每个构造函数都必须镜像一份。*用户*必须创建这个子类，而不是 `new Foo(...)`。 |
 
 **APT 的硬性限制 [I，标准 Java 语义]：**
 - 它无法修改带注解的类本身；APT 只能*添加*文件。因此它无法装饰 `private`、`final` 或 `static` 方法，生成子类时也无法装饰 final 类。
@@ -96,7 +96,7 @@
 
 | 标准 | 评估 |
 |---|---|
-| 每次调用的开销 | **同类最佳。** 它就是普通的 Java 代码：每个生成的方法只有一个单态调用点，因此 JIT 可以内联策略和用户方法。返回类型在静态时已知，所以没有装箱，也没有 `Object[]`。测得 2.4–2.6 ns，直接调用为 1.2 ns（[§3](#3-our-own-measurements-jmh)）。**[V]** |
+| 每次调用的开销 | **同类最佳。** 它就是普通的 Java 代码：每个生成的方法只有一个单态调用点，因此 JIT 可以内联策略和用户方法。返回类型在静态时已知，所以没有装箱，也没有 `Object[]`。测得 2.4–2.6 ns，直接调用为 1.2 ns（[§3](#_3-our-own-measurements-jmh)）。**[V]** |
 | 启动 | **最佳。** 在我们的运行中，加载第一个实例约耗时 0.37 ms，仅仅是类加载。**[V]** |
 | native-image | **原生支持。** 没有代理，没有运行时字节码。最多需要一个反射构造函数，而我们可以生成相应的元数据。**[I]** |
 | 可调试性 | **最佳。** 生成的源代码位于 `build/generated/sources/annotationProcessor`，用户可以打开并单步调试。栈帧形如 `PaymentClient$Resilient.charge(PaymentClient$Resilient.java:41)`。**[I]** |
@@ -132,7 +132,7 @@
 
 **ByteBuddy。**
 - 它在运行时生成真正的字节码，作为子类或接口实现。`Advice` 把 advice 代码*复制*进生成的方法中，而 `MethodDelegation` 产生对拦截器的直接调用。**[V]**（行为由我们的基准测试设计和结果确认）
-- 每次调用的性能**非常好**，在我们的运行中与生成源代码的变体一样快甚至略快（mono 2.0 ns，poly4 每次调用约 1.5 ns）。这一优势部分来自基准测试本身：我们的 ByteBuddy 变体从 `static final` 字段读取守卫（被常量折叠），而生成源代码的变体读取的是实例字段。见 [§3](#3-our-own-measurements-jmh)。**[V，已测量 + I 用于解释]**
+- 每次调用的性能**非常好**，在我们的运行中与生成源代码的变体一样快甚至略快（mono 2.0 ns，poly4 每次调用约 1.5 ns）。这一优势部分来自基准测试本身：我们的 ByteBuddy 变体从 `static final` 字段读取守卫（被常量折叠），而生成源代码的变体读取的是实例字段。见 [§3](#_3-our-own-measurements-jmh)。**[V，已测量 + I 用于解释]**
 - **启动代价高：** 在全新的 JVM 中创建第一个实例约需 **200 ms**，大部分时间花在加载和初始化 ByteBuddy 自身上。**[V，已测量]**
 - **依赖分量：** `byte-buddy-1.18.3.jar` 有 **9.2 MB** **[V，本地文件]**。可以对它做 shade，但放到每个用户的类路径上仍然太多。
 - **跟进 JDK：** Byte Buddy 针对每个 Java class 文件版本发布了一张最低版本对照表。自 1.17.0 起，它使用 Class-File API 来跟进新的 JDK，除非出现新的 class 文件特性。**[V]**（[raphw/byte-buddy README](https://github.com/raphw/byte-buddy)）
@@ -371,7 +371,7 @@ final class PaymentClient$Resilient implements PaymentClient {
 
 1. 在子类风格中，我们是否像 Micronaut 默认那样拦截**自调用**？这样功能更强，但会让从 Spring/Resilience4j 过来的人感到意外。
 2. 降级方法应该放在接口上（`default` 方法），还是放在一个单独的 `@FallbackFor` 类上？
-3. 当配置在编译期完全已知时，策略能否是 `static final` 的？[§3](#3-our-own-measurements-jmh) 的第 3 点表明会有可测量的收益。
+3. 当配置在编译期完全已知时，策略能否是 `static final` 的？[§3](#_3-our-own-measurements-jmh) 的第 3 点表明会有可测量的收益。
 4. 如何在每次调用不做 volatile 读的情况下支持可热重载的配置？（与并发代理协调。）
 5. 如何接入返回类型：响应式类型、`Future`、用户自定义类型？由处理器**在编译期**解析的 SPI 会是最好的。
 6. `annotations` 和 `core` 应该是分开的模块吗？处理器的用户需要在编译类路径上有注解，而生成的代码在运行时需要 core。

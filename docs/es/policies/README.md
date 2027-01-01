@@ -197,13 +197,18 @@ public final class CheckoutApi$Resilient implements CheckoutApi {
     public java.lang.String placeOrder(java.lang.String p0) {           // Fallback + Retry
         final dev.resilience4cata.generated.RetryPolicy r4c$retry = this.retry0;
         final long r4c$start = r4c$retry.start();
+        long r4c$attemptStart = r4c$start;
         int r4c$attempts = 0;
         while (true) {
             try {
-                return this.r4c$circuitBreaker0(p0);
+                final java.lang.String r4c$value = this.r4c$circuitBreaker0(p0);
+                if (r4c$start != 0L) {
+                    r4c$retry.onSuccess(r4c$attempts, r4c$start, r4c$attemptStart);
+                }
+                return r4c$value;
             } catch (java.lang.Throwable r4c$e) {
-                final long r4c$delay = r4c$retry.onFailure(++r4c$attempts, r4c$e, r4c$start);
-                if (r4c$delay < 0 || !r4c$retry.pause(r4c$delay)) {
+                final long r4c$delay = r4c$retry.onFailure(++r4c$attempts, r4c$e, r4c$start, r4c$attemptStart);
+                if (r4c$delay < 0 || (r4c$attemptStart = r4c$retry.pause(r4c$delay, r4c$attempts, r4c$start)) == 0L) {
                     if (!this.fallback0.handles(r4c$e)) {
                         throw r4c$e;
                     }

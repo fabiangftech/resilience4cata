@@ -206,7 +206,7 @@ The call runs inside a [deadline](../guides/deadlines.md) of 500 ms, opened insi
 
 `@Timeout` has **no `name`**: a timeout keeps no state worth sharing, so every annotated method gets its own policy, with the id `<type>#<method>(<parameter types>)`. In external configuration the attribute is `value` (`configs.slow.timeout.value=10s`, `instances."com.acme.ReportApi#build(java.lang.String)".timeout.value=5s`); in code the builder method is `TimeoutConfig.Builder.timeout(Duration)`. See [Configuration](../guides/configuration.md).
 
-There is **no handle** either: `registry` has no `timeout(id)`. `registry.snapshot().timeouts()` lists a `TimeoutSnapshot(id, config)` per method.
+`registry.timeout(id)` returns a [`TimeoutHandle`](../guides/observability.md#handles) with `id()`, `config()` and `snapshot()`, once the interface has been wrapped or the pipeline built; an unknown id throws [`R4C-REG-009`](../errors.md#r4c-reg-009). `registry.snapshot().timeouts()` lists a `TimeoutSnapshot(id, config)` per method.
 
 ## With other policies
 

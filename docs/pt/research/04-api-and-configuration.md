@@ -8,18 +8,18 @@
 
 ## Conteúdo :id=contents
 
-1. [Resumo](#1-summary)
-2. [Trabalhos anteriores](#2-prior-art)
-3. [Catálogo de recursos e níveis](#3-feature-catalog-and-tiers)
-4. [Design das anotações](#4-annotation-design)
-5. [Ordem de execução](#5-execution-order)
-6. [Múltiplas configurações](#6-multiple-configurations)
-7. [Fallbacks e classificação de exceções](#7-fallbacks-and-exception-classification)
-8. [Async e virtual threads](#8-async-and-virtual-threads)
-9. [Eventos, métricas e inspeção de estado](#9-events-metrics-and-state-inspection)
-10. [Experiência do desenvolvedor e testes](#10-developer-experience-and-testing)
-11. [Questões em aberto](#11-open-questions)
-12. [Fontes](#12-sources)
+1. [Resumo](#_1-summary)
+2. [Trabalhos anteriores](#_2-prior-art)
+3. [Catálogo de recursos e níveis](#_3-feature-catalog-and-tiers)
+4. [Design das anotações](#_4-annotation-design)
+5. [Ordem de execução](#_5-execution-order)
+6. [Múltiplas configurações](#_6-multiple-configurations)
+7. [Fallbacks e classificação de exceções](#_7-fallbacks-and-exception-classification)
+8. [Async e virtual threads](#_8-async-and-virtual-threads)
+9. [Eventos, métricas e inspeção de estado](#_9-events-metrics-and-state-inspection)
+10. [Experiência do desenvolvedor e testes](#_10-developer-experience-and-testing)
+11. [Questões em aberto](#_11-open-questions)
+12. [Fontes](#_12-sources)
 
 ---
 

@@ -4,9 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.resilience4cata.site.SiteGenerator.Page;
 import java.io.IOException;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeAll;
@@ -16,6 +23,7 @@ import org.junit.jupiter.api.io.TempDir;
 class SiteGeneratorTest {
 
     private static final Path DOCS = Path.of(System.getProperty("docs.dir"));
+    private static final Pattern ID = Pattern.compile("\\bid=\"([^\"]+)\"");
     private static final Pattern HREF = Pattern.compile("href=\"([^\"]*)\"");
 
     @TempDir
@@ -131,6 +139,45 @@ class SiteGeneratorTest {
                 assertThat(exists).as(page.output() + " links to " + link).isTrue();
             }
         }
+    }
+
+    /** A translated heading without {@code :id=} has another id, and a heading that starts with a digit gets a {@code _}. */
+    @Test
+    void generatedLinksPointAtHeadingsThatExist() throws IOException {
+        Map<String, Set<String>> idsByPage = new HashMap<>();
+        for (Page page : pages) {
+            Set<String> ids = new HashSet<>();
+            Matcher id = ID.matcher(Files.readString(out.resolve(page.output())));
+            while (id.find()) {
+                ids.add(decoded(id.group(1)));
+            }
+            idsByPage.put(page.output(), ids);
+        }
+        List<String> broken = new ArrayList<>();
+        for (Page page : pages) {
+            Matcher href = HREF.matcher(Files.readString(out.resolve(page.output())));
+            while (href.find()) {
+                String link = href.group(1);
+                int hash = link.indexOf('#');
+                // "#main" is the shell's skip link: Docsify creates its target
+                if (hash < 0 || hash == link.length() - 1 || link.equals("#main")
+                        || hash > 0 && (!link.startsWith("/") || link.startsWith("//"))) {
+                    continue;
+                }
+                String path = link.substring(0, hash).replaceAll("\\?.*$", "");
+                String target = path.isEmpty() ? page.output()
+                        : path.substring(1) + (path.endsWith("/") ? "index.html" : ".html");
+                Set<String> ids = idsByPage.get(target);
+                if (ids != null && !ids.contains(decoded(link.substring(hash + 1)))) {
+                    broken.add(page.output() + " links to " + link);
+                }
+            }
+        }
+        assertThat(broken).isEmpty();
+    }
+
+    private static String decoded(String attribute) {
+        return URLDecoder.decode(attribute.replace("&amp;", "&").replace("+", "%2B"), StandardCharsets.UTF_8);
     }
 
     @Test

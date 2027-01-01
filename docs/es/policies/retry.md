@@ -43,13 +43,18 @@ public final class InventoryApi$Resilient implements InventoryApi {
     public int stock(java.lang.String p0) {
         final dev.resilience4cata.generated.RetryPolicy r4c$retry = this.retry0;
         final long r4c$start = r4c$retry.start();
+        long r4c$attemptStart = r4c$start;
         int r4c$attempts = 0;
         while (true) {
             try {
-                return this.delegate.stock(p0);
+                final int r4c$value = this.delegate.stock(p0);
+                if (r4c$start != 0L) {
+                    r4c$retry.onSuccess(r4c$attempts, r4c$start, r4c$attemptStart);
+                }
+                return r4c$value;
             } catch (java.lang.Throwable r4c$e) {
-                final long r4c$delay = r4c$retry.onFailure(++r4c$attempts, r4c$e, r4c$start);
-                if (r4c$delay < 0 || !r4c$retry.pause(r4c$delay)) {
+                final long r4c$delay = r4c$retry.onFailure(++r4c$attempts, r4c$e, r4c$start, r4c$attemptStart);
+                if (r4c$delay < 0 || (r4c$attemptStart = r4c$retry.pause(r4c$delay, r4c$attempts, r4c$start)) == 0L) {
                     throw r4c$e;
                 }
             }
@@ -208,7 +213,7 @@ Sin `name`, cada método tiene su propia política de retry, con el id `<tipo>#<
 
 Sin [presupuesto de reintentos](#presupuesto-de-reintentos), un retry no guarda estado entre llamadas (el conteo de intentos vive en una variable local del método generado), así que compartirlo por `name` solo comparte su configuración. Con presupuesto, comparte también el presupuesto. Los métodos que comparten un `name` deben resolver la misma configuración, o envolverlos falla con [`R4C-REG-008`](../errors.md#r4c-reg-008).
 
-No hay handle para un retry: `registry` no tiene un método `retry(id)`. `registry.snapshot().retries()` lista cada uno como un `RetrySnapshot(id, config, budget)`, con su configuración resuelta y, si tiene presupuesto de reintentos, la ventana actual del presupuesto (`null` si no).
+`registry.retry(id)` devuelve un [`RetryHandle`](../guides/observability.md#handles) con `id()`, `config()` y `snapshot()`, una vez envuelta la interfaz o construido el pipeline; un id desconocido lanza [`R4C-REG-009`](../errors.md#r4c-reg-009). `registry.snapshot().retries()` lista cada uno como un `RetrySnapshot(id, config, budget)`, con su configuración resuelta y, si tiene presupuesto de reintentos, la ventana actual del presupuesto (`null` si no).
 
 ## Presupuesto de reintentos
 

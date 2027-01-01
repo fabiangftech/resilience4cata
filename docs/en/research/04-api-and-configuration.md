@@ -8,18 +8,18 @@
 
 ## Contents
 
-1. [Summary](#1-summary)
-2. [Prior art](#2-prior-art)
-3. [Feature catalog and tiers](#3-feature-catalog-and-tiers)
-4. [Annotation design](#4-annotation-design)
-5. [Execution order](#5-execution-order)
-6. [Multiple configurations](#6-multiple-configurations)
-7. [Fallbacks and exception classification](#7-fallbacks-and-exception-classification)
-8. [Async and virtual threads](#8-async-and-virtual-threads)
-9. [Events, metrics and state inspection](#9-events-metrics-and-state-inspection)
-10. [Developer experience and testing](#10-developer-experience-and-testing)
-11. [Open questions](#11-open-questions)
-12. [Sources](#12-sources)
+1. [Summary](#_1-summary)
+2. [Prior art](#_2-prior-art)
+3. [Feature catalog and tiers](#_3-feature-catalog-and-tiers)
+4. [Annotation design](#_4-annotation-design)
+5. [Execution order](#_5-execution-order)
+6. [Multiple configurations](#_6-multiple-configurations)
+7. [Fallbacks and exception classification](#_7-fallbacks-and-exception-classification)
+8. [Async and virtual threads](#_8-async-and-virtual-threads)
+9. [Events, metrics and state inspection](#_9-events-metrics-and-state-inspection)
+10. [Developer experience and testing](#_10-developer-experience-and-testing)
+11. [Open questions](#_11-open-questions)
+12. [Sources](#_12-sources)
 
 ---
 

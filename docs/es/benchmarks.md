@@ -812,7 +812,7 @@ con 4 hilos compiten por su contador, el peor caso. Resilience4j 2.4.0 corre el 
 compartido por todos los hilos) sin consumer y con un `CircularEventConsumer` de 100 eventos, el buffer que su starter
 de Spring Boot asocia a cada instancia para los endpoints de eventos del actuator; aquí publica dos eventos por llamada
 (el retry y el éxito que le sigue), y su `Thread.sleep(0)` entre intentos se reemplaza por una operación vacía, como en
-la sección de [retry](#retry-single-thread-2026-10-23). 3 forks, `-prof gc`, ns/op. AWS Graviton3: 10 máquinas
+la sección de [retry](#retry-un-solo-thread-2026-10-23). 3 forks, `-prof gc`, ns/op. AWS Graviton3: 10 máquinas
 `c7g.xlarge` (Linux, JDK 21, `infra/bench.sh`, `c5ffd55`; el benchmark de calibración varió un 0.6 % entre ellas).
 Apple M1: macOS, JDK 21, solo resilience4cata:
 
@@ -827,7 +827,7 @@ Apple M1: macOS, JDK 21, solo resilience4cata:
 - **Cualquier listener** cuesta el evento y una lectura del reloj, solo en los caminos de fallo; con un listener vacío
   el JIT elimina el evento en sí. En Linux ese costo es el mismo con cuatro hilos que con uno. En macOS no, porque
   allí `System.nanoTime()` serializa a quienes lo llaman
-  ([ventana por tiempo](#circuit-breaker-time-based-window-2026-10-23)): un bucle simple de llamadas a `nanoTime`
+  ([ventana por tiempo](#circuit-breaker-ventana-por-tiempo-2026-10-23)): un bucle simple de llamadas a `nanoTime`
   midió 21 ns con un hilo y 161 ns con cuatro en este M1, y 32 y 34 ns en Linux sobre la misma máquina (Docker,
   Temurin 21, 4 CPUs).
 - **El historial agrega**, en Graviton3, 40 ns con un hilo y de 155 a 177 ns con cuatro hilos fallando a la vez sobre

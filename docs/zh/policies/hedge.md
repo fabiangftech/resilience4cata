@@ -160,7 +160,7 @@ sequenceDiagram
 
 每个键也存在于 `configs.<name>.hedge.…` 和 `instances.<id>.hedge.…` 下；见[配置](../guides/configuration.md)。目前还没有分类器和 `maxDuration`：每次尝试的 `@Timeout` 和 `maxAttempts × delay` 限制了一次调用。
 
-**没有句柄**：`registry` 没有 `hedge(id)`。`registry.snapshot().hedges()` 为每个实例列出一个 `HedgeSnapshot(id, config, budget)`（`budgetPercent = 0` 时 `budget` 为 `null`）。
+接口被包装或 pipeline 构建之后，`registry.hedge(id)` 返回一个 [`HedgeHandle`](../guides/observability.md#handles)，带有 `id()`、`config()` 和 `snapshot()`；未知的 id 会抛出 [`R4C-REG-009`](../errors.md#r4c-reg-009)。`registry.snapshot().hedges()` 为每个实例列出一个 `HedgeSnapshot(id, config, budget)`（`budgetPercent = 0` 时 `budget` 为 `null`）。
 
 ## 与其他策略配合 :id=with-other-policies
 
