@@ -527,8 +527,7 @@ guarantees for a fleet.
 Done: the eight policies, sync, async and Reactor ([policies](policies/README.md)); their semantics pinned by tests
 (what an attempt is, what is retried, a timeout per attempt or around the retry, what is cancelled, what a breaker
 records); bundles and `@PolicyOrder` (1.3.0); time budgets, the manifest, deadlines and the tasks marked done below
-(1.4.0). *Done for 1.4.0* means merged on `main` and shipped in 1.4.0, planned for 1 January 2027; until that
-release is on Maven Central, it is only in snapshots.
+(1.4.0). *Done for 1.4.0* means shipped in 1.4.0, on Maven Central since 1 January 2027.
 
 What is left for 1.x, compatible with it. The tasks of the sections below also ship here first, as opt-ins: the
 *Ships* column of 2.0 and the introduction of 2.x say when.

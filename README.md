@@ -12,7 +12,7 @@
 - **Testing:** a `testkit` with a manual clock, so retries, timeouts and open breakers are tested without sleeping.
 - **Frameworks:** works on its own, and integrates with Spring Boot 4 and 3.5, Micronaut 5 and 4.10, and Quarkus 3.40+ and 4, including GraalVM native images.
 
-Status: **1.3.0** on Maven Central, stable since 1.0.0: within 1.x the API, the generated code and the configuration stay compatible, and the build checks it on every change ([compatibility](docs/en/reference/compatibility.md)). 1.4.0 is in progress ([changelog](docs/en/changelog.md#v1-4-0), [roadmap](docs/en/roadmap.md)). Docs: **[resilience4cata.dev](https://resilience4cata.dev)**, in English, [Spanish](https://resilience4cata.dev/es/), [Portuguese](https://resilience4cata.dev/pt/) and [Chinese](https://resilience4cata.dev/zh/).
+Status: **1.4.0** on Maven Central, stable since 1.0.0: within 1.x the API, the generated code and the configuration stay compatible, and the build checks it on every change ([compatibility](docs/en/reference/compatibility.md)). What it brings: [changelog](docs/en/changelog.md#v1-4-0); what comes next: [roadmap](docs/en/roadmap.md). Docs: **[resilience4cata.dev](https://resilience4cata.dev)**, in English, [Spanish](https://resilience4cata.dev/es/), [Portuguese](https://resilience4cata.dev/pt/) and [Chinese](https://resilience4cata.dev/zh/).
 
 ## Install
 
@@ -22,8 +22,8 @@ Gradle:
 
 ```groovy
 dependencies {
-    implementation 'dev.resilience4cata:resilience4cata-all:1.3.0'
-    annotationProcessor 'dev.resilience4cata:resilience4cata-processor:1.3.0'
+    implementation 'dev.resilience4cata:resilience4cata-all:1.4.0'
+    annotationProcessor 'dev.resilience4cata:resilience4cata-processor:1.4.0'
 }
 ```
 
@@ -33,7 +33,7 @@ Maven:
 <dependency>
   <groupId>dev.resilience4cata</groupId>
   <artifactId>resilience4cata-all</artifactId>
-  <version>1.3.0</version>
+  <version>1.4.0</version>
 </dependency>
 
 <!-- in the maven-compiler-plugin <configuration> -->
@@ -41,7 +41,7 @@ Maven:
   <path>
     <groupId>dev.resilience4cata</groupId>
     <artifactId>resilience4cata-processor</artifactId>
-    <version>1.3.0</version>
+    <version>1.4.0</version>
   </path>
 </annotationProcessorPaths>
 ```
@@ -89,14 +89,14 @@ JMH against Resilience4j 2.4.0 with equivalent configuration, AWS `c7g.xlarge` (
 
 | Scenario | Threads | resilience4cata | Resilience4j |
 |---|---:|---:|---:|
-| Retry, first attempt succeeds | 1 | **1.4 ns**, 0 B | 22.9 ns, 0 B |
-| Circuit breaker, all calls succeed | 1 | **1.9 ns**, 0 B | 89.9 ns, 0 B |
-| Circuit breaker, all calls succeed | 4 | **1.9 ns**, 0 B | 850 ns, 2 B |
-| Circuit breaker, 1 in 10 fails | 4 | **278 ns**, 0 B | 940 ns, 2 B |
-| Sync timeout | 1 | **23.6 ns**, 0 B | 8908 ns, 183 B |
-| Bulkhead with free slots | 1 | **17.3 ns**, 0 B | 20.1 ns, 0 B |
+| Retry, first attempt succeeds | 1 | **1.3 ns**, 0 B | 22.9 ns, 0 B |
+| Circuit breaker, all calls succeed | 1 | **1.9 ns**, 0 B | 90.5 ns, 0 B |
+| Circuit breaker, all calls succeed | 4 | **1.9 ns**, 0 B | 841 ns, 2 B |
+| Circuit breaker, 1 in 10 fails | 4 | **239 ns**, 0 B | 881 ns, 2 B |
+| Sync timeout | 1 | **22.6 ns**, 0 B | 8463 ns, 176 B |
+| Bulkhead with free slots | 1 | **17.3 ns**, 0 B | 20.0 ns, 0 B |
 
-Method, fairness adjustments and every result: [benchmarks](docs/en/benchmarks.md#release-candidate) (the failing breaker row: [failure rates](docs/en/benchmarks.md#failure-rates)). Also measured: [percentiles under contention](docs/en/benchmarks.md#percentiles), [services under a CPU limit](docs/en/benchmarks.md#cpu-limit) and what the library adds to a [GraalVM native image](docs/en/benchmarks.md#native-footprint) (+1.9 MB of image, +11 ms of startup on Spring Boot, +5 ms on Micronaut). Speed is measured on ARM so far (Graviton3, Apple M1), not yet on x86.
+Method, fairness adjustments and every result: [benchmarks](docs/en/benchmarks.md#release-1-4). Also measured: [percentiles under contention](docs/en/benchmarks.md#percentiles), [services under a CPU limit](docs/en/benchmarks.md#cpu-limit) and what the library adds to a [GraalVM native image](docs/en/benchmarks.md#native-footprint) (+1.9 MB of image, +11 ms of startup on Spring Boot, +5 ms on Micronaut). Speed is measured on ARM so far (Graviton3, Apple M1), not yet on x86.
 
 These are nanoseconds per call. In an HTTP service whose protected call never leaves the process (an in-memory lookup), resilience4cata's CPU per request stayed within run-to-run noise of the same service without resilience, in all four frameworks. Resilience4j cost 54 to 103 % more. In Spring Boot it also sustained 30 000 requests per second, where the others reached the load generator's limit of 46 000, and its p99 was 0.76 to 0.86 ms against 0.29 to 0.31 ms ([the cheap protected call](docs/en/benchmarks.md#http-cheap-call)). In a Spring Boot service behind a healthy downstream that answers in 2 ms, at 2 000 requests per second, resilience4cata used 26 to 40 % less CPU per request than Resilience4j's Spring Boot integration and allocated 18 to 21 % less (runs A and B). Its p99 was 2.57 ms against 2.84 ms (run A). The reason is Resilience4j's `@TimeLimiter`, which runs each call on a future of its own. Micronaut shows the same, with a smaller gap (17 to 27 % less CPU per request). With Resilience4j's core API, in plain Java and in Quarkus, the per-call gap stays within run-to-run noise. Method and every result: [HTTP load test](docs/en/benchmarks.md#http-load-test).
 

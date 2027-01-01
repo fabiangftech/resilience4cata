@@ -547,8 +547,8 @@ algoritmo y las garantías para una flota.
 Hecho: las ocho políticas, sync, async y Reactor ([políticas](policies/README.md)); su semántica fijada por tests (qué
 es un intento, qué se reintenta, un timeout por intento o alrededor del retry, qué se cancela, qué registra un
 breaker); bundles y `@PolicyOrder` (1.3.0); presupuestos de tiempo, el manifiesto, los deadlines y las tareas marcadas
-como hechas abajo (1.4.0). *Hecho para 1.4.0* significa fusionado en `main` y publicado en 1.4.0, prevista para el 1
-de enero de 2027; hasta que esa versión esté en Maven Central, solo está en los snapshots.
+como hechas abajo (1.4.0). *Hecho para 1.4.0* significa publicado en 1.4.0, en Maven Central desde el 1 de
+enero de 2027.
 
 Lo que queda para 1.x, compatible con ella. Las tareas de las secciones de abajo también salen aquí primero, como
 opt-in: la columna *Sale* de 2.0 y la introducción de 2.x dicen cuándo.
