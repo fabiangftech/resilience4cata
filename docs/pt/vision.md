@@ -539,8 +539,8 @@ garantias para uma frota.
 Feito: as oito policies, sync, async e Reactor ([policies](policies/README.md)); sua semântica fixada por testes (o que
 é uma tentativa, o que é repetido, um timeout por tentativa ou em volta do retry, o que é cancelado, o que um breaker
 registra); bundles e `@PolicyOrder` (1.3.0); orçamentos de tempo, o manifesto, os deadlines e as tarefas marcadas como
-feitas abaixo (1.4.0). *Feito para 1.4.0* quer dizer mesclado na `main` e lançado na 1.4.0, planejada para 1º de
-janeiro de 2027; até essa versão estar no Maven Central, está só nos snapshots.
+feitas abaixo (1.4.0). *Feito para 1.4.0* quer dizer lançado na 1.4.0, no Maven Central desde 1º de janeiro
+de 2027.
 
 O que resta para a 1.x, compatível com ela. As tarefas das seções abaixo também saem aqui primeiro, como opt-in: a
 coluna *Sai* do 2.0 e a introdução da 2.x dizem quando.
