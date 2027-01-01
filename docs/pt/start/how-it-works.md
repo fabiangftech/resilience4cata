@@ -27,7 +27,7 @@ public final class StockClient$Resilient implements StockClient {
     public StockClient$Resilient(StockClient delegate, ResilienceRegistry registry) {
         this.delegate = Objects.requireNonNull(delegate, "delegate");
         // …
-        Abi.require(2, StockClient$Resilient.class); // fails at once on a core older than the processor
+        Abi.require(3, StockClient$Resilient.class); // fails at once on a core older than the processor
         this.retry0 = Policies.retry(registry, "….StockClient#stock(java.lang.String,int)", "", "", r4c$b -> {
             r4c$b.maxAttempts(3);
         }, false);
@@ -38,13 +38,18 @@ public final class StockClient$Resilient implements StockClient {
     public int stock(String p0, int p1) {
         final RetryPolicy r4c$retry = this.retry0;
         final long r4c$start = r4c$retry.start();
+        long r4c$attemptStart = r4c$start;
         int r4c$attempts = 0;
         while (true) {
             try {
-                return this.r4c$circuitBreaker0(p0, p1);
+                final int r4c$value = this.r4c$circuitBreaker0(p0, p1);
+                if (r4c$start != 0L) {
+                    r4c$retry.onSuccess(r4c$attempts, r4c$start, r4c$attemptStart);
+                }
+                return r4c$value;
             } catch (Throwable r4c$e) {
-                final long r4c$delay = r4c$retry.onFailure(++r4c$attempts, r4c$e, r4c$start);
-                if (r4c$delay < 0 || !r4c$retry.pause(r4c$delay)) {
+                final long r4c$delay = r4c$retry.onFailure(++r4c$attempts, r4c$e, r4c$start, r4c$attemptStart);
+                if (r4c$delay < 0 || (r4c$attemptStart = r4c$retry.pause(r4c$delay, r4c$attempts, r4c$start)) == 0L) {
                     throw r4c$e;
                 }
             }

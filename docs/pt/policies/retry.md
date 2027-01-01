@@ -43,13 +43,18 @@ public final class InventoryApi$Resilient implements InventoryApi {
     public int stock(java.lang.String p0) {
         final dev.resilience4cata.generated.RetryPolicy r4c$retry = this.retry0;
         final long r4c$start = r4c$retry.start();
+        long r4c$attemptStart = r4c$start;
         int r4c$attempts = 0;
         while (true) {
             try {
-                return this.delegate.stock(p0);
+                final int r4c$value = this.delegate.stock(p0);
+                if (r4c$start != 0L) {
+                    r4c$retry.onSuccess(r4c$attempts, r4c$start, r4c$attemptStart);
+                }
+                return r4c$value;
             } catch (java.lang.Throwable r4c$e) {
-                final long r4c$delay = r4c$retry.onFailure(++r4c$attempts, r4c$e, r4c$start);
-                if (r4c$delay < 0 || !r4c$retry.pause(r4c$delay)) {
+                final long r4c$delay = r4c$retry.onFailure(++r4c$attempts, r4c$e, r4c$start, r4c$attemptStart);
+                if (r4c$delay < 0 || (r4c$attemptStart = r4c$retry.pause(r4c$delay, r4c$attempts, r4c$start)) == 0L) {
                     throw r4c$e;
                 }
             }
@@ -208,7 +213,7 @@ Sem `name`, cada método recebe a própria política de retry, com o id `<type>#
 
 Sem um [retry budget](#retry-budget), um retry não guarda estado entre chamadas (a contagem de tentativas vive em uma variável local do método gerado), então compartilhar um por `name` só compartilha a configuração. Com um budget, compartilha também o budget. Métodos que compartilham um `name` precisam resolver para a mesma configuração, ou o wrapping falha com [`R4C-REG-008`](../errors.md#r4c-reg-008).
 
-Não há handle para um retry: o `registry` não tem um método `retry(id)`. `registry.snapshot().retries()` lista cada um como um `RetrySnapshot(id, config, budget)`, com a configuração resolvida e, se tiver um retry budget, a janela atual do budget (`null` caso contrário).
+`registry.retry(id)` retorna um [`RetryHandle`](../guides/observability.md#handles) com `id()`, `config()` e `snapshot()`, depois que a interface foi envolvida ou o pipeline construído; um id desconhecido lança [`R4C-REG-009`](../errors.md#r4c-reg-009). `registry.snapshot().retries()` lista cada um como um `RetrySnapshot(id, config, budget)`, com a configuração resolvida e, se tiver um retry budget, a janela atual do budget (`null` caso contrário).
 
 ## Retry budget
 

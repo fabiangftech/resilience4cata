@@ -1,6 +1,6 @@
 # Design decisions
 
-> **Status: 0.13.0 is released on Maven Central.** The six MVP policies work end to end, sync and async, on interfaces and annotated classes, plus external configuration, classifiers, the programmatic API, events, snapshots and the testkit; see [implementation status](#implementation-status). New here? Start with the [quickstart](start/quickstart.md). This page also summarises the design decisions taken before the first code (phase 1).
+> **Status: on Maven Central and stable since 1.0.0** ([changelog](changelog.md)). The six MVP policies work end to end, sync and async, on interfaces and annotated classes, plus external configuration, classifiers, the programmatic API, events, snapshots and the testkit; see [implementation status](#implementation-status). New here? Start with the [quickstart](start/quickstart.md). This page also summarises the design decisions taken before the first code (phase 1).
 >
 > Versión en español: [es/design.md](../es/design.md)
 

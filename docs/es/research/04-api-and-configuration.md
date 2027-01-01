@@ -10,18 +10,18 @@
 
 ## Contenido
 
-1. [Resumen](#1-resumen)
-2. [Antecedentes](#2-antecedentes)
-3. [Catálogo de funcionalidades y niveles](#3-catálogo-de-funcionalidades-y-niveles)
-4. [Diseño de anotaciones](#4-diseño-de-anotaciones)
-5. [Orden de ejecución](#5-orden-de-ejecución)
-6. [Múltiples configuraciones](#6-múltiples-configuraciones)
-7. [Fallbacks y clasificación de excepciones](#7-fallbacks-y-clasificación-de-excepciones)
-8. [Asincronía e hilos virtuales](#8-asincronía-e-hilos-virtuales)
-9. [Eventos, métricas e inspección de estado](#9-eventos-métricas-e-inspección-de-estado)
-10. [Experiencia de desarrollo y pruebas](#10-experiencia-de-desarrollo-y-pruebas)
-11. [Preguntas abiertas](#11-preguntas-abiertas)
-12. [Fuentes](#12-fuentes)
+1. [Resumen](#_1-resumen)
+2. [Antecedentes](#_2-antecedentes)
+3. [Catálogo de funcionalidades y niveles](#_3-catálogo-de-funcionalidades-y-niveles)
+4. [Diseño de anotaciones](#_4-diseño-de-anotaciones)
+5. [Orden de ejecución](#_5-orden-de-ejecución)
+6. [Múltiples configuraciones](#_6-múltiples-configuraciones)
+7. [Fallbacks y clasificación de excepciones](#_7-fallbacks-y-clasificación-de-excepciones)
+8. [Asincronía e hilos virtuales](#_8-asincronía-e-hilos-virtuales)
+9. [Eventos, métricas e inspección de estado](#_9-eventos-métricas-e-inspección-de-estado)
+10. [Experiencia de desarrollo y pruebas](#_10-experiencia-de-desarrollo-y-pruebas)
+11. [Preguntas abiertas](#_11-preguntas-abiertas)
+12. [Fuentes](#_12-fuentes)
 
 ---
 

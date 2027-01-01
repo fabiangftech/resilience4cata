@@ -43,13 +43,18 @@ public final class InventoryApi$Resilient implements InventoryApi {
     public int stock(java.lang.String p0) {
         final dev.resilience4cata.generated.RetryPolicy r4c$retry = this.retry0;
         final long r4c$start = r4c$retry.start();
+        long r4c$attemptStart = r4c$start;
         int r4c$attempts = 0;
         while (true) {
             try {
-                return this.delegate.stock(p0);
+                final int r4c$value = this.delegate.stock(p0);
+                if (r4c$start != 0L) {
+                    r4c$retry.onSuccess(r4c$attempts, r4c$start, r4c$attemptStart);
+                }
+                return r4c$value;
             } catch (java.lang.Throwable r4c$e) {
-                final long r4c$delay = r4c$retry.onFailure(++r4c$attempts, r4c$e, r4c$start);
-                if (r4c$delay < 0 || !r4c$retry.pause(r4c$delay)) {
+                final long r4c$delay = r4c$retry.onFailure(++r4c$attempts, r4c$e, r4c$start, r4c$attemptStart);
+                if (r4c$delay < 0 || (r4c$attemptStart = r4c$retry.pause(r4c$delay, r4c$attempts, r4c$start)) == 0L) {
                     throw r4c$e;
                 }
             }
@@ -208,7 +213,7 @@ String report(String id);
 
 没有[重试预算](#retry-budget)时，重试在调用之间不保留状态（尝试次数保存在生成方法的局部变量中），所以按 `name` 共享只是共享其配置。有预算时，还会共享预算。共享 `name` 的方法必须解析为相同的配置，否则包装会以 [`R4C-REG-008`](../errors.md#r4c-reg-008) 失败。
 
-重试没有句柄：`registry` 没有 `retry(id)` 方法。`registry.snapshot().retries()` 把每个重试列为一个 `RetrySnapshot(id, config, budget)`，包含其解析后的配置，以及（如果有重试预算的话）预算的当前窗口（否则为 `null`）。
+接口被包装或 pipeline 构建之后，`registry.retry(id)` 返回一个 [`RetryHandle`](../guides/observability.md#handles)，带有 `id()`、`config()` 和 `snapshot()`；未知的 id 会抛出 [`R4C-REG-009`](../errors.md#r4c-reg-009)。`registry.snapshot().retries()` 把每个重试列为一个 `RetrySnapshot(id, config, budget)`，包含其解析后的配置，以及（如果有重试预算的话）预算的当前窗口（否则为 `null`）。
 
 ## 重试预算 :id=retry-budget
 

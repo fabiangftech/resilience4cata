@@ -8,18 +8,18 @@
 
 ## 目录 :id=contents
 
-1. [摘要](#1-summary)
-2. [已有方案](#2-prior-art)
-3. [功能目录与分级](#3-feature-catalog-and-tiers)
-4. [注解设计](#4-annotation-design)
-5. [执行顺序](#5-execution-order)
-6. [多套配置](#6-multiple-configurations)
-7. [降级与异常分类](#7-fallbacks-and-exception-classification)
-8. [异步与虚拟线程](#8-async-and-virtual-threads)
-9. [事件、指标与状态查看](#9-events-metrics-and-state-inspection)
-10. [开发者体验与测试](#10-developer-experience-and-testing)
-11. [待决问题](#11-open-questions)
-12. [参考资料](#12-sources)
+1. [摘要](#_1-summary)
+2. [已有方案](#_2-prior-art)
+3. [功能目录与分级](#_3-feature-catalog-and-tiers)
+4. [注解设计](#_4-annotation-design)
+5. [执行顺序](#_5-execution-order)
+6. [多套配置](#_6-multiple-configurations)
+7. [降级与异常分类](#_7-fallbacks-and-exception-classification)
+8. [异步与虚拟线程](#_8-async-and-virtual-threads)
+9. [事件、指标与状态查看](#_9-events-metrics-and-state-inspection)
+10. [开发者体验与测试](#_10-developer-experience-and-testing)
+11. [待决问题](#_11-open-questions)
+12. [参考资料](#_12-sources)
 
 ---
 

@@ -206,7 +206,7 @@ public interface TotalQuoteClient {
 
 `@Timeout` **没有 `name`**：超时不保存值得共享的状态，所以每个带注解的方法都有自己的策略，id 为 `<type>#<method>(<parameter types>)`。在外部配置中该属性是 `value`（`configs.slow.timeout.value=10s`、`instances."com.acme.ReportApi#build(java.lang.String)".timeout.value=5s`）；在代码中构建器方法是 `TimeoutConfig.Builder.timeout(Duration)`。见[配置](../guides/configuration.md)。
 
-它也**没有句柄**：`registry` 没有 `timeout(id)`。`registry.snapshot().timeouts()` 为每个方法列出一个 `TimeoutSnapshot(id, config)`。
+接口被包装或 pipeline 构建之后，`registry.timeout(id)` 返回一个 [`TimeoutHandle`](../guides/observability.md#handles)，带有 `id()`、`config()` 和 `snapshot()`；未知的 id 会抛出 [`R4C-REG-009`](../errors.md#r4c-reg-009)。`registry.snapshot().timeouts()` 为每个方法列出一个 `TimeoutSnapshot(id, config)`。
 
 ## 与其他策略配合 :id=with-other-policies
 

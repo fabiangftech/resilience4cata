@@ -51,7 +51,7 @@ graph LR
 JMH 测试表明，生成代码的 **形态** 与机制本身同样重要。一旦存在多个服务，通过共享 lambda 调用策略会让开销翻倍。因此 `core` 暴露两套 API：
 
 - 一套 **面向人的函数式 API**（`Pipeline`、构建器），用于无法加注解的代码。
-- 一套底层、无内存分配的 **面向生成代码的许可协议**，位于包 `dev.resilience4cata.generated` 中（已导出，但只供生成的代码使用）：熔断器的 `acquire()` / `onSuccess(token, started)` / `onFailure(token, started, error)`，重试的 `start()` / `onFailure(attempts, error, start)` / `pause(delay)`，超时的 `enter()` / `succeeded(scope)` / `failed(scope, error)`，等等。
+- 一套底层、无内存分配的 **面向生成代码的许可协议**，位于包 `dev.resilience4cata.generated` 中（已导出，但只供生成的代码使用）：熔断器的 `acquire()` / `onSuccess(token, started)` / `onFailure(token, started, error)`，重试的 `start()` / `onSuccess(attempts, start, attemptStart)` / `onFailure(attempts, error, start, attemptStart)` / `pause(delay, attempts, start)`，超时的 `enter()` / `succeeded(scope)` / `failed(scope, error)`，等等。
 
 每个策略是一层：public 方法持有最外层，每个内层都是一个签名相同的 private 方法，最后调用实现。下面是注解处理器为 `String track(String)` 上的 `@Retry` + `@CircuitBreaker` + `@Timeout` 生成的代码（取自入门指南；此处缩短了全限定名）：
 
@@ -60,13 +60,18 @@ JMH 测试表明，生成代码的 **形态** 与机制本身同样重要。一�
 public String track(String p0) throws IOException {
     final RetryPolicy r4c$retry = this.retry0;
     final long r4c$start = r4c$retry.start();
+    long r4c$attemptStart = r4c$start;
     int r4c$attempts = 0;
     while (true) {
         try {
-            return this.r4c$circuitBreaker0(p0);
+            final String r4c$value = this.r4c$circuitBreaker0(p0);
+            if (r4c$start != 0L) {
+                r4c$retry.onSuccess(r4c$attempts, r4c$start, r4c$attemptStart);
+            }
+            return r4c$value;
         } catch (Throwable r4c$e) {
-            final long r4c$delay = r4c$retry.onFailure(++r4c$attempts, r4c$e, r4c$start);
-            if (r4c$delay < 0 || !r4c$retry.pause(r4c$delay)) {
+            final long r4c$delay = r4c$retry.onFailure(++r4c$attempts, r4c$e, r4c$start, r4c$attemptStart);
+            if (r4c$delay < 0 || (r4c$attemptStart = r4c$retry.pause(r4c$delay, r4c$attempts, r4c$start)) == 0L) {
                 throw r4c$e;
             }
         }

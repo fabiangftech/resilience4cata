@@ -6,7 +6,7 @@ Esta página é o plano de trabalho: cada tarefa diz o que mudar, onde e como ve
 
 ## Status
 
-- Versões no Maven Central: 0.13.0, os release candidates 1.0.0-RC1, 1.0.0-RC2, 1.0.0-RC3 e 1.0.0-RC4, a 1.0.0, a 1.1.0, a 1.1.1 e a 1.2.0. `main` está em 1.3.0-SNAPSHOT.
+- Versões no Maven Central: 0.13.0, os release candidates 1.0.0-RC1, 1.0.0-RC2, 1.0.0-RC3 e 1.0.0-RC4, a 1.0.0, a 1.1.0, a 1.1.1, a 1.2.0, a 1.3.0 e a 1.4.0. `main` está em 1.5.0-SNAPSHOT.
 - O plano de desempenho das execuções na AWS está concluído (pull requests #53–#59, veja [benchmarks](benchmarks.md)).
 - Os títulos do Javadoc levam o nome do artefato (#60); o javadoc.io foi sincronizado para os 11 módulos.
 - As fases 1 a 3 estão concluídas (#62 a #65).

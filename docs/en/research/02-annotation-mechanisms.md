@@ -5,7 +5,7 @@
 > **Phase 1, research only.** No production code. This document compares the ways a standalone (no Spring, no Quarkus, no CDI) Java 21+ library can turn `@CircuitBreaker`, `@Retry` and similar annotations into running behavior. It ends with a ranked recommendation and a sketch of the user-facing API.
 >
 > **How to read the evidence:**
-> - **[V] Verified**: checked against a primary source during this research (link given), or measured by us (see [§3](#3-our-own-measurements-jmh)).
+> - **[V] Verified**: checked against a primary source during this research (link given), or measured by us (see [§3](#_3-our-own-measurements-jmh)).
 > - **[I] Inferred**: comes from engineering judgment or prior knowledge and was not re-checked against a source for this document. Treat it as a hypothesis to confirm in phase 2.
 >
 > Spanish version: [`docs/es/research/02-annotation-mechanisms.md`](../../es/research/02-annotation-mechanisms.md).
@@ -77,7 +77,7 @@ The per-call cost is decided by step 3: how the wrapping code is produced and wh
 | Style | Generated shape | Pros | Cons |
 |---|---|---|---|
 | **Delegating wrapper** | `final class Foo$Resilient implements Foo { final Foo delegate; ... }` | Works for **interfaces**. Wraps *any* instance, including ones from another DI container, a third-party factory or a test double. Never intercepts self-calls, which is predictable. | One extra interface dispatch to the delegate. Only interface methods can be decorated. |
-| **Subclass** | `final class Foo$Resilient extends Foo { ... super.call() ... }` | Works for **concrete classes**. Measured as slightly faster than delegation ([§3](#3-our-own-measurements-jmh)). Can intercept self-invocation if we want it to. | The class must not be `final`, and the methods must not be `final`, `private` or `static`. Each constructor has to be mirrored. The *user* must create the subclass instead of `new Foo(...)`. |
+| **Subclass** | `final class Foo$Resilient extends Foo { ... super.call() ... }` | Works for **concrete classes**. Measured as slightly faster than delegation ([§3](#_3-our-own-measurements-jmh)). Can intercept self-invocation if we want it to. | The class must not be `final`, and the methods must not be `final`, `private` or `static`. Each constructor has to be mirrored. The *user* must create the subclass instead of `new Foo(...)`. |
 
 **Hard limits of APT [I, standard Java semantics]:**
 - It cannot modify the annotated class itself; APT can only *add* files. So it cannot decorate `private`, `final` or `static` methods, or final classes when generating a subclass.
@@ -96,7 +96,7 @@ The per-call cost is decided by step 3: how the wrapping code is produced and wh
 
 | Criterion | Assessment |
 |---|---|
-| Per-call overhead | **Best in class.** It is ordinary Java code: one monomorphic call site per generated method, so the JIT can inline the policy and the user method. The return type is known statically, so there is no boxing and no `Object[]`. Measured at 2.4–2.6 ns vs 1.2 ns for a direct call ([§3](#3-our-own-measurements-jmh)). **[V]** |
+| Per-call overhead | **Best in class.** It is ordinary Java code: one monomorphic call site per generated method, so the JIT can inline the policy and the user method. The return type is known statically, so there is no boxing and no `Object[]`. Measured at 2.4–2.6 ns vs 1.2 ns for a direct call ([§3](#_3-our-own-measurements-jmh)). **[V]** |
 | Startup | **Best.** Loading the first instance cost about 0.37 ms in our run, which is just class loading. **[V]** |
 | native-image | **Native.** No proxies and no runtime bytecode. At most it needs one reflective constructor, and we can generate that metadata. **[I]** |
 | Debuggability | **Best.** Generated source sits in `build/generated/sources/annotationProcessor`, so users can open it and step through it. Frames look like `PaymentClient$Resilient.charge(PaymentClient$Resilient.java:41)`. **[I]** |
@@ -132,7 +132,7 @@ The per-call cost is decided by step 3: how the wrapping code is produced and wh
 
 **ByteBuddy.**
 - It generates real bytecode at runtime, as subclasses or interface implementations. `Advice` *copies* the advice code into the generated method, while `MethodDelegation` emits a direct call to an interceptor. **[V]** (behaviour confirmed by our benchmark design and results)
-- Per call it is **excellent**, as fast as or slightly faster than our generated-source variants in our run (2.0 ns mono, about 1.5 ns per call poly4). Part of that edge comes from the benchmark itself: our ByteBuddy variants read the guard from a `static final` field (constant-folded) and the generated-source variants read an instance field. See [§3](#3-our-own-measurements-jmh). **[V, measured + I for the explanation]**
+- Per call it is **excellent**, as fast as or slightly faster than our generated-source variants in our run (2.0 ns mono, about 1.5 ns per call poly4). Part of that edge comes from the benchmark itself: our ByteBuddy variants read the guard from a `static final` field (constant-folded) and the generated-source variants read an instance field. See [§3](#_3-our-own-measurements-jmh). **[V, measured + I for the explanation]**
 - **Startup is expensive:** about **200 ms** to create the first instance in a fresh JVM, most of it loading and initialising ByteBuddy itself. **[V, measured]**
 - **Dependency weight:** `byte-buddy-1.18.3.jar` is **9.2 MB** **[V, local file]**. Shading it is possible, but it is a lot to put on every user's classpath.
 - **JDK tracking:** Byte Buddy publishes a minimum-version table per Java class-file version. Since 1.17.0 it uses the Class-File API to follow new JDKs unless new class-file features appear. **[V]** ([raphw/byte-buddy README](https://github.com/raphw/byte-buddy))
@@ -371,7 +371,7 @@ final class PaymentClient$Resilient implements PaymentClient {
 
 1. Do we intercept **self-invocation** in the subclass style, as Micronaut does by default? It is more powerful but surprises people coming from Spring/Resilience4j.
 2. Should fallbacks live on the interface (`default` methods) or on a separate `@FallbackFor` class?
-3. Can policies be `static final` when the config is fully known at compile time? Point 3 of [§3](#3-our-own-measurements-jmh) suggests a measurable gain.
+3. Can policies be `static final` when the config is fully known at compile time? Point 3 of [§3](#_3-our-own-measurements-jmh) suggests a measurable gain.
 4. How do we support hot-reloadable config without a volatile read on every call? (Coordinate with the concurrency agent.)
 5. How do we plug in return types: reactive types, `Future`, user types? An SPI resolved **at compile time** by the processor would be best.
 6. Should `annotations` and `core` be separate modules? Users of the processor need the annotations on the compile classpath, and the generated code needs core at runtime.

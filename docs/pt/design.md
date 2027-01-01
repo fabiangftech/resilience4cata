@@ -1,6 +1,6 @@
 # Decisões de design
 
-> **Status: a 0.13.0 está publicada no Maven Central.** As seis policies do MVP funcionam de ponta a ponta, síncronas e assíncronas, em interfaces e classes anotadas, além de configuração externa, classificadores, a API programática, eventos, snapshots e o testkit; veja o [status da implementação](#implementation-status). Chegou agora? Comece pelo [quickstart](start/quickstart.md). Esta página também resume as decisões de design tomadas antes do primeiro código (fase 1).
+> **Status: no Maven Central e estável desde a 1.0.0** ([changelog](changelog.md)). As seis policies do MVP funcionam de ponta a ponta, síncronas e assíncronas, em interfaces e classes anotadas, além de configuração externa, classificadores, a API programática, eventos, snapshots e o testkit; veja o [status da implementação](#implementation-status). Chegou agora? Comece pelo [quickstart](start/quickstart.md). Esta página também resume as decisões de design tomadas antes do primeiro código (fase 1).
 >
 > Versão em espanhol: [es/design.md](../es/design.md)
 

@@ -125,7 +125,7 @@ for (RateLimiterSnapshot r : snapshot.rateLimiters()) {
 | `BulkheadSnapshot` | `id`、`concurrentCalls`、`waitingCalls`、`maxConcurrent`，以及方法 `availableSlots()` |
 | `AdaptiveLimitSnapshot` | `id`、`algorithm`、`limit`、`concurrentCalls`、`minLimit`、`maxLimit`、`windows`（到目前为止已结束的窗口数）、`windowLatency`（上一个窗口的平均值）、`longTermLatency`（Gradient2 的长期平均值），以及方法 `availableSlots()` |
 | `RateLimiterSnapshot` | `id`、`availablePermits`、`permits` |
-| `RetrySnapshot` | `id`、`config`（解析后的 `RetryConfig`） |
+| `RetrySnapshot` | `id`、`config`（解析后的 `RetryConfig`）、`budget`（预算窗口中的 `calls`、`retries`、`allowedRetries`；没有预算时为 `null`） |
 | `HedgeSnapshot` | `id`、`config`（解析后的 `HedgeConfig`）、`budget`（预算窗口中的 `calls`、`hedges`、`allowedHedges`；没有预算时为 `null`） |
 | `TimeoutSnapshot` | `id`、`config`（解析后的 `TimeoutConfig`） |
 

@@ -144,7 +144,7 @@ for (RateLimiterSnapshot r : snapshot.rateLimiters()) {
 | `BulkheadSnapshot` | `id`, `concurrentCalls`, `waitingCalls`, `maxConcurrent`, and the method `availableSlots()` |
 | `AdaptiveLimitSnapshot` | `id`, `algorithm`, `limit`, `concurrentCalls`, `minLimit`, `maxLimit`, `windows` (ended so far), `windowLatency` (the last window's average), `longTermLatency` (Gradient2's long-term average), and the method `availableSlots()` |
 | `RateLimiterSnapshot` | `id`, `availablePermits`, `permits` |
-| `RetrySnapshot` | `id`, `config` (the resolved `RetryConfig`) |
+| `RetrySnapshot` | `id`, `config` (the resolved `RetryConfig`), `budget` (`calls`, `retries`, `allowedRetries` in the budget's window; `null` without a budget) |
 | `HedgeSnapshot` | `id`, `config` (the resolved `HedgeConfig`), `budget` (`calls`, `hedges`, `allowedHedges` in the budget's window; `null` without a budget) |
 | `TimeoutSnapshot` | `id`, `config` (the resolved `TimeoutConfig`) |
 

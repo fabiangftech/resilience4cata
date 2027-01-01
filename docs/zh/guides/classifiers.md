@@ -68,6 +68,7 @@ public final class OrdersApi$Resilient implements OrdersApi {
         final dev.resilience4cata.generated.RetryPolicy r4c$retry = this.retry0;
         final StatusClassifier r4c$classifier = this.retryClassifier0;
         final long r4c$start = r4c$retry.start();
+        long r4c$attemptStart = r4c$start;
         int r4c$attempts = 0;
         while (true) {
             final Response r4c$result;
@@ -78,7 +79,7 @@ public final class OrdersApi$Resilient implements OrdersApi {
                 try {
                     throw r4c$w.failure();
                 } catch (java.lang.Throwable r4c$c) {
-                    r4c$retry.onClassifierFailure(r4c$attempts + 1, r4c$c);
+                    r4c$retry.onClassifierFailure(r4c$attempts + 1, r4c$c, r4c$start, r4c$attemptStart);
                     throw r4c$c;
                 }
             } catch (java.lang.Throwable r4c$e) {
@@ -89,14 +90,17 @@ public final class OrdersApi$Resilient implements OrdersApi {
             try {
                 r4c$verdict = r4c$classifier.classify(r4c$result, null);
             } catch (java.lang.Throwable r4c$c) {
-                r4c$retry.onClassifierFailure(r4c$attempts + 1, r4c$c);
+                r4c$retry.onClassifierFailure(r4c$attempts + 1, r4c$c, r4c$start, r4c$attemptStart);
                 throw r4c$c;
             }
             if (r4c$verdict != dev.resilience4cata.Classifier.Outcome.FAILURE) {
+                if (r4c$start != 0L) {
+                    r4c$retry.onSuccess(r4c$attempts, r4c$start, r4c$attemptStart);
+                }
                 return r4c$result;
             }
-            final long r4c$wait = r4c$retry.onFailedResult(++r4c$attempts, r4c$start);
-            if (r4c$wait < 0 || !r4c$retry.pause(r4c$wait)) {
+            final long r4c$wait = r4c$retry.onFailedResult(++r4c$attempts, r4c$start, r4c$attemptStart);
+            if (r4c$wait < 0 || (r4c$attemptStart = r4c$retry.pause(r4c$wait, r4c$attempts, r4c$start)) == 0L) {
                 return r4c$result; // rejected, but no retries left: the last result
             }
         }

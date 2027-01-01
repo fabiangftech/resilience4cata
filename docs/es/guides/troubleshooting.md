@@ -135,7 +135,7 @@ Si la dependencia está sana pero el breaker se abre en los primeros segundos de
 
 El piloto lo midió: con medio núcleo, servicios Spring Boot, Micronaut y Quarkus respondieron entre el 3 y el 36 % de los pedidos de su primer minuto con un breaker abierto; con 1 núcleo solo Spring, un 2,5 %; sin límite, ninguno ([Benchmarks: servicios con límite de CPU](../benchmarks.md#cpu-limit)).
 
-Soluciones: dale al servicio margen de CPU al arrancar (un límite más alto, o ninguno, como muchos equipos que solo fijan `requests`), o caliéntalo antes de que reciba tráfico (una readiness probe que espere unas llamadas de calentamiento). Un bulkhead lleno no abre el breaker: sus rechazos nunca se registran ([Circuit breaker](../policies/circuit-breaker.md#with-other-policies)).
+Soluciones: dale al servicio margen de CPU al arrancar (un límite más alto, o ninguno, como muchos equipos que solo fijan `requests`), o caliéntalo antes de que reciba tráfico (una readiness probe que espere unas llamadas de calentamiento). Un bulkhead lleno no abre el breaker: sus rechazos nunca se registran ([Circuit breaker](../policies/circuit-breaker.md#con-otras-políticas)).
 
 ### Un timeout no detiene mi código :id=timeout-not-interrupting
 

@@ -1,6 +1,6 @@
 # 设计决策
 
-> **状态：0.13.0 已发布到 Maven Central。** 六个 MVP 策略已端到端可用，支持同步和异步，适用于接口和带注解的类，此外还有外部配置、分类器、编程式 API、事件、快照和 testkit；参见[实现状态](#implementation-status)。初次接触？从[快速开始](start/quickstart.md)入手。本页还总结了在编写第一行代码之前（第 1 阶段）做出的设计决策。
+> **状态：已发布到 Maven Central，自 1.0.0 起稳定**（[更新日志](changelog.md)）。 六个 MVP 策略已端到端可用，支持同步和异步，适用于接口和带注解的类，此外还有外部配置、分类器、编程式 API、事件、快照和 testkit；参见[实现状态](#implementation-status)。初次接触？从[快速开始](start/quickstart.md)入手。本页还总结了在编写第一行代码之前（第 1 阶段）做出的设计决策。
 >
 > 西班牙语版本：[es/design.md](../es/design.md)
 

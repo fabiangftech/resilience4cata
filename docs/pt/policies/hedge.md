@@ -158,7 +158,7 @@ Ele vem **ligado por padrão** (10 % das chamadas mais 1 hedge por segundo, em 1
 
 Todas as chaves também existem em `configs.<name>.hedge.…` e `instances.<id>.hedge.…`; veja [Configuração](../guides/configuration.md). Ainda não há classifier nem `maxDuration`: o `@Timeout` por tentativa e `maxAttempts × delay` limitam uma chamada.
 
-**Não há handle**: o `registry` não tem `hedge(id)`. `registry.snapshot().hedges()` lista um `HedgeSnapshot(id, config, budget)` por instância (`budget` é `null` quando `budgetPercent = 0`).
+`registry.hedge(id)` retorna um [`HedgeHandle`](../guides/observability.md#handles) com `id()`, `config()` e `snapshot()`, depois que a interface foi envolvida ou o pipeline construído; um id desconhecido lança [`R4C-REG-009`](../errors.md#r4c-reg-009). `registry.snapshot().hedges()` lista um `HedgeSnapshot(id, config, budget)` por instância (`budget` é `null` quando `budgetPercent = 0`).
 
 ## Com outras políticas :id=with-other-policies
 

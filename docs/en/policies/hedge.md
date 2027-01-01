@@ -158,7 +158,7 @@ It is **on by default** (10 % of the calls plus 1 hedge per second, over 10 s), 
 
 Every key also exists under `configs.<name>.hedge.…` and `instances.<id>.hedge.…`; see [Configuration](../guides/configuration.md). There is no classifier and no `maxDuration` yet: the per-attempt `@Timeout` and `maxAttempts × delay` bound a call.
 
-There is **no handle**: `registry` has no `hedge(id)`. `registry.snapshot().hedges()` lists a `HedgeSnapshot(id, config, budget)` per instance (`budget` is `null` when `budgetPercent = 0`).
+`registry.hedge(id)` returns a [`HedgeHandle`](../guides/observability.md#handles) with `id()`, `config()` and `snapshot()`, once the interface has been wrapped or the pipeline built; an unknown id throws [`R4C-REG-009`](../errors.md#r4c-reg-009). `registry.snapshot().hedges()` lists a `HedgeSnapshot(id, config, budget)` per instance (`budget` is `null` when `budgetPercent = 0`).
 
 ## With other policies
 

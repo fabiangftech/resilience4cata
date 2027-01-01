@@ -35,7 +35,7 @@ Resilience4j tiene la misma trampa: su bulkhead y su rate limiter también está
 
 ## La regla en RC4
 
-El circuit breaker nunca registra `BulkheadFullException`, `RateLimitExceededException` ni `AdaptiveLimitFullException`. No cuentan ni como fallas ni como éxitos, y una prueba half-open que recibe uno devuelve su permiso. Eso vale digan lo que digan `recordOn`, `ignoreOn` o un clasificador, en métodos síncronos, `CompletionStage`, `Mono` y `Flux`, y en el `Pipeline`. Los detalles están en la [página del circuit breaker](../policies/circuit-breaker.md#with-other-policies).
+El circuit breaker nunca registra `BulkheadFullException`, `RateLimitExceededException` ni `AdaptiveLimitFullException`. No cuentan ni como fallas ni como éxitos, y una prueba half-open que recibe uno devuelve su permiso. Eso vale digan lo que digan `recordOn`, `ignoreOn` o un clasificador, en métodos síncronos, `CompletionStage`, `Mono` y `Flux`, y en el `Pipeline`. Los detalles están en la [página del circuit breaker](../policies/circuit-breaker.md#con-otras-políticas).
 
 Dos excepciones siguen contando, porque sí dicen algo de la dependencia:
 

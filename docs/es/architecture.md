@@ -51,7 +51,7 @@ Descartados o pospuestos:
 El JMH muestra que la **forma** del código generado importa tanto como el mecanismo. Llamar a las políticas a través de una lambda compartida duplica el costo cuando hay varios servicios. Por eso `core` expone dos APIs:
 
 - Una **API funcional para personas** (`Pipeline`, builders) para el código que no se puede anotar.
-- Un **protocolo de permisos para el código generado**, de bajo nivel y sin asignar memoria, en el paquete `dev.resilience4cata.generated` (exportado, pero solo para el código generado): `acquire()` / `onSuccess(token, started)` / `onFailure(token, started, error)` para el breaker, `start()` / `onFailure(attempts, error, start)` / `pause(delay)` para el retry, `enter()` / `succeeded(scope)` / `failed(scope, error)` para el timeout, etc.
+- Un **protocolo de permisos para el código generado**, de bajo nivel y sin asignar memoria, en el paquete `dev.resilience4cata.generated` (exportado, pero solo para el código generado): `acquire()` / `onSuccess(token, started)` / `onFailure(token, started, error)` para el breaker, `start()` / `onSuccess(attempts, start, attemptStart)` / `onFailure(attempts, error, start, attemptStart)` / `pause(delay, attempts, start)` para el retry, `enter()` / `succeeded(scope)` / `failed(scope, error)` para el timeout, etc.
 
 Cada política es una capa: el método público tiene la más externa, y cada capa interna es un método privado con la misma firma, que termina con la llamada a la implementación. Esto es lo que genera el procesador para `@Retry` + `@CircuitBreaker` + `@Timeout` en `String track(String)` (de la guía de primeros pasos; aquí se acortan los nombres completos):
 
@@ -60,13 +60,18 @@ Cada política es una capa: el método público tiene la más externa, y cada ca
 public String track(String p0) throws IOException {
     final RetryPolicy r4c$retry = this.retry0;
     final long r4c$start = r4c$retry.start();
+    long r4c$attemptStart = r4c$start;
     int r4c$attempts = 0;
     while (true) {
         try {
-            return this.r4c$circuitBreaker0(p0);
+            final String r4c$value = this.r4c$circuitBreaker0(p0);
+            if (r4c$start != 0L) {
+                r4c$retry.onSuccess(r4c$attempts, r4c$start, r4c$attemptStart);
+            }
+            return r4c$value;
         } catch (Throwable r4c$e) {
-            final long r4c$delay = r4c$retry.onFailure(++r4c$attempts, r4c$e, r4c$start);
-            if (r4c$delay < 0 || !r4c$retry.pause(r4c$delay)) {
+            final long r4c$delay = r4c$retry.onFailure(++r4c$attempts, r4c$e, r4c$start, r4c$attemptStart);
+            if (r4c$delay < 0 || (r4c$attemptStart = r4c$retry.pause(r4c$delay, r4c$attempts, r4c$start)) == 0L) {
                 throw r4c$e;
             }
         }

@@ -84,7 +84,7 @@ Esa última regla fue la que más aportó. Con contención, escribir una línea 
 Cada comparación usa configuración equivalente en las dos librerías, y cada ajuste hecho por justicia está escrito en el Javadoc del benchmark.
 
 > [!MEASURED]
-> AWS `c7g.xlarge` (Graviton3), JDK 21, resilience4cata 0.1.0 frente a Resilience4j 2.4.0, tiempo y bytes asignados por llamada. De [MVP completion (2026-10-24, AWS Graviton3)](../benchmarks.md#mvp-completion-classifier-pipeline-events-testkit-2026-10-24-aws-graviton3).
+> AWS `c7g.xlarge` (Graviton3), JDK 21, resilience4cata 0.1.0 frente a Resilience4j 2.4.0, tiempo y bytes asignados por llamada. De [MVP completion (2026-10-24, AWS Graviton3)](../benchmarks.md#cierre-del-mvp-classifier-pipeline-eventos-testkit-2026-10-24-aws-graviton3).
 
 | Escenario | Threads | resilience4cata | Resilience4j 2.4.0 |
 |---|---:|---:|---:|
