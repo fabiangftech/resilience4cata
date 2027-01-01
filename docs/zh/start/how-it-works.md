@@ -79,7 +79,7 @@ public final class StockClient$Resilient implements StockClient {
 - **包装对象是线程安全的。** 像注册表一样，创建一次并共享它。
 
 > [!MEASURED]
-> 第一次尝试即成功的重试耗时 1.4 ns，不分配任何内存，而 Resilience4j 2.4.0 为 22.9 ns（AWS Graviton3 `c7g.xlarge`，单线程，1.0.0-RC1 的代码）。[基准测试：候选版本](../benchmarks.md#release-candidate)
+> 第一次尝试即成功的重试耗时 1.3 ns，不分配任何内存，而 Resilience4j 2.4.0 为 22.9 ns（AWS Graviton3 `c7g.xlarge`，单线程，1.4.0 的代码）。[基准测试：1.4.0](../benchmarks.md#release-1-4)
 
 ## 两种风格，外加一个编程式 API :id=two-styles-plus-a-programmatic-api
 

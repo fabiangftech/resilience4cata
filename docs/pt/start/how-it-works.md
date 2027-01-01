@@ -79,7 +79,7 @@ O que decorre desse design:
 - **O wrapper é thread-safe.** Crie-o uma vez e compartilhe-o, como o registry.
 
 > [!MEASURED]
-> Um retry cuja primeira tentativa tem sucesso custa 1.4 ns e não aloca nada, contra 22.9 ns do Resilience4j 2.4.0 (AWS Graviton3 `c7g.xlarge`, uma thread, o código da 1.0.0-RC1). [Benchmarks: a release candidate](../benchmarks.md#release-candidate)
+> Um retry cuja primeira tentativa tem sucesso custa 1.3 ns e não aloca nada, contra 22.9 ns do Resilience4j 2.4.0 (AWS Graviton3 `c7g.xlarge`, uma thread, o código da 1.4.0). [Benchmarks: 1.4.0](../benchmarks.md#release-1-4)
 
 ## Dois estilos, mais uma API programática :id=two-styles-plus-a-programmatic-api
 

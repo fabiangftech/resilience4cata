@@ -863,7 +863,9 @@ Every benchmark, run by `infra/bench.sh v1.3.0 1a27ffe` on 19 `c7g.xlarge` machi
 |---|---:|---:|---:|
 | Retry, first attempt succeeds | 1 | **1.3 ns**, 0 B | 22.9 ns, 0 B |
 | Retry, fails once (Resilience4j without its `sleep(0)`) | 1 | **6.7 ns**, 0 B | 62.7 ns, 16 B |
+| Circuit breaker, every call succeeds (`SYNCHRONIZED`) | 1 | **1.9 ns**, 0 B | 90.5 ns, 0 B |
 | Circuit breaker, every call succeeds (`SYNCHRONIZED`) | 4 | **1.9 ns**, 0 B | 840.9 ns, 2 B |
+| Circuit breaker, one call in ten fails (`SYNCHRONIZED`) | 4 | **238.5 ns**, 0 B | 881.2 ns, 2 B |
 | Circuit breaker, open | 1 | **2.2 ns**, 0 B | 299.2 ns, 568 B |
 | Bulkhead, full | 1 | **2.3 ns**, 0 B | 136.4 ns, 416 B |
 | Sync timeout (Resilience4j: `TimeLimiter` + executor) | 1 | **22.6 ns**, 0 B | 8463.1 ns, 176 B |

@@ -422,7 +422,7 @@ most attempts    attempt 1 fails at once, wait 50ms
 
 | 步骤 | 任务 | 需要 |
 |---|---|---|
-| 1. 完成 1.4.0 | [1.x](#line-1) 中标记为已完成的任务 | — |
+| 1. 完成 1.4.0 | **已完成**（2027 年 1 月 1 日）。[1.x](#line-1) 中标记为已完成的任务 | — |
 | 2. 语义与提示 | [契约](#contract-semantics)、[计划检查](#plan-semantics)和[遥测](#telemetry-semantics)，已写成文档；提示，R2-COMPILER-2 | 1 |
 | 3. 主动开启的契约和编译出的计划 | R2-CONTRACT-1、R2-CONTRACT-2（其提示需要 R2-COMPILER-2）、R2-PLAN-1 | 2 |
 | 4. CI 中的基线检查 | 基于编译出的计划的 R2-PLAN-2 | R2-PLAN-1 |

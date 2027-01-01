@@ -846,7 +846,9 @@ CI 的内存分配门禁有时会在 `AsyncBenchmark.resilience4cataStack` 上�
 |---|---:|---:|---:|
 | 重试，第一次尝试即成功 | 1 | **1.3 ns**, 0 B | 22.9 ns, 0 B |
 | 重试，失败一次（Resilience4j 去掉其 `sleep(0)`） | 1 | **6.7 ns**, 0 B | 62.7 ns, 16 B |
+| 熔断器，每次调用都成功（`SYNCHRONIZED`） | 1 | **1.9 ns**, 0 B | 90.5 ns, 0 B |
 | 熔断器，每次调用都成功（`SYNCHRONIZED`） | 4 | **1.9 ns**, 0 B | 840.9 ns, 2 B |
+| 熔断器，每 10 次调用失败 1 次（`SYNCHRONIZED`） | 4 | **238.5 ns**, 0 B | 881.2 ns, 2 B |
 | 熔断器，打开 | 1 | **2.2 ns**, 0 B | 299.2 ns, 568 B |
 | 舱壁隔离，已满 | 1 | **2.3 ns**, 0 B | 136.4 ns, 416 B |
 | 同步超时（Resilience4j：`TimeLimiter` + executor） | 1 | **22.6 ns**, 0 B | 8463.1 ns, 176 B |

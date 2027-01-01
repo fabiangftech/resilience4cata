@@ -652,7 +652,7 @@ propia evidencia lo justifica.
 
 | Paso | Tareas | Necesita |
 |---|---|---|
-| 1. Terminar 1.4.0 | Las tareas marcadas como hechas en [1.x](#line-1) | — |
+| 1. Terminar 1.4.0 | **Hecho** (1 de enero de 2027). Las tareas marcadas como hechas en [1.x](#line-1) | — |
 | 2. Semántica y notas | [Contratos](#contract-semantics), [comprobaciones del plan](#plan-semantics) y [telemetría](#telemetry-semantics), escritas; notas, R2-COMPILER-2 | 1 |
 | 3. Contrato opt-in y plan compilado | R2-CONTRACT-1, R2-CONTRACT-2 (sus notas necesitan R2-COMPILER-2), R2-PLAN-1 | 2 |
 | 4. Una comprobación contra la base en CI | R2-PLAN-2 sobre planes compilados | R2-PLAN-1 |
