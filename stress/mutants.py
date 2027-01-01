@@ -27,7 +27,6 @@ stress/build/mutants/<id>[-clean].json. Exit code: 0 caught, 2 survived, 3 incon
 """
 
 import json
-import os
 import platform
 import re
 import subprocess
