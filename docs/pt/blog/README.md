@@ -2,6 +2,12 @@
 
 Artigos sobre como o resilience4cata é construído, o que ele mede e como usá-lo bem.
 
+## Saiu o resilience4cata 1.4.0 :id=resilience4cata-140-is-out
+
+*1º de janeiro de 2027*
+
+Como atualizar, o que muda sozinho no Micronaut e no Quarkus (o contexto nas tentativas assíncronas, e por que o Spring Boot pergunta antes) e o que veio depois da prévia: deadlines entre chamadas e `@Timeout(total)`, a contagem de tentativas, uma ordem de políticas para o `Pipeline`, erros de compilação que apontam para a correção, um guia para combinar políticas, uma política de suporte e os frameworks sob carga. [Ler o artigo](release-1-4.md)
+
 ## resilience4cata 1.4.0, em 1º de janeiro: o que vem por aí :id=resilience4cata-140-out-on-1-january-what-is-coming
 
 *10 de dezembro de 2026*

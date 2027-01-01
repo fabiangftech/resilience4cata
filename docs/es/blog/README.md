@@ -2,6 +2,12 @@
 
 Artículos sobre cómo está construido resilience4cata, qué mide y cómo usarlo bien.
 
+## Sale resilience4cata 1.4.0
+
+*1 de enero de 2027*
+
+Cómo actualizar, qué cambia por sí solo en Micronaut y Quarkus (el contexto en los intentos asíncronos, y por qué Spring Boot pregunta antes) y qué llegó después del adelanto: deadlines entre llamadas y `@Timeout(total)`, el conteo de intentos, un orden de políticas para `Pipeline`, errores de compilación que enlazan a su corrección, una guía para combinar políticas, una política de soporte y los frameworks bajo carga. [Leer el artículo](release-1-4.md)
+
 ## resilience4cata 1.4.0, el 1 de enero: lo que viene
 
 *10 de diciembre de 2026*
