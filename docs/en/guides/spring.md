@@ -138,6 +138,24 @@ it: no aspect or proxy runs on the call.
 Resilience4j's aspects also allocate 1.6 to 6.3 KB per call: their pointcut is dynamic, and matching it loads a class
 by name on every call.
 
+What a whole HTTP request costs, when the protected call goes to a downstream that answers in 2 ms:
+
+> [!MEASURED]
+> AWS `c7g.xlarge` (Graviton3, ARM only), JDK 21, Spring Boot 4.2.0, Resilience4j 2.4.0, a retry, a circuit breaker,
+> a timeout and a bulkhead on the call, 2 000 requests per second, two runs (A / B). From
+> [HTTP load test](../benchmarks.md#http-load-test).
+
+| Service | CPU per request, run A / B |
+|---|---:|
+| Without resilience | 0.274 / 0.315 ms |
+| resilience4cata | 0.263 / 0.275 ms |
+| Resilience4j's annotations | 0.438 / 0.374 ms |
+
+resilience4cata used 26 to 40 % less CPU per request than Resilience4j, and stayed within run-to-run noise of the
+service without resilience. The likeliest cause, which the test did not isolate, is `@TimeLimiter`: it only applies to
+a method that returns a future, so a blocking call has to run on one of its own. `@Timeout` leaves the call on its
+thread. A service without a timeout was not measured.
+
 ## Limits :id=limits
 
 - Annotated interfaces change the bean type to the wrapper: inject the interface. Calls on `this` inside the

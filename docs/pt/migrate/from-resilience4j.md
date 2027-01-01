@@ -16,6 +16,11 @@ O [roadmap](../roadmap.md) diz, para cada um destes e para as diferenças menore
 
 **Considere migrar** se o overhead e a alocação por chamada importam para você (veja [Desempenho](../performance.md)), se você quer que erros de configuração sejam detectados em tempo de compilação, ou se você prefere anotações simples e código gerado que você pode ler a proxies AOP.
 
+Com Spring Boot, o overhead aparece na CPU do serviço inteiro. Atrás de um downstream que responde em 2 ms, um serviço com resilience4cata usou de 26 a 40 % menos CPU por requisição que o mesmo serviço com as anotações do Resilience4j; no Micronaut, de 17 a 27 % menos. Com a API core do Resilience4j, em Java puro e no Quarkus, a diferença fica dentro do ruído entre execuções. Quando a chamada protegida não sai do processo, o Resilience4j custou de 54 a 103 % mais CPU por requisição do que não ter resiliência, em todos os frameworks ([a chamada protegida barata](../benchmarks.md#http-cheap-call)).
+
+> [!MEASURED]
+> AWS Graviton3 (apenas ARM), JDK 21, Spring Boot 4.2.0 e Micronaut 4.10.24, Resilience4j 2.4.0, um retry, um circuit breaker, um timeout e um bulkhead na chamada, 2 000 requisições por segundo, duas execuções. Um serviço sem timeout não foi medido. De [Teste de carga HTTP](../benchmarks.md#http-load-test); a causa provável está no [guia do Spring Boot](../guides/spring.md#cost).
+
 ## O modelo mental :id=mental-model
 
 | | Resilience4j | resilience4cata |

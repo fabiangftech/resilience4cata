@@ -16,6 +16,11 @@ resilience4cata 为纯 Java 21+ 提供八种策略（重试、对冲请求、熔
 
 如果每次调用的开销和内存分配对你很重要（参见[性能](../performance.md)），如果你希望在编译时发现错误配置，或者你更喜欢简单的注解和可以阅读的生成代码而不是 AOP 代理，**可以考虑迁移**。
 
+使用 Spring Boot 时，这种开销会体现在整个服务的 CPU 上。下游在 2 ms 内响应时，使用 resilience4cata 的服务每个请求的 CPU 比使用 Resilience4j 注解的同一服务少 26% 到 40%；在 Micronaut 中少 17% 到 27%。使用 Resilience4j 的核心 API 时（纯 Java 和 Quarkus），差距在两次运行之间的噪声范围内。当受保护的调用不离开进程时，在每个框架中，Resilience4j 每个请求都比不带韧性的服务多花 54% 到 103% 的 CPU（[廉价的受保护调用](../benchmarks.md#http-cheap-call)）。
+
+> [!MEASURED]
+> AWS Graviton3（仅 ARM），JDK 21，Spring Boot 4.2.0 和 Micronaut 4.10.24，Resilience4j 2.4.0，调用经过重试、熔断器、超时和舱壁隔离，每秒 2 000 个请求，共两次运行。没有测量不带超时的服务。数据来自 [HTTP 负载测试](../benchmarks.md#http-load-test)；可能的原因见 [Spring Boot 指南](../guides/spring.md#cost)。
+
 ## 心智模型 :id=mental-model
 
 | | Resilience4j | resilience4cata |

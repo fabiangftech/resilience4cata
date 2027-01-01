@@ -117,6 +117,19 @@ implementation 'dev.resilience4cata:resilience4cata-spring-boot3'   // in place 
 
 Resilience4j 的切面每次调用还会分配 1.6 到 6.3 KB：它们的切点是动态的，每次调用匹配切点时都会按名称加载一个类。
 
+当受保护的调用访问一个在 2 ms 内响应的下游时，一个完整 HTTP 请求的开销如下：
+
+> [!MEASURED]
+> AWS `c7g.xlarge`（Graviton3，仅 ARM），JDK 21，Spring Boot 4.2.0，Resilience4j 2.4.0，调用经过重试、熔断器、超时和舱壁隔离，每秒 2 000 个请求，共两次运行（A / B）。数据来自 [HTTP 负载测试](../benchmarks.md#http-load-test)。
+
+| 服务 | 每个请求的 CPU，运行 A / B |
+|---|---:|
+| 不带韧性 | 0.274 / 0.315 ms |
+| resilience4cata | 0.263 / 0.275 ms |
+| Resilience4j 的注解 | 0.438 / 0.374 ms |
+
+resilience4cata 每个请求的 CPU 比 Resilience4j 少 26% 到 40%，与不带韧性的服务相差在两次运行之间的噪声范围内。最可能的原因是 `@TimeLimiter`（该测试没有单独验证）：它只适用于返回 future 的方法，因此阻塞调用必须在单独的 future 上运行。`@Timeout` 则让调用留在原来的线程上。没有测量不带超时的服务。
+
 ## 限制 :id=limits
 
 - 带注解的接口会把 bean 类型变成包装器：请注入接口。实现内部对 `this` 的调用不受保护。每个 bean 一个带注解的接口。

@@ -140,6 +140,24 @@ ele: nenhum aspecto nem proxy roda na chamada.
 Os aspectos do Resilience4j também alocam de 1,6 a 6,3 KB por chamada: o pointcut deles é dinâmico, e avaliá-lo
 carrega uma classe pelo nome a cada chamada.
 
+Quanto custa uma requisição HTTP inteira, quando a chamada protegida vai a um downstream que responde em 2 ms:
+
+> [!MEASURED]
+> AWS `c7g.xlarge` (Graviton3, apenas ARM), JDK 21, Spring Boot 4.2.0, Resilience4j 2.4.0, um retry, um circuit
+> breaker, um timeout e um bulkhead na chamada, 2 000 requisições por segundo, duas execuções (A / B). De
+> [Teste de carga HTTP](../benchmarks.md#http-load-test).
+
+| Serviço | CPU por requisição, execução A / B |
+|---|---:|
+| Sem resiliência | 0.274 / 0.315 ms |
+| resilience4cata | 0.263 / 0.275 ms |
+| Anotações do Resilience4j | 0.438 / 0.374 ms |
+
+O resilience4cata usou de 26 a 40 % menos CPU por requisição que o Resilience4j, e ficou dentro do ruído entre execuções
+do serviço sem resiliência. A causa mais provável, que o teste não isolou, é o `@TimeLimiter`: ele só se aplica a um
+método que devolve um future, então uma chamada bloqueante precisa rodar num future próprio. O `@Timeout` deixa a
+chamada na sua thread. Um serviço sem timeout não foi medido.
+
 ## Limites :id=limits
 
 - Interfaces anotadas mudam o tipo do bean para o wrapper: injete a interface. Chamadas em `this` dentro da
